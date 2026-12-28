@@ -33,6 +33,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { readFlags, takeArguments } from './flags.mjs'
+import { withoutGit } from './rules-tree.mjs'
 import { besideOf, everySpec } from './spec-files.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -49,16 +50,25 @@ const WORTH_A_SHARD = 8 * 60
 
 const posix = path => path.split(sep).join('/')
 
-/** Seconds one Vitest start of these tests is taken to need on a runner. */
-export const secondsOf = tests =>
-  // A torture file draws its whole walk again in each run.
-  tests.some(test => /(?:^|\/)torture-[^/]*\.test\.ts$/.test(test))
-    ? 120
-    : tests.some(test => test.endsWith('.e2e.ts'))
-      ? 60
-      : tests.some(test => test.includes('.browser.'))
-        ? 30
-        : 12
+// Seconds per start on Actions, including the green run. The bundle suite
+// took 1,579 s for 28 starts and exceeded the 1,980 s deadline on a slower run.
+const measured = new Map([
+  ['scripts/test/metakitBudgets.test.ts', 90],
+  ['packages/guard/test/torture-rules.test.ts', 210],
+  ['packages/remote-drizzle/test/columnUse.test.ts', 90],
+  ['packages/metakit/test/kept-laws.test.ts', 75],
+])
+
+const secondsFor = test => {
+  if (measured.has(test)) return measured.get(test)
+  if (/(?:^|\/)torture-[^/]*\.test\.ts$/.test(test)) return 120
+  if (test.endsWith('.e2e.ts')) return 60
+  if (test.includes('.browser.')) return 30
+  return 12
+}
+
+/** A Vitest start runs its files in parallel. Reserve at least the slowest file's time. */
+export const secondsOf = tests => Math.max(12, ...tests.map(secondsFor))
 
 /** One start per mutation, and one unmutated per distinct list of tests. */
 export const costOf = mutations =>
@@ -229,9 +239,10 @@ export const lastEnded = ({ runs, head, runId, ancestor, jobs }) =>
         ended(jobs(run.id)),
     )
 
-const git = (args, from = root) => {
+const git = (args, from, env) => {
   const result = spawnSync('git', args, {
     cwd: from,
+    env,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   })
@@ -332,11 +343,15 @@ const named = job =>
 
 /** The plan of the range from `base` to `head`, read from the tree as checked out. */
 export const planOf = async ({ base, head, owed = [] }, from = root) => {
-  const paths = everySpec(from)
-  const changed = git(['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`], from)
+  const env = from === root ? process.env : withoutGit(process.env)
+  const paths = everySpec(from, env)
+  const changed = git(['diff', '--name-only', '--no-renames', '-z', `${base}...${head}`], from, env)
     .split('\0')
     .filter(Boolean)
-  const { asked, refused } = askedIn(git(['log', '--format=%B', `${base}..${head}`], from), paths)
+  const { asked, refused } = askedIn(
+    git(['log', '--format=%B', `${base}..${head}`], from, env),
+    paths,
+  )
   const specs = await Promise.all(paths.map(path => readSpec(path, from)))
   const found = reached(specs, changed, asked, owed)
   const { shards, left } = deal(found)

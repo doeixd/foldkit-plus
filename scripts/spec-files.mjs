@@ -21,11 +21,11 @@ const nameOf = path => {
  * been told of yet. Tracked files alone left a spec unchecked until its first
  * commit, which is when its anchors are newest and least read.
  */
-export const everySpec = root => {
+export const everySpec = (root, env = process.env) => {
   const listed = spawnSync(
     'git',
     ['ls-files', '--cached', '--others', '--exclude-standard', '*.mutations.ts', '*.mutations.mjs'],
-    { cwd: root, encoding: 'utf8' },
+    { cwd: root, env, encoding: 'utf8' },
   )
   if (listed.status !== 0) throw new Error(`git ls-files failed:\n${listed.stderr}`)
   // A tracked spec deleted and not yet committed is listed still.

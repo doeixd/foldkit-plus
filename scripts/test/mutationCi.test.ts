@@ -4,13 +4,16 @@
  * dealt over the shards, and from which commit the range starts.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, describe, expect, test } from 'vitest'
+import { afterAll, describe, expect, test, vi } from 'vitest'
+import { withoutGit } from '../rules-tree.mjs'
 import { root as repository } from '../changed-projects.mjs'
 import { mutatedText } from '../mutation-plugin.mjs'
 import {
+  BUDGET,
+  CHUNK,
   askedIn,
   deal,
   ended,
@@ -38,15 +41,19 @@ const dealt = (plan: ReturnType<typeof deal>) =>
 
 describe('a range of commits', () => {
   const root = mkdtempSync(join(tmpdir(), 'foldkit-mutation-ci-'))
+  afterAll(() => vi.unstubAllEnvs())
   afterAll(() => rmSync(root, { recursive: true, force: true }))
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@b', ...args], {
       cwd: root,
+      env: withoutGit(process.env),
       encoding: 'utf8',
     }).trim()
   const put = (path: string, text: string) => writeFileSync(join(root, path), text)
   const commit = (message: string) => {
-    git('add', '.')
+    if (realpathSync(git('rev-parse', '--absolute-git-dir')) !== realpathSync(join(root, '.git')))
+      throw new Error('the fixture must own its repository')
+    git('add', '--', 'p/test', 'p/src')
     git('commit', '-q', '-m', message)
     return git('rev-parse', 'HEAD')
   }
@@ -75,6 +82,8 @@ describe('a range of commits', () => {
       'second\n\nMutate: p/test/byAsking.mutations.mjs\nMutate: $(touch pwned).mutations.ts',
     )
 
+    // A hook can point Git at the enclosing repository even with a different cwd.
+    vi.stubEnv('GIT_DIR', join(root, 'missing.git'))
     const plan = await planOf({ base, head }, root)
     expect(plan.found.map(found => [found.path.slice(7, -14), found.why])).toEqual([
       ['byAsking', 'asked for'],
@@ -137,6 +146,27 @@ describe('dealing', () => {
         .sort(),
     )
   })
+
+  test.each([
+    ['scripts/test/metakitBudgets.test.ts', 27, 1579],
+    ['packages/guard/test/torture-rules.test.ts', 9, 1974],
+    ['packages/remote-drizzle/test/columnUse.test.ts', 17, 1349],
+    ['packages/metakit/test/kept-laws.test.ts', 8, 568],
+  ] as const)(
+    'reserves the measured runner time for %s, including each baseline',
+    (file, count, seconds) => {
+      const suite = spec('slow', count, 'x.ts', file)
+      const plan = deal([suite])
+      const jobs = plan.shards.flatMap(shard => shard.jobs)
+      expect(plan.left).toEqual([])
+      expect(jobs.reduce((sum, job) => sum + job.count, 0)).toBe(count)
+      for (const job of jobs) {
+        expect(job.cost).toBeGreaterThanOrEqual((seconds * (job.count + 1)) / (count + 1))
+        expect(job.cost).toBeLessThanOrEqual(CHUNK)
+      }
+      if (seconds > BUDGET) expect(plan.shards.length).toBeGreaterThan(1)
+    },
+  )
 
   test('a spec of a torture file is weighed by what its walk takes, not by its count', () => {
     const torture = spec('torture', 12, 'x.ts', 'p/test/torture-rows.test.ts')

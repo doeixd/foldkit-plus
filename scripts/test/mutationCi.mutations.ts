@@ -3,6 +3,24 @@ const tests = ['scripts/test/mutationCi.test.ts']
 
 export default [
   {
+    name: 'the planner reads the hook repository instead of the requested range',
+    edits: [
+      {
+        file: script,
+        find: 'from === root ? process.env : withoutGit(process.env)',
+        replace: 'process.env',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a measured test is scheduled at the default cost',
+    edits: [
+      { file: script, find: 'if (measured.has(test)) return measured.get(test)', replace: '' },
+    ],
+    tests,
+  },
+  {
     name: 'a spec whose edited file changed is not reached',
     edits: [
       {
