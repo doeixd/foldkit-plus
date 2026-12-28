@@ -92,7 +92,7 @@ describe('the class of a read', () => {
     })
   })
 
-  it('names the row a declared key finds, with the key read and every key', () => {
+  it('narrows reads to the matching row only for a declared key', () => {
     const found = Graph.readsOf(
       Expr.in({ state: State, input: ById }, ({ state, input }) =>
         Arr.any(state.lines, row => Bool.and(Eq.is(row.id, input.id), Ord.lt(row.qty, row.stock))),
@@ -101,26 +101,27 @@ describe('the class of a read', () => {
     )
     expect(found.must).toEqual([])
     const may = Option.getOrThrow(found.may)
-    expect(format(may)).toEqual([
-      'input.id',
-      'state.lines.*.id',
-      'state.lines.*.qty',
-      'state.lines.*.stock',
+    const row = may[1]?.[2]
+    expect(typeof row === 'object' && Graph.Dynamic.$is('Key')(row) && row.field).toBe('id')
+    expect(may).toEqual([
+      ['input', 'id'],
+      ['state', 'lines', row, 'id'],
+      ['state', 'lines', row, 'qty'],
+      ['state', 'lines', row, 'stock'],
     ])
-    const row = may[1]![2]!
-    expect(typeof row !== 'string' && Graph.Dynamic.$is('Key')(row) && row.field).toBe('id')
-    // Over a list not declared keyed, the same test is asked of every row.
-    expect(
-      reads(
-        Expr.in({ state: State, input: ById }, ({ state, input }) =>
-          Arr.any(state.plain, row =>
-            Bool.and(Eq.is(row.id, input.id), Ord.lt(row.qty, row.stock)),
-          ),
-        ),
-      ).may,
-    ).toEqual(
-      Option.some(['state.plain.*.id', 'input.id', 'state.plain.*.qty', 'state.plain.*.stock']),
+    // Formatting would render both a key and EVERY as "*".
+    const plain = Graph.readsOf(
+      Expr.in({ state: State, input: ById }, ({ state, input }) =>
+        Arr.any(state.plain, row => Bool.and(Eq.is(row.id, input.id), Ord.lt(row.qty, row.stock))),
+      ),
+      { state: State, input: ById },
     )
+    expect(Option.getOrThrow(plain.may)).toEqual([
+      ['state', 'plain', Path.EVERY, 'id'],
+      ['input', 'id'],
+      ['state', 'plain', Path.EVERY, 'qty'],
+      ['state', 'plain', Path.EVERY, 'stock'],
+    ])
   })
 
   it('is unknown under an opaque term that declares no reads, and may under one that does', () => {
