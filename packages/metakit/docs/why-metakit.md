@@ -65,6 +65,8 @@ The image shows the rule read by four readers, each with what it gave back. The 
 
 An analogy helps some readers: **inspired by Lisp, built on Effect.** Lisp treats code as data, and Effect Schema treats a value's description as data; MetaKit treats a rule and a state change as data. It is an analogy only. MetaKit has no macros, its rules are not written in their own syntax, and a Schema describes the types Effect supports, not every TypeScript type.
 
+If you know algebraic specification, [MetaKit in algebraic terms](./algebra.md) maps operations, laws and models to the code and explains where the analogy stops.
+
 Each consequence below says what is **built** (in `@doeixd/metakit` today, with the API to call) and what is **designed** (written up as a plan, with no code yet).
 
 ## 1. Correctness: every reader agrees, or says it cannot
