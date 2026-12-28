@@ -16,7 +16,6 @@
  * runs a copy writes it from `mutatedText`.
  */
 import { appendFileSync, readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 // Vite's ids use forward slashes and keep a query; Windows paths are case-blind.
@@ -63,8 +62,11 @@ export const workerMutation = () => ({
     const marker = process.env['FOLDKIT_MUTATION_MARKER']
     if (raw === undefined || marker === undefined) return
     const edits = JSON.parse(raw)
-    build.onLoad({ filter: /\.ts$/ }, async ({ path }) => {
-      const contents = edited(await readFile(path, 'utf8'), path, edits, marker)
+    build.onLoad({ filter: /\.ts$/ }, ({ path }) => {
+      if (!isEdited(path)) return undefined
+      // Node's read hook can already have applied the edit. Returning undefined
+      // for that text would send esbuild back to the original file on disk.
+      const contents = edited(onDisk(path), path, edits, marker)
       return contents === undefined ? undefined : { contents, loader: 'ts' }
     })
   },
