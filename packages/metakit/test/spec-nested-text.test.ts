@@ -63,6 +63,22 @@ it('opens an intermediate Option and reads only the selected field', () => {
   expect(evaluate(path.node, State, { parent: Option.none() })).toEqual(Result.succeed(null))
 })
 
+it('writing a whole value back preserves the state only when nested Some text needs no repair', () => {
+  const copy = Transition.make({
+    state: Source,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.source, state.source)],
+  })
+  const unchanged = { source: { row: Option.some(pair) } }
+  const changed = { source: { row: Option.some(high) } }
+  const kept = Result.getOrThrow(specStep(copy, unchanged, {}, {}))
+  const repaired = Result.getOrThrow(specStep(copy, changed, {}, {}))
+  expect(kept.state).toBe(unchanged)
+  expect(repaired.state).toEqual({ source: { row: Option.some(replacement) } })
+  expect(Result.getOrThrow(Transition.step(copy, unchanged, {})).state).toBe(kept.state)
+  expect(Result.getOrThrow(Transition.step(copy, changed, {})).state).toEqual(repaired.state)
+})
+
 it('distinguishes a collision from an undeclared Option', () => {
   expect(read(Option.some(collision))).toEqual(
     Result.fail(Refused.unstated('an Effect Option read where the Schema declares none')),

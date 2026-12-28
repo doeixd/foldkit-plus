@@ -6,11 +6,14 @@
  * evaluated and converted.
  * `pnpm mutate packages/metakit/test/logical-term.mutations.ts`
  */
-import { Arr, Expr, Opt, Path, Rec, Sets } from '@doeixd/metakit'
-import { Option, Result, Schema } from 'effect'
+import { Arr, Eq, Expr, Opt, Path, Rec, Sets } from '@doeixd/metakit'
+import * as Fn from '@doeixd/metakit/fn'
+import * as Prove from '@doeixd/metakit/prove'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { choices } from '../src/conformanceSamples.js'
 import { toLogicalValue } from '../src/logicalDomain.js'
+import { readsLogically } from '../src/logicalSchema.js'
 import { givesLogical } from '../src/logicalTerm.js'
 import * as Node from '../src/node.js'
 import { coreOps } from '../src/ops/table.js'
@@ -50,7 +53,10 @@ const reads = [
 ]
 
 const saysLogical = (node: Node.Node) =>
-  givesLogical(node, ({ ast, forms }) => Option.isSome(ast) && forms.terminal === 'declared')
+  givesLogical(
+    node,
+    ({ ast, forms }) => Option.exists(ast, readsLogically) && forms.terminal === 'declared',
+  )
 
 /** Whether `node` gives a value here, and whether the conversion gives it back. */
 const answers = (node: Node.Node): 'refused' | 'kept' | 'changed' =>
@@ -112,6 +118,36 @@ const built = {
 }
 
 describe('a term said to give a value of the logical domain', () => {
+  it('set operations yield scalar lists even without a guarantee about their operands', () => {
+    for (const op of [Sets.union, Sets.intersect, Sets.difference]) {
+      const term = op($.set, $.xs)
+      expect(answers(term.node)).toBe('kept')
+      expect(givesLogical(term.node, () => false)).toBe(true)
+    }
+  })
+
+  it('keeping rows with an open field can pass on a nested Option', () => {
+    const Rows = Schema.Array(Schema.Struct({ item: Schema.Unknown }))
+    const { rows } = Path.forSchema(Schema.Struct({ rows: Rows }))
+    const kept = Arr.keep(rows, () => true)
+    const value = Expr.evaluate(kept, { rows: [{ item: { key: Option.some(1) } }] })
+    expect(value).toEqual([{ item: { key: Option.some(1) } }])
+    expect(toLogicalValue(value, 'kept')).toEqual([{ item: { key: 1 } }])
+    expect(saysLogical(kept.node)).toBe(false)
+    expect(saysLogical(Arr.keep($.plain, () => true).node)).toBe(true)
+  })
+
+  it('does not replace a converting result read with an open parameter', async () => {
+    const Row = Schema.Struct({ item: Schema.Unknown })
+    const choose = Fn.make({ a: Row, b: Row, flag: Schema.Boolean }, ({ a, b, flag }) =>
+      Expr.when(flag, { then: a, else: b }),
+    ).ensures(({ result, params }) => Eq.is(result, params.a))
+    const verdict = await Effect.runPromise(Prove.fn(choose))
+    expect(verdict).toMatchObject({
+      _tag: 'Unknown',
+      reason: expect.stringContaining('a rule reads it in a form its Schema does not declare'),
+    })
+  })
   it.each(Object.values(coreOps))('gives one, by its operator: $id', op => {
     const wrong = termsOf(op).filter(node => saysLogical(node) && answers(node) === 'changed')
     expect(wrong.map(node => Expr.show(Expr.fromNode(node)))).toEqual([])

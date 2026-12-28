@@ -41,16 +41,12 @@ export default [
     'declared !== undefined && opensOnce(declared) ? Option.some(declared) : undefined',
     'declared !== undefined ? Option.some(declared) : undefined',
   ),
-  {
-    ...mutation(
-      'a converted read shares the name of the value held',
-      'prove/placeRead',
-      '? `read:${readName(path)}${Node.termKey(path)}`',
-      '? readName(path)',
-    ),
-    survives:
-      'no goal of the test tells the names apart: a converted read keeps its own flags for null and for a refusal, so none of them is proved from the shared name',
-  },
+  mutation(
+    'a converted read shares the name of the value held',
+    'prove/placeRead',
+    '? `read:${readName(path)}${Node.termKey(path)}`',
+    '? readName(path)',
+  ),
   mutation(
     'the checker makes a part of a copied record with no forms',
     'abstract/stepCheck',

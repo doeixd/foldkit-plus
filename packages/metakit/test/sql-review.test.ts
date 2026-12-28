@@ -405,6 +405,19 @@ describe("a custom operation's SQL keeps its own precedence", () => {
     apply: ({ state }) => [Transition.set(state.n, 0)],
   })
 
+  it.each(dialects)('%s keeps both disjuncts inside a composed SQL value', async dialect => {
+    const { row } = Path.forEnv({ row: Guarded })
+    const fragment = Result.getOrThrow(Sql.toValue(outside(row.n), { dialect, foreign }))
+    // Exercise the value on its own. A surrounding UPDATE can group its guard independently.
+    const found = await selectAll(
+      dialect,
+      `SELECT "n" FROM (SELECT 7 AS "n" UNION ALL SELECT -5 UNION ALL SELECT 1) AS "numbers"
+       WHERE "n" > 0 AND ${fragment.text}`,
+      fragment.params,
+    )
+    expect(found.map(each => Number(each['n']))).toEqual([7])
+  })
+
   it.each(dialects)('%s updates only the row whereId names', async dialect => {
     const table = `guarded_${dialect}`
     const create = `CREATE TABLE "${table}" ("id" TEXT PRIMARY KEY, "n" BIGINT)`

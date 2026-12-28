@@ -11,7 +11,7 @@ export default [
     'logicalTerm.ts',
     ' || SCALAR_LISTS.has(op.id)) return true',
     ') return true',
-    'builder-claims',
+    'logical-term',
   ),
   change(
     'the rows a fold gives are not asked about',
@@ -53,6 +53,6 @@ export default [
     'prove/fn.ts',
     'return place !== undefined && readsLogically(place.declared)',
     'return true',
-    'replaced-read',
+    'logical-term',
   ),
 ]

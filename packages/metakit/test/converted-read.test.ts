@@ -22,6 +22,9 @@ import { toLogicalValue } from '../src/logicalDomain.js'
 import { HELD_READS } from '../src/heldRead.js'
 import { formOf } from '../src/pathSchema.js'
 import { storesAsPlace } from '../src/readsPlace.js'
+import { declaredRead, fieldsOf } from '../src/abstract/fields.js'
+import { heldAt, valueName } from '../src/prove/placeRead.js'
+import { shapeOf } from '../src/prove/shape.js'
 
 const isSome = Schema.makeFilter((held: Option.Option<unknown>) => Option.isSome(held))
 const SomeNull = Schema.Option(Schema.NullOr(Schema.Int)).check(isSome)
@@ -346,6 +349,23 @@ const asksNoTerm: ReadonlyArray<string> = [
 ]
 
 describe('a claim over a read with no Schema', () => {
+  it('the checker and solver share the declared facts only for the read evaluation keeps', () => {
+    const logical = Path.of<typeof Env.Type>()
+    const fields = fieldsOf([[[], Env]])
+    const shape = shapeOf([[[], Env]])
+    expect(Expr.evaluate(logical.n, env)).toBe(Expr.evaluate(typedEnv.n, env))
+    expect(Expr.evaluate(logical.x, env)).toEqual({ v: 1 })
+    expect(Expr.evaluate(typedEnv.x, env)).toEqual({ v: 1, w: null })
+    for (const read of [logical.n.node, typedEnv.n.node, typedEnv.x.node]) {
+      expect(declaredRead(fields, read)?.segments).toEqual(read.segments)
+      expect(heldAt(shape, read)?.segments).toEqual(read.segments)
+    }
+    expect(declaredRead(fields, logical.x.node)).toBeUndefined()
+    expect(heldAt(shape, logical.x.node)).toBeUndefined()
+    expect(valueName(shape, logical.n.node)).toBe(valueName(shape, typedEnv.n.node))
+    expect(valueName(shape, logical.x.node)).not.toBe(valueName(shape, typedEnv.x.node))
+  })
+
   it('is asked of every prover', () => {
     const inConformance = Object.keys(Conformance).filter(name => name.startsWith('prove'))
     expect([...Object.keys(readers), ...asksNoTerm].sort()).toEqual(
@@ -543,6 +563,20 @@ describe('a read is the value held only where evaluation gives it, whatever form
     const env = { x: some(none) }
     expect(Expr.eval(Opt.isNone(read('storage')), env)).toBe(true)
     expect(Expr.eval(Opt.isNone(read('option')), env)).toBe(false)
+    // The solver's storage variable cannot stand for the explicitly single opening.
+    for (const [field, shared] of [
+      [Schema.Option(Schema.Int), true],
+      [schema, false],
+    ] as const) {
+      const State = Schema.Struct({ x: field })
+      const shape = shapeOf([[[], State]])
+      const declared = describedPath({
+        segments: ['x'],
+        ast: Option.some(field.ast),
+        forms: { positions: ['storage', 'option'], terminal: 'declared' },
+      })
+      expect(heldAt(shape, declared) !== undefined).toBe(shared)
+    }
   })
 })
 
