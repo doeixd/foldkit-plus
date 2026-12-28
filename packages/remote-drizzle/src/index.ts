@@ -2854,14 +2854,33 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
   const invalidBy = (held: Invariant) =>
     RemoteServer.invalid(held.message, Option.some(held.id), held.path)
 
+  // A refused transition can explain a miss even when the row itself is valid.
+  // Keep that refusal in the failure channel so an unledgered retry can judge the row.
+  const judgeOwn = (judged: ReadonlyArray<Invariant>, change: Change) =>
+    Effect.suspend(() => {
+      try {
+        return Effect.succeed(DomainEntity.judgeAgainst(judged, change, binding.operators.memory))
+      } catch (cause) {
+        if (!(cause instanceof QueryEvaluateError)) throw cause
+        return Effect.fail(
+          new RemoteServerError({
+            message: `${binding.name}: an invariant could not be judged`,
+            cause,
+          }),
+        )
+      }
+    })
+
   /** The refusal for the first invariant a row or a change breaks; none for what it cannot judge. */
   const brokenIn = (judged: ReadonlyArray<Invariant>, change: Change) =>
-    Match.value(DomainEntity.judgeAgainst(judged, change, binding.operators.memory)).pipe(
-      Match.tagsExhaustive({
-        Valid: () => Option.none(),
-        Undecided: () => Option.none(),
-        Invalid: ({ failures }) => refusalOf(failures),
-      }),
+    Effect.map(judgeOwn(judged, change), verdict =>
+      Match.value(verdict).pipe(
+        Match.tagsExhaustive({
+          Valid: () => Option.none(),
+          Undecided: () => Option.none(),
+          Invalid: ({ failures }) => refusalOf(failures),
+        }),
+      ),
     )
 
   /** The columns a write sets: each field's value, and each `one` relation's foreign key. */
@@ -4213,7 +4232,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
               const after = yield* afterOf(id, row, retried ? asked : change)
               yield* refuseUnstorable(of, id, after)
               const before = judgedRow(row)
-              const broken = brokenIn(ownRules, retried ? { after } : { before, after })
+              const broken = yield* brokenIn(ownRules, retried ? { after } : { before, after })
               if (Option.isSome(broken)) return yield* broken.value
               if (retried || Object.keys(set).length === 0) {
                 for (const { ofChange, holds, refusal } of beside.rules)
@@ -4255,13 +4274,8 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
           judging(of, ensures).filter(held => !DomainEntity.readsBefore(held)),
         )
         const leaving = (yield* leftElsewhere(id, elsewhere)).rules.map(rule => ({ id, ...rule }))
-        yield* Match.value(
-          DomainEntity.judgeAgainst(
-            ownRules,
-            { after: { ...setIn({ values, links }), id } },
-            binding.operators.memory,
-          ),
-        ).pipe(
+        const verdict = yield* judgeOwn(ownRules, { after: { ...setIn({ values, links }), id } })
+        yield* Match.value(verdict).pipe(
           Match.tagsExhaustive({
             Valid: () => Effect.void,
             Invalid: ({ failures }) =>

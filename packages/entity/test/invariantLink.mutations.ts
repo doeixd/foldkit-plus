@@ -58,8 +58,8 @@ export default [
     edits: [
       {
         file: '../../remote-drizzle/src/index.ts',
-        find: '{ after: { ...setIn({ values, links }), id } },',
-        replace: '{ after: { ...values, id } },',
+        find: '{ after: { ...setIn({ values, links }), id } })',
+        replace: '{ after: { ...values, id } })',
       },
     ],
     tests: drizzleTests,

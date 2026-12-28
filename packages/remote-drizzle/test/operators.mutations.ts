@@ -197,8 +197,9 @@ export default [
     edits: [
       {
         file: index,
-        find: 'DomainEntity.judgeAgainst(judged, change, binding.operators.memory)',
-        replace: 'DomainEntity.judgeAgainst(judged, change)',
+        find: 'Effect.map(judgeOwn(judged, change), verdict =>',
+        replace:
+          'Effect.map(Effect.sync(() => DomainEntity.judgeAgainst(judged, change)), verdict =>',
       },
     ],
     tests,
@@ -208,8 +209,9 @@ export default [
     edits: [
       {
         file: index,
-        find: '            { after: { ...setIn({ values, links }), id } },\n            binding.operators.memory,\n',
-        replace: '            { after: { ...setIn({ values, links }), id } },\n',
+        find: 'yield* judgeOwn(ownRules, { after: { ...setIn({ values, links }), id } })',
+        replace:
+          'DomainEntity.judgeAgainst(ownRules, { after: { ...setIn({ values, links }), id } })',
       },
     ],
     tests,
