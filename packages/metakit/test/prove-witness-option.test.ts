@@ -10,6 +10,7 @@ import * as Expr from '../src/expr.js'
 import * as Arr from '../src/ops/arr.js'
 import * as Bool from '../src/ops/bool.js'
 import * as Eq from '../src/ops/eq.js'
+import * as Num from '../src/ops/num.js'
 import * as Opt from '../src/ops/opt.js'
 import * as Ord from '../src/ops/ord.js'
 import * as Path from '../src/path.js'
@@ -19,6 +20,7 @@ import * as Transition from '../src/transition.js'
 import * as Verdict from '../src/verdict.js'
 import { show } from './support/holdLaw.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
+import { shapes } from './support/shapes.js'
 import { under } from './support/witness.js'
 
 const options = { timeoutMs: 20_000 }
@@ -160,6 +162,26 @@ describe('the other provers give an Option field the same shape', () => {
       )
       expect(held(state)).toBe(true)
       expect(Result.getOrUndefined(Expr.evalResult(goal, state))).not.toBe(true)
+    },
+    30_000,
+  )
+
+  it.each([true, false])(
+    'Prove.transition replays a guard requiring presence = %s',
+    async present => {
+      for (const o of shapes.optionField.schemas) {
+        const State = Schema.Struct({ o, n: Schema.Int.check(Schema.isLessThan(10)) })
+        const increment = Transition.make({
+          state: State,
+          input: Schema.Struct({}),
+          when: ({ state }) => (present ? Opt.isSome(state.o) : Opt.isNone(state.o)),
+          apply: ({ state }) => [Transition.set(state.n, Num.add(state.n, 1))],
+        })
+        const verdict = await Effect.runPromise(Prove.transition(State, increment, options))
+        const before = admitted(State, under(witnessOf(verdict), 'state'))
+        expect(before.o).toSatisfy(present ? Option.isSome : Option.isNone)
+        expect(refusedInvalid(Transition.step(increment, before, {}))).toBe(true)
+      }
     },
     30_000,
   )
