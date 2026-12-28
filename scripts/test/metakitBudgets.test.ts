@@ -89,7 +89,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 150_747.
   // 2026-12-28, row 307. Equality snapshots, measured without margin (+57 bytes).
   // Row 307. Measured with the shared logical walk for opaque results.
-  '.': 175_505,
+  // Row 307. Shared admission snapshots, measured without margin.
+  '.': 175_540,
   // 46,571 bytes measured on 2026-11-30 (was 44,030: checkTransition's Schema-fit gaps, #692).
   // 47,108 later that day: 1072b688c says how a field holds no value (`FieldInfo.absent`) and
   // checks a struct copy's fields hold none only as the target's take.
@@ -115,7 +116,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: a union holding an `Option` beside other members is tried by `typeAdmits` (4,346 rendered), not `Schema.is` (see `./path`); measured 93,526 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaSame +5760, callerView +4003.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 113_677.
-  './abstract': 126_854,
+  // Row 307. Shared admission snapshots, measured without margin.
+  './abstract': 126_986,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
   // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).
@@ -269,10 +271,12 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes journalSame +8917, schemaSame +5727.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 188_977.
   // Row 307. Measured with the shared logical walk for opaque results.
-  './history': 213_347,
+  // Row 307. Shared admission snapshots, measured without margin.
+  './history': 213_361,
   // 2026-12-15: initial ceiling for `@doeixd/metakit/journal` (W12 item 46, row 262).
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 144_053.
-  './journal': 169_279,
+  // Row 307. Shared admission snapshots, measured without margin.
+  './journal': 169_328,
   // 2026-12-15: initial ceiling for `@doeixd/metakit/journal/visible` (W12 item 46, row 262).
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 120_734.
   './journal/visible': 154_366,
@@ -346,7 +350,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 83_223.
   // 2026-12-27, row 307. Shared row copying and admission of page tables. Measured without margin.
   // 2026-12-28, row 307. Equality snapshots, measured without margin (+216 bytes).
-  './kept': 100_139,
+  // Row 307. Shared admission snapshots, measured without margin.
+  './kept': 100_149,
   // 35,508 on 2026-12-07, plus 3% (W12 item 3): change plans, with the footprint walk, the
   // linear forms and the rules they decide by; no SQL, solver or checker.
   // 41,362 on 2026-12-07, plus 3% (W12 item 21): `Change.plans`, the rules over keyed rows,
@@ -560,7 +565,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `historyPretty` 5,346 (`861be1901`), `temporalPretty` 3,364 (`861be1901`), `exprShow` 3,281 (``), `redactedFlow` 2,330 (``), `valueJson` 1,674 (`861be1901`), `absenceWrite` 1,397 (`e65b66f06`), `plainOption` 1,084 (`4c8a7684e`), `ops/sameAnswer` 1,062 (``); grown `writeHolds` +3,185 (`c35090273`, `148caff12`, `e65b66f06`), `writeHoldsOf` +1,201 (`1fa6827b3`, `c35090273`, `148caff12`), `pathSchema` +661 (`1fa6827b3`, `4ddb1ec3f`), `wholeCheck` +553 (`29496b1b5`); measured 146,286 (143,104 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes journalSame +8917, keyedList +6366.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 181_197.
-  './temporal': 207_511,
+  // Row 307. Shared admission snapshots, measured without margin.
+  './temporal': 207_600,
   // 37,910 bytes measured on 2026-11-29; 42,015 on 2026-11-30 after f206648a1 (the Schema interface in its fingerprint).
   // 43,893 on 2026-12-01 after the W4 A3 commit ("bundles"), with C3's operation hash: the codec's label check (K27).
   // 46,745 on 2026-12-01 after 1405e6853 and 231b9eedf (W4 C4, C5): the contract hashes, the manifest and its diff.
@@ -586,7 +592,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 244_919.
   // 2026-12-28, row 307. The field-specific patch refusal and revised JS pass keys cost 75 bytes here.
   // Row 307. Measured with the shared logical walk for opaque results.
-  './tooling/verify': 271_287,
+  // Row 307. Shared admission snapshots, measured without margin.
+  './tooling/verify': 271_467,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
@@ -687,7 +694,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 197_207.
   // 2026-12-28, row 307. Equality snapshots, measured without margin (+44 bytes).
   // Row 307. Measured with the shared logical walk for opaque results.
-  './prove': 222_534,
+  // Row 307. Shared admission snapshots, measured without margin.
+  './prove': 222_832,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -810,7 +818,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes checkSame +4317, literalValue +2232.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 83_616.
   // Row 307. Measured with the shared logical walk for opaque results.
-  './expr': 104_802,
+  // Row 307. Shared admission snapshots, measured without margin.
+  './expr': 104_825,
   // 44,025 on 2026-12-04, lowered to it plus 3%: a rewrite policy carries its claim readers (W12 item 41 c).
   // 45,585 later that day: a transition records what its step reads of the Schemas, so a page
   // given a built definition steps with no Schema (W12 item 41 i).
@@ -1003,7 +1012,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes nodeOrder +5912, transitionRecorded +3008.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 97_651.
   // Row 307. Measured with the shared logical walk for opaque results.
-  './compile': 116_039,
+  // Row 307. Shared admission snapshots, measured without margin.
+  './compile': 116_174,
   // 2026-12-14: initial ceiling for `@doeixd/metakit/compile/stored` (W12 item 54, row 257: kept-output lowering store over `EvidenceStore` and `targetIdentity`); measured 77,137, plus 3%.
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); measured 79,680 (78,581 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `absenceWrite` 1,337 (`e65b66f06`), `plainOption` 1,031 (`4c8a7684e`), `portable` 1,019 (`94e2a29a8`), `absence` 584 (``), `readFormsJoin` 376 (`4ddb1ec3f`), `loweredTable` 376 (``), `redactedMarker` 163 (`861be1901`); grown `writeHolds` +3,189 (`c35090273`, `148caff12`, `e65b66f06`), `writeHoldsOf` +1,193 (`1fa6827b3`, `c35090273`, `148caff12`), `pathSchema` +665 (`1fa6827b3`, `4ddb1ec3f`), `passes/held` +335 (`c35090273`, `148caff12`, `e65b66f06`); measured 80,135 (79,630 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
@@ -1014,7 +1024,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307. Shared row copying and admission of page tables. Measured without margin.
   // 2026-12-28, row 307. Removing the missing-field shortcut saves 49 bytes.
   // Row 307. Measured with the shared logical walk for opaque results.
-  './compile/stored': 132_540,
+  // Row 307. Shared admission snapshots, measured without margin.
+  './compile/stored': 132_553,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
@@ -1048,7 +1059,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307. Shared row copying and admission of page tables. Measured without margin.
   // 2026-12-28, row 307. Equality snapshots, measured without margin (+88 bytes).
   // Row 307. Measured with the shared logical walk for opaque results.
-  './lowered': 33_878,
+  // Row 307. Shared admission snapshots, measured without margin.
+  './lowered': 33_987,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -2616,7 +2628,8 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // note estimated 70,000 to 75,000; measured 77,222 in Rolldown / 89,146 in esbuild, plus 0.5%.
     // 2026-12-23, row 307, measured without margin. loadedStages and listedChecks validate recorded obligations. Only scalar literals reach interpreterLoad.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
-    ceilings: { rolldown: 119_938, esbuild: 122_782 },
+    // Row 307. Shared admission snapshots, measured without margin.
+    ceilings: { rolldown: 120_332, esbuild: 123_178 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -2720,7 +2733,8 @@ console.log(step(Increment, { count: 0 }, {}))`,
     // 2026-12-20, row 290 (#880): as `load` (`loadedChecking`); measured 73,099 in Rolldown / 84,986 in esbuild, plus 0.5%.
     // 2026-12-23, row 307, measured without margin. The counter uses the same loadedStages and listedChecks as load. It dropped literalValue too.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
-    ceilings: { rolldown: 116_880, esbuild: 119_714 },
+    // Row 307. Shared admission snapshots, measured without margin.
+    ceilings: { rolldown: 117_272, esbuild: 120_110 },
   },
   // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
   // holds the printed step and the runtime functions it calls, and no Effect.
@@ -2766,7 +2780,8 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-20, the defect above fixed: a write's plan with no keyed list is held by `hold` (`loweredHold`), and only a plan that holds one calls `holdKeyed` (`loweredRows` and the table); what stays is the hold of each write's absence (`e65b66f06`, row 288) and the screens' leaves (`keyRow`, `plainOption`, `portable`: `5929e23a7`, `4c8a7684e`, `94e2a29a8`); measured 34,275 in Rolldown / 34,875 in esbuild (45,107 / 45,754 before; brotli 10,884) on a clean export, plus 0.5%.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // 2026-12-27, row 307. Shared table copying and refusal of partial lists, measured without margin.
-    ceilings: { rolldown: 33_495, esbuild: 34_157 },
+    // Row 307. Shared admission snapshots, measured without margin.
+    ceilings: { rolldown: 33_939, esbuild: 34_603 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -2810,7 +2825,8 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 2026-12-20, OPEN DEFECT, ceiling not raised: measured 47,970 in Rolldown / 48,677 in esbuild on a clean export of `29496b1b5` (brotli 14,987). Every write now prints `hold(value, plan, state, target)` with an absence plan (`e65b66f06`), so the page keeps `loweredRows` and the keyed table (`keyedIndex`, `keyedTable`, `keyedTree`) though it holds no keyed list; the "keeps no module of a keyed list" guard reports it. The fix is a `hold` for a plan with no keyed list that lives apart from `loweredRows`.
     // 2026-12-20, the defect above fixed as in `counterLowered`; measured 37,129 in Rolldown / 37,793 in esbuild (47,970 / 48,677 before; brotli 11,588) on a clean export, plus 0.5%.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
-    ceilings: { rolldown: 42_526, esbuild: 43_381 },
+    // Row 307. Shared admission snapshots, measured without margin.
+    ceilings: { rolldown: 42_898, esbuild: 43_771 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -2863,7 +2879,8 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 2026-12-20: the lowered runtime's screens ask the key kernel's Effect-free half (`keyRow`, `5929e23a7`), the plain-Option rule (`plainOption`, `4c8a7684e`) and the portable-text leaf (`portable`, `94e2a29a8`), and each write carries its absence (`e65b66f06`); measured 51,648 in Rolldown / 52,439 in esbuild on a clean export of `29496b1b5`, plus 0.5%.
     // 2026-12-20: the hold split in two (`loweredHold` walks, `holdKeyed` hands it the table's code), one more step per keyed list; measured 51,966 in Rolldown / 52,773 in esbuild on a clean export, plus 0.5%.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
-    ceilings: { rolldown: 58_917, esbuild: 59_949 },
+    // Row 307. Shared admission snapshots, measured without margin.
+    ceilings: { rolldown: 59_293, esbuild: 60_332 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -2903,7 +2920,8 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-20, OPEN DEFECT, ceiling not raised: measured 46,874 in Rolldown / 47,561 in esbuild on a clean export of `29496b1b5` (brotli 14,697). Every write now prints `hold(value, plan, state, target)` with an absence plan (`e65b66f06`), so the page keeps `loweredRows` and the keyed table (`keyedIndex`, `keyedTable`, `keyedTree`) though it holds no keyed list; the "keeps no module of a keyed list" guard reports it. The fix is a `hold` for a plan with no keyed list that lives apart from `loweredRows`.
     // 2026-12-20, the defect above fixed as in `counterLowered`; measured 36,038 in Rolldown / 36,685 in esbuild (46,874 / 47,561 before; brotli 11,339) on a clean export, plus 0.5%.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
-    ceilings: { rolldown: 37_229, esbuild: 37_957 },
+    // Row 307. Shared admission snapshots, measured without margin.
+    ceilings: { rolldown: 37_597, esbuild: 38_339 },
   },
   machine: {
     source: `import { Schema } from 'effect'

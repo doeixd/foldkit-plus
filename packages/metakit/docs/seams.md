@@ -131,6 +131,8 @@ What the conversion does to the values of a Schema is asked of `logicalSchema.ts
 
 A page's host may hold an `Option` as a plain record, so a compiled read made with no Schema of its own is given a guide to where the leaf it reads declares one (`passes/logicalGuide.ts`, read by `logicalGuide.ts`). The guide resolves a key as a typed read does (`resolvePlace`). Where the Schema does not say whether such a record is an `Option`, the page declines it by name, and the sweep counts it as declined. See `test/logical-guide.test.ts`. One place still loses its `Option`: a key only an index signature's check chooses.
 
+Within each state, input or supplied value, the receiver and both step readers use `aliases` in `stateCopy.ts`. A second path to the same object checks its own Schema against the first snapshot. `test/guide-memo.test.ts` and `test/step-admission-alias.test.ts` cover shared lists and a class declared at only one path. Admission of separate roots still uses separate snapshots.
+
 Host and lowered steps copy locally made page tables through `copyTableRows` in `tableRowsCopy.ts`. The maker rebuilds changed rows with their original keys. `test/page-table-admission.test.ts` compares the host, loaded steps, compiled step and printed module at each admission stage.
 
 Every evaluation of an opaque expression uses `callerView.ts`, including a step with a previously frozen state. A callback reads frozen descriptors lazily. When it returns a view, `logicalWalk.ts` materializes the result and `viewOriginals` in `handedOver.ts` recovers unchanged parts owned by the step. `test/soundness-opaque-view.test.ts` checks cloning, descriptors and the identity of unchanged writes.

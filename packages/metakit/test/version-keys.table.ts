@@ -751,6 +751,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'All opaque expressions now see the same callback view, including steps. An expression containing Opaque has no hash for stored evaluation evidence.',
       },
+      {
+        version: '63',
+        hash: '9cb2acfdecee152363a32517ce01911ed09a006cb81ba5140b92edddc04d6746',
+        unchanged:
+          'The receiver uses the same guide checks as before. Sharing during step admission is observable by opaque callbacks, which cannot be hashed for reuse.',
+      },
     ],
   },
   {
@@ -2261,6 +2267,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only opaque expression callbacks change their view. A proof containing one cannot be kept, and the solver encoding is unchanged.',
       },
+      {
+        version: '+prove@35 1',
+        hash: '8608022c0ed0a223e0cc24a6c60a4f0eceb5008a0a18e97b15e14085845316c8',
+        unchanged:
+          'Alias preservation changes no proof over plain values. Opaque identity tests have no stored proof and every distinct guide still checks its input.',
+      },
     ],
   },
   {
@@ -3178,6 +3190,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,15,2,11,2 metakit/lowered@33 metakit/lowered-structured@5 11',
         hash: '828de8295300b021d568bb47624d485c9f09063c36f4871dfee184a103c8e9df',
+      },
+      {
+        version: '2,15,2,11,2 metakit/lowered@34 metakit/lowered-structured@5 11',
+        hash: 'a4eb945717115455d98e9a78cd97d7a4297b57939c52d338baadc674416525f4',
       },
     ],
   },
@@ -4248,6 +4264,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'SQL refuses opaque expressions before evaluation. No column, binding or SQL output changes.',
       },
+      {
+        version: '2,2 2 27',
+        hash: 'bb13ab7c2d692272544f84d8c7939a61e6ec6af41d81602baa0b11507c1dc0cb',
+        unchanged:
+          'SQL lowering still describes column values. Admission copies and reference identity are outside the SQL passes.',
+      },
     ],
   },
   {
@@ -4801,6 +4823,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'f1f0c090e8f257f991fcc6cee16e7a28855ccf640d110140ae36d20777b8dab1',
         unchanged:
           'An expression with an opaque callback has no hash for a kept rewrite. Rewrites still carry the same opaque descriptor.',
+      },
+      {
+        version: '6,6,5 1 3,1 5',
+        hash: '51b84c6d692fae49be6c7eb155b6ad4ee4710f4219c7cc637e8dd2886b20c9b7',
+        unchanged:
+          'Sharing is preserved when a step takes its inputs. Neither the rewrite rules nor their treatment of opaque terms change.',
       },
     ],
   },
@@ -5631,6 +5659,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'bd368da023c074d24bd8e457ce5a52cd3fc67e9edf04eba89ff3021f9d2e9ffb',
         unchanged:
           'The write-check pass reads declarations without running opaque callbacks. Stored-state writes retain their handoff.',
+      },
+      {
+        version: '3',
+        hash: 'bf98f9c301c65a117d92610abb42a8dabf696e8758e4993839c41353d43572ff',
+        unchanged:
+          'Copying at admission preserves aliases. Every distinct guide still runs, and the write-check pass reads the same declarations.',
       },
     ],
   },

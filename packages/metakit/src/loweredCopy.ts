@@ -43,6 +43,7 @@ import {
   scratch,
 } from './platform.js'
 import {
+  aliases,
   type Copy,
   copyOf,
   type Copying,
@@ -345,7 +346,15 @@ export const copyChecked = (
   earlier: unknown,
   state: Copying,
   guide: CopyGuide = pageGuide,
-): unknown => copyOf(guide, flat([check]), value, earlier, state)
+): unknown =>
+  copyOf(
+    guide,
+    flat([check]),
+    value,
+    earlier,
+    state,
+    earlier === undefined ? aliases(state) : undefined,
+  )
 
 /** How a compiled expression reads its environment, once (`reads`). */
 export interface EnvReads {

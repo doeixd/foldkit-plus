@@ -23,6 +23,7 @@ import {
   same,
 } from './platform.js'
 import {
+  aliases,
   copying,
   type Copying,
   isObject,
@@ -330,7 +331,7 @@ export type StepCopy = (value: unknown, state: Copying) => unknown
 /** `schema`'s copy of a step's given value, where the transition is assembled. */
 export const stepCopyOf = (schema: Schema.Top): StepCopy => {
   const type = SchemaAST.toType(schema.ast)
-  return (value, state) => copyUnder(type, value, undefined, state)
+  return (value, state) => copyUnder(type, value, undefined, state, aliases(state))
 }
 
 /** `schema`'s whole check of a step's next value, where the transition is assembled (from the Schema `rebuilt` gives). */

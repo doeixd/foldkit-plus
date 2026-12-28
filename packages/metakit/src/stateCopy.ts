@@ -20,7 +20,9 @@
  * mid-step reaches neither (`test/check-builtins.test.ts`). It imports
  * nothing of Effect, so both step checks share it.
  */
-import { walkWith } from './copyWalk.js'
+import { walkWith, type Copying, type CopyMemo, isObject, isStop } from './copyWalk.js'
+import { add, every, facts, scratch, type Scratch } from './platform.js'
+import { made } from './stateCopyMarks.js'
 import { builtinCopy } from './stateCopyBuiltins.js'
 
 // Re-exported so every reader of a step's copy imports one module.
@@ -60,3 +62,37 @@ export { isStop, Stop } from './stateCopyStop.js'
  * built-in is rebuilt from what was read of it.
  */
 export const copyOf = /* @__PURE__ */ walkWith(builtinCopy)
+
+/**
+ * The first guide snapshots the source. An unfamiliar guide must admit that
+ * snapshot independently, including its children. Associate both identities
+ * with one entry so descending through a snapshot never splits an alias.
+ */
+export const aliases = <G extends ArrayLike<object>>(state: Copying): CopyMemo<G> => {
+  const seen = facts<object, { readonly snapshot: object; readonly first: G; more?: Scratch<G> }>()
+  return (nodes, value, visit) => {
+    const found = seen.get(value)
+    if (found !== undefined) {
+      const { first, more, snapshot } = found
+      const admits = (known: G) =>
+        known === nodes ||
+        (known.length === nodes.length && every(nodes, (node, i) => node === known[i]))
+      if (admits(first)) return snapshot
+      if (more !== undefined)
+        for (let at = 0; at < more.length; at++) if (admits(more[at]!)) return snapshot
+      const checked = visit(snapshot)
+      if (isStop(checked)) return checked
+      add((found.more ??= scratch()), nodes)
+      return snapshot
+    }
+    // A previous owner's copy can stand as given. A snapshot in this walk, even a
+    // frozen one, still owes the guide of each path that reaches it.
+    if (!state.apart && (made.has(value) || state.fresh.has(value))) return value
+    const snapshot = visit(value)
+    if (!isObject(snapshot) || isStop(snapshot)) return snapshot
+    const entry = { snapshot, first: nodes }
+    seen.set(value, entry)
+    seen.set(snapshot, entry)
+    return snapshot
+  }
+}

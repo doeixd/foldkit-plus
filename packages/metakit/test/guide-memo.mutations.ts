@@ -7,19 +7,19 @@ const check = (name: string, file: string, find: string, replace: string) => ({
 export default [
   check(
     'an earlier alias grants its guide to every place',
-    'receiver.ts',
+    'stateCopy.ts',
     'const checked = visit(snapshot)',
     'const checked = snapshot',
   ),
   check(
     'a receiver splits a shared but permitted alias',
-    'receiver.ts',
+    'stateCopy.ts',
     'const found = seen.get(value)',
     'const found = undefined',
   ),
   check(
     'the receiver reads the caller again under an additional guide',
-    'receiver.ts',
+    'stateCopy.ts',
     'const checked = visit(snapshot)',
     'const checked = visit(value)',
   ),
