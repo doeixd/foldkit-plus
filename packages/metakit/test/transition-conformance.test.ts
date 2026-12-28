@@ -11,7 +11,7 @@
 import { inspect } from 'node:util'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Opt, Num, Ord, Path, Sets, Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Opt, Num, Ord, Path, Rec, Sets, Transition, Verdict } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Fn from '@doeixd/metakit/fn'
@@ -478,6 +478,43 @@ const proveSweep = async <S, I>(sweep: ReadonlyArray<GeneratedTransition<S, I>>)
 }
 
 describe('transition conformance', () => {
+  it('refutes a record write even when its field can also overflow', async () => {
+    const Box = Schema.Struct({
+      n: Schema.Int.check(Schema.isBetween({ minimum: -10, maximum: 10 })),
+    })
+    const stateSchema = Schema.Struct({ box: Box })
+    const inputSchema = Schema.Struct({
+      i: Schema.Int.check(Schema.isBetween({ minimum: -1, maximum: 2 })),
+    })
+    // The solver assumes a scalar write evaluated, but not every field of a record.
+    // At i = 0 the last addition overflows. At i = -step the result breaks Box.
+    const sweep = [-1, 1].map((step, index) => ({
+      index,
+      label: `box.n := (i + ${step * Number.MAX_SAFE_INTEGER}) + ${step}`,
+      stateSchema,
+      inputSchema,
+      transition: Transition.make({
+        state: stateSchema,
+        input: inputSchema,
+        apply: ({ state, input }) => [
+          Transition.set(
+            state.box,
+            Rec.make(Box, {
+              n: Num.add(Num.add(input.i, step * Number.MAX_SAFE_INTEGER), step),
+            }),
+          ),
+        ],
+      }),
+      runs: [-1, 0, 1, 2].map(i => [{ box: { n: 0 } }, { i }] as const),
+      shapes: new Set([shapes.pastSafeRange]),
+      guardShapes: new Set<Shape>(),
+    }))
+    const { failures, declines, replayed } = await proveSweep(sweep)
+    expect(failures).toEqual([])
+    expect(declines.against({})).toEqual([])
+    expect(replayed).toBe(sweep.length)
+  }, 30_000)
+
   it.each(checkedParts.parts)(
     `holds each True of Abstract.checkTransition to the step (seed ${seed}, transitions $from to $to of ${count})`,
     part => {
