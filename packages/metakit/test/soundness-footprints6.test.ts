@@ -759,6 +759,22 @@ describe('H3: Compile.expr follows root Schema for Option ancestors and Record/A
     Key.by(i => [i.org, i.seq]),
   )
 
+  it('a rooted Node.Path without explicit read forms opens a page Option at its ancestor', () => {
+    const State = Schema.Struct({ box: Schema.Option(Schema.Struct({ x: Schema.Int })) })
+    const read = Expr.fromNode<typeof State.Type, number | null>(
+      Node.Path({
+        segments: ['box', 'x'],
+        root: { at: [], ast: State.ast },
+        ast: Option.some(Schema.Int.ast),
+      }),
+    )
+    const compiled = Compile.expr(read)
+    const page = { box: { _tag: 'Some' as const, value: { x: 7 } } }
+    expect(Expr.evaluate(read, { box: Option.some({ x: 7 }) })).toBe(7)
+    expect(compiled(page)).toEqual({ ok: true, value: 7 })
+    expect(evalCompiledSource(Compile.source(compiled))(page)).toEqual({ ok: true, value: 7 })
+  })
+
   it('H3 witness 1: Option ancestor unwrapped in Compile.expr and Compile.source', () => {
     const State = Schema.Struct({
       box: Schema.Option(Schema.Struct({ x: Schema.Int, items: Items })),

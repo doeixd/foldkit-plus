@@ -34,6 +34,18 @@ const printed = async <F extends (...args: never) => unknown>(compiled: F): Prom
 const MAX = Number.MAX_SAFE_INTEGER
 
 describe('H1: Compile lowered step for Machine.each preserves eachGuardFold and eachPatchFold semantics', () => {
+  it.each([null, 42])('the lowered scan passes through a child guard answer of %s', answer => {
+    const row = { id: 'r1' }
+    expect(
+      Lowered.eachGuard(
+        [{ id: 'other' }, row],
+        'id',
+        candidate => candidate === row,
+        candidate => (candidate === row ? answer : false),
+      ),
+    ).toBe(answer)
+  })
+
   const Phase = Schema.Union([
     Schema.TaggedStruct('Open', { draft: Schema.String }),
     Schema.TaggedStruct('Closed', { note: Schema.String }),
@@ -88,7 +100,7 @@ describe('H1: Compile lowered step for Machine.each preserves eachGuardFold and 
     const compiled = Compile.machine(outer)
     const lowered = await printed(compiled)
 
-    // 1. Null child guard: Guard({ answer: null }) — both pinned KeyedTable and plain-array scan path
+    // A pinned table reaches the child guard. A plain array fails the state check first.
     const nullState = { items: Lowered.keyed('id', [{ id: 'r1', qty: null, val: true }]) }
     const nullRef = compiled(nullState, { _tag: 'EBump', input: { id: 'r1' } })
     const nullLow = lowered(nullState, { _tag: 'EBump', input: { id: 'r1' } })
@@ -105,9 +117,9 @@ describe('H1: Compile lowered step for Machine.each preserves eachGuardFold and 
     expect(nullLow).toEqual(nullRef)
 
     const nullPlainState = { items: [{ id: 'r1', qty: null, val: true }] }
-    // @ts-expect-error deliberate plain array to exercise scan path of eachGuard
+    // @ts-expect-error deliberate plain array at the state boundary
     const nullPlainRef = compiled(nullPlainState, { _tag: 'EBump', input: { id: 'r1' } })
-    // @ts-expect-error deliberate plain array to exercise scan path of eachGuard
+    // @ts-expect-error deliberate plain array at the state boundary
     const nullPlainLow = lowered(nullPlainState, { _tag: 'EBump', input: { id: 'r1' } })
     expect(nullPlainLow).toEqual(nullPlainRef)
     // A plain array is no value of the declared keyed list: the start is refused (row 291).
@@ -127,7 +139,7 @@ describe('H1: Compile lowered step for Machine.each preserves eachGuardFold and 
       }
     }
 
-    // 2. Duplicate keys on plain array: GuardRefused(duplicate-key)
+    // Duplicate keys on a plain array
     const dupState = {
       items: [
         { id: 'r1', qty: 5, val: true },
@@ -304,11 +316,13 @@ describe('H3: Machine.each strips injected outer key from child expressions and 
   const Outer = Schema.Struct({ items: Rows })
 
   it('matches direct Transition.step on state write and emit reading input whole', async () => {
+    // A path with the child Schema already projects out the injected key on read.
+    const whole = Path.of<{ readonly input: typeof ChildInput.Type }>().input
     const record = Transition.make({
       state: Row,
       input: ChildInput,
       apply: ({ state, input }) => [Transition.set(state.lastInput, input)],
-      emits: ({ input }) => [Transition.emit('Recorded', { payload: input })],
+      emits: ({ input }) => [Transition.emit('Recorded', { payload: input, whole })],
     })
     const child = Machine.make({ state: Row, transitions: { Record: record } })
     const outer = Machine.compose({
@@ -329,7 +343,7 @@ describe('H3: Machine.each strips injected outer key from child expressions and 
     expect(Keyed.toArray(placed.state.items)[0]!.lastInput).toEqual({ qty: 7 })
     expect(Keyed.toArray(placed.state.items)[0]!.lastInput).toEqual(direct.state.lastInput)
     expect(placed.emitted).toEqual(direct.emitted)
-    expect(placed.emitted).toEqual([{ _tag: 'Recorded', payload: { qty: 7 } }])
+    expect(placed.emitted).toEqual([{ _tag: 'Recorded', payload: { qty: 7 }, whole: { qty: 7 } }])
 
     // Also agrees through Compile's lowered step!
     const compiled = Compile.machine(outer)
@@ -341,7 +355,7 @@ describe('H3: Machine.each strips injected outer key from child expressions and 
     expect(low.ok).toBe(true)
     if (low.ok) {
       expect(low.state.items.toArray()[0]!.lastInput).toEqual({ qty: 7 })
-      expect(low.emitted).toEqual([{ _tag: 'Recorded', payload: { qty: 7 } }])
+      expect(low.emitted).toEqual(direct.emitted)
     }
   })
 

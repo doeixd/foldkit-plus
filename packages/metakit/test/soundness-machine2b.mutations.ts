@@ -161,7 +161,7 @@ export default [
       {
         file: machineEach,
         find: 'Object.hasOwn(row, field) ? row[field] : Absent',
-        replace: 'Object.hasOwn(row, field) ? Path.readable(row[field]) : Absent',
+        replace: 'Object.hasOwn(row, field) ? (row[field] ?? null) : Absent',
       },
     ],
     tests,

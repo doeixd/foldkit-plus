@@ -111,8 +111,6 @@ export default [
       },
     ],
     tests,
-    survives:
-      'a record made by a constructor lists every field its Schema declares, null where it was given none, and any other record is read by its Schema: the two answer alike for every record a constructor makes',
   },
   {
     name: 'Rec.pick reads absence at the leaf only (#791)',

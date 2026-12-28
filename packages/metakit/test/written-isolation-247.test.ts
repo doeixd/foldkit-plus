@@ -243,6 +243,25 @@ describe('H-2, M-2: a plain Option is opened only where a check declares one', (
     ).toEqual(both('admitted'))
   })
 
+  it('a plain None still owes the check of a child with a required field', () => {
+    const owners = [
+      [portable(Root), []],
+      [portable(None), ['child']],
+    ] as const
+    const check = (child: object) => written(owners, undefined, { child }, [['child']])
+    expect(check({ _tag: 'None', q: 1 }).ok).toBe(true)
+    expect(check({ _tag: 'None' })).toMatchObject({
+      ok: false,
+      why: {
+        _tag: 'Invalid',
+        at: [
+          { _tag: 'Field', name: 'child' },
+          { _tag: 'Field', name: 'q' },
+        ],
+      },
+    })
+  })
+
   describe('where the root declares an Option at the child, the lowered check opens it', () => {
     const Child = Schema.Struct({ q: Int })
     const owners = [
@@ -288,6 +307,24 @@ describe('M-1: a step reads the state it is given once, through its copy', () =>
   const compiledCount = Compile.transition(Count)
   const compiledSetM = Compile.transition(SetM)
   const check = portable(State)
+
+  it('increments the number admitted by State even when its descriptor changes', () => {
+    const make = () => {
+      let reads = 0
+      return new Proxy(
+        { n: 1, m: 0 },
+        {
+          getOwnPropertyDescriptor(target, key) {
+            const field = Reflect.getOwnPropertyDescriptor(target, key)
+            return key === 'n' && field && ++reads > 1 ? { ...field, value: 10 } : field
+          },
+        },
+      )
+    }
+    const expected = { n: 2, m: 0 }
+    expect(Result.getOrThrow(Transition.step(Count, make(), {})).state).toEqual(expected)
+    expect(compiledCount(make(), {})).toMatchObject({ ok: true, state: expected })
+  })
 
   /** Every side's verdict on `make()`'s state: the oracle, `written`, each step and each compiled step, the dispatch. */
   const sides = (make: () => { readonly n: number; readonly m: number }) => {

@@ -10,6 +10,7 @@ import * as Build from '../src/build.js'
 import { Text } from '../src/domain.js'
 import * as Key from '../src/key.js'
 import * as Keyed from '../src/keyed.js'
+import { evaluateWith } from '../src/ops/eval.js'
 import { keepFold, patchFold } from '../src/ops/folds.js'
 
 const expectRefusal = (
@@ -309,6 +310,10 @@ describe('H7: patchFold gives plain rows, with an own "__proto__"', () => {
     })
     const rows = [{ tags: new Set(), opt: Option.some({ t: new Set() }) }]
     expect(Build.evalNode(patched, { rows })).toStrictEqual([{ tags: [{ o: 1 }], opt: { t: [1] } }])
+    // A step takes the same patch as stored rows, before a term would open the fields.
+    expect(evaluateWith()(patched, { rows }, 'state')).toStrictEqual([
+      { tags: new Set([{ o: Option.some(1) }]), opt: Option.some({ t: new Set([1]) }) },
+    ])
   })
 })
 

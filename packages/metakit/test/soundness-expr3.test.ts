@@ -14,6 +14,7 @@ import { Text } from '../src/domain.js'
 import * as Key from '../src/key.js'
 import * as Keyed from '../src/keyed.js'
 import * as Operation from '../src/operation.js'
+import { evaluateWith } from '../src/ops/eval.js'
 import { countFold, maxFold, minFold, patchFold } from '../src/ops/folds.js'
 import { canonicalizeSet, compareCanonical } from '../src/nodeOrder.js'
 import { readHeld } from '../src/nodeText.js'
@@ -276,6 +277,10 @@ describe('H4: Arr.with, arr.append and patchFold over Sets.of, Keyed and Option.
     const plain = Expr.evaluate(Build.wrap<typeof Env.Type, typeof Env.Type.rows>(patchNode), env)
     expect(plain).toStrictEqual([{ id: 'r1', optTags: ['a', 'b'], optSub: [{ id: 's1' }] }])
     const out: unknown = Path.set(E.rows, env, plain).rows
+    // The patch must already hold the declared forms when a step takes it directly.
+    const stored = evaluateWith()(patchNode, env, 'state')
+    expect(Schema.is(Env.fields.rows)(stored)).toBe(true)
+    expect(stored).toStrictEqual(out)
     expect(Schema.is(Schema.Array(Row))(out)).toBe(true)
     if (Array.isArray(out)) {
       const first: unknown = out[0]

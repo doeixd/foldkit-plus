@@ -873,6 +873,28 @@ describe('H12–H15: oneWriter refuses every second writer and accepts valid tra
       }),
     ).toThrow(/the literal it leaves out "child"/)
 
+    // A valid literal for another variant can still displace the placed child.
+    const VariantParent = Schema.Struct({
+      box: Schema.Union([
+        Schema.TaggedStruct('Full', { child: Counter }),
+        Schema.TaggedStruct('Empty', {}),
+      ]),
+    })
+    expect(() =>
+      Machine.compose({
+        state: VariantParent,
+        transitions: {
+          DropChild: Transition.make({
+            state: VariantParent,
+            input: Schema.Struct({}),
+            apply: ({ state }) => [Transition.set(state.box, { _tag: 'Empty' })],
+          }),
+        },
+        // @ts-expect-error JS can place a child on a path only one variant declares
+        children: { C: Machine.lift(Path.from(VariantParent).box.child, counterMachine) },
+      }),
+    ).toThrow(/only that child's own transitions write/)
+
     // Still accepts clearing nullable child and optionalKey child via ancestor Rec.make
     const OptParent = Schema.Struct({
       nullable: Schema.NullOr(Counter),

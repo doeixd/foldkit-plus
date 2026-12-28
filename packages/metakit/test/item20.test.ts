@@ -967,7 +967,8 @@ describe('core review H8: Arr.sum agrees with Num.add on unsafe integers and mix
       _tag: 'Failure',
       failure: { reason: 'unsafe-integer', at: 'rows.sum' },
     })
-    const backInRange = Expr.evalResult(sum, { xs: [MAX + 1, -1] })
+    // Every running total is safe in this order. Only the operand itself can fail.
+    const backInRange = Expr.evalResult(sum, { xs: [-1, MAX + 1] })
     expect(backInRange).toMatchObject({
       _tag: 'Failure',
       failure: { reason: 'unsafe-integer', at: 'rows.sum' },

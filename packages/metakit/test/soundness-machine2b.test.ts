@@ -686,6 +686,7 @@ describe('H5: Machine.each preserves opaque Option.none() on absent optionalKey(
     const Row = Schema.Struct({
       id: Schema.String,
       opt: Schema.optional(Schema.String),
+      both: Schema.optional(Schema.NullOr(Schema.String)),
     })
     const child = Machine.make({
       state: Row,
@@ -696,7 +697,7 @@ describe('H5: Machine.each preserves opaque Option.none() on absent optionalKey(
           input: Schema.Struct({}),
           reads: ({ state }) => [state],
           writes: ({ state }) => [state],
-          run: state => ({ ...state, opt: undefined }),
+          run: state => ({ ...state, opt: undefined, both: undefined }),
         }),
         Delete: Transition.opaque({
           name: 'Delete',
@@ -716,7 +717,7 @@ describe('H5: Machine.each preserves opaque Option.none() on absent optionalKey(
       children: { Row: Machine.each(Path.from(ParentState).items, child) },
     })
 
-    const row0: typeof Row.Type = { id: '1', opt: 'a' }
+    const row0: typeof Row.Type = { id: '1', opt: 'a', both: 'a' }
     const directUndef = Result.getOrThrow(
       Machine.dispatch(child, row0, { _tag: 'Undef', input: {} }),
     )
@@ -731,6 +732,8 @@ describe('H5: Machine.each preserves opaque Option.none() on absent optionalKey(
     expect(strictDiff(directUndef.state, rowAfter)).toBeUndefined()
     expect(Object.hasOwn(rowAfter, 'opt')).toBe(true)
     expect(rowAfter.opt).toBeUndefined()
+    expect(Object.hasOwn(rowAfter, 'both')).toBe(true)
+    expect(rowAfter.both).toBeUndefined()
     expect(Schema.is(Row)(rowAfter)).toBe(true)
 
     const directDel = Result.getOrThrow(
