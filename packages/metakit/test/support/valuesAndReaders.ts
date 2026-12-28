@@ -812,8 +812,6 @@ export const roles = {
   'copyWalk.ts': 'shared',
   // The records a copy keeps of the objects it meets.
   'copyMarks.ts': 'shared',
-  // A row of plain data copied by its Schema in one pass, or none.
-  'plainCopy.ts': 'value',
   // What a caller's function is handed of a value held, and how one no Schema describes is built again.
   'handedOver.ts': 'value',
   'rebuiltAround.ts': 'shared',

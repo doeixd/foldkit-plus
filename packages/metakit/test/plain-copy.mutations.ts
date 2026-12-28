@@ -1,31 +1,21 @@
-const tests = ['packages/metakit/test/plain-copy.test.ts']
 const mutation = (name: string, find: string, replace: string) => ({
   name,
-  edits: [{ file: '../src/plainCopy.ts', find, replace }],
-  tests,
+  edits: [{ file: '../src/copyWalk.ts', find, replace }],
+  tests: ['packages/metakit/test/plain-copy.test.ts'],
 })
+
 export default [
+  mutation('take a hidden property', '|| descriptor.enumerable !== true', ''),
+  mutation('ignore a list’s extra key', 'if (layout.extra !== undefined)', 'if (false)'),
+  mutation('allow an array subclass', 'return proto === arrayProto', 'return true'),
   mutation(
-    'a record property not enumerable is taken',
-    'found.enumerable !== true)\n      return undefined\n    let part: unknown = found.value\n    if (!isScalar(part)) {\n      part = visit(fieldOf',
-    'false)\n      return undefined\n    let part: unknown = found.value\n    if (!isScalar(part)) {\n      part = visit(fieldOf',
-  ),
-  mutation('a list’s key of its own is dropped', ' || layout.extra !== undefined', ''),
-  mutation('a class place is copied as a record', ' || declarationsOf(nodes).length !== 0', ''),
-  mutation(
-    'a value of another prototype is read as a record',
-    '(proto !== objectProto && proto !== null) || ',
-    '',
-  ),
-  mutation('no depth is too deep', 'depth === DEEP ||', 'depth === -1 ||'),
-  mutation(
-    'a declared field held by inheritance is taken',
-    'return unownedAt(nodes, out) === undefined ? frozen(out) : undefined',
-    'return frozen(out)',
+    'accept inherited fields',
+    'const unowned = side.inherited(guide, out)',
+    'const unowned = undefined',
   ),
   mutation(
-    'a list is not frozen',
-    '  return frozen(out)\n}\n\nconst recordCopy',
-    '  return out\n}\n\nconst recordCopy',
+    'leave copied arrays mutable',
+    'freeze(out)\n  mark(out, deep)',
+    'if (!isArray(out)) freeze(out)\n  mark(out, deep)',
   ),
 ]

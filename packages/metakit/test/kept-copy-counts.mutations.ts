@@ -8,25 +8,15 @@ export default [
   mutation(
     'copy twice',
     'keptIngress.ts',
-    'const plain = plainCopy(ast, row)',
-    'plainCopy(ast, row)\n    const plain = plainCopy(ast, row)',
+    'const state = copying()',
+    'copyUnder(ast, row, undefined, copying())\n    const state = copying()',
   ),
-  {
-    name: 'copy our own',
-    edits: [
-      {
-        file: '../src/plainCopy.ts',
-        find: 'hands our answers back, is taken as it is.\n  if (made.has(value)) return value\n',
-        replace: 'hands our answers back, is taken as it is.\n',
-      },
-      {
-        file: '../src/plainCopy.ts',
-        find: 'depth: number): object | undefined => {\n  if (made.has(value)) return value\n',
-        replace: 'depth: number): object | undefined => {\n',
-      },
-    ],
-    tests,
-  },
+  mutation(
+    'copy our own',
+    'keptIngress.ts',
+    '|| made.has(row)) return row',
+    '|| made.has(row)) return { ...row }',
+  ),
   mutation(
     'a struct’s names are read at each record',
     'stateCopyFields.ts',

@@ -63,7 +63,7 @@ export default [
     edits: [
       {
         file: '../src/keptIngress.ts',
-        find: 'const copy = copyUnder(ast, row, undefined, copying())',
+        find: 'const copy = copyUnder(ast, row, undefined, state, aliases(state))',
         replace: 'const copy: unknown = row',
       },
     ],

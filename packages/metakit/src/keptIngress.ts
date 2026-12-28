@@ -4,7 +4,7 @@
  * already made for good as it is (`stateCopyMarks`), so a state's row or a view's is copied once.
  */
 import { Match, Option, type SchemaAST } from 'effect'
-import { copying, isStop } from './copyWalk.js'
+import { aliases, copying, isStop, made } from './stateCopy.js'
 import type { RowDelta } from './keptDelta.js'
 import { inputAst, termInput, type KeptSource } from './keptMakePipeline.js'
 import type { CollectionOpTop } from './keptMake.js'
@@ -12,7 +12,6 @@ import type { FoldSpecTop } from './keptMakeFolds.js'
 import * as Node from './node.js'
 import { NO_ROWS } from './keptSourceKeys.js'
 import { rowAstOfList } from './listElement.js'
-import { plainCopy } from './plainCopy.js'
 import { facts } from './platform.js'
 import { copyUnder } from './stateCopyForms.js'
 
@@ -22,12 +21,11 @@ export type Enter = <Row>(row: Row) => Row
 const copyAs =
   (ast: SchemaAST.AST): Enter =>
   <Row>(row: Row): Row => {
-    if (typeof row !== 'object' || row === null) return row
-    // A row of plain data, as most are, needs none of what the walk keeps.
-    const plain = plainCopy(ast, row)
-    // cast: a copy stands where the value it was made of did
-    if (plain !== undefined) return plain as Row
-    const copy = copyUnder(ast, row, undefined, copying())
+    if (typeof row !== 'object' || row === null || made.has(row)) return row
+    // Retrying a partial copy would let a proxy change an earlier answer.
+    // Each guide checks the same snapshot, including aliases within the row.
+    const state = copying()
+    const copy = copyUnder(ast, row, undefined, state, aliases(state))
     // cast: a refused row stands where the row did, and each term over it answers that refusal (`evalRowTerm`).
     return (
       isStop(copy)
