@@ -1,6 +1,6 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Node, Path, Str } from '../src/index.js'
+import { Expr, Node, Path, Rec, Str } from '../src/index.js'
 import * as Conformance from '../src/conformance.js'
 import * as Domain from '../src/domain.js'
 import * as Fn from '../src/fn.js'
@@ -325,11 +325,13 @@ describe('L2 (D sibling): tagged-union guard over Unknown rejects array with own
   const taggedFn = Fn.make({ a: Tagged }, () => 1)
   const unknownPath = Path.make<Open, typeof Tagged.Type>(['a'], Option.some(Schema.Unknown.ast))
 
-  it('refuses an array carrying an own _tag property, matching runChecked', () => {
+  it('refuses arrays with or without an own _tag property', () => {
     const fakeArr = Object.assign([], { _tag: 'B' })
     expect(Result.isFailure(Fn.runChecked(taggedFn, { a: fakeArr }))).toBe(true)
 
     const call = taggedFn({ a: unknownPath })
+    // An extra key can fail the path read before the guard sees the array.
+    expect(Expr.evalResult(call, { a: [] })).toMatchObject({ failure: { at: Rec.getOp.id } })
     expect(Result.isFailure(Expr.evalResult(call, { a: fakeArr }))).toBe(true)
     expect(Expr.evalResult(call, { a: { _tag: 'B' } })).toEqual(Result.succeed(1))
     expect(Expr.evalResult(call, { a: { _tag: 'A', x: 5 } })).toEqual(Result.succeed(1))

@@ -110,7 +110,7 @@ export default [
   {
     name: 'a row an edit puts in a list is stored as it was read',
     edits: [{ file: '../src/ops/eval.ts', find: ': edit && putsRow(op)', replace: ': false' }],
-    tests: ['packages/metakit/test/writes-take-given.test.ts'],
+    tests: ['packages/metakit/test/carried-as-held.test.ts'],
   },
   {
     name: 'a declared read is named by which Schema it is, not by what it reads',

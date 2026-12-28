@@ -148,8 +148,8 @@ export default [
   one(
     "rejection: the pair reader asks the caller's own policy",
     'ops/rewritePolicy.ts',
-    'held.diagnose?.(op',
-    "Reflect.get(policy, 'diagnose')?.(op",
+    "const held = madePolicy(policy, 'RewritePolicy.diagnose')\n  return held.diagnose?.(op",
+    "return Reflect.get(policy, 'diagnose')?.(op",
   ),
   one(
     'foreign: a result is read outside the boundary of its call',

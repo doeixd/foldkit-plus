@@ -8,7 +8,7 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Transition } from '@doeixd/metakit'
+import { Arr, Transition } from '@doeixd/metakit'
 import { shapeOnce } from '../src/copyWalk.js'
 import { made, readsAsHeld } from '../src/stateCopyMarks.js'
 import { drawPlaces } from './support/drawnPlaces.js'
@@ -35,6 +35,21 @@ const stepped = (state: typeof Rows.Type) =>
       {},
     ),
   ).state
+
+it('stores the row given to a list edit with its Option intact', () => {
+  const Row = Schema.Struct({ n: Schema.Option(Schema.Int) })
+  const State = Schema.Struct({ rows: Schema.Array(Row) })
+  const input = Schema.Struct({ row: Row })
+  const replace = Transition.make({
+    state: State,
+    input,
+    apply: ({ state, input }) => [Transition.set(state.rows, Arr.with(state.rows, 0, input.row))],
+  })
+  const start = { rows: [{ n: Option.none<number>() }] }
+  const row = { n: Option.some(5) }
+  const after = Result.getOrThrow(Transition.step(replace, start, { row })).state
+  expect(after.rows).toStrictEqual([row])
+})
 
 describe('what is remembered of a value that was moved', () => {
   it('is nothing of a list its owner can still change', () => {

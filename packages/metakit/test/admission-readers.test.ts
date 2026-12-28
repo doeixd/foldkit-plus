@@ -242,7 +242,7 @@ const Page = Schema.Struct({ rows: Arr.keyed(Row, row => row.id) })
 const page = Schema.decodeSync(Page)({ rows: [{ id: 'a', n: 0 }] })
 
 /** A step that records its input as `recorded`, given the wider Schema. */
-const recording = async (recorded: typeof Given | typeof Wider) => {
+const recording = async (recorded: typeof Given | typeof Wider | typeof Crossing) => {
   const child = await load(
     Transition.make({
       state: Row,
@@ -278,11 +278,14 @@ describe('a recorded check of a child placed by Machine.each is a check of the p
   })
 })
 
-it('two steps that record different checks beside one Schema have different hashes', async () => {
-  const [a, b] = await Promise.all(
-    [Given, Wider].map(async recorded =>
-      Effect.runPromise(transitionFingerprint(await recording(recorded))),
-    ),
+it('steps that record different checks beside one Schema have different hashes', async () => {
+  // Wider adds no check. Given and Crossing differ only in the check that remains.
+  const hashes = await Promise.all(
+    [Wider, Given, Crossing].map(async recorded => {
+      const step = await recording(recorded)
+      expect(step.accepts.input).toHaveLength(recorded === Wider ? 1 : 2)
+      return Effect.runPromise(transitionFingerprint(step))
+    }),
   )
-  expect(a).not.toBe(b)
+  expect(new Set(hashes).size).toBe(3)
 })

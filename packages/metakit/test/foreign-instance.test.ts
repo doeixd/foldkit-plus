@@ -134,6 +134,11 @@ const twoWays: ReadonlyArray<
   readonly [string, Schema.Codec<{ readonly n?: unknown }>, { readonly n?: unknown }]
 > = [
   [
+    'a Some(null) whose inner Schema says nothing',
+    Schema.Struct({ n: Schema.Option(Schema.Unknown) }),
+    { n: Option.some(null) },
+  ],
+  [
     'an Option where the Schema says nothing',
     Schema.Struct({ n: Schema.Unknown }),
     { n: Option.some(5) },
