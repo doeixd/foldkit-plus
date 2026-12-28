@@ -13,8 +13,8 @@ export default [
   change(
     'a record is left as built by a read that converts',
     'replaceReads.ts',
-    "if (read.forms.terminal === 'logical') return converted(node, inside)",
-    '',
+    'args: [spec, ...fields.map(inside)]',
+    'args: [spec, ...fields]',
   ),
   change(
     'a place put in place of a read keeps its own forms',

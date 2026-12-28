@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import * as Compile from '../src/compile.js'
 import * as Machine from '../src/machine.js'
 import * as Transition from '../src/transition.js'
-import { rebuildHeld } from '../src/transitionObserveSchema.js'
+import { decodeWire, rebuildHeld } from '../src/transitionObserveSchema.js'
 
 const testTag = 'security-dispatch-observed'
 
@@ -185,6 +185,7 @@ describe('Medium 1.2: applyObserved schema validation, no blind Option revival, 
     // Non-cyclic shared references (DAG) succeed cleanly.
     const shared = { x: 1 }
     const dag = { left: shared, right: shared }
+    expect(decodeWire(dag)).toEqual(dag)
     const dagWrite: Machine.ObservedWrite = { kind: 'path', path: ['box'], value: dag }
     expect(Machine.applyObserved({ box: {} as unknown }, [dagWrite])).toEqual({ box: dag })
     expect(Machine.applyObserved({ box: {} as unknown }, [dagWrite], { plan: undefined })).toEqual({

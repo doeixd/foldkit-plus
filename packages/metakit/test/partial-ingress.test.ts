@@ -4,7 +4,10 @@ import { Arr, Eq, Expr, Node, Path } from '@doeixd/metakit'
 import * as Build from '@doeixd/metakit/build'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Keyed from '@doeixd/metakit/keyed'
+import { reading } from '../src/copyWalk.js'
 import { readSegments } from '../src/pathRead.js'
+import { copyRead } from '../src/readOnce.js'
+import { isStop } from '../src/stateCopyStop.js'
 import { compiledOutcome, referenceOutcome, refused, value } from './support/holdLaw.js'
 
 const Lines = Arr.keyed(Schema.Struct({ id: Schema.Int }), row => row.id)
@@ -13,6 +16,13 @@ const partial = Keyed.partial(Lines, rows)
 const complete = Keyed.make(Lines, rows)
 const p = Path.from(Schema.Struct({ lines: Lines }))
 const count = Arr.count(p.lines, row => Eq.is(row.id, 1))
+
+it('only a reader asking for known rows can walk a partial list', () => {
+  const stopped = copyRead(partial, reading())
+  expect(isStop(stopped) && stopped.kind).toBe('a list held in part')
+  expect(copyRead(partial, reading(true))).toBe(partial)
+  expect(copyRead(complete, reading())).toBe(complete)
+})
 
 it('refuses the same partial fold source in compiled and reference expressions', () => {
   for (const run of [compiledOutcome, referenceOutcome]) {

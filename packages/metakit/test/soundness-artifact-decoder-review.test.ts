@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Num, Opt, Ord, Path, Rec, Sets, Transition } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { tableHashes } from '../src/artifactEntry.js'
+import { kindOfAst } from '../src/artifactKinds.js'
 import * as Build from '../src/build.js'
 import * as Key from '../src/key.js'
 import * as Keyed from '../src/keyedList.js'
@@ -1164,6 +1165,7 @@ describe('H11 + M1: getter isolation, TOCTOU elimination, and non-plain object r
 // ---------------------------------------------------------------------------
 describe('M3 + M6: Schema.suspend resolution, Rows.set validation, and Lit excess keys', () => {
   it('M3: resolves paths through Schema.suspend during decodeExpr and decodeForSchema', async () => {
+    expect(kindOfAst(Schema.NullOr(Schema.suspend(() => Schema.Int)).ast)).toBe('number')
     const Leaf = Schema.Struct({ v: Schema.Int })
     const PlainOuter = Schema.Struct({ next: Schema.NullOr(Leaf) })
     const SuspendedOuter = Schema.Struct({

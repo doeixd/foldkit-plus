@@ -11,9 +11,46 @@ import * as Policy from '@doeixd/metakit/policy'
 import { Option, Result, Schema } from 'effect'
 import { inspect } from 'node:util'
 import { describe, expect, it } from 'vitest'
+import { replaceReads } from '../src/replaceReads.js'
 import { answer, type Kind, kinds, reads, typed } from './support/readKinds.js'
 
 const { Unknown } = Schema
+
+describe('a computed record substituted for a read with no Schema', () => {
+  const substitute = (held: Node.Node, segments: string[], terminal: 'logical' | 'declared') => {
+    const read = Node.Path({
+      segments,
+      ast: Option.none(),
+      forms: { positions: [...segments.map(() => 'storage' as const), 'exact'], terminal },
+    })
+    return replaceReads(read, () =>
+      Option.some({
+        at: 1,
+        held,
+        computed: {
+          refuse: why => {
+            throw new Error(why)
+          },
+        },
+      }),
+    )
+  }
+
+  it('a logical read converts the supplied fields of a built record', () => {
+    const Box = Schema.Struct({ x: Unknown })
+    const built = Rec.make(Box, { x: Path.from(Box).x })
+    const env = { x: { v: Option.some(4) } }
+    expect(Expr.evaluate(built, env)).toEqual(env)
+    const converted = substitute(built.node, ['b'], 'logical')
+    expect(Expr.evaluate(Expr.fromNode(converted), env)).toEqual({ x: { v: 4 } })
+  })
+
+  it('a computed part needs a Schema for conversion or an exact read', () => {
+    const computed = Expr.opaque({}, () => ({ x: Option.some(4) }))
+    expect(() => substitute(computed.node, ['b', 'x'], 'logical')).toThrow(/converts a part/)
+    expect(() => substitute(computed.node, ['b', 'x'], 'declared')).toThrow(/takes a part/)
+  })
+})
 type Term = Expr.Expr<any, any>
 
 /** A door that puts the read of `a` where `second` reads `b`, run over a value of `a`. */

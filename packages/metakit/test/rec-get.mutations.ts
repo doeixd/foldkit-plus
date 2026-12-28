@@ -40,12 +40,12 @@ export default [
     tests,
   },
   {
-    name: 'Rec.getOpskips Path.readable Option unwrapping',
+    name: 'Rec.get leaves a declared Some wrapped',
     edits: [
       {
-        file: '../src/nodeText.ts',
-        find: `readValue(readable(value))`,
-        replace: `readValue(value)`,
+        file: '../src/placeReading.ts',
+        find: '? enter(option.held, insideOption(guide), shape)',
+        replace: '? stored',
       },
     ],
     tests,

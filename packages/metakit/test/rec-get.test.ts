@@ -79,7 +79,7 @@ describe('Rec.get concrete evaluation', () => {
 
   it('reads nested structs and propagates RecordSchemaKey for chained Rec.get', () => {
     const inner = Rec.get($.outer, r => r.pos)
-    expect(Option.isSome(Rec.schemaOf(inner))).toBe(true)
+    expect(Option.getOrThrow(Rec.schemaOf(inner))).toBe(Pos)
     const nestedRow = inner.pipe(Rec.get(p => p.row))
     expect(Result.getOrThrow(Expr.evalResult(nestedRow, sample))).toBe(3)
 

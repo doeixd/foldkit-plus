@@ -21,6 +21,12 @@ export default [
   {
     name: 'an argument outside its Schema is taken as within it',
     edits: [
+      // The call and the refusal check can each reject the same out-of-domain argument.
+      {
+        file: '../../metakit/src/sqlLowering.ts',
+        find: 'if (!foreignCallArgsWithin(op, args)) {',
+        replace: 'if (false) {',
+      },
       {
         file: '../../metakit/src/sqlRefusal.ts',
         find: 'if (ctx.total?.(op) !== true || !foreignArgsWithin(op, args)) {',

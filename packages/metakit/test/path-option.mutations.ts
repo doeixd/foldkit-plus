@@ -22,8 +22,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  const stored = option ? (value === null ? Option.none() : Option.some(value)) : value',
-        replace: '  const stored = value',
+        find: 'plan.value.writeHolds.hold(value, beforeOf(prevOpt), env)',
+        replace: 'option ? value : plan.value.writeHolds.hold(value, beforeOf(prevOpt), env)',
       },
     ],
     tests,
@@ -37,7 +37,7 @@ export default [
         replace: '    option: false,',
       },
     ],
-    tests,
+    tests: ['packages/metakit/test/k14-tree-rewrites.test.ts'],
   },
   {
     name: 'a composed path forgets that its inner Schema declares an Option',
@@ -65,7 +65,7 @@ export default [
         replace: '',
       },
     ],
-    tests,
+    tests: ['packages/metakit/test/k14-tree-rewrites.test.ts'],
   },
   {
     name: 'a write inside an Option is accepted',
@@ -83,11 +83,7 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: `  const existing = get(path, env)
-  if (Option.isSome(existing) && Object.is(existing.value, value)) {
-    return env
-  }
-`,
+        find: '  if (Option.isSome(previous) && Object.is(previous.value, held)) return env',
         replace: '',
       },
     ],

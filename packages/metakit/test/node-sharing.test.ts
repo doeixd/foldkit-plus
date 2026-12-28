@@ -82,13 +82,13 @@ const outcome = (node: Node.Node, env: unknown) => Expr.evalResult(wrap(node), e
 
 const Child = Schema.Struct({ id: Schema.String, n: Bounded })
 const Input = Schema.Struct({ by: Bounded })
-const Bump = Transition.make({
-  state: Child,
-  input: Input,
-  when: ({ state }) => Ord.gte(nest(state.n), 0),
-  apply: ({ state, input }) => [Transition.set(state.n, Num.add(state.n, input.by))],
-})
-const child = Machine.make({ state: Child, transitions: { Bump } })
+const bump = () =>
+  Transition.make({
+    state: Child,
+    input: Input,
+    when: ({ state }) => Ord.gte(nest(state.n), 0),
+    apply: ({ state, input }) => [Transition.set(state.n, Num.add(state.n, input.by))],
+  })
 
 describe('a rewrite of reads keeps sharing (#703)', () => {
   it('starts from a graph far smaller than its tree', () => {
@@ -109,6 +109,7 @@ describe('a rewrite of reads keeps sharing (#703)', () => {
   })
 
   it('Transition.lift moves a shared guard as one graph', () => {
+    const Bump = bump()
     const Outer = Schema.Struct({ child: Child })
     const guard = Transition.lift(Path.forSchema(Outer).child, Bump).when.node
     if (!Node.$is('If')(guard)) throw new Error('the lifted guard is a choice')
@@ -122,6 +123,8 @@ describe('a rewrite of reads keeps sharing (#703)', () => {
   })
 
   it('Machine.each moves a shared guard as one graph', () => {
+    const Bump = bump()
+    const child = Machine.make({ state: Child, transitions: { Bump } })
     const Items = Arr.keyed(Child, item => item.id)
     const List = Schema.Struct({ items: Items })
     const each = Machine.each(Path.forSchema(List).items, child).transitions.Bump
