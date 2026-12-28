@@ -33,10 +33,14 @@ const entries = Object.entries(manifestOf('metakit').exports ?? {}).flatMap(([en
 )
 
 let root = ''
+let mine: Terms
+let theirs: Terms
 beforeAll(async () => {
   root = scratchIn('metakit', 'copies-')
   await buildPublished('metakit', root)
   cpSync(join(root, 'dist'), join(root, 'second', 'dist'), { recursive: true })
+  mine = await termsOf(loadFrom(root))
+  theirs = await termsOf(loadFrom(join(root, 'second')))
 }, 120_000)
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
@@ -195,7 +199,6 @@ describe('every entry of the built package shares one record of what was made', 
 
   test.each(Object.keys(readers))('%s takes a term made through another entry', async entry => {
     const load = loadFrom(root)
-    const [mine, theirs] = [await termsOf(load), await termsOf(loadFrom(join(root, 'second')))]
     const read = readers[entry]!
     const reader = await load(entry)
     const answered = await answerOf(() => read(reader, mine))
