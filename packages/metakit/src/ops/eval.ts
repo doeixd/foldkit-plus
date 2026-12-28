@@ -80,26 +80,26 @@ export const applyCallOp = (
   op: Node.Op,
   values: ReadonlyArray<unknown>,
   args: ReadonlyArray<Node.Node>,
-  reads: Copying = reading(),
+  reads?: Copying,
 ): unknown => openedWhole(applyHeld(op, values, args, reads))
 
 /** The position a call of `list` at `index` names; none for an operator that takes no index. */
 const positionIn = ([list, index]: ReadonlyArray<unknown>): Position | undefined =>
   isList(list) && typeof index === 'number' ? { index: index + 0, length: list.length } : undefined
 
-/** `applyCallOp`, whose answer may still be a reading: for evaluation alone, which opens one before anything else sees it. */
+/** Only a traversal owns a snapshot. Direct callers supply evaluated operands. */
 const applyHeld = (
   op: Node.Op,
   values: ReadonlyArray<unknown>,
   args: ReadonlyArray<Node.Node>,
-  reads: Copying,
+  traversal?: Copying,
 ): unknown => {
   const { evaluateRows: withRows } = op as CallAwareOp
-  if (comparesWhole(op.id) && (isObject(values[0]) || isObject(values[1])))
+  if (traversal && comparesWhole(op.id) && (isObject(values[0]) || isObject(values[1])))
     return Node.apply(
       op,
       map(values, value => {
-        const copy = comparisonOf(value, reads)
+        const copy = comparisonOf(value, traversal)
         return isStop<unknown>(copy) ? unreadable(copy) : copy
       }),
     )
@@ -115,6 +115,7 @@ const applyHeld = (
     return Node.applying(op, [held, ...others], checked =>
       withRows(checked, row => given.element(row)),
     )
+  const reads = traversal ?? reading()
   const list = readsRows(op, args)
   return Node.applying(op, [openedWhole(given), ...others], checked =>
     list === undefined || readsMade(list, reads)

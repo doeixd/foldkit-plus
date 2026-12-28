@@ -739,6 +739,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '63',
         hash: '4a81b74b7dbb41473820e7dfceb7aa6eec6973795ccfb88cd55be0543d5dc8a7',
       },
+      {
+        version: '63',
+        hash: '4058056d758add529f97f419eca75f3e913a9db96bc69c125622c90485d4e859',
+        unchanged:
+          'Only direct operator application without an environment changes. Every expression traversal still supplies its snapshot.',
+      },
     ],
   },
   {
