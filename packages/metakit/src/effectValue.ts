@@ -33,12 +33,13 @@ import {
   apply,
   descriptorOf,
   drained,
+  hasOwn,
   objectProto,
   protoOf,
   setItems,
   setProto,
 } from './platform.js'
-import { optionTag, type OwnShape } from './plainOption.js'
+import type { OwnShape } from './plainOption.js'
 
 /** The descriptor a read of `key` finds: `value`'s own, or the nearest prototype's before `Object.prototype`. */
 export const found = (
@@ -75,6 +76,16 @@ const made =
   <A>(mark: string) =>
   (value: unknown): value is A =>
     byEffect(value) && found(protoOf(value), mark) !== undefined
+
+/** Whether a descriptor is an accessor, not a data property. */
+export const isAccessor = (descriptor: PropertyDescriptor | undefined): boolean =>
+  descriptor !== undefined && !hasOwn(descriptor, 'value')
+
+export const optionTag = (tag: PropertyDescriptor | undefined) => {
+  if (isAccessor(tag)) return 'accessor'
+  if (tag?.value === 'Some') return 'some'
+  return tag?.value === 'None' ? 'none' : undefined
+}
 
 const underOption = /* @__PURE__ */ made<Option.Option<unknown>>('~effect/Option')
 

@@ -296,6 +296,12 @@ describe.each(kinds)('a %s node', (_, make, parts) => {
   it.each(placesIn(parts).map(place => [place.join('.'), place] as const))(
     'refuses at %s what does not belong there, or holds its own copy',
     (_name, place) => {
+      // The names of terminals and position forms are disjoint.
+      if (place[0] === 'forms' && (place[1] === 'terminal' || place.length === 3)) {
+        const { positions, terminal } = read.forms
+        const other = place[1] === 'terminal' ? positions[0] : terminal
+        expect(() => construct(putAt(parts, place, other))).toThrow(/a read plan/)
+      }
       const found = Object.entries({ ...foreign, ...elsewhere }).flatMap(([name, wrong]) => {
         called = []
         const given = putAt(parts, place, wrong())

@@ -59,13 +59,13 @@ export default [
     'an option of no known tag is a Some',
     "return tag?.value === 'None' ? 'none' : undefined",
     "return tag?.value === 'None' ? 'none' : 'some'",
-    '../src/plainOption.ts',
+    '../src/effectValue.ts',
   ),
   mutation(
     'an option of no known tag is a None',
     "return tag?.value === 'None' ? 'none' : undefined",
     "return 'none'",
-    '../src/plainOption.ts',
+    '../src/effectValue.ts',
   ),
   mutation(
     'Path.child reads an AST it has not asked about',
@@ -193,9 +193,9 @@ export default [
   ),
   mutation(
     'any value is one of the names',
-    "names.includes(part) ? part : wrong(at, names.join(' or '), part)",
-    'part ?? names[0] ?? wrong(at, names[0]!, part)',
-    '../src/nodeParts.ts',
+    'some(HELD_READS, each => each === part)',
+    "typeof part === 'string'",
+    '../src/readPlanTaken.ts',
   ),
   mutation(
     'any value is an AST',

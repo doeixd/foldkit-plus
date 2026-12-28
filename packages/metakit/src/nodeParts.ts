@@ -27,11 +27,6 @@ export const text: Take<string> = (part, at) =>
 export const running = <F>(part: F, at: string): F =>
   typeof part === 'function' ? part : wrong(at, 'a function', part)
 
-export const oneOf =
-  <A extends string>(...names: ReadonlyArray<A>): Take<A> =>
-  (part, at) =>
-    names.includes(part) ? part : wrong(at, names.join(' or '), part)
-
 /** The item a list holds itself at `each`; a hole is refused, not filled by what the list inherits. */
 export const own = <P extends ReadonlyArray<unknown>, K extends number>(
   part: P,

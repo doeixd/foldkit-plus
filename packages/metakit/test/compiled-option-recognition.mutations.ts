@@ -24,9 +24,9 @@ export default [
     edits: [
       {
         file: option,
-        find: "import { effectOptionTag, found } from './effectValue.js'",
+        find: "import { effectOptionTag, found, isAccessor } from './effectValue.js'",
         replace:
-          "import { effectOptionTag, found } from './effectValue.js'\nimport { jsonOption } from './plainOption.js'",
+          "import { effectOptionTag, found, isAccessor } from './effectValue.js'\nimport { jsonOption } from './plainOption.js'",
       },
       {
         file: option,

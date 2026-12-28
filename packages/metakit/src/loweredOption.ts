@@ -23,11 +23,10 @@ import {
 } from './platform.js'
 import { UNDECLARED_OPTION } from './portable.js'
 import type { HeldRead } from './nodeTree.js'
-import { effectOptionTag, found } from './effectValue.js'
+import { effectOptionTag, found, isAccessor } from './effectValue.js'
 import {
   ACCESSOR,
   directShape,
-  isAccessor,
   NONE,
   type OptionRead,
   type OwnShape,

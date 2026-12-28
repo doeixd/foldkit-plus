@@ -51,11 +51,7 @@ const asks = [
 type Ask = (typeof asks)[number]
 
 /** The modules that recognise an `Option` by its tag: the census does not count their tag tests. */
-const tagKernel: ReadonlySet<string> = new Set([
-  'loweredOption.ts',
-  'plainOption.ts',
-  'effectOptions.ts',
-])
+const tagKernel: ReadonlySet<string> = new Set(['effectValue.ts', 'effectOptions.ts'])
 
 interface Exception {
   readonly kind: 'held value' | 'key omitted' | 'null node' | 'undefined node' | 'tag literal'

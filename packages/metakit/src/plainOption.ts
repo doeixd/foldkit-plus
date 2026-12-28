@@ -4,7 +4,8 @@
  * a lowered page and a shared module read the same rule. Read by descriptors,
  * so a getter never runs.
  */
-import { descriptorOf, hasOwn, objectProto, ownKeys, protoOf } from './platform.js'
+import { isAccessor, optionTag } from './effectValue.js'
+import { descriptorOf, objectProto, ownKeys, protoOf } from './platform.js'
 
 /** The same view of an object's own properties for recognition and for reading. */
 export interface OwnShape {
@@ -29,16 +30,6 @@ export type PlainOption =
 export const NONE: OptionRead = { read: 'none' }
 /** An Option read as an accessor. */
 export const ACCESSOR: OptionRead = { read: 'accessor' }
-
-/** Whether a descriptor is an accessor, not a data property. */
-export const isAccessor = (descriptor: PropertyDescriptor | undefined): boolean =>
-  descriptor !== undefined && !hasOwn(descriptor, 'value')
-
-export const optionTag = (tag: PropertyDescriptor | undefined) => {
-  if (isAccessor(tag)) return 'accessor'
-  if (tag?.value === 'Some') return 'some'
-  return tag?.value === 'None' ? 'none' : undefined
-}
 
 /** A plain object whose own keys are `_tag` and, for a `Some`, `value`, with `_id: 'Option'` beside them where `withId`. */
 const tagged = (value: unknown, withId: boolean, shape: OwnShape): OptionRead | undefined => {

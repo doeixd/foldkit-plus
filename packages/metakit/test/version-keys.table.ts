@@ -771,6 +771,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '65',
         hash: 'a1ad259f120198e382d72b3b357aace8ff133345d4e68f35b6c8c2abb8e3094b',
       },
+      {
+        version: '65',
+        hash: '20171db68a8fbdb7ceb8681610727d1f5193b45e5e55e2de9bc68d28353f90c3',
+        unchanged:
+          'The same tag and accessor checks now live beside the Effect prototype check. The journal and Remote can recognize an Option without loading its plain record reader. The removed nodeParts.oneOf had no callers since takeRead took over plan validation.',
+      },
     ],
   },
   {
