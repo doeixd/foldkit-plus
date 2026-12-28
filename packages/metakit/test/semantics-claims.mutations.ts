@@ -51,9 +51,9 @@ export default [
   ),
   edit(
     'a path leaves negative zero unchanged',
-    'nodeText.ts',
-    '  if (value === undefined) return null\n  if (Object.is(value, -0)) return 0',
-    '  if (value === undefined) return null',
+    'logicalWalk.ts',
+    'return same(value, -0) ? 0 : value',
+    'return value',
   ),
   edit(
     'a Match permits a case label containing a NUL',
