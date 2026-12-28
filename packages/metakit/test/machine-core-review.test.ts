@@ -1340,6 +1340,29 @@ describe('H9: Machine.records accepts every record Transition.step emits', () =>
     expect(Schema.is(Machine.records(EmitOptKey))(stepped.emitted[0])).toBe(true)
   })
 
+  it('keeps the absence of a field read from a required record', () => {
+    const emit = Transition.make({
+      state: Schema.Struct({ row: Schema.Struct({ n: Schema.optionalKey(Schema.Int) }) }),
+      input: Schema.Struct({}),
+      apply: () => [],
+      emits: ({ state }) => [
+        Transition.emit('Opt', {
+          next: Num.add(
+            Rec.get(state.row, row => row.n),
+            1,
+          ),
+        }),
+      ],
+    })
+    const accepts = Schema.is(Machine.records(emit))
+    for (const row of [{}, { n: 2 }]) {
+      const { emitted } = Result.getOrThrow(Transition.step(emit, { row }, {}))
+      expect(emitted).toEqual([{ _tag: 'Opt', next: row.n === undefined ? null : 3 }])
+      expect(accepts(emitted[0])).toBe(true)
+    }
+    expect(accepts({ _tag: 'Opt', next: '3' })).toBe(false)
+  })
+
   it('handles two conditional emits sharing the same tag', () => {
     const EmitDupTag = Transition.make({
       state: RecState,
