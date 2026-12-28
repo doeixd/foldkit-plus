@@ -17,6 +17,17 @@ const bundleSchema = '../src/bundleSchema.ts'
 
 export default [
   {
+    name: 'the receiver ignores absence introduced by an operator',
+    edits: [
+      {
+        file: result,
+        find: 'if (!admitsNull && mayBeNull(term)) return false',
+        replace: 'if (!admitsNull && Node.$is("Path")(term) && mayBeNull(term)) return false',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'H1: recordCallFits refuses null for a key that may be left out',
     edits: [
       {

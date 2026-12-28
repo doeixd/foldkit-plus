@@ -78,9 +78,7 @@ const roundTrip = async <S extends Schema.Top, R extends Schema.Top>(
     expect(Schema.is(schema)(env)).toBe(true)
     const answer = Expr.evalResult(decoded, env)
     expect(outcome(answer)).toEqual(outcome(Expr.evalResult(expr, env)))
-    if (Result.isSuccess(answer) && answer.success !== null && result.ast._tag !== 'Unknown') {
-      expect(Schema.is(result)(answer.success)).toBe(true)
-    }
+    if (Result.isSuccess(answer)) expect(Schema.is(result)(answer.success)).toBe(true)
     count(shape)
   }
 }

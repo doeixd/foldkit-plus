@@ -2193,6 +2193,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The same list edits preserve an element type in ops/arr.ts. loweredScreen.ts traverses array items through listRows in the same order, under the same screens.',
       },
+      {
+        version: '+prove@35 1',
+        hash: 'a668d3b64af5fc3ab0b73f0850e6ae50f199bc280f075f668039c2e4555dd1b8',
+        unchanged:
+          'Only artifactDecode.ts imports artifactResult.ts. The receiver now checks result claims with mayGiveNull. Neither the checker nor the solver decodes artifacts to prove a term.',
+      },
     ],
   },
   {

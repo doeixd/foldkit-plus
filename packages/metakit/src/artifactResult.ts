@@ -12,13 +12,13 @@ import {
   acceptsAny,
   hasOuterWrapperCheck,
   listMembers,
-  makeMayBeNull,
   patchPreservesElement,
   recordCallFits,
   withReads,
 } from './artifactResultChecks.js'
 import { mayHold, nullWriteOf, takenForms } from './mayHold.js'
 import * as Node from './node.js'
+import { mayGiveNull, placeOfAst } from './ops/mayGive.js'
 import { astFitsTarget, nodeFitsTarget } from './passes/shapeKind.js'
 import { optionInner, readerAst } from './path.js'
 import { keyedListOf } from './pathSchema.js'
@@ -145,7 +145,8 @@ const makeProof = (readOf: (path: Node.PathNode) => Option.Option<SchemaAST.AST>
   >()
   const readMemo = new Map<Node.Node, Node.Node>()
   const listInfoMemo = new Map<Node.Node, ProvenList>()
-  const mayBeNull = makeMayBeNull(readOf)
+  // As in Relation.any's result type, the caller supplies the registered relation's rows.
+  const mayBeNull = mayGiveNull({ place: path => placeOfAst(readOf(path)), relatedGiven: true })
 
   const targetAdmitsNull = (into: SchemaAST.AST, allowNull: boolean): boolean =>
     allowNull || valueFits(null, into) === true

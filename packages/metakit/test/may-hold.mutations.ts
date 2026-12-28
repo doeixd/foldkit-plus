@@ -144,9 +144,9 @@ export default [
   ),
   mutation(
     'an artifact takes a read to give no null unless its Schema declares one',
-    'artifactResultChecks.ts',
-    'onSome: ast => mayHold(ast).noValue,',
-    'onSome: ast => absenceOf(ast).declaresAbsence,',
+    'artifactResult.ts',
+    'place: path => placeOfAst(readOf(path))',
+    'place: path => ({ ast: readOf(path), mayBeNull: Option.exists(readOf(path), ast => absenceOf(ast).declaresAbsence) })',
   ),
   mutation(
     'a proof kept under an earlier evaluator is believed',

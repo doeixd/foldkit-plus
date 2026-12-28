@@ -5,7 +5,7 @@
  */
 import { Cause, Effect, Exit, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Num, Ord, Path, Rec, Sets, Transition } from '../src/index.js'
+import { Arr, Eq, Expr, Num, Opt, Ord, Path, Rec, Sets, Transition } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { tableHashes } from '../src/artifactEntry.js'
 import * as Build from '../src/build.js'
@@ -19,6 +19,63 @@ const failOf = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.f
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
 
 const safeIntProfile = Language.safeIntK3
+
+describe('result claims include absence produced inside an operator', () => {
+  const env = { row: Schema.Struct({ d: Schema.Int, x: Schema.NullOr(Schema.Int) }) }
+  const schema = Schema.Struct(env)
+  const { row } = Path.from(schema)
+  const remainder = (r: typeof row) => Num.rem(7, r.d, { onZero: 'null' })
+  const missing = { row: { d: 0, x: null } }
+  const present = { row: { d: 2, x: 5 } }
+
+  it.each([
+    ['membership', (r: typeof row) => Eq.among(r.d, [2, null]), Schema.Boolean, true],
+    [
+      'division',
+      (r: typeof row) => Num.div(7, r.d, { rounding: 'floor', onZero: 'null' }),
+      Schema.Number,
+      3,
+    ],
+    ['remainder', remainder, Schema.Int, 1],
+    ['nested remainder', (r: typeof row) => Num.add(remainder(r), 1), Schema.Number, 2],
+    [
+      'projection',
+      (r: typeof row) =>
+        Num.add(
+          Rec.get(r, f => f.x),
+          1,
+        ),
+      Schema.Number,
+      6,
+    ],
+  ] as const)('%s requires a nullable result on both routes', async (_, make, result, expected) => {
+    const root = await run(Artifact.encodeExpr(make(row)))
+    const term = Expr.in(env, (p): Expr.Expr<typeof schema.Type, boolean | number | null> =>
+      make(p.row),
+    )
+    const slices = await run(Artifact.encodeExpr(term))
+    const error = { _tag: 'ArtifactDecodeError', phase: 'type' }
+    expect(await failOf(Artifact.decodeForSchema(root, { schema, result }))).toMatchObject(error)
+    expect(await failOf(Artifact.decodeExpr(slices, { env, result }))).toMatchObject(error)
+    const nullable = Schema.NullOr(result)
+    for (const term of [
+      await run(Artifact.decodeForSchema(root, { schema, result: nullable })),
+      await run(Artifact.decodeExpr(slices, { env, result: nullable })),
+    ]) {
+      expect(Expr.evaluate(term, missing)).toBeNull()
+      expect(Expr.evaluate(term, present)).toBe(expected)
+    }
+  })
+
+  it('a refusal or a fallback keeps the result non-nullable', async () => {
+    for (const term of [Num.rem(7, row.d), Opt.getOrElse(remainder(row), 9)]) {
+      const wire = await run(Artifact.encodeExpr(term))
+      const decoded = await run(Artifact.decodeForSchema(wire, { schema, result: Schema.Int }))
+      expect(Expr.evalResult(decoded, missing)).toEqual(Expr.evalResult(term, missing))
+      expect(Expr.evaluate(decoded, present)).toBe(1)
+    }
+  })
+})
 
 // ---------------------------------------------------------------------------
 // H1 + H2 + H3 + H4 + M5: Hold plans, recordFits, OptionBeside, Key.by
