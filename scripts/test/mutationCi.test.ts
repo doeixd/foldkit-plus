@@ -164,6 +164,12 @@ describe('dealing', () => {
     ['packages/metakit/test/kept-laws.test.ts', 8, 568],
     ['packages/metakit/test/conformance.test.ts', 10, 908],
     ['packages/metakit/test/transition-conformance.test.ts', 14, 1007],
+    ['packages/metakit/test/transition-conformance.test.ts', 7, 792],
+    ['packages/metakit/test/item3-soundness.test.ts', 16, 1304],
+    ['packages/metakit/test/loadable-vite.test.ts', 16, 512],
+    ['packages/metakit/test/option-takers.test.ts', 3, 102],
+    ['packages/metakit/test/place-before.test.ts', 12, 208],
+    ['packages/metakit/test/secret-lookalikes.test.ts', 12, 167],
   ] as const)(
     'reserves the measured runner time for %s, including each baseline',
     (file, count, seconds) => {

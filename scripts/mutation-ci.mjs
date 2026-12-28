@@ -59,7 +59,12 @@ const measured = new Map([
   ['packages/remote-drizzle/test/columnUse.test.ts', 90],
   ['packages/metakit/test/kept-laws.test.ts', 75],
   ['packages/metakit/test/conformance.test.ts', 90],
-  ['packages/metakit/test/transition-conformance.test.ts', 90],
+  ['packages/metakit/test/transition-conformance.test.ts', 100],
+  ['packages/metakit/test/item3-soundness.test.ts', 90],
+  ['packages/metakit/test/loadable-vite.test.ts', 32],
+  ['packages/metakit/test/option-takers.test.ts', 26],
+  ['packages/metakit/test/place-before.test.ts', 16],
+  ['packages/metakit/test/secret-lookalikes.test.ts', 13],
 ])
 
 const secondsFor = test => {
