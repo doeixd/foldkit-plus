@@ -770,11 +770,22 @@ describe('two readers whose answers move', () => {
     )
     const wire = await run(Artifact.encodeExpr(expr))
     const decode = (...relations: ReadonlyArray<ReturnType<typeof lines>>) =>
-      run(Effect.result(Artifact.decodeExpr(wire, { env: Env, result: Schema.Boolean, relations })))
+      run(
+        Effect.result(
+          Artifact.decodeExpr(wire, { env: Env, result: Schema.NullOr(Schema.Boolean), relations }),
+        ),
+      )
     const Other = lines(Schema.Struct({ id: Schema.String }), Schema.Finite)
     const Regrouped = lines(Schema.Struct({ id: Grouped }), Schema.Int)
     const Mine = lines(Schema.Struct({ id: Id }), Schema.Int)
     const decoded = Result.getOrThrow(await decode(Other, Regrouped, Mine))
+    expect(Expr.evaluate(decoded, { state: { n: 0 } })).toBeNull()
+    const strict = await run(
+      Effect.flip(
+        Artifact.decodeExpr(wire, { env: Env, result: Schema.Boolean, relations: [Mine] }),
+      ),
+    )
+    expect(strict).toMatchObject({ _tag: 'ArtifactDecodeError', phase: 'type' })
     // Rows sit under the relation they were given for: the answer says which one was chosen.
     const under = (relation: typeof Mine, qty: number) => ({
       state: { n: 0, order: Relation.withRows({ id: 'o1' }, relation, [{ orderId: 'o1', qty }]) },

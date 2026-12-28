@@ -83,6 +83,15 @@ export const givenFields = (node: Node.Node): Option.Option<FieldNodes> =>
     fields.slice(0, isRecordMade(node) ? node.args.length - 1 : 0),
   )
 
+/** The term supplied for a constructed field, using the evaluator's text identity. */
+export const givenField = (node: Node.Node, name: PropertyKey): Option.Option<Node.Node> => {
+  if (typeof name !== 'string') return Option.none()
+  const key = Node.wellFormed(name)
+  return Option.flatMap(givenFields(node), fields =>
+    Option.fromUndefinedOr(fields.find(([own]) => Node.wellFormed(own) === key)?.[1]),
+  )
+}
+
 /** The record of `fields`, where each is made of literals alone. */
 const literalRecord = (fields: FieldNodes): Option.Option<unknown> =>
   Option.map(

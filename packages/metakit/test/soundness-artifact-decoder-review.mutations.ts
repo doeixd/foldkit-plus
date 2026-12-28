@@ -17,6 +17,39 @@ const bundleSchema = '../src/bundleSchema.ts'
 
 export default [
   {
+    name: 'a projected field of a constructed record always needs a nullable result',
+    edits: [
+      {
+        file: '../src/ops/mayGive.ts',
+        find: 'if (Option.isSome(field)) return mayBeNull(field.value)',
+        replace: 'if (Option.isSome(field)) return true',
+      },
+    ],
+    tests: [...tests, 'packages/metakit/test/cross-fixture-structured.test.ts'],
+  },
+  {
+    name: 'a supplied field of a constructed record always gives a value',
+    edits: [
+      {
+        file: '../src/ops/mayGive.ts',
+        find: 'if (Option.isSome(field)) return mayBeNull(field.value)',
+        replace: 'if (Option.isSome(field)) return false',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an omitted field of a constructed record always gives a value',
+    edits: [
+      {
+        file: '../src/ops/mayGive.ts',
+        find: 'return mayBeNull(record) || placeOfAst(placeOf(call)).mayBeNull',
+        replace: 'return mayBeNull(record)',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the receiver ignores absence introduced by an operator',
     edits: [
       {

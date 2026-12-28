@@ -71,7 +71,7 @@ export default [
   of(
     'a field read alone is asked as a part of its record',
     'ops/pickedFrom.ts',
-    'onSome: ([, value]) => [[place, value]],',
+    'onSome: value => [[place, value]],',
     'onSome: () => [[recordAt(name, place), from]],',
   ),
   of(

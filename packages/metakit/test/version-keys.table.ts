@@ -719,6 +719,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '61',
         hash: 'c5b0e33aa52c796e4e6630c336c65fc61769b7dc911fdd9f4ded75040aa463a3',
       },
+      {
+        version: '61',
+        hash: 'c936726afbc30337f98e9cb7a1fd9e18fa8530ceca49935172721538ef68b5b1',
+        unchanged:
+          'The constructed field lookup changes which result claims and writes pass definition checks. Evaluation and partial evaluation still read the same field list and operands.',
+      },
     ],
   },
   {
@@ -6420,6 +6426,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '0b77e63915ab80c1247b3e2f00aa7ba2aef799d323c2bc7d5a8afcf168c7b26b',
         unchanged:
           'listCall asks preservesKey for the same three edits. The transition hashes in c7-golden and c4-hashes stay the same.',
+      },
+      {
+        version: '7 2',
+        hash: '0c946e2b65dcc2330ea1b29fe4256017011ba18d691272ba57cd865e9decd9ed',
+        unchanged:
+          'Only a lookup on the supplied fields was added to recordFields. Neither the field list nor its encoding changed.',
       },
     ],
   },

@@ -19,7 +19,7 @@ import { originOf } from '../passes/origin.js'
 import { movesAsHeld } from '../placeGuide.js'
 import { fieldPlace, inOption } from '../placeParts.js'
 import { readTextOf } from '../readText.js'
-import { givenFields } from '../recordFields.js'
+import { givenField, givenFields } from '../recordFields.js'
 import { flatUnion } from '../schemaUnion.js'
 import { setElementOf } from '../setElement.js'
 import { isObject } from '../stateCopyMarks.js'
@@ -99,9 +99,7 @@ const givenFor = (node: Node.Node, name: PropertyKey): Option.Option<Node.Node> 
       ? // cast: a key the record was just found to hold
         Option.some(Node.Lit({ value: node.value[name as keyof typeof node.value] }))
       : Option.none()
-  return Option.flatMap(givenFields(node), fields =>
-    Option.map(Option.fromUndefinedOr(fields.find(([own]) => own === name)), ([, value]) => value),
-  )
+  return givenField(node, name)
 }
 
 /** Whether a term may give null, which a field that holds nothing in another way is not to be given. */
@@ -391,24 +389,19 @@ const passed = (
     reads !== undefined && declaresNothing(inOption(place))
       ? (part: Node.Node, to: SchemaAST.AST) => refusePart(part, to, at)
       : reads
+  const visit = (to: Option.Option<SchemaAST.AST>, part: Node.Node): void => {
+    if (Option.isSome(to)) passed(to.value, part, known, at, leaf)
+  }
   const items = itemsOf(node)
   if (Option.isSome(items) && items.value.length > 0) {
     items.value.forEach((item, index) =>
-      Option.map(
+      visit(
         under(() => itemPlace(place, items.value.length, index)),
-        type => passed(type, item, known, at, leaf),
+        item,
       ),
     )
     return
   }
-  const element = (each: Node.Node): void =>
-    Option.match(
-      under(() => elementAstOfArray(place, undefined)),
-      {
-        onNone: () => {},
-        onSome: type => passed(type, each, known, at, leaf),
-      },
-    )
   if (Node.$is('If')(node)) {
     inside(node.then)
     inside(node.otherwise)
@@ -425,16 +418,20 @@ const passed = (
     if (op.id === 'value.as' && reads !== undefined) return inside(args[0]!)
     if (op.id === 'arr.append' && args.length === 2) {
       inside(args[0]!)
-      return element(args[1]!)
+      return visit(
+        under(() => elementAstOfArray(place, undefined)),
+        args[1]!,
+      )
     }
     if (op.id === 'rec.make') {
-      const [names, ...values] = args
-      if (names === undefined || !Node.$is('Lit')(names) || !Array.isArray(names.value)) return
-      names.value.forEach((name, index) => {
-        const field = under(() => fieldPlace(Option.some(place), String(name)))
-        const value = values[index]
-        if (Option.isSome(field) && value !== undefined) passed(field.value, value, known, at, leaf)
-      })
+      const fields = givenFields(node)
+      if (Option.isSome(fields)) {
+        for (const [name, value] of fields.value)
+          visit(
+            under(() => fieldPlace(Option.some(place), name)),
+            value,
+          )
+      }
       return
     }
   }

@@ -8,7 +8,7 @@ import { declaresNothing } from '../declaresNothing.js'
 import * as Node from '../node.js'
 import { readerAst } from '../pathSchema.js'
 import { fieldPlace, inOption } from '../placeParts.js'
-import { givenFields } from '../recordFields.js'
+import { givenField } from '../recordFields.js'
 import { flatUnion } from '../schemaUnion.js'
 import { elementAstOfArray } from './termAst.js'
 
@@ -48,13 +48,10 @@ export const pickedFrom = (
       case 'rec.get': {
         if (by === undefined || !Node.$is('Lit')(by) || typeof by.value !== 'string') return []
         const name = by.value
-        const given = Option.flatMap(givenFields(from), fields =>
-          Option.fromUndefinedOr(fields.find(([own]) => own === name)),
-        )
         // The field of a record made here is the term it was given: read alone, it is no part of the record.
-        return Option.match(given, {
+        return Option.match(givenField(from, name), {
           onNone: () => [[recordAt(name, place), from]],
-          onSome: ([, value]) => [[place, value]],
+          onSome: value => [[place, value]],
         })
       }
       default:

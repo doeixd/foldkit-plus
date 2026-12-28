@@ -10,6 +10,11 @@ const inFile =
   })
 
 export default [
+  inFile('ops/mayGive.ts')([
+    'a related fold assumes its owner is present',
+    'places.relatedGiven !== true || mayBeNull(of)',
+    'places.relatedGiven !== true',
+  ]),
   ...(
     [
       [

@@ -27,6 +27,12 @@ describe('result claims include absence produced inside an operator', () => {
   const remainder = (r: typeof row) => Num.rem(7, r.d, { onZero: 'null' })
   const missing = { row: { d: 0, x: null } }
   const present = { row: { d: 2, x: 5 } }
+  const Box = Schema.Struct({
+    d: Schema.Int,
+    x: Schema.NullOr(Schema.Int),
+    absent: Schema.optionalKey(Schema.Int),
+  })
+  const box = (r: typeof row) => Rec.make(Box, { d: r.d, x: r.x })
 
   it.each([
     ['membership', (r: typeof row) => Eq.among(r.d, [2, null]), Schema.Boolean, true],
@@ -38,6 +44,16 @@ describe('result claims include absence produced inside an operator', () => {
     ],
     ['remainder', remainder, Schema.Int, 1],
     ['nested remainder', (r: typeof row) => Num.add(remainder(r), 1), Schema.Number, 2],
+    [
+      'constructed projection',
+      (r: typeof row) =>
+        Num.add(
+          Rec.get(box(r), f => f.x),
+          1,
+        ),
+      Schema.Number,
+      6,
+    ],
     [
       'projection',
       (r: typeof row) =>
@@ -74,6 +90,32 @@ describe('result claims include absence produced inside an operator', () => {
       expect(Expr.evalResult(decoded, missing)).toEqual(Expr.evalResult(term, missing))
       expect(Expr.evaluate(decoded, present)).toBe(1)
     }
+  })
+
+  it('a constructed field has its own nullability beside an omitted field', async () => {
+    const record = box(row)
+    const read = Num.add(
+      Rec.get(record, f => f.d),
+      1,
+    )
+    const wire = await run(Artifact.encodeExpr(read))
+    const decoded = await run(Artifact.decodeForSchema(wire, { schema, result: Schema.Number }))
+    expect(Expr.evaluate(decoded, missing)).toBe(1)
+    const omitted = await run(
+      Artifact.encodeExpr(
+        Num.add(
+          Rec.get(record, f => f.absent),
+          1,
+        ),
+      ),
+    )
+    expect(
+      await failOf(Artifact.decodeForSchema(omitted, { schema, result: Schema.Number })),
+    ).toMatchObject({ phase: 'type' })
+    const nullable = await run(
+      Artifact.decodeForSchema(omitted, { schema, result: Schema.NullOr(Schema.Number) }),
+    )
+    expect(Expr.evaluate(nullable, present)).toBeNull()
   })
 })
 

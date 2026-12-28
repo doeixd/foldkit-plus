@@ -10,6 +10,7 @@ import { membersDroppingChecks } from '../absenceShape.js'
 import { mayHold } from '../mayHold.js'
 import * as Node from '../node.js'
 import { fieldPlace } from '../placeParts.js'
+import { givenField } from '../recordFields.js'
 
 /** What a reader knows of the place a path reads: whether a read of it may give null, and its Schema where it has one. */
 interface PlaceKnown {
@@ -17,7 +18,7 @@ interface PlaceKnown {
   readonly ast: Option.Option<SchemaAST.AST>
 }
 
-/** What a reader knows of the places a term reads, and, where a `Match` tells it more, inside one of its arms. */
+/** What a reader knows of the places a term reads. */
 interface PlacesKnown {
   readonly place: (path: Node.PathNode) => PlaceKnown
   /**
@@ -25,7 +26,6 @@ interface PlacesKnown {
    * its siblings take it; a row given none reads null (`docs/semantics.md`, "Related rows").
    */
   readonly relatedGiven?: true
-  readonly inArm?: (match: Node.Match, label: string) => PlacesKnown
 }
 
 /** What is known of a place whose value has the Schema `ast`. */
@@ -56,7 +56,6 @@ const isNone = (value: unknown): boolean => value === null || value === undefine
 export const mayGiveNull = (places: PlacesKnown): ((node: Node.Node) => boolean) => {
   const known = places.place
   const answers = new Map<Node.Node, boolean>()
-
   /** Whether an element of the list `node` gives may be null. */
   const elementMayBeNull = (node: Node.Node): boolean =>
     Node.$match(node, {
@@ -116,8 +115,14 @@ export const mayGiveNull = (places: PlacesKnown): ((node: Node.Node) => boolean)
         return args.some(mayBeNull)
       case 'ifEveryOperand':
         return args.every(mayBeNull)
-      case 'field':
-        return mayBeNull(args[0]!) || placeOfAst(placeOf(call)).mayBeNull
+      case 'field': {
+        const [record, name] = args
+        if (!record || !name || !Node.$is('Lit')(name) || typeof name.value !== 'string')
+          return true
+        const field = givenField(record, name.value)
+        if (Option.isSome(field)) return mayBeNull(field.value)
+        return mayBeNull(record) || placeOfAst(placeOf(call)).mayBeNull
+      }
     }
     if ('orZeroUnlessRefused' in rule) {
       const policy = args[rule.orZeroUnlessRefused]
@@ -139,9 +144,6 @@ export const mayGiveNull = (places: PlacesKnown): ((node: Node.Node) => boolean)
     (fold.givesNull === 'asOperation' &&
       (op?.result === undefined || mayHold(op.result.ast).noValue))
 
-  const armMayBeNull = (match: Node.Match, label: string, arm: Node.Node): boolean =>
-    places.inArm === undefined ? mayBeNull(arm) : mayGiveNull(places.inArm(match, label))(arm)
-
   const mayBeNull = (node: Node.Node): boolean => {
     const answered = answers.get(node)
     if (answered !== undefined) return answered
@@ -152,7 +154,7 @@ export const mayGiveNull = (places: PlacesKnown): ((node: Node.Node) => boolean)
       // A null condition gives null; a `Match` with no other arm gives null for a null it is on.
       If: ({ cond, then, otherwise }) => [cond, then, otherwise].some(mayBeNull),
       Match: match =>
-        match.cases.some(([label, arm]) => armMayBeNull(match, label, arm)) ||
+        match.cases.some(([, arm]) => mayBeNull(arm)) ||
         Option.match(match.otherwise, { onNone: () => mayBeNull(match.on), onSome: mayBeNull }),
       Opaque: () => true,
       Rows: rowsMayBeNull,
