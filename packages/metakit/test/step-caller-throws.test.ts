@@ -227,6 +227,16 @@ describe('a state no Schema binds at the root', () => {
     expect(verdictOf(() => Transition.step(Under, root(1.5), {}))).toMatchObject({ _tag: 'State' })
   })
 
+  it('checking for an Option on the way never runs an inherited tag getter', () => {
+    class Root {
+      readonly c = { n: 1 }
+      get _tag(): never {
+        throw new Error('inherited tag')
+      }
+    }
+    expect(Result.getOrThrow(Transition.step(AtC, new Root(), {})).state.c).toEqual({ n: 2 })
+  })
+
   it('what evaluation opens as an Option on the way is opened here too, or neither opens it', () => {
     const Under = Transition.lift(Path.of<{ readonly a: { readonly b: Held } }>().a.b, Same)
     // Data that spells the key Effect's `Option.isOption` asks for.

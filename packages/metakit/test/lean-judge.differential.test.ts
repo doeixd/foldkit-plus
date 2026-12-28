@@ -261,6 +261,24 @@ describe('the lean judge answers as partial evaluation leaves it', () => {
     }
   })
 
+  it('keeps the list read when only an unvisited row refuses', () => {
+    const list = Node.Path({ segments: ['xs'], ast: Option.some(Schema.Array(Schema.Unknown).ast) })
+    const unreadable = {
+      get x(): number {
+        throw new Error('no reader runs an accessor')
+      },
+    }
+    const env = { xs: [1, unreadable] }
+    for (const node of [
+      call('arr.count', list),
+      call('arr.isEmpty', list),
+      call('arr.at', list, lit(0)),
+    ]) {
+      agree(node, env)
+      expect(settleNode(node, env)).toMatchObject({ _tag: 'Open', reads: Option.some([['xs']]) })
+    }
+  })
+
   it('over an element picked from a list by a position not known', () => {
     const n = Node.Path({ segments: ['n'], ast: Option.some(Schema.NullOr(Schema.Int).ast) })
     const picked = (list: Node.Node) => Node.Call({ op: coreOps['arr.at'], args: [list, n] })

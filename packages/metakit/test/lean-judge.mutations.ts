@@ -115,7 +115,7 @@ export default [
     'return paths',
   ),
   mutation(
-    'a list operand written through its Schema is taken by its value, as residualize does not (5b3de98f6)',
+    'a list operand refused for one row is taken by its refusal instead of kept',
     '(isKeptGiven && index === 0) ||',
     '',
   ),
