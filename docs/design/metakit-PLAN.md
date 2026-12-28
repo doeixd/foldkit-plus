@@ -311,6 +311,7 @@ The state column was brought up to date on 2026-12-21, and W0's and W12's lines 
 The coordinator alone writes this plan, `reviews.md`, the W12 index, the inventory's review column and the changelog. Every RFC or suggestion issue is owed a Fable review before anything is built from it (the maintainer, 2026-12-07).
 
 - **Soundness work §7 does not place.** Row 271's build (with W12 item 70 (e)); row 274 H's two steps, the exhaustive mode and then `proven` as the default (item 70 (g)); `#769`, `#770`, `#786`, `#854`, `#857` and `#858`, all open.
+- **Storage contracts and migration graphs (design only).** [The note](./metakit-storage-contracts-DESIGN.md) extends W12 item 11's built migration values with contract versions, a migration graph across branches and roots, refs, plans, policies and an apply protocol for W7 roots, W6 targets and W9 views. It is written beside §7; no surface or code starts before step 6.
 - **Reviews owed:** [`reviews.md`](./metakit/reviews.md), "Owed". They run beside the sequence and write only under `probes/`.
 - **Documents (W8):** the guides and the skill reference checked against their done-whens. The release waits for W10.
 - **Stage 2 design (W7):** step 1's owed reading, the pinned baselines, and a record that the third design review's H1 to H5 are closed. Notes and probes only.

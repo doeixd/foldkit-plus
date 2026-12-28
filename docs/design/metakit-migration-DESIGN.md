@@ -9,6 +9,8 @@ This note is the design for **W12 item 11** (`docs/design/metakit/workstreams/W1
 
 **Reviews.** An independent adversarial design and security review ([`design-security-review-item11-2026-12-15.md`](./metakit/probes/design-security-review-item11-2026-12-15.md), 2026-12-15) returned Request Changes with 7 High, 6 Medium, and 3 Low findings (H1–H7, M1–M6, L1–L3). Every finding has been incorporated into this revision. Nothing here is built yet. Source references are against `packages/metakit/src/` at HEAD.
 
+**Follow-on design (2026-12-28).** This note defines the migration value and its pure readers. How those values are versioned into contract states, composed into a graph across branches and storage spaces, planned from a store's signature to a ref, policy-checked and applied through a verified ledger is designed in [`metakit-storage-contracts-DESIGN.md`](./metakit-storage-contracts-DESIGN.md). The boundary in §1 stands: DDL execution, signatures, ledgers and refs stay host-side.
+
 ---
 
 ## 1. Ownership decision: MetaKit vs. Entity
