@@ -80,7 +80,13 @@ const keyed = through({
   'or itself': value => Opt.getOrElse(value, s.keyed),
 })
 
+const fromInput = Transition.make({
+  ...of,
+  apply: ({ state, input }) => [Transition.set(state.row, input.row)],
+})
+
 const kept = [
+  { name: 'the same row passed through input', step: fromInput },
   ...through<Path.Read<typeof State.Type.row>>({ chosen, refused }).map(([name, f]) => ({
     name: `a record: ${name}`,
     step: Transition.make({ ...of, apply: at => [Transition.set(at.state.row, f(s.row))] }),
@@ -209,13 +215,7 @@ describe('a value read from the place it is written to leaves the state it was g
 
 describe('a value built afresh is a change, however equal', () => {
   it.each([
-    {
-      name: 'a record from the input',
-      step: Transition.make({
-        ...of,
-        apply: ({ state, input }) => [Transition.set(state.row, input.row)],
-      }),
-    },
+    { name: 'a distinct equal record from the input', step: fromInput },
     {
       name: 'a list of the rows it holds',
       step: Transition.make({
@@ -226,10 +226,11 @@ describe('a value built afresh is a change, however equal', () => {
       }),
     },
   ])('$name', ({ step }) => {
-    const next = Result.getOrThrow(Transition.step(step, state, given)).state
+    const fresh = { ...given, row: { ...x } }
+    const next = Result.getOrThrow(Transition.step(step, state, fresh)).state
     expect(next).not.toBe(state)
     expect(next).toStrictEqual(state)
-    const page = Compile.transition(step)(state, given)
+    const page = Compile.transition(step)(state, fresh)
     if (!page.ok) throw page.why
     expect(page.state).not.toBe(state)
   })

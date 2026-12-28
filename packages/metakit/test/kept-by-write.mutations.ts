@@ -6,6 +6,12 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 export default [
   edit(
+    'a row shared with input is copied again when checking state',
+    'transitionStep.ts',
+    'admitting(transition.keeps.written.value.copy, state, frame)',
+    'admitting(transition.keeps.written.value.copy, state)',
+  ),
+  edit(
     'an Option written again is a new one',
     'loweredHold.ts',
     'if (inner !== NothingStood && objectIs(inner, kept)) return before',
