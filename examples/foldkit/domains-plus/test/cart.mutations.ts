@@ -9,7 +9,7 @@ export default [
     name: 'a domain added twice is in the cart twice',
     edits: [
       {
-        file: '../src/client/app.ts',
+        file: '../src/client/machine.ts',
         find: 'Array.some(model.cart, held => held.name === domain.name)',
         replace: 'false',
       },
@@ -17,13 +17,14 @@ export default [
     tests,
   },
   {
-    name: 'a name posted without a price read is added as whatever was read of it',
+    name: 'a name posted without a price read is added at a default price',
     edits: [
       {
-        file: '../src/client/app.ts',
-        find: 'makeDomainsMachine(Model, (model, name) =>\n  Array.findFirst(shown(Data.get(Quote, name).read(model)), DomainCase.guards.Available),',
+        // An Unconfirmed row cannot pass the cart Schema. A made-up quote can.
+        file: '../src/client/machine.ts',
+        find: 'return Option.match(readAvailableQuote(model, name), {',
         replace:
-          'makeDomainsMachine(Model, (model, name) =>\n  Array.findFirst(shown(Data.get(Quote, name).read(model)), () => true),',
+          "return Option.match(Option.orElse(readAvailableQuote(model, name), () => Option.some(DomainCase.Available({ name, tld: name.split('.').at(-1), price: 0, renewalPrice: 0, years: 1, isPremium: false }))), {",
       },
     ],
     tests,
@@ -31,7 +32,11 @@ export default [
   {
     name: 'removing from the cart leaves focus on a button that is gone',
     edits: [
-      { file: '../src/client/app.ts', find: 'commands: [FocusCartCloseButton()],', replace: '' },
+      {
+        file: '../src/client/machine.ts',
+        find: "emits: () => [Transition.emit('FocusCartCloseButton', {})],",
+        replace: '',
+      },
     ],
     tests,
   },
@@ -40,8 +45,8 @@ export default [
     edits: [
       {
         file: '../src/client/app.ts',
-        find: 'sheetMessageStep(model, message, cartSheet, FocusCartButton)',
-        replace: 'sheetMessageStep(model, message, cartSheet, FocusSearchInput)',
+        find: 'return closed ? [...cmds, FocusCartButton()] : cmds',
+        replace: 'return cmds',
       },
     ],
     tests,

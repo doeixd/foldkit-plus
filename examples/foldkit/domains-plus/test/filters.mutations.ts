@@ -36,9 +36,9 @@ export default [
     name: 'the TLD sheet opens on the last search',
     edits: [
       {
-        file: '../src/client/app.ts',
-        find: "tldSheetStep(modifyFields(model, { tldSearchQuery: () => '' }), Sheet.open(model.tldSheet))",
-        replace: 'tldSheetStep(model, Sheet.open(model.tldSheet))',
+        file: '../src/client/machine.ts',
+        find: "tldSearchQuery: () => '',",
+        replace: '',
       },
     ],
     tests,
@@ -59,8 +59,8 @@ export default [
     edits: [
       {
         file: '../src/client/app.ts',
-        find: 'sheetMessageStep(model, message, filtersSheet, FocusFiltersButton)',
-        replace: 'sheetMessageStep(model, message, filtersSheet, FocusSearchInput)',
+        find: 'return closed ? [...cmds, FocusFiltersButton()] : cmds',
+        replace: 'return cmds',
       },
     ],
     tests,
