@@ -259,9 +259,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   'loweredObservedTable.ts': {
     isEffectOption: heldValue(3, 'tells the form of the Option a recorded write is replayed over'),
   },
-  'loweredOption.ts': {
-    isEffectOption: heldValue(1, 'reads what an Option holds, on a page that has no Effect'),
-  },
   'nodeText.ts': {
     isEffectOption: heldValue(1, 'walks held values for text, NUL and unordered numbers'),
   },

@@ -9,8 +9,8 @@ const one = (name: string, file: string, find: string, replace: string) => ({
 export default [
   one(
     'a reader takes a record that spells the key for an Option it reads',
-    'loweredOption.ts',
-    'if (!isEffectOption(value)) return undefined',
+    'effectValue.ts',
+    'if (!underOption(value)) return undefined',
     "if (!('~effect/Option' in Object(value))) return undefined",
   ),
   one(

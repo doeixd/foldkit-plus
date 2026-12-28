@@ -38,7 +38,7 @@ import {
   setItems,
   setProto,
 } from './platform.js'
-import type { OwnShape } from './plainOption.js'
+import { optionTag, type OwnShape } from './plainOption.js'
 
 /** The descriptor a read of `key` finds: `value`'s own, or the nearest prototype's before `Object.prototype`. */
 export const found = (
@@ -76,7 +76,23 @@ const made =
   (value: unknown): value is A =>
     byEffect(value) && found(protoOf(value), mark) !== undefined
 
-export const isEffectOption = /* @__PURE__ */ made<Option.Option<unknown>>('~effect/Option')
+const underOption = /* @__PURE__ */ made<Option.Option<unknown>>('~effect/Option')
+
+/** A prototype alone lets Option.map and Option.isSome disagree on a shadowing tag. */
+export const effectOptionTag = (
+  value: object,
+  descriptorAt: OwnShape['descriptor'] = descriptorOf,
+) => {
+  if (!underOption(value)) return undefined
+  return optionTag(found(value, '_tag', descriptorAt))
+}
+
+export const isEffectOption = (value: unknown): value is Option.Option<unknown> => {
+  if (typeof value !== 'object' || value === null) return false
+  const tag = effectOptionTag(value)
+  return tag === 'some' || tag === 'none'
+}
+
 export const isEffectRedacted = /* @__PURE__ */ made<Redacted.Redacted<unknown>>('~effect/Redacted')
 export const isEffectDecimal = /* @__PURE__ */ made<BigDecimal.BigDecimal>('~effect/BigDecimal')
 export const isEffectDuration = /* @__PURE__ */ made<Duration.Duration>('~effect/Duration')

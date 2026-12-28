@@ -5,7 +5,6 @@
  * is read by descriptors, so a getter never runs and a proxy's `get` and `has`
  * traps are never asked.
  */
-import type { Option } from 'effect'
 import {
   create,
   dataOf,
@@ -24,7 +23,7 @@ import {
 } from './platform.js'
 import { UNDECLARED_OPTION } from './portable.js'
 import type { HeldRead } from './nodeTree.js'
-import { found, isEffectOption } from './effectValue.js'
+import { effectOptionTag, found } from './effectValue.js'
 import {
   ACCESSOR,
   directShape,
@@ -35,29 +34,12 @@ import {
   plainOption,
 } from './plainOption.js'
 
-export const asEffectOption = (value: unknown): Option.Option<unknown> | undefined => {
-  if (!isEffectOption(value)) return undefined
-  return value
-}
-
-/**
- * An Effect `Option`, whatever other own keys it has: a `Some` or a `None`, by
- * its `_tag`; undefined for a value Effect did not make one, a record that
- * spells its type id and an object of another tag under Effect's prototype
- * among them. Effect's own `Option.map` takes that last one for a `Some`.
- */
 export const effectOption = (value: unknown, shape = directShape): OptionRead | undefined => {
-  const option = asEffectOption(value)
-  return option === undefined ? undefined : readEffectOption(option, shape)
-}
-
-export const readEffectOption = (
-  value: Option.Option<unknown>,
-  shape: OwnShape,
-): OptionRead | undefined => {
-  const tag = found(value, '_tag', shape.descriptor)
-  if (isAccessor(tag)) return ACCESSOR
-  if (tag?.value !== 'Some') return tag?.value === 'None' ? NONE : undefined
+  if (typeof value !== 'object' || value === null) return undefined
+  const tag = effectOptionTag(value, shape.descriptor)
+  if (tag === undefined) return undefined
+  if (tag === 'accessor') return ACCESSOR
+  if (tag === 'none') return NONE
   const held = found(value, 'value', shape.descriptor)
   return isAccessor(held) ? ACCESSOR : { read: 'some', held: held?.value }
 }
@@ -80,8 +62,8 @@ export const optionOf = (value: unknown, shape = directShape): OptionRead | unde
  * refuses its own first, so one still there is nobody's. It is asked where a field is found too: a
  * record may declare `value`, and an Option may be given keys of its own.
  */
-export const stepsIntoOption = (owner: object): boolean =>
-  protoOf(owner) !== objectProto && asEffectOption(owner) !== undefined
+export const stepsIntoOption = (owner: object, shape = directShape): boolean =>
+  protoOf(owner) !== objectProto && effectOptionTag(owner, shape.descriptor) !== undefined
 
 /** Host and page share the read of a place, including which absence it holds.
  * The host returns a refusal while a page throws its own refusal.

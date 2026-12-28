@@ -34,6 +34,12 @@ export const ACCESSOR: OptionRead = { read: 'accessor' }
 export const isAccessor = (descriptor: PropertyDescriptor | undefined): boolean =>
   descriptor !== undefined && !hasOwn(descriptor, 'value')
 
+export const optionTag = (tag: PropertyDescriptor | undefined) => {
+  if (isAccessor(tag)) return 'accessor'
+  if (tag?.value === 'Some') return 'some'
+  return tag?.value === 'None' ? 'none' : undefined
+}
+
 /** A plain object whose own keys are `_tag` and, for a `Some`, `value`, with `_id: 'Option'` beside them where `withId`. */
 const tagged = (value: unknown, withId: boolean, shape: OwnShape): OptionRead | undefined => {
   if (typeof value !== 'object' || value === null) return undefined
@@ -43,11 +49,11 @@ const tagged = (value: unknown, withId: boolean, shape: OwnShape): OptionRead | 
     const id = shape.descriptor(value, '_id')
     if (id === undefined || isAccessor(id) || id.value !== 'Option') return undefined
   }
-  const tag = shape.descriptor(value, '_tag')
-  if (tag === undefined || isAccessor(tag)) return undefined
+  const tag = optionTag(shape.descriptor(value, '_tag'))
+  if (tag === undefined || tag === 'accessor') return undefined
   const keys = shape.ownKeys(value).length - (withId ? 1 : 0)
-  if (tag.value === 'None') return keys === 1 ? NONE : undefined
-  const held = tag.value === 'Some' && keys === 2 ? shape.descriptor(value, 'value') : undefined
+  if (tag === 'none') return keys === 1 ? NONE : undefined
+  const held = keys === 2 ? shape.descriptor(value, 'value') : undefined
   if (held === undefined) return undefined
   return isAccessor(held) ? ACCESSOR : { read: 'some', held: held.value }
 }

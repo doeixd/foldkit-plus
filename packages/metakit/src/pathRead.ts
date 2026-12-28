@@ -35,9 +35,9 @@ export const unreadable = (stop: Stop<unknown>): Node.Refusal =>
   })
 
 /** The refusal of a step from `owner`, where `owner` is an Option no Schema declares (`stepsIntoOption`). */
-export const undeclaredStep = (owner: object): Node.Refusal | undefined => {
+export const undeclaredStep = (owner: object, reads?: Copying): Node.Refusal | undefined => {
   try {
-    return stepsIntoOption(owner)
+    return stepsIntoOption(owner, reads?.reads?.shape)
       ? new Node.Refusal({ reason: 'unsupported', at: 'path', detail: UNDECLARED_OPTION })
       : undefined
   } catch {
@@ -141,7 +141,7 @@ const stepTo = (
   }
   if (value === null || value === undefined) return null
   if (typeof value !== 'object') return MISSING
-  const refused = undeclaredStep(value)
+  const refused = undeclaredStep(value, reads)
   if (refused !== undefined) return refused
   if (reads === undefined) {
     try {

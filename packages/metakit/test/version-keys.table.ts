@@ -767,6 +767,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Each checked root reads the first snapshot of shared objects. Plain values read identically, and opaque callbacks observing identity have no stored evaluation evidence.',
       },
+      {
+        version: '65',
+        hash: 'a1ad259f120198e382d72b3b357aace8ff133345d4e68f35b6c8c2abb8e3094b',
+      },
     ],
   },
   {
@@ -2289,6 +2293,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The proof domain compares logical values. Cross-root identity is observable in opaque callbacks, which have no reusable proofs. Making readOwn private in loweredObservedTable changes no call.',
       },
+      {
+        version: '+prove@35 1',
+        hash: 'fea8d6882cee29386416ca0f9a54b99e60ed81f0b5c7b0e5e5f7d42bd561e364',
+        unchanged:
+          'The partial reader reuses the tag descriptor at a path step. The solver encodes no proxy traps, and proof keys include evaluation version 65.',
+      },
     ],
   },
   {
@@ -3214,6 +3224,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,15,2,11,2 metakit/lowered@35 metakit/lowered-structured@5 11',
         hash: 'a419bdbb309cfa812fa543f0dcb6730a49b4decfd87b81f08a4c0273632a6b80',
+      },
+      {
+        version: '2,15,2,11,2 metakit/lowered@36 metakit/lowered-structured@5 11',
+        hash: '3e22355266085db2060c0eb822fad308e498b6ca215986d323246f57da9b9fee',
       },
     ],
   },

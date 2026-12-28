@@ -147,8 +147,8 @@ export default [
     edits: [
       {
         file: plainOption,
-        find: `  if (tag.value === 'None') return keys === 1 ? NONE : undefined`,
-        replace: `  if (tag.value === 'None') return NONE`,
+        find: `  if (tag === 'none') return keys === 1 ? NONE : undefined`,
+        replace: `  if (tag === 'none') return NONE`,
       },
     ],
     tests,

@@ -52,10 +52,15 @@ export default [
   one(
     'evaluation steps into it',
     'pathRead.ts',
-    '  const refused = undeclaredStep(value)',
+    '  const refused = undeclaredStep(value, reads)',
     '  const refused = undefined',
   ),
-  one('a page steps into it', 'loweredCopy.ts', 'stepsIntoOption(held)', 'false'),
+  one(
+    'a page steps into it',
+    'loweredCopy.ts',
+    'stepsIntoOption(held, state.reads?.shape)',
+    'false',
+  ),
   one(
     'the judge takes a record nothing describes for one partly known, equal to itself',
     'ops/heldWhole.ts',
@@ -69,5 +74,5 @@ export default [
     'false',
     'place-guide-data',
   ),
-  one('the judge steps into it', 'ops/partial.ts', 'undeclaredStep(current)', 'undefined'),
+  one('the judge steps into it', 'ops/partial.ts', 'undeclaredStep(current, reads)', 'undefined'),
 ]

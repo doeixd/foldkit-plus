@@ -71,7 +71,7 @@ export const lookupPartial = (
       continue
     }
     if (current === undefined || typeof current !== 'object') return Option.none()
-    const refused = undeclaredStep(current)
+    const refused = undeclaredStep(current, reads)
     if (refused !== undefined) return Option.some(refused)
     const next = ownAt(current, segment, reads)
     if (Node.isRefusal(next)) return Option.some(next)

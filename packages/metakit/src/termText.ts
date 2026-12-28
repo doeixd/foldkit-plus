@@ -1,4 +1,4 @@
-import { asEffectOption, readEffectOption, someLike } from './loweredOption.js'
+import { effectOption, someLike } from './loweredOption.js'
 import { isPart, isTable, tableRows, termRebuild } from './loweredTable.js'
 import { directShape, type OwnShape } from './plainOption.js'
 import {
@@ -83,12 +83,11 @@ export const termText = (
       const next = at === undefined ? visit(rows) : membersOf(rows, at.each())
       return next !== rows && isArray(next) ? termRebuild(part, next) : part
     }
-    const held = asEffectOption(part)
-    if (held !== undefined) {
-      const option = readEffectOption(held, shape)
-      if (option?.read !== 'some') return part
+    const option = effectOption(part, shape)
+    if (option !== undefined) {
+      if (option.read !== 'some') return part
       const next = visit(option.held, at?.inside())
-      return same(next, option.held) ? part : someLike(held, next)
+      return same(next, option.held) ? part : someLike(part, next)
     }
     const proto: object | null = protoOf(part)
     if (proto === setProto) {

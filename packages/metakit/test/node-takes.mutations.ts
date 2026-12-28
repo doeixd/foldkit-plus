@@ -57,15 +57,15 @@ export default [
   ),
   mutation(
     'an option of no known tag is a Some',
-    "return tag?.value === 'None' ? NONE : undefined",
-    "return tag?.value === 'None' ? NONE : { read: 'some', held: found(value, 'value')?.value }",
-    '../src/loweredOption.ts',
+    "return tag?.value === 'None' ? 'none' : undefined",
+    "return tag?.value === 'None' ? 'none' : 'some'",
+    '../src/plainOption.ts',
   ),
   mutation(
     'an option of no known tag is a None',
-    "return tag?.value === 'None' ? NONE : undefined",
-    'return NONE',
-    '../src/loweredOption.ts',
+    "return tag?.value === 'None' ? 'none' : undefined",
+    "return 'none'",
+    '../src/plainOption.ts',
   ),
   mutation(
     'Path.child reads an AST it has not asked about',

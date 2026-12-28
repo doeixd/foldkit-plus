@@ -412,7 +412,8 @@ export const reads = (env: unknown): EnvReads => {
       const held = walked(from)
       if (!isObject(held)) return null
       if (isTable(held)) return at(held, key)
-      if (stepsIntoOption(held)) throw new Refusal('unsupported', 'path', UNDECLARED_OPTION)
+      if (stepsIntoOption(held, state.reads?.shape))
+        throw new Refusal('unsupported', 'path', UNDECLARED_OPTION)
       const value = field(held, key)
       return value === undefined ? null : walked(value)
     },

@@ -13,8 +13,8 @@ export default [
     edits: [
       {
         file: option,
-        find: "  if (tag?.value !== 'Some') return tag?.value === 'None' ? NONE : undefined",
-        replace: "  if (tag?.value !== 'Some' || Reflect.ownKeys(value).length !== 1) return NONE",
+        find: "  if (tag === 'none') return NONE",
+        replace: "  if (tag === 'none' || Reflect.ownKeys(value).length !== 1) return NONE",
       },
     ],
     tests,
@@ -24,9 +24,9 @@ export default [
     edits: [
       {
         file: option,
-        find: "import { found, isEffectOption } from './effectValue.js'",
+        find: "import { effectOptionTag, found } from './effectValue.js'",
         replace:
-          "import { found, isEffectOption } from './effectValue.js'\nimport { jsonOption } from './plainOption.js'",
+          "import { effectOptionTag, found } from './effectValue.js'\nimport { jsonOption } from './plainOption.js'",
       },
       {
         file: option,
