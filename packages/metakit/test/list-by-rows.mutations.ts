@@ -105,8 +105,8 @@ export default [
   change(
     'a row a step appends is taken as already stored',
     'ops/eval.ts',
-    'opaque, byRows && i === 0',
-    'opaque, byRows',
+    'reads, byRows && i === 0',
+    'reads, byRows',
   ),
   change(
     'a list looked at by position is walked whole',

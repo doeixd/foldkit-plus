@@ -36,14 +36,14 @@ export default [
   edit(
     'permit a stored opaque callback inside a conditional',
     evaluate,
-    'evalRead(taken.arm, env, foreign, reads, opaque, edit)',
+    'evalRead(taken.arm, env, foreign, reads, edit)',
     "evalAs('state', taken.arm, env, foreign, reads)",
   ),
   edit(
     'let Match choose a stored list operand in the interpreter',
     evaluate,
-    'evalRead(taken.arm, env, foreign, reads, opaque) : taken.value',
-    'evalRead(taken.arm, env, foreign, reads, opaque, true) : taken.value',
+    'evalRead(taken.arm, env, foreign, reads) : taken.value',
+    'evalRead(taken.arm, env, foreign, reads, true) : taken.value',
   ),
   edit(
     'let Match choose a stored list operand on the page',

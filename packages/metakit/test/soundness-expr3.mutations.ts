@@ -116,7 +116,7 @@ export default [
   mutation(
     'H10: a reader takes the answer of an Opaque as it is given',
     'node.ts',
-    "toLogicalValue(run(held, foreign, evaluate), 'opaque')",
+    "toLogicalValue(run(held, foreign, evaluate), 'opaque', { originals })",
     'run(held, foreign, evaluate) ?? null',
   ),
 

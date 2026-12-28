@@ -169,7 +169,7 @@ export default [
   edit(
     'node: Opaque skips logical ingress',
     '../src/node.ts',
-    "toLogicalValue(run(held, foreign, evaluate), 'opaque')",
+    "toLogicalValue(run(held, foreign, evaluate), 'opaque', { originals })",
     'run(held, foreign, evaluate)',
   ),
   edit(

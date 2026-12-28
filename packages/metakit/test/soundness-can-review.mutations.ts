@@ -101,9 +101,9 @@ export default [
   {
     ...edit(
       'Confirm-H2-opaque-eval: evalResult hands an Opaque the live environment',
-      'exprRead.ts',
-      "evalNode(expr.node, env, foreign.value, reading(), 'view')",
-      'evalNode(expr.node, env, foreign.value, reading())',
+      'ops/eval.ts',
+      'Opaque: node => runOpaque(node, env, foreign, reads),',
+      'Opaque: node => node.run(env, foreign, () => null),',
     ),
     tests: [...tests, 'packages/metakit/test/soundness-opaque-view.test.ts'],
   },

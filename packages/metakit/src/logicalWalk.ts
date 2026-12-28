@@ -9,6 +9,8 @@ import {
 import { arrayLayout, BAD_LENGTH, INCONSISTENT_INDEX } from './arrayLayout.js'
 import type { OwnShape } from './plainOption.js'
 import { shapeOnce } from './copyWalk.js'
+import type { viewOriginals } from './handedOver.js'
+import { views } from './stateCopyMarks.js'
 import { effectOption, someLike } from './loweredOption.js'
 import { plainOption } from './plainOption.js'
 import {
@@ -79,6 +81,8 @@ export interface LogicalIngressOptions {
   readonly leaves?: (() => void) | undefined
   /** The walk that already checked these properties, where conversion follows a path read. */
   readonly shape?: OwnShape | undefined
+  /** Stable originals of views returned by this opaque call. */
+  readonly originals?: ReturnType<typeof viewOriginals>
 }
 
 /** Share the walk while preserving each caller's private refusal identity. */
@@ -205,7 +209,7 @@ export const logicalReader = <R>(
     const entry = guide === undefined ? undefined : entryOf(guide)
     const length = layout === undefined ? undefined : () => layout.length
     // An instance is read as the record of its fields.
-    let changed = !list && proto !== null && proto !== objectProto
+    let changed = views.has(value) || (!list && proto !== null && proto !== objectProto)
     for (let k = 0; k < keys.length; k++) {
       const key = keys[k]!
       if (list && key === 'length') continue
@@ -377,22 +381,27 @@ export const logicalReader = <R>(
     inside: boolean,
   ): unknown => {
     if (typeof value !== 'object' || value === null) return scalar(value, at, options, guide)
-    if (isRefusal(value)) return value
-    if (ancestors.has(value)) return unsupported(at, 'a value that holds itself')
-    ancestors.add(value)
-    try {
-      return objectOf(
-        value,
-        at,
-        (held, child) => normalizeInner(held, at, options, ancestors, child, shape, true),
-        shape,
-        guide,
-        options.leaves,
-        inside,
-      )
-    } finally {
-      ancestors.delete(value)
+    const normalize = (value: object) => {
+      if (isRefusal(value)) return value
+      if (ancestors.has(value)) return unsupported(at, 'a value that holds itself')
+      ancestors.add(value)
+      try {
+        return objectOf(
+          value,
+          at,
+          (held, child) => normalizeInner(held, at, options, ancestors, child, shape, true),
+          shape,
+          guide,
+          options.leaves,
+          inside,
+        )
+      } finally {
+        ancestors.delete(value)
+      }
     }
+    return options.originals === undefined
+      ? normalize(value)
+      : options.originals.read(value, normalize)
   }
 
   /**

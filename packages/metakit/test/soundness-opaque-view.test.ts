@@ -65,6 +65,30 @@ describe('an opaque guard sees the frozen data of the step', () => {
   })
   type State = typeof State.Type
 
+  const cloneable = (ns: State['ns']) => {
+    try {
+      return structuredClone(ns)[0] === 1
+    } catch (error) {
+      if (error instanceof Error && error.name === 'DataCloneError') return false
+      throw error
+    }
+  }
+
+  it('materializes a repeated view once without reading the caller again', () => {
+    const read = Expr.in({ state: State }, ({ state }) =>
+      Expr.opaque({ reads: [state.ns] }, env => ({ a: env.state.ns, b: env.state.ns })),
+    )
+    let reads = 0
+    const ns = flipping([1], [2], () => reads++)
+    const answer = Expr.evaluate(read, { state: { ns, item: { n: 2 } } })
+    expect(structuredClone(answer)).toEqual({ a: [1], b: [1] })
+    expect(answer.a).toBe(answer.b)
+    expect(reads).toBe(2)
+    const normalized = Expr.evaluate(read, { state: { ns: [-0], item: { n: 2 } } })
+    expect(normalized.a).toEqual([0])
+    expect(normalized.a).toBe(normalized.b)
+  })
+
   it('keeps the guard view out of writes and emissions', () => {
     const T = Transition.make({
       state: State,
@@ -89,7 +113,15 @@ describe('an opaque guard sees the frozen data of the step', () => {
         ),
       ],
     })
-    const after = Result.getOrThrow(Transition.step(T, { ns: [1], item: { n: 2 } }, {}))
+    const seed = Transition.make({
+      state: State,
+      input: none,
+      apply: ({ state }) => [Transition.set(state.item.n, 2)],
+    })
+    const before = Result.getOrThrow(Transition.step(seed, { ns: [1], item: { n: 1 } }, {})).state
+    const after = Result.getOrThrow(Transition.step(T, before, {}))
+    expect(after.state).toBe(before)
+    expect(after.emitted[0]!.ns).toBe(before.ns)
     expect(after.emitted).toEqual([{ _tag: 'Seen', ns: [1] }])
     expect(views.has(after.state.ns)).toBe(false)
     expect(views.has(after.emitted[0]!.ns)).toBe(false)
@@ -111,6 +143,36 @@ describe('an opaque guard sees the frozen data of the step', () => {
     expect(Result.isSuccess(Transition.step(T, state, {}))).toBe(true)
   })
 
+  it('returns only unchanged parts of a previous step by identity', () => {
+    const Dated = Schema.Struct({ row: Schema.Struct({ at: Schema.Date }), n: Schema.Int })
+    const seed = Transition.make({
+      state: Dated,
+      input: none,
+      apply: ({ state }) => [Transition.set(state.n, 1)],
+    })
+    const first = Result.getOrThrow(
+      Transition.step(seed, { row: { at: new Date(4) }, n: 0 }, {}),
+    ).state
+    const setTime = Transition.make({
+      state: Dated,
+      input: Schema.Struct({ time: Schema.Int }),
+      apply: ({ state, input }) => [
+        Transition.set(
+          state.row,
+          Expr.opaque({ reads: [state.row.at, input.time] }, env => {
+            env.state.row.at.setTime(env.input.time)
+            return env.state.row
+          }),
+        ),
+      ],
+    })
+    const write = (time: number) =>
+      Result.getOrThrow(Transition.step(setTime, first, { time })).state
+    expect(write(4)).toBe(first)
+    expect(write(8).row.at.getTime()).toBe(8)
+    expect(first.row.at.getTime()).toBe(4)
+  })
+
   it('keeps one view within a lifted guard nested under an operator', () => {
     const Child = Transition.make({
       state: State,
@@ -122,6 +184,7 @@ describe('an opaque guard sees the frozen data of the step', () => {
             const descriptor = Object.getOwnPropertyDescriptor(value, 'ns')
             return (
               descriptor?.value === value.ns &&
+              !cloneable(value.ns) &&
               Reflect.preventExtensions(value.ns) &&
               Object.getOwnPropertyDescriptor(value, 'ns')?.value === value.ns
             )
@@ -137,6 +200,8 @@ describe('an opaque guard sees the frozen data of the step', () => {
   })
 
   it.each([
+    ['clone a list', ({ ns }: State) => cloneable(ns), false],
+    ['detect a view by cloning', ({ ns }: State) => !cloneable(ns), true],
     ['frozen list', ({ ns }: State) => Object.isFrozen(ns), true],
     ['extensible list', ({ ns }: State) => Object.isExtensible(ns), false],
     ['prevent extensions', ({ ns }: State) => Reflect.preventExtensions(ns), true],

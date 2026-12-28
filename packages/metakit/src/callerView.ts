@@ -16,7 +16,8 @@
  * throws: absence is never made up for it.
  */
 import { Option } from 'effect'
-import { type Copying, fieldOnce, isStop, settled, Stop } from './copyWalk.js'
+import { type Copying, fieldOnce, isStop, Stop } from './copyWalk.js'
+import { viewOriginals } from './handedOver.js'
 import { isPart, PARTIAL_LIST } from './loweredTable.js'
 import { effectOption } from './loweredOption.js'
 import {
@@ -40,6 +41,8 @@ import { views } from './stateCopyMarks.js'
 /** The views one call was handed, and what reading them has met. */
 interface Session {
   readonly made: Facts<object, object>
+  /** Unchanged parts of a previous step, looked up as the answer is read. */
+  readonly originals: ReturnType<typeof viewOriginals>
   /** The copying of the parts this call may change. */
   readonly state: Copying
   /** The first part the call could not read. */
@@ -105,14 +108,15 @@ const readingOf = (value: object, walk: Copying, session: Session): Read => {
 
 const viewOf = (value: unknown, walk: Copying, session: Session): unknown => {
   if (isPart(value)) return refuse(session, PARTIAL_LIST)
-  // What can never change is its own view.
-  if (typeof value !== 'object' || value === null || settled(value)) return value
+  // Even a deeply frozen list is distinguishable from its view by structuredClone.
+  if (typeof value !== 'object' || value === null) return value
   const known = session.made.get(value)
   if (known !== undefined) return known
   const part = (held: unknown): unknown => viewOf(held, walk, session)
   const made = <A extends object>(view: A): A => {
     session.made.set(value, view)
     session.made.set(view, view)
+    session.originals.set(view, value)
     views.add(view)
     return view
   }
@@ -205,16 +209,17 @@ const viewOf = (value: unknown, walk: Copying, session: Session): unknown => {
 export const throughView = <A>(
   value: unknown,
   walk: Copying,
-  read: (view: unknown) => A,
+  read: (view: unknown, originals: ReturnType<typeof viewOriginals>) => A,
 ): A | Stop<unknown> => {
   const session: Session = {
     made: facts(),
+    originals: viewOriginals(),
     state: apart(),
     refused: Option.none(),
     instance: false,
   }
   try {
-    const made = read(viewOf(value, walk, session))
+    const made = read(viewOf(value, walk, session), session.originals)
     return Option.getOrElse(session.refused, () => made)
   } catch (error) {
     if (Option.isSome(session.refused)) return session.refused.value

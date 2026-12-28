@@ -46,7 +46,7 @@ export default [
   change(
     'a delegated callback reads the caller again',
     'interpreterPrepare',
-    "evalNode(node, env, foreign, reads, 'view')",
-    "evalNode(node, env, foreign, reading(), 'view')",
+    'evalNode(node, env, foreign, reads)',
+    'evalNode(node, env, foreign, reading())',
   ),
 ]

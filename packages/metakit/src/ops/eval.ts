@@ -14,7 +14,7 @@ import * as Node from '../node.js'
 import { argumentOf } from './foreignArgument.js'
 import { askNode } from '../nodeTree.js'
 import { givenTable } from '../optionReads.js'
-import { literalGives, toLogicalValue } from '../logicalDomain.js'
+import { literalGives } from '../logicalDomain.js'
 import {
   enterHeld,
   enterRead,
@@ -126,25 +126,16 @@ const applyHeld = (
 
 export { EVALUATION_VERSION } from '../evaluationVersion.js'
 
-/** A step already holds its environment. A deciding reader needs a view over the caller's. */
-type OpaqueRead = 'held' | 'view'
-
 /** Only an opaque term carries a view. Its nested terms share this traversal. */
 export const runOpaque = (
   node: Node.Opaque,
   env: unknown,
   foreign: Authentic<Node.ForeignImplementations>,
   reads: Copying,
-  opaque: OpaqueRead = 'view',
 ): unknown => {
   if (node.gives.kind === 'state') return storedState(node)
-  if (opaque === 'held')
-    return toLogicalValue(
-      node.run(env, foreign, (body, at) => openedWhole(evalRead(body, at, foreign, reads))),
-      'opaque',
-    )
   const answer = node.gives.view(node.run, env, foreign, reads, (body, at) =>
-    evalNode(body, at, foreign, reads, 'view'),
+    evalNode(body, at, foreign, reads),
   )
   return isStop<unknown>(answer) ? unreadable(answer) : answer
 }
@@ -155,19 +146,18 @@ export const runOpaque = (
  * The caller's `env` is read once (rule of the deciding readers): each own
  * property on a path by its descriptor, so an accessor is refused unrun, and
  * each value a path ends at off a copy made once (`reading`). An `Opaque`
- * term's function reads `env` itself, or what `opaque` gives it.
+ * term's function sees that same traversal through its view.
  */
 export const evalNode = (
   node: Node.Node,
   env: unknown,
   foreign: Node.ForeignImplementations = EMPTY_FOREIGN,
   reads: Copying = reading(),
-  opaque: OpaqueRead = 'held',
 ): unknown => {
   const asked = askNode(node)
   if (Node.isRefusal(asked)) return asked
   const table = givenTable(foreign)
-  return Node.isRefusal(table) ? table : openedWhole(evalRead(asked, env, table, reads, opaque))
+  return Node.isRefusal(table) ? table : openedWhole(evalRead(asked, env, table, reads))
 }
 
 /**
@@ -196,11 +186,11 @@ const evalAs = (
 ): unknown => {
   if (takes === 'state') {
     if (Node.$is('Lit')(node)) return valueOf(node.value)
-    if (listCall(node)) return evalRead(node, env, foreign, reads, 'held', true)
+    if (listCall(node)) return evalRead(node, env, foreign, reads, true)
     const each: Node.Evaluate = (body, at, taken) => evalAs(taken, body, at, foreign, reads)
     if (Node.$is('Opaque')(node) && node.gives.kind === 'state') return node.run(env, foreign, each)
     // A patch that is the whole of a write writes its rows, so the fields it sets take one too.
-    if (Node.$is('Rows')(node)) return evalRows(node, env, foreign, reads, 'held', each, true)
+    if (Node.$is('Rows')(node)) return evalRows(node, env, foreign, reads, each, true)
   }
   const value = evalRead(node, env, foreign, reads)
   // A write names what its place takes, and holds a reading as what it reads (`givenTo`).
@@ -350,7 +340,6 @@ const evalRead = (
   env: unknown,
   foreign: Authentic<Node.ForeignImplementations>,
   reads: Copying,
-  opaque: OpaqueRead = 'held',
   edit = false,
 ): unknown =>
   Node.$match(node, {
@@ -362,7 +351,7 @@ const evalRead = (
     Call: ({ op, args }) => {
       const byRows = edit || readsRows(op, args) !== undefined
       const values = args.map((arg, i) => {
-        const value = evalRead(arg, env, foreign, reads, opaque, byRows && i === 0)
+        const value = evalRead(arg, env, foreign, reads, byRows && i === 0)
         if (Node.isForeign(op)) return argumentOf(op, i, value)
         return takesReading(op, i) || (edit && putsRow(op)) ? value : openedWhole(value)
       })
@@ -379,17 +368,17 @@ const evalRead = (
                 : applyHeld(op, values, args, reads)
     },
     If: node => {
-      const taken = ifArm(node, openedWhole(evalRead(node.cond, env, foreign, reads, opaque)))
-      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaque, edit) : taken.value
+      const taken = ifArm(node, openedWhole(evalRead(node.cond, env, foreign, reads)))
+      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, edit) : taken.value
     },
     Match: node => {
-      const taken = matchArm(node, openedWhole(evalRead(node.on, env, foreign, reads, opaque)))
-      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, opaque) : taken.value
+      const taken = matchArm(node, openedWhole(evalRead(node.on, env, foreign, reads)))
+      return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads) : taken.value
     },
-    Opaque: node => runOpaque(node, env, foreign, reads, opaque),
+    Opaque: node => runOpaque(node, env, foreign, reads),
     Rows: rows =>
-      evalRows(rows, env, foreign, reads, opaque, (body, each) =>
-        openedWhole(evalRead(body, each, foreign, reads, opaque)),
+      evalRows(rows, env, foreign, reads, (body, each) =>
+        openedWhole(evalRead(body, each, foreign, reads)),
       ),
   })
 
@@ -428,7 +417,6 @@ const evalRows = (
   env: unknown,
   foreign: Authentic<Node.ForeignImplementations>,
   reads: Copying,
-  opaque: OpaqueRead,
   each: Node.Evaluate,
   stored = false,
 ): unknown => {
@@ -436,9 +424,7 @@ const evalRows = (
   // A list the fold takes its rows from is read by its positions; the fold reads each row.
   const ofList = Node.RowsOver.$is('List')(rows.over)
   const byPath = ofList && Node.$is('Path')(source)
-  const over = byPath
-    ? readPath(source, env, reads, true)
-    : evalRead(source, env, foreign, reads, opaque)
+  const over = byPath ? readPath(source, env, reads, true) : evalRead(source, env, foreign, reads)
   if (Node.RowsOver.$is('Related')(rows.over) && isReading(over) && over.isRecord()) {
     const misplaced = over.misplaced(rows.over.relation)
     if (Option.isSome(misplaced))
@@ -458,7 +444,7 @@ const evalRows = (
     !one
       ? each
       : (body, at, taken) =>
-          taken === 'term' ? evalRead(body, at, foreign, reads, opaque) : each(body, at, taken),
+          taken === 'term' ? evalRead(body, at, foreign, reads) : each(body, at, taken),
     foreign,
     frameOf(foreign, reads),
   )

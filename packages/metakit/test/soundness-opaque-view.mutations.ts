@@ -133,17 +133,38 @@ export default [
   one(
     'an answer of an Opaque is taken as it is given',
     'node.ts',
-    "toLogicalValue(run(held, foreign, evaluate), 'opaque')",
+    "toLogicalValue(run(held, foreign, evaluate), 'opaque', { originals })",
     'run(held, foreign, evaluate)',
   ),
   one(
-    'a step takes the answer of an Opaque as it is given',
-    'ops/eval.ts',
-    `    return toLogicalValue(
-      node.run(env, foreign, (body, at) => openedWhole(evalRead(body, at, foreign, reads))),
-      'opaque',
-    )`,
-    '    return valueOf(\n      node.run(env, foreign, (body, at) => openedWhole(evalRead(body, at, foreign, reads))),\n    )',
+    'view: a settled value bypasses the view',
+    view,
+    "if (typeof value !== 'object' || value === null) return value",
+    "if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return value",
+  ),
+  one(
+    'view: the changed part is discarded',
+    'handedOver.ts',
+    'settled(value) || unchanged(view, value, copies)',
+    'true',
+  ),
+  one(
+    'view: the unchanged part is copied',
+    view,
+    'session.originals.set(view, value)',
+    'session.made.set(view, view)',
+  ),
+  one(
+    'view: a repeated view becomes two separate lists',
+    'handedOver.ts',
+    'completed.set(part, result)',
+    'completed.set(result, result)',
+  ),
+  one(
+    'view: a caller view escapes in a returned value',
+    'logicalWalk.ts',
+    'let changed = views.has(value) ||',
+    'let changed =',
   ),
   one(
     "rejection: the pair reader asks the caller's own policy",

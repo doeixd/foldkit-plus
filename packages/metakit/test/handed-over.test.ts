@@ -232,6 +232,23 @@ const ways: Readonly<Record<string, Way>> = {
     ),
   ),
   'a guard': given => stateOf(Transition.step(guarded(given), given.state, {})),
+  'a stored node built by hand': given => {
+    const stored = Node.Opaque({
+      name: 'touch',
+      gives: Node.storedResult,
+      reads: Option.none(),
+      run: env => {
+        given.touch(at(at(env, 'state'), 'v'))
+        return 1
+      },
+    })
+    const write = Transition.make({
+      state: given.State,
+      input: None,
+      apply: ({ state }) => [Transition.set(state.n, Expr.fromNode<unknown, number>(stored))],
+    })
+    return stateOf(Transition.step(write, given.state, {}))
+  },
   'a written value': given =>
     stateOf(
       Transition.step(
@@ -555,18 +572,19 @@ describe('what a function answers of what it was handed', () => {
       expect(Expr.evaluate(both, { state })).toBe(true)
   })
 
-  it('a state of plain data is handed as it is held', () => {
+  it('a stored body receives a state of plain data as it is held', () => {
     const Plain = Schema.Struct({ rows: Schema.Array(Schema.Struct({ n: Int })), n: Int })
     let given: unknown
-    const Step = Transition.make({
+    const Step = Transition.opaque({
+      name: 'see',
       state: Plain,
       input: None,
-      when: () =>
-        Expr.opaque<{ readonly state: typeof Plain.Type }, boolean>({ name: 'see' }, env => {
-          given = env.state
-          return true
-        }),
-      apply: ({ state }) => [Transition.set(state.n, 0)],
+      reads: ({ state }) => [state.rows],
+      writes: ({ state }) => [state.n],
+      run: state => {
+        given = state
+        return { ...state, n: 0 }
+      },
     })
     const first = Result.getOrThrow(Transition.step(Step, { rows: [{ n: 1 }], n: 1 }, {})).state
     Transition.step(Step, first, {})

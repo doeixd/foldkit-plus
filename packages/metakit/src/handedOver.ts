@@ -43,7 +43,7 @@ import {
 } from './platform.js'
 import { apart, rebuiltAround } from './rebuiltAround.js'
 import { builtinParts } from './stateCopyBuiltins.js'
-import { isObject, settled, views } from './stateCopyMarks.js'
+import { isObject, ours, settled, views } from './stateCopyMarks.js'
 import { isStop } from './stateCopyStop.js'
 
 const isPlain = (value: object, proto: object | null): boolean =>
@@ -67,6 +67,27 @@ const partsOf = (value: object, proto: object | null): ArrayLike<unknown> => {
 interface Copies {
   readonly held: Facts<object, object>
   readonly read: Facts<object, { readonly same: boolean }>
+}
+
+/** One call's views may return only unchanged parts a step made. Never read raw caller data again. */
+export const viewOriginals = () => {
+  const copies: Copies = { held: facts(), read: facts() }
+  const completed = facts<object, object>()
+  return {
+    set(view: object, value: object) {
+      if (view !== value && ours.has(value)) copies.held.set(view, value)
+    },
+    read(view: object, normalize: (part: object) => unknown) {
+      const value = copies.held.get(view)
+      const part =
+        value !== undefined && (settled(value) || unchanged(view, value, copies)) ? value : view
+      const prior = completed.get(part)
+      if (prior !== undefined) return prior
+      const result = normalize(part)
+      if (isObject(result)) completed.set(part, result)
+      return result
+    },
+  }
 }
 
 /** Whether `copy` still holds what `original` does; one met again while it is read is taken as the same. */

@@ -745,6 +745,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only direct operator application without an environment changes. Every expression traversal still supplies its snapshot.',
       },
+      {
+        version: '63',
+        hash: 'b0806982df63da33c0b738375d72d8e6745da8f5a4372469c5996a00d411cbc9',
+        unchanged:
+          'All opaque expressions now see the same callback view, including steps. An expression containing Opaque has no hash for stored evaluation evidence.',
+      },
     ],
   },
   {
@@ -2248,6 +2254,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6689ad40c27d2c6e9ce74b0ea3f53b76ba5e367451ded66b4f98a551e960019d',
         unchanged:
           'Only the direct PortableLiteral codec changes how it takes caller data. The prover reads admitted terms and the same version 6 wire values.',
+      },
+      {
+        version: '+prove@35 1',
+        hash: 'b82ff3ca54e2e48b0a676cdcb7d8038379b7cfd6bb2ef847be68769de688dc5f',
+        unchanged:
+          'Only opaque expression callbacks change their view. A proof containing one cannot be kept, and the solver encoding is unchanged.',
       },
     ],
   },
@@ -4230,6 +4242,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only Abstract.checkTransition consumes the extra replay candidates in stepCheck. SQL reads structsOf through abstract/readers and lowers the same terms.',
       },
+      {
+        version: '2,2 2 27',
+        hash: '3aacbf8625c0935b5165530568e58d5eb97ab350143e4e2da0680b98f67a4e8e',
+        unchanged:
+          'SQL refuses opaque expressions before evaluation. No column, binding or SQL output changes.',
+      },
     ],
   },
   {
@@ -4777,6 +4795,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '6,6,5 1 3,1 5',
         hash: '3c91e9eaef0e5c8b3083441225eb5cd0092ade11186545ec7c6c402dbff8a054',
+      },
+      {
+        version: '6,6,5 1 3,1 5',
+        hash: 'f1f0c090e8f257f991fcc6cee16e7a28855ccf640d110140ae36d20777b8dab1',
+        unchanged:
+          'An expression with an opaque callback has no hash for a kept rewrite. Rewrites still carry the same opaque descriptor.',
       },
     ],
   },
@@ -5601,6 +5625,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7aae5ca2a68585ec339a4fe09ed13d9095a9153e48df11255f22e47b879b8094',
         unchanged:
           'The same eight operations preserve an element type in ops/arr.ts, now classified by preservesElement.',
+      },
+      {
+        version: '3',
+        hash: 'bd368da023c074d24bd8e457ce5a52cd3fc67e9edf04eba89ff3021f9d2e9ffb',
+        unchanged:
+          'The write-check pass reads declarations without running opaque callbacks. Stored-state writes retain their handoff.',
       },
     ],
   },

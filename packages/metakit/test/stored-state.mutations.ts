@@ -11,8 +11,8 @@ export default [
   mutation(
     'a function that gives a term is answered a stored state',
     'ops/eval.ts',
-    '(body, at) => openedWhole(evalRead(body, at, foreign, reads))),',
-    "(body, at) => evalAs('state', body, at, foreign, reads)),",
+    'evalNode(body, at, foreign, reads),',
+    "evalAs('state', body, at, foreign, reads),",
   ),
   mutation(
     'the key of a node leaves out what it gives',
@@ -24,7 +24,7 @@ export default [
     'a stored state is read as a term by whatever operator holds it',
     'ops/eval.ts',
     "  if (node.gives.kind === 'state') return storedState(node)\n",
-    "  if (node.gives.kind === 'state') return toLogicalValue(node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads)), 'opaque')\n",
+    "  if (node.gives.kind === 'state') return node.run(env, foreign, (body, at) => evalRead(body, at, foreign, reads))\n",
   ),
   ...(['residualize', 'judge'] as const).map(reader => ({
     name: `${reader} runs a node that gives a stored state`,

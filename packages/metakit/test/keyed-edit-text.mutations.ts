@@ -17,8 +17,8 @@ export default [
   edit(
     'a duplicate insert projects its unchanged rows',
     'ops/eval',
-    'evalRead(taken.arm, env, foreign, reads, opaque, edit)',
-    'evalRead(taken.arm, env, foreign, reads, opaque)',
+    'evalRead(taken.arm, env, foreign, reads, edit)',
+    'evalRead(taken.arm, env, foreign, reads)',
   ),
   edit(
     'the page normalizes every prior row on append',

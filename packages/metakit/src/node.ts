@@ -19,7 +19,9 @@ import type { Opaque as OpaqueNode, OpaqueGives, OpaqueParts } from './nodeTree.
 type ResultOf<K extends OpaqueGives['kind']> = Extract<OpaqueGives, { kind: K }>
 
 const view: ResultOf<'term'>['view'] = (run, env, foreign, walk, evaluate) =>
-  throughView(env, walk, held => toLogicalValue(run(held, foreign, evaluate), 'opaque'))
+  throughView(env, walk, (held, originals) =>
+    toLogicalValue(run(held, foreign, evaluate), 'opaque', { originals }),
+  )
 
 /** An opaque expression produces a logical value while its view is still live. */
 export const termResult: ResultOf<'term'> = /* @__PURE__ */ made('opaque-result', {

@@ -58,7 +58,7 @@ const compileNode = (
   const delegated =
     (node: Node.Node): CompiledFn =>
     (env, reads) =>
-      evalNode(node, env, foreign, reads, 'view')
+      evalNode(node, env, foreign, reads)
 
   const visit = (node: Node.Node, rows = false): CompiledFn =>
     Node.$match(node, {

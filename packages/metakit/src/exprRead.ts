@@ -5,7 +5,6 @@
  * `Expr` namespace.
  */
 import { Option, Result } from 'effect'
-import { reading } from './copyWalk.js'
 import * as Node from './node.js'
 import { isExpr, nodeOf, wrap } from './ops/core.js'
 import { evalNode, type ForeignImplementations } from './ops/eval.js'
@@ -48,7 +47,7 @@ const read = (
 ): unknown => {
   if (!isExpr(expr)) return notMadeTerm()
   const foreign = readForeignOption(options)
-  return foreign.ok ? evalNode(expr.node, env, foreign.value, reading(), 'view') : foreign.refusal
+  return foreign.ok ? evalNode(expr.node, env, foreign.value) : foreign.refusal
 }
 
 /**
