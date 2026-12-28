@@ -108,6 +108,7 @@ export {
 } from './platform.js'
 export { hasNul } from './portable.js'
 export { reads, type EnvReads } from './loweredCopy.js'
+export { beginAdmission } from './stateCopy.js'
 export {
   admitsOption,
   copied,

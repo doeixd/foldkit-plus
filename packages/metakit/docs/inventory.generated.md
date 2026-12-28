@@ -1580,6 +1580,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `append` | const |
 | `appendKeyed` | const |
 | `at` | const |
+| `beginAdmission` | const |
 | `blocked` | const |
 | `branch` | const |
 | `carry` | const |

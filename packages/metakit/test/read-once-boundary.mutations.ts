@@ -25,6 +25,17 @@ const replacing = (target: string, find: string, replace: string) => ({
 
 export default [
   {
+    name: 'read-once boundary: a named export exposes every sibling in a barrel',
+    edits: [
+      {
+        file: './read-once-boundary.test.ts',
+        find: "wanted === '*' || wanted === name",
+        replace: 'true',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'read-once boundary: raw read of options.foreign outside shared readers',
     edits: [
       {

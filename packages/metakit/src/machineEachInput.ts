@@ -17,6 +17,7 @@ import * as Node from './node.js'
 import { makeOp } from './ops/rec.js'
 import * as Path from './path.js'
 import { readForms } from './pathReadOf.js'
+import { admitting, type StepAdmission } from './stateCopy.js'
 import { Segment } from './storedPath.js'
 import type { RecordedValueAdmission } from './transitionRecorded.js'
 import type { Accepts, Keeps } from './transitionShape.js'
@@ -178,10 +179,10 @@ const projectRecordedInput = (
         ? Check.Struct({ fields: [{ name: 'input', check, optional: false }] })
         : besideKey(check, key),
     ),
-    keeps: Option.some<WholeCheck>(value => {
+    keeps: Option.some<WholeCheck>((value, frame?: StepAdmission) => {
       const innerVal = nested ? childInputOf(value) : stripKey(value, key)
       const checked = Option.isSome(rec.keeps)
-        ? rec.keeps.value(innerVal)
+        ? admitting(rec.keeps.value, innerVal, frame)
         : Result.succeed(innerVal)
       if (Result.isFailure(checked)) {
         return Result.fail(nested ? underField('input', checked.failure) : checked.failure)
@@ -263,12 +264,12 @@ export const placedInputSchema = (
           ]),
         }),
       )
-      const placedKeeps: Option.Option<WholeCheck> = Option.some(value => {
-        const outer = outerChecker(value)
+      const placedKeeps: Option.Option<WholeCheck> = Option.some((value, frame?: StepAdmission) => {
+        const outer = admitting(outerChecker, value, frame)
         if (Result.isFailure(outer)) return outer
         if (Option.isNone(transition.keeps.input)) return outer
         const copied = outer.success as Readonly<Record<string, unknown>>
-        const inner = transition.keeps.input.value(copied.input)
+        const inner = admitting(transition.keeps.input.value, copied.input, frame)
         if (Result.isFailure(inner)) return Result.fail(underField('input', inner.failure))
         return inner.success === copied.input
           ? outer
@@ -286,11 +287,11 @@ export const placedInputSchema = (
         fields: sortFields([...fields, { name: key, check: keyCheck, optional: false }]),
       }),
     )
-    const placedKeeps: Option.Option<WholeCheck> = Option.some(value => {
-      const outer = outerChecker(value)
+    const placedKeeps: Option.Option<WholeCheck> = Option.some((value, frame?: StepAdmission) => {
+      const outer = admitting(outerChecker, value, frame)
       if (Result.isFailure(outer)) return outer
       if (Option.isNone(transition.keeps.input)) return outer
-      const inner = transition.keeps.input.value(stripKey(outer.success, key))
+      const inner = admitting(transition.keeps.input.value, stripKey(outer.success, key), frame)
       if (Result.isFailure(inner)) return inner
       return outer
     })

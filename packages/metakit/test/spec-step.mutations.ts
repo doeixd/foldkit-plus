@@ -101,9 +101,9 @@ export default [
     edits: [
       {
         file: step,
-        find: `        const admitted = admission(transition, stage, env.input)
+        find: `        const admitted = admission(transition, stage, env.input, frame)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)`,
-        replace: `        const admitted = admission(transition, stage, env.input)
+        replace: `        const admitted = admission(transition, stage, env.input, frame)
         if (Result.isFailure(admitted)) break`,
       },
     ],
@@ -114,9 +114,9 @@ export default [
     edits: [
       {
         file: step,
-        find: `        const admitted = admission(transition, stage, env.supplied)
+        find: `        const admitted = admission(transition, stage, env.supplied, frame)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)`,
-        replace: `        const admitted = admission(transition, stage, env.supplied)
+        replace: `        const admitted = admission(transition, stage, env.supplied, frame)
         if (Result.isFailure(admitted)) break`,
       },
     ],

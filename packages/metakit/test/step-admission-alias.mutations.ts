@@ -9,19 +9,19 @@ export default [
   split(
     'the guard receives separate state lists',
     'stepCheck.ts',
-    'state, aliases(state)',
+    'state, aliases(state, admission)',
     'state',
   ),
   split(
     'input and supplied checks unfold aliases',
     'wholeCheck.ts',
-    'state, aliases(state)',
+    'state, aliases(state, admissionOf(frame))',
     'state',
   ),
   split(
     'the lowered step unfolds aliases',
     'loweredCopy.ts',
-    'earlier === undefined ? aliases(state) : undefined',
+    'earlier === undefined ? aliases(state, admission) : undefined',
     'undefined',
   ),
   split(

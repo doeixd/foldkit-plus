@@ -761,6 +761,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '64',
         hash: '3fce4547e95bcabb04aa7a1707115e35b8b14fb6ae9e493e532f7cf7088274e5',
       },
+      {
+        version: '64',
+        hash: '92d0a5d7999207fe97433405ff38942ea794efa9eb19514b52f65316eaa3d89e',
+        unchanged:
+          'Each checked root reads the first snapshot of shared objects. Plain values read identically, and opaque callbacks observing identity have no stored evaluation evidence.',
+      },
     ],
   },
   {
@@ -2277,6 +2283,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Alias preservation changes no proof over plain values. Opaque identity tests have no stored proof and every distinct guide still checks its input.',
       },
+      {
+        version: '+prove@35 1',
+        hash: 'b38abf939ffd4ed3c132edcb138f23ddca7fb57f1d60b325b91c91f170349c50',
+        unchanged:
+          'The proof domain compares logical values. Cross-root identity is observable in opaque callbacks, which have no reusable proofs. Making readOwn private in loweredObservedTable changes no call.',
+      },
     ],
   },
   {
@@ -3198,6 +3210,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,15,2,11,2 metakit/lowered@34 metakit/lowered-structured@5 11',
         hash: 'a4eb945717115455d98e9a78cd97d7a4297b57939c52d338baadc674416525f4',
+      },
+      {
+        version: '2,15,2,11,2 metakit/lowered@35 metakit/lowered-structured@5 11',
+        hash: 'a419bdbb309cfa812fa543f0dcb6730a49b4decfd87b81f08a4c0273632a6b80',
       },
     ],
   },
@@ -4273,6 +4289,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'bb13ab7c2d692272544f84d8c7939a61e6ec6af41d81602baa0b11507c1dc0cb',
         unchanged:
           'SQL lowering still describes column values. Admission copies and reference identity are outside the SQL passes.',
+      },
+      {
+        version: '2,2 2 27',
+        hash: '8098f807426bbba35288518bab832a00aae0f3b5465dae371cd765d8f5b01aac',
+        unchanged:
+          'The SQL passes still describe columns. Step-local snapshots do not change their predicates or bindings.',
       },
     ],
   },
@@ -5669,6 +5691,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'bf98f9c301c65a117d92610abb42a8dabf696e8758e4993839c41353d43572ff',
         unchanged:
           'Copying at admission preserves aliases. Every distinct guide still runs, and the write-check pass reads the same declarations.',
+      },
+      {
+        version: '3',
+        hash: '906233e2be56272007a2b36c335dec3dbe2a94632903dd917115d78fdb4e99bf',
+        unchanged:
+          'Admission shares snapshots only before the guard. The checks generated for written values still use the same declarations.',
       },
     ],
   },

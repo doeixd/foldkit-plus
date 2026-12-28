@@ -116,6 +116,9 @@ const lowerStep = (
     }
     return current
   }
+  // Even with no declared checks, copiedUnder reads each root once. The host or page
+  // supplies its default guide, and each invocation shares only its own snapshots.
+  const snapshotArgs = [J.value(undefined), J.name('admission')]
   /**
    * The `Input` or `Supplied` stage: for each check in turn, `given` read once into a copy
    * (`taken`), which the check and every later stage read; then the check, `admits`' predicates and
@@ -140,7 +143,10 @@ const lowerStep = (
           const read = `${bound}Taken`
           const from = index === 0 ? given : J.name(copy(index - 1))
           return [
-            J.constant(read, J.invoke(use(unit, 'taken'), [held, from, J.value(stage)])),
+            J.constant(
+              read,
+              J.invoke(use(unit, 'taken'), [held, from, J.value(stage), ...snapshotArgs]),
+            ),
             J.when(J.not(J.member(J.name(read), 'ok')), [J.returns(J.name(read))]),
             J.constant(bound, J.member(J.name(read), 'value')),
             J.when(
@@ -313,7 +319,9 @@ const lowerStep = (
   // Every statement from the first stage that evaluates without returning its refusal runs
   // inside one `try`, which turns what it throws into the step's refusal. The stages before it
   // read only the copies `taken` and `copied` make, which no caller's code reaches.
-  const before: Array<J.Statement> = []
+  const before: Array<J.Statement> = [
+    J.constant('admission', J.invoke(use(unit, 'beginAdmission'), [])),
+  ]
   const attempted: Array<J.Statement> = []
   let into = before
   let declared = false
@@ -335,7 +343,14 @@ const lowerStep = (
         // Read once into the copy later stages read; `given` comes back if no write changes it.
         const stateCheck = kept()
         into.push(
-          J.constant('c', J.invoke(use(unit, stateCheck.copy), [stateCheck.plan, J.name('state')])),
+          J.constant(
+            'c',
+            J.invoke(use(unit, stateCheck.copy), [
+              stateCheck.plan,
+              J.name('state'),
+              ...snapshotArgs,
+            ]),
+          ),
           J.when(J.not(J.member(J.name('c'), 'ok')), [J.returns(J.name('c'))]),
           J.constant('given', J.name('state')),
           J.run(J.assign('state', J.member(J.name('c'), 'state'))),

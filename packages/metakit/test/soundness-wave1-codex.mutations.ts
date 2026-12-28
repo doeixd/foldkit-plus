@@ -284,8 +284,8 @@ export default [
     edits: [
       {
         file: reassemble,
-        find: '  copy: given => Result.flatMap(first.copy(given), copied => second.copy(copied)),',
-        replace: '  copy: given => first.copy(given),',
+        find: 'admitting(second.copy, copied, frame)',
+        replace: 'Result.succeed(copied)',
       },
     ],
     tests,

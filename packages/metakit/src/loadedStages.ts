@@ -23,6 +23,7 @@ import type * as Lowered from './loweredBase.js'
 import type { Owners } from './loweredPlaces.js'
 import { decoded, hostStages } from './loweredWritten.js'
 import { unknownTag, type DefinitionPlace } from './malformed.js'
+import { admissionOf, admitting, type StepAdmission } from './stateCopy.js'
 import { Segment } from './storedPath.js'
 import type { Accepts, Checks, Keeps, WrittenStage } from './transitionShape.js'
 import { Origin, Refused, Why } from './transitionStep.js'
@@ -170,8 +171,8 @@ const copyGuideOf = (check: Check): PortableCheck => {
  */
 const admittedStage = (check: Check, stage: 'Input' | 'Supplied'): WholeCheck => {
   const guide = copyGuideOf(check)
-  return value => {
-    const read = host.taken(guide, value, stage)
+  return (value, frame?: StepAdmission) => {
+    const read = host.taken(guide, value, stage, undefined, admissionOf(frame))
     if (!read.ok) {
       switch (read.why._tag) {
         case 'Unreadable':
@@ -200,17 +201,17 @@ const admittedStage = (check: Check, stage: 'Input' | 'Supplied'): WholeCheck =>
 /** The stages of every check a value must pass, each over the copy the one before made. */
 const admittedStages = (checks: Checks, stage: 'Input' | 'Supplied'): WholeCheck => {
   const stages = copiedUnder(checks).map(check => admittedStage(check, stage))
-  return value =>
+  return (value, frame?: StepAdmission) =>
     stages.reduce<ReturnType<WholeCheck>>(
-      (read, each) => Result.flatMap(read, each),
+      (read, each) => Result.flatMap(read, copy => admitting(each, copy, frame)),
       Result.succeed(value),
     )
 }
 
 /** The `State` and `Written` stages of the Schemas a loaded step keeps (`owners`), as the lowered step runs them. */
 const keptStage = (owners: Owners): WrittenStage => ({
-  copy: given => {
-    const copied = host.copied(owners, given)
+  copy: (given, frame?: StepAdmission) => {
+    const copied = host.copied(owners, given, undefined, admissionOf(frame))
     return copied.ok ? Result.succeed(copied.state) : Result.fail(refusedOf(copied.why))
   },
   check: (before, candidate, writes, given = before) => {

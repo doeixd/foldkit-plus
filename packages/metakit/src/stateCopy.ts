@@ -20,13 +20,23 @@
  * mid-step reaches neither (`test/check-builtins.test.ts`). It imports
  * nothing of Effect, so both step checks share it.
  */
-import { walkWith, type Copying, type CopyMemo, isObject, isStop } from './copyWalk.js'
-import { add, every, facts, scratch, type Scratch } from './platform.js'
+import {
+  walkWith,
+  type Copying,
+  type CopyMemo,
+  isObject,
+  isStop,
+  stepSnapshot,
+  type StepAdmission,
+} from './copyWalk.js'
+import { add, every, facts, type Facts, scratch, type Scratch } from './platform.js'
 import { made } from './stateCopyMarks.js'
 import { builtinCopy } from './stateCopyBuiltins.js'
 
 // Re-exported so every reader of a step's copy imports one module.
 export {
+  admitting,
+  type StepAdmission,
   type Copy,
   copying,
   type Copying,
@@ -63,12 +73,33 @@ export { isStop, Stop } from './stateCopyStop.js'
  */
 export const copyOf = /* @__PURE__ */ walkWith(builtinCopy)
 
+/** Only the snapshot crosses roots. Every admission checks its own guide,
+ * even if two readers both describe an undeclared place with an empty list.
+ */
+export class Admission {
+  readonly #snapshots = facts<object, object>()
+
+  static memo<G extends ArrayLike<object>>(state: Copying, admission?: Admission): CopyMemo<G> {
+    const shared = isObject(admission) && #snapshots in admission ? admission.#snapshots : undefined
+    return memoFor(state, shared)
+  }
+}
+
+export const aliases = /* @__PURE__ */ (() => Admission.memo)()
+export const beginAdmission = (): Admission => new Admission()
+
+export const admissionOf = (frame?: StepAdmission): Admission | undefined =>
+  stepSnapshot(frame, beginAdmission)
+
 /**
  * The first guide snapshots the source. An unfamiliar guide must admit that
  * snapshot independently, including its children. Associate both identities
  * with one entry so descending through a snapshot never splits an alias.
  */
-export const aliases = <G extends ArrayLike<object>>(state: Copying): CopyMemo<G> => {
+const memoFor = <G extends ArrayLike<object>>(
+  state: Copying,
+  shared?: Facts<object, object>,
+): CopyMemo<G> => {
   const seen = facts<object, { readonly snapshot: object; readonly first: G; more?: Scratch<G> }>()
   return (nodes, value, visit) => {
     const found = seen.get(value)
@@ -87,9 +118,17 @@ export const aliases = <G extends ArrayLike<object>>(state: Copying): CopyMemo<G
     }
     // A previous owner's copy can stand as given. A snapshot in this walk, even a
     // frozen one, still owes the guide of each path that reaches it.
-    if (!state.apart && (made.has(value) || state.fresh.has(value))) return value
-    const snapshot = visit(value)
-    if (!isObject(snapshot) || isStop(snapshot)) return snapshot
+    const prior = shared?.get(value)
+    if (prior === undefined && !state.apart && (made.has(value) || state.fresh.has(value)))
+      return value
+    const copy = visit(prior ?? value)
+    if (!isObject(copy) || isStop(copy)) return copy
+    const snapshot = prior ?? copy
+    if (prior !== undefined && !made.has(prior)) state.fresh.add(prior)
+    if (shared !== undefined && prior === undefined) {
+      shared.set(value, snapshot)
+      shared.set(snapshot, snapshot)
+    }
     const entry = { snapshot, first: nodes }
     seen.set(value, entry)
     seen.set(snapshot, entry)

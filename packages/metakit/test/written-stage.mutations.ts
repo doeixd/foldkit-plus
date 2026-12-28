@@ -54,8 +54,9 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: '  if (Option.isSome(whole)) {\n    const checked = whole.value(value)',
-        replace: '  if (Option.isSome(whole) && false) {\n    const checked = whole.value(value)',
+        find: '  if (Option.isSome(whole)) {\n    const checked = admitting(whole.value, value, frame)',
+        replace:
+          '  if (Option.isSome(whole) && false) {\n    const checked = admitting(whole.value, value, frame)',
       },
     ],
     tests: stage,

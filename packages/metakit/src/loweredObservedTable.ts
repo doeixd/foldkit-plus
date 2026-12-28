@@ -169,7 +169,7 @@ const setOwn = (target: Record<string, unknown>, key: string, value: unknown): v
   }
 }
 
-export const readOwn = (value: object, field: string): unknown =>
+const readOwn = (value: object, field: string): unknown =>
   Object.hasOwn(value, field) ? (value as Readonly<Record<string, unknown>>)[field] : undefined
 
 export const isJsonEffectOption = (value: unknown): value is Readonly<Record<string, unknown>> =>

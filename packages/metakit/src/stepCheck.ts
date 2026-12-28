@@ -23,6 +23,7 @@ import {
   same,
 } from './platform.js'
 import {
+  type Admission,
   aliases,
   copying,
   type Copying,
@@ -326,12 +327,13 @@ export type StepCheck = (before: unknown, after: unknown, state?: Copying) => Ch
  * `Stop` that refuses a value no copy can be made of. The copies one step
  * makes (`state`) are taken as they are by its later checks.
  */
-export type StepCopy = (value: unknown, state: Copying) => unknown
+export type StepCopy = (value: unknown, state: Copying, admission?: Admission) => unknown
 
 /** `schema`'s copy of a step's given value, where the transition is assembled. */
 export const stepCopyOf = (schema: Schema.Top): StepCopy => {
   const type = SchemaAST.toType(schema.ast)
-  return (value, state) => copyUnder(type, value, undefined, state, aliases(state))
+  return (value, state, admission) =>
+    copyUnder(type, value, undefined, state, aliases(state, admission))
 }
 
 /** `schema`'s whole check of a step's next value, where the transition is assembled (from the Schema `rebuilt` gives). */

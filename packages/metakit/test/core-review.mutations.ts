@@ -225,8 +225,8 @@ const transitions = [
     edges,
     'an input outside its Schema is run',
     '../src/transitionStep.ts',
-    'admission(transition, stage, env.input)\n        if (Result.isFailure(admitted))',
-    'admission(transition, stage, env.input)\n        if (Result.isFailure(admitted) && false)',
+    'admission(transition, stage, env.input, frame)\n        if (Result.isFailure(admitted))',
+    'admission(transition, stage, env.input, frame)\n        if (Result.isFailure(admitted) && false)',
   ),
   mutation(
     edges,

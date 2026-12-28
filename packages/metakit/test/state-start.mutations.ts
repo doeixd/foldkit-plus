@@ -34,7 +34,7 @@ export default [
     edits: [
       {
         file: '../src/writtenStage.ts',
-        find: "    return checkOwners(owed, undefined, next, 'State', (_, at) => Why.State({ at }))",
+        find: "    return checkOwners(owed, undefined, next, 'State', (_, at) => Why.State({ at }), copies)",
         replace: '    return Result.succeed(next)',
       },
     ],

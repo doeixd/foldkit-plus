@@ -14,6 +14,7 @@ import type { Evaluate, Node, OpaqueGives } from './nodeTree.js'
 import { removeAt } from './pathRemove.js'
 import { format, readAt, setAt } from './pathStore.js'
 import { add, append, concat, put, same, type Scratch, scratch } from './platform.js'
+import { admitting, StepAdmission } from './copyWalk.js'
 import type * as Stated from './stepWhy.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
@@ -146,6 +147,7 @@ const stages = <State, Input, Emit, Supplied>(
   notices: Scratch<Notice<State, Input, Supplied>> | undefined,
 ): Result.Result<StepResult<State, Emit>, Refused> => {
   const given = supplied ?? ({} as Supplied)
+  const frame = new StepAdmission()
   // The input and supplied values are read from the copies their checks make, once they are checked.
   let env: TransitionEnv<State, Input, Supplied> = { state, input, supplied: given }
   const refusals = scratch<Refusal>()
@@ -163,14 +165,14 @@ const stages = <State, Input, Emit, Supplied>(
     const stage = StepOrder[each]!
     switch (stage) {
       case 'Input': {
-        const admitted = admission(transition, stage, env.input)
+        const admitted = admission(transition, stage, env.input, frame)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
         // cast: the copy the input's whole check made, of the input's type
         env = { ...env, input: admitted.success as Input }
         break
       }
       case 'Supplied': {
-        const admitted = admission(transition, stage, env.supplied)
+        const admitted = admission(transition, stage, env.supplied, frame)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
         // cast: the copy the supplied values' whole check made, of their type
         env = { ...env, supplied: admitted.success as Supplied }
@@ -179,7 +181,7 @@ const stages = <State, Input, Emit, Supplied>(
       case 'State': {
         // Only a transition constructed without any state stage skips copying and checking state.
         if (Option.isNone(transition.keeps.written)) break
-        const copied = transition.keeps.written.value.copy(state)
+        const copied = admitting(transition.keeps.written.value.copy, state, frame)
         if (Result.isFailure(copied)) return Result.fail(copied.failure)
         // cast: the copy of the state, read once, of the state's type
         read = copied.success as State
@@ -281,13 +283,14 @@ export const admission = (
   transition: Authentic<Admitting>,
   stage: 'Input' | 'Supplied',
   value: unknown,
+  frame?: StepAdmission,
 ): Result.Result<unknown, Refused> => {
   const part = stage === 'Input' ? 'input' : 'supplied'
   const refused = stage === 'Input' ? Why.Input() : Why.Supplied()
   const whole = transition.keeps[part]
   let read = value
   if (Option.isSome(whole)) {
-    const checked = whole.value(value)
+    const checked = admitting(whole.value, value, frame)
     if (Result.isFailure(checked)) {
       return Result.fail(new Refused({ why: whyOf(checked.failure, stage, [], () => refused) }))
     }

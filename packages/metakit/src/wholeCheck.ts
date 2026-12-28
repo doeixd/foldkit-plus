@@ -17,7 +17,7 @@
 import { Cause, Exit, Result, Schema, SchemaAST, type SchemaIssue, SchemaParser } from 'effect'
 import { asText, create, facts, find, freeze, isPlainObject, some } from './platform.js'
 import { frozen } from './schemaFreeze.js'
-import { aliases, copying, isStop, Stop } from './stateCopy.js'
+import { aliases, copying, isStop, admissionOf, type StepAdmission, Stop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { storedPathOf } from './wholeCheckPath.js'
@@ -162,9 +162,13 @@ export const stopped = (stop: Stop<Segment>): Result.Result<never, WholeFailure>
  * decoded form of the copy, which nothing else can reach. With the copy,
  * which is the value the check vouches for.
  */
-export const checkOfType = (type: SchemaAST.AST, value: unknown): Checked => {
+export const checkOfType = (
+  type: SchemaAST.AST,
+  value: unknown,
+  frame?: StepAdmission,
+): Checked => {
   const state = copying()
-  const copy = copyUnder(type, value, undefined, state, aliases(state))
+  const copy = copyUnder(type, value, undefined, state, aliases(state, admissionOf(frame)))
   if (isStop<Segment>(copy)) return stopped(copy)
   const checked = checkData(type, copy)
   return Result.isFailure(checked) ? checked : Result.succeed(copy)
@@ -180,5 +184,5 @@ export type WholeCheck = (value: unknown) => Checked
  */
 export const checkerOf = (schema: Schema.Top): WholeCheck => {
   const type = SchemaAST.toType(frozen(schema).ast)
-  return value => checkOfType(type, value)
+  return (value, frame?: StepAdmission) => checkOfType(type, value, frame)
 }

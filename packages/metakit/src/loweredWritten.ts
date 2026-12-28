@@ -24,7 +24,16 @@ import { at as fieldAt, type Origin, type Segment, type Why } from './loweredBas
 import { Refusal } from './loweredRefusal.js'
 import { claimsTable } from './loweredTable.js'
 import { copiedOption, dataAt, field, formAt, index, passes } from './loweredWrittenCheck.js'
-import { copying, type Copying, isObject, ours, standsAsGiven, isStop, Stop } from './stateCopy.js'
+import {
+  type Admission,
+  copying,
+  type Copying,
+  isObject,
+  ours,
+  standsAsGiven,
+  isStop,
+  Stop,
+} from './stateCopy.js'
 import {
   asText,
   concat,
@@ -253,8 +262,9 @@ export const taken = (
   value: unknown,
   stage: 'Input' | 'Supplied',
   guide: CopyGuide = copyGuide(undefined),
+  admission?: Admission,
 ): Taken => {
-  const copy = copyChecked(check, value, undefined, copying(), guide)
+  const copy = copyChecked(check, value, undefined, copying(), guide, admission)
   if (!isStop<Segment>(copy)) return { ok: true, value: copy }
   return {
     ok: false,
@@ -324,10 +334,11 @@ const copyOwner = (
   value: unknown,
   copies: Copying,
   guide: CopyGuide,
+  admission?: Admission,
 ): OwnerCopied => {
   let copy: unknown
   try {
-    copy = copyChecked(check, value, undefined, copies, guide)
+    copy = copyChecked(check, value, undefined, copies, guide, admission)
   } catch {
     return thrownAt(next, owned)
   }
@@ -354,9 +365,10 @@ export const copiedRoot = (
   check: PortableCheck,
   given: unknown,
   guide: CopyGuide = copyGuide(undefined),
+  admission?: Admission,
 ): Copied => {
   const copies = copying()
-  const copiedPart = copyOwner(check, ROOT, given, given, copies, guide)
+  const copiedPart = copyOwner(check, ROOT, given, given, copies, guide, admission)
   if (!copiedPart.ok) return copiedPart
   const checked = writtenRoot(
     check,
@@ -384,6 +396,7 @@ export const copied = (
   owners: Owners,
   given: unknown,
   guide: CopyGuide = copyGuide(undefined),
+  admission?: Admission,
 ): Copied => {
   const copies = copying()
   // Where no Schema binds the root, the way to each kept place is copied first (`spineOf`).
@@ -411,7 +424,15 @@ export const copied = (
       return thrownAt(next, owned)
     }
     if (held === undefined) continue
-    const copiedPart = copyOwner(owners[each]![0], owned, next, held.value, copies, guide)
+    const copiedPart = copyOwner(
+      owners[each]![0],
+      owned,
+      next,
+      held.value,
+      copies,
+      guide,
+      admission,
+    )
     if (!copiedPart.ok) return copiedPart
     if (copiedPart.copy !== held.value) {
       try {
@@ -438,7 +459,12 @@ export const copied = (
 export const hostRootStages = (effect: EffectOptions) => {
   const guide = copyGuide(effect)
   return {
-    copiedRoot: (check: PortableCheck, given: unknown): Copied => copiedRoot(check, given, guide),
+    copiedRoot: (
+      check: PortableCheck,
+      given: unknown,
+      _guide?: undefined,
+      admission?: Admission,
+    ): Copied => copiedRoot(check, given, guide, admission),
     writtenRoot: (
       check: PortableCheck,
       before: unknown,
@@ -458,9 +484,15 @@ export const hostRootStages = (effect: EffectOptions) => {
 export const hostStages = (effect: EffectOptions) => {
   const guide = copyGuide(effect)
   return {
-    copied: (owners: Owners, given: unknown): Copied => copied(owners, given, guide),
-    taken: (check: PortableCheck, value: unknown, stage: 'Input' | 'Supplied'): Taken =>
-      taken(check, value, stage, guide),
+    copied: (owners: Owners, given: unknown, _guide?: undefined, admission?: Admission): Copied =>
+      copied(owners, given, guide, admission),
+    taken: (
+      check: PortableCheck,
+      value: unknown,
+      stage: 'Input' | 'Supplied',
+      _guide?: undefined,
+      admission?: Admission,
+    ): Taken => taken(check, value, stage, guide, admission),
     written: (
       owners: Owners,
       before: unknown,

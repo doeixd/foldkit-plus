@@ -9,6 +9,7 @@
 import { Option, Result, type Schema } from 'effect'
 import { format } from './path.js'
 import { readBy } from './readBy.js'
+import { admitting, type StepAdmission } from './stateCopy.js'
 import { liveParts } from './transitionAssemble.js'
 import {
   sameChecks,
@@ -44,7 +45,10 @@ import { HoldPlan, makeWriteHolds } from './writeHolds.js'
 
 /** Compose two written stages in order: `first` runs, then `second` checks the copy `first` made. */
 const composeWritten = (first: WrittenStage, second: WrittenStage): WrittenStage => ({
-  copy: given => Result.flatMap(first.copy(given), copied => second.copy(copied)),
+  copy: (given, frame?: StepAdmission) =>
+    Result.flatMap(admitting(first.copy, given, frame), copied =>
+      admitting(second.copy, copied, frame),
+    ),
   check: (before, candidate, writes, given) =>
     Result.flatMap(first.check(before, candidate, writes, given), checked =>
       second.check(before, checked, writes, given),

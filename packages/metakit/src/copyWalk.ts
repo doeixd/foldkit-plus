@@ -11,6 +11,7 @@
  * It calls platform functions only as captured at load (`platform.ts`), and
  * imports nothing of Effect.
  */
+import type { Admission } from './stateCopy.js'
 import { enclosing, lazyMarks } from './copyMarks.js'
 import {
   append,
@@ -233,6 +234,24 @@ export type CopyMemo<G> = (
   source: object,
   visit: (snapshot: object) => unknown,
 ) => unknown
+
+/** A page can create its own admission, but cannot supply it to a transition's exposed checks. */
+export class StepAdmission {
+  #admission?: Admission
+  static get(frame: StepAdmission | undefined, begin: () => Admission): Admission | undefined {
+    if (isObject(frame) && #admission in frame) return (frame.#admission ??= begin())
+    return undefined
+  }
+}
+
+export const stepSnapshot = /* @__PURE__ */ (() => StepAdmission.get)()
+
+/** Keep the public check unary. Only the step passes its frame through composed checks. */
+export const admitting = <A>(
+  check: (value: unknown, frame?: StepAdmission) => A,
+  value: unknown,
+  frame?: StepAdmission,
+): A => check(value, frame)
 
 /** A copy of `value` under `guide`, or the `Stop` that refuses it (`walkWith`). */
 export type Walk = <G, S>(

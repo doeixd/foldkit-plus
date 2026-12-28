@@ -404,19 +404,19 @@ const DOUBLE_CALLER_WALKS: ReadonlyArray<CensusRow> = [
     file: 'loweredObservedTable.ts',
     fn: 'planAt',
     detail: 'state',
-    why: 'passes raw state to resolveVariantPlan, unwrapSome, stepPlan, and childAt without a shared snapshot when called directly via /lowered/observed (compiled steps pass already-copied state)',
+    why: 'applyObserved passes its current state to planAt, which shares it across resolveVariantPlan, unwrapSome, stepPlan and childAt',
   },
   {
     file: 'loweredObservedTable.ts',
     fn: 'resolveVariantPlan',
     detail: 'state',
-    why: 'calls readOwn(state, current.tag) inside a while loop without a shared snapshot when called directly via /lowered/observed',
+    why: 'reads the tag from the current state for each variant visited while applying observed writes',
   },
   {
     file: 'loweredObservedTable.ts',
     fn: 'stepPlan',
     detail: 'state',
-    why: 'passes raw state to resolveVariantPlan and recursively inside a union-member loop without a shared snapshot when called directly via /lowered/observed',
+    why: 'passes the current state to resolveVariantPlan and recursively through union members while applying observed writes',
   },
   {
     file: 'loweredStep.ts',
@@ -432,9 +432,10 @@ const DOUBLE_CALLER_WALKS: ReadonlyArray<CensusRow> = [
   },
 ]
 
-/** Functions no caller reaches by name, to which a public one of the same file hands what its caller gave. */
+/** Internal functions that process a public call's values, including helpers in other modules. */
 const HANDED_ON: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ['transitionObserve.ts', ['stepObserving']],
+  ['loweredObservedTable.ts', ['planAt', 'resolveVariantPlan', 'stepPlan']],
 ])
 
 interface ModuleInfo {
@@ -445,7 +446,7 @@ interface ModuleInfo {
     readonly names: ReadonlyArray<readonly [local: string, exported: string]> | '*'
   }>
   readonly imports: ReadonlyMap<string, readonly [from: string, name: string]>
-  readonly localExports: ReadonlyArray<string>
+  readonly localExports: ReadonlyArray<readonly [local: string, exported: string]>
 }
 
 const srcPrefix = new URL('./', srcDir).pathname
@@ -464,7 +465,7 @@ const infoOf = (file: string, text: string): ModuleInfo => {
     readonly names: ReadonlyArray<readonly [local: string, exported: string]> | '*'
   }> = []
   const imports = new Map<string, readonly [string, string]>()
-  const localExports: Array<string> = []
+  const localExports: Array<readonly [string, string]> = []
   for (const statement of sf.statements) {
     if (ts.isImportDeclaration(statement) && statement.importClause !== undefined) {
       const from = (statement.moduleSpecifier as ts.StringLiteral).text
@@ -483,8 +484,10 @@ const infoOf = (file: string, text: string): ModuleInfo => {
           ? statement.moduleSpecifier.text
           : undefined
       if (from === undefined) continue
-      if (statement.exportClause === undefined || ts.isNamespaceExport(statement.exportClause)) {
+      if (statement.exportClause === undefined) {
         reexports.push({ from, names: '*' })
+      } else if (ts.isNamespaceExport(statement.exportClause)) {
+        reexports.push({ from, names: [['*', statement.exportClause.name.text]] })
       } else if (ts.isNamedExports(statement.exportClause)) {
         reexports.push({
           from,
@@ -522,7 +525,8 @@ const infoOf = (file: string, text: string): ModuleInfo => {
       statement.exportClause !== undefined &&
       ts.isNamedExports(statement.exportClause)
     )
-      for (const element of statement.exportClause.elements) localExports.push(element.name.text)
+      for (const element of statement.exportClause.elements)
+        localExports.push([(element.propertyName ?? element.name).text, element.name.text])
   }
   return { sf, declared, reexports, imports, localExports }
 }
@@ -535,57 +539,61 @@ const publicNamesOf = (
     readonly exports: Readonly<Record<string, { readonly 'foldkit-plus:source'?: string }>>
   }
   const out = new Map<string, Set<string>>()
-  const queue: Array<string> = []
-  const full = new Set<string>()
+  // A barrel may be reached again under a different name or through a later star export.
+  const queue: Array<readonly [string, string]> = []
   for (const entry of Object.values(manifest.exports)) {
     const source = entry['foldkit-plus:source']
-    if (typeof source === 'string') {
-      const file = source.replace(/^\.\/src\//, '')
-      queue.push(file)
-      full.add(file)
-    }
+    if (typeof source === 'string') queue.push([source.replace(/^\.\/src\//, ''), '*'])
   }
   const visited = new Set<string>()
-  for (const file of queue) {
-    if (visited.has(file)) continue
-    visited.add(file)
+  for (const [file, wanted] of queue) {
+    const key = JSON.stringify([file, wanted])
+    if (visited.has(key)) continue
+    visited.add(key)
     const info = infos.get(file)
     if (info === undefined) continue
     const names = out.get(file) ?? new Set<string>()
     out.set(file, names)
-    if (full.has(file)) for (const name of info.declared) names.add(name)
+    const exposes = (name: string) => wanted === '*' || wanted === name
+    for (const name of info.declared) if (exposes(name)) names.add(name)
     for (const reexport of info.reexports) {
       const target = resolveRelative(file, reexport.from)
       if (target === undefined) continue
-      queue.push(target)
-      if (reexport.names === '*') {
-        full.add(target)
-        const targetInfo = infos.get(target)
-        const targetNames = out.get(target) ?? new Set<string>()
-        out.set(target, targetNames)
-        for (const name of targetInfo?.declared ?? []) targetNames.add(name)
-      } else {
-        const targetNames = out.get(target) ?? new Set<string>()
-        out.set(target, targetNames)
-        for (const [local] of reexport.names) targetNames.add(local)
-      }
+      if (reexport.names === '*') queue.push([target, wanted])
+      else
+        for (const [local, exported] of reexport.names)
+          if (exposes(exported)) queue.push([target, local])
     }
-    for (const name of info.localExports) {
-      const binding = info.imports.get(name)
+    for (const [local, exported] of info.localExports) {
+      if (!exposes(exported)) continue
+      const binding = info.imports.get(local)
       if (binding === undefined) {
-        names.add(name)
+        names.add(local)
         continue
       }
       const target = resolveRelative(file, binding[0])
-      if (target === undefined) continue
-      queue.push(target)
-      const targetNames = out.get(target) ?? new Set<string>()
-      out.set(target, targetNames)
-      targetNames.add(binding[1])
+      if (target !== undefined) queue.push([target, binding[1]])
     }
   }
   return out
 }
+
+test('named exports through barrels expose only the selected bindings, including later aliases', () => {
+  const sources = {
+    'entry.ts': "export { a, renamed } from './barrel.js'; export * as all from './more.js'",
+    'barrel.ts': "export * from './loop.js'; export { b as renamed, hidden } from './leaf.js'",
+    'loop.ts':
+      "export * from './barrel.js'; import { first as x } from './leaf.js'; export { x as a }",
+    'leaf.ts': 'export const first = 1, b = 2, hidden = 3',
+    'more.ts': 'export const c = 4',
+  }
+  const found = publicNamesOf(
+    new Map(Object.entries(sources).map(([file, text]) => [file, infoOf(file, text)])),
+    JSON.stringify({ exports: { '.': { 'foldkit-plus:source': './src/entry.ts' } } }),
+  )
+  expect(found.get('leaf.ts')).toEqual(new Set(['first', 'b']))
+  expect(found.get('more.ts')).toEqual(new Set(['c']))
+})
 
 const declarationOf = (node: ts.Node): string => {
   let name = 'module'

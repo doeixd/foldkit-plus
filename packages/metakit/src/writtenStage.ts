@@ -21,7 +21,16 @@ import {
   put,
   same,
 } from './platform.js'
-import { copying, isObject, isStop, ours, standsAsGiven, Stop } from './stateCopy.js'
+import {
+  copying,
+  isObject,
+  isStop,
+  ours,
+  standsAsGiven,
+  admissionOf,
+  type StepAdmission,
+  Stop,
+} from './stateCopy.js'
 import { noneOf, someOf } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
@@ -47,8 +56,9 @@ export interface Owed {
  * later owner inside an earlier one's place checks that copy as it is.
  */
 export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
-  copy: given => {
+  copy: (given, frame?: StepAdmission) => {
     const copies = copying()
+    const admission = admissionOf(frame)
     // Where no Schema binds the root, the way to each carried place is copied first (`along`).
     const unbound = owed[0] !== undefined && owed[0].at.length > 0
     let next = given
@@ -63,7 +73,7 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
             at: owner.at,
             kept: !unbound,
             put: held => {
-              const copy = owner.copy(held, copies)
+              const copy = owner.copy(held, copies, admission)
               if (!isStop<Segment>(copy)) return copy
               refused.stop = copy
               return held
@@ -98,9 +108,9 @@ export const writtenStage = (owed: ReadonlyArray<Owed>): WrittenStage => ({
         return Result.fail(new Refused({ why: Why.State({ at: walked.at }) }))
       next = walked
     }
-    // A start the Schemas refuse is the caller's fault, named as such; a copy that
-    // passed is known to pass, so a step from a state a step gave checks nothing more here.
-    return checkOwners(owed, undefined, next, 'State', (_, at) => Why.State({ at }))
+    // State checks the copies just made, including mutable values shared with input or supplied.
+    // Written starts fresh because evaluation can change those values in place.
+    return checkOwners(owed, undefined, next, 'State', (_, at) => Why.State({ at }), copies)
   },
   check: (before, candidate, writes, given = before) => {
     // A step whose writes changed nothing makes no state: it hands back the one it was given,
@@ -127,8 +137,8 @@ const checkOwners = (
   candidate: unknown,
   stage: 'State' | 'Written',
   invalid: (place: ReadonlyArray<Segment>, at: ReadonlyArray<Segment>, next: unknown) => Why,
+  state = copying(),
 ): Result.Result<unknown, Refused> => {
-  const state = copying()
   let next = candidate
   for (let each = 0; each < owed.length; each++) {
     const owner = owed[each]!
