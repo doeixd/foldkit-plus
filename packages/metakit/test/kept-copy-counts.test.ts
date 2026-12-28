@@ -61,14 +61,13 @@ describe('a row the caller gives', () => {
   type Change = ReadonlyArray<Kept.RowDelta<Row, unknown>>
   type Start = ReadonlyArray<readonly [string, Row]>
 
-  it.each<[string, (start: Start, change: Change) => () => unknown, number]>([
+  it.each<[string, (start: Start, change: Change) => () => unknown]>([
     [
       'stepOperator',
       (start, change) => {
         const state = Kept.initOperator(Schema.Array(Row), all, start)
         return () => Kept.stepOperator(state, change)
       },
-      0,
     ],
     [
       'stepPipeline',
@@ -76,18 +75,15 @@ describe('a row the caller gives', () => {
         const state = Kept.initPipeline(piped, start)
         return () => Kept.stepPipeline(state, change)
       },
-      0,
     ],
-    // A sum takes a row back by reading what the change says stood there.
     [
       'stepFold',
       (start, change) => {
         const state = Kept.initFold(sum, start)
         return () => Kept.stepFold(state, change)
       },
-      1,
     ],
-  ])('is copied once by %s where the step takes it', (_, started, before) => {
+  ])('only the incoming row is copied by %s', (_, started) => {
     const given = hosts(2)
     const step = started(
       [['r0', given.rows[0]!]],
@@ -95,7 +91,7 @@ describe('a row the caller gives', () => {
     )
     given.read()
     step()
-    expect(given.read()).toStrictEqual([before, 1])
+    expect(given.read()).toStrictEqual([0, 1])
   })
 })
 

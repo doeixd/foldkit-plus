@@ -1,4 +1,4 @@
-import { enteringDeltas, unread } from './keptIngress.js'
+import { enteringDeltas } from './keptIngress.js'
 /**
  * Atomic incremental stepping for a persistent `JoinState` over a declared
  * `Relation`, handling cross-term commits (parent and pointing child changing
@@ -78,8 +78,8 @@ export const stepJoin = <Parent, Child, Out>(
   if (parentDeltas.length === 0 && childDeltas.length === 0) return { state, deltas: [] }
   const { spec, outerEnv } = state
   const doors = joinDoors(spec)
-  const parentChanges = enteringDeltas(doors.parent, parentDeltas, unread)
-  const childChanges = enteringDeltas(doors.child, childDeltas, unread)
+  const parentChanges = enteringDeltas(doors.parent, parentDeltas)
+  const childChanges = enteringDeltas(doors.child, childDeltas)
   let {
     parentPositions,
     parents,

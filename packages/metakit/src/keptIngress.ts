@@ -5,7 +5,7 @@
  */
 import { Match, Option, type SchemaAST } from 'effect'
 import { aliases, copying, isStop, made } from './stateCopy.js'
-import type { RowDelta } from './keptDelta.js'
+import { addedDelta, updatedDelta, type RowDelta } from './keptDelta.js'
 import { inputAst, termInput, type KeptSource } from './keptMakePipeline.js'
 import type { CollectionOpTop } from './keptMake.js'
 import type { FoldSpecTop } from './keptMakeFolds.js'
@@ -73,50 +73,16 @@ export const enteringEntries = <Row>(
   entries: ReadonlyArray<readonly [unknown, Row]>,
 ): ReadonlyArray<readonly [unknown, Row]> => entries.map(([key, row]) => [key, enter(row)] as const)
 
-/** A row no reader takes: handed on as it came, neither read nor copied. */
-export const unread: Enter = row => row
-
-/** A fold that takes a row back by reading what the change says stood there. */
-export const enteringBefore = (op: CollectionOpTop | FoldSpecTop, enter: Enter): Enter => {
-  switch (op._tag) {
-    case 'Sum':
-    case 'Every':
-    case 'Any':
-    case 'Count':
-      return enter
-    case 'Filter':
-    case 'Map':
-    case 'Sort':
-    case 'Group':
-    case 'Distinct':
-    case 'Fallback':
-    case 'CountDistinct':
-    case 'Min':
-    case 'Max':
-    case 'The':
-    case 'Reduce':
-      return unread
-  }
-}
-
-/**
- * The deltas with each row that enters copied, and each row that stood before by `before`. A move
- * brings none in: the view holds the row.
- */
+/** Retractions use the contribution held for the key. Only incoming rows need copying. */
 export const enteringDeltas = <Row>(
   enter: Enter,
   deltas: ReadonlyArray<RowDelta<Row, unknown>>,
-  before: Enter,
 ): ReadonlyArray<RowDelta<Row, unknown>> => {
   return deltas.map(delta =>
     Match.valueTags(delta, {
-      Added: added => ({ ...added, row: enter(added.row) }),
-      Removed: removed => ({ ...removed, row: before(removed.row) }),
-      Updated: updated => ({
-        ...updated,
-        before: before(updated.before),
-        after: enter(updated.after),
-      }),
+      Added: ({ key, row, at }) => addedDelta(key, enter(row), at),
+      Removed: removed => removed,
+      Updated: ({ key, before, after }) => updatedDelta(key, before, enter(after)),
       Moved: moved => moved,
     }),
   )

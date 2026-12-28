@@ -4,13 +4,7 @@
  * (`markUnknown`, `asResumable`, `stepResumable`, `readResumable`,
  * `snapshotPipeline`).
  */
-import {
-  enteringBefore,
-  enteringDeltas,
-  enteringEntries,
-  enteringSource,
-  unread,
-} from './keptIngress.js'
+import { enteringDeltas, enteringEntries, enteringSource } from './keptIngress.js'
 import { takeEntries } from './keptMap.js'
 import { Match, Option } from 'effect'
 import type { RowDelta } from './keptDelta.js'
@@ -93,14 +87,7 @@ export const stepPipeline = <In, Out>(
 ): PipelineStepResult<In, Out> => {
   if (deltas.length === 0) return { state, deltas: [], recomputed: [] }
   const enter = enteringSource(state.spec.source)
-  let currentDeltas: ReadonlyArray<RowDelta<unknown, unknown>> = enteringDeltas(
-    enter,
-    deltas,
-    // Only a fold with no stage before it is handed the caller's rows.
-    state.stages.length === 0 && state.fold !== undefined
-      ? enteringBefore(state.fold.spec, enter)
-      : unread,
-  )
+  let currentDeltas: ReadonlyArray<RowDelta<unknown, unknown>> = enteringDeltas(enter, deltas)
   const nextStages: Array<OperatorState<unknown, unknown>> = state.stages.slice()
   const recomputed: Array<RecomputeEvent> = []
 

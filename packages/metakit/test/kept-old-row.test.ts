@@ -1,8 +1,5 @@
-/**
- * A change carries the row its caller says stood before. Where an operator has no use for it, or
- * holds the row it took in, that claim is neither read nor copied: a forged one gives the view an
- * honest one gives.
- */
+/** Every view retracts its held contribution, even if the caller changed the old row. */
+import { Arr, Path } from '@doeixd/metakit'
 import { Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Ord from '@doeixd/metakit/ord'
@@ -133,6 +130,8 @@ const pipeline = (
   )
 
 const sum = Kept.sum(Row, $ => $.n)
+const lines = Path.forSchema(Schema.Struct({ lines: Rows })).lines
+const total = Kept.fromExpr(Arr.sum(lines, row => row.n))
 const views: Readonly<Record<string, (deltas: typeof honest) => unknown>> = {
   filter: operator(Kept.filter(Row, $ => Ord.gt($.n, 0))),
   map: operator(Kept.map(Row, $ => $.n)),
@@ -142,6 +141,11 @@ const views: Readonly<Record<string, (deltas: typeof honest) => unknown>> = {
   'group and sum': operator(Kept.group(Row, $ => $.group, sum)),
   join: join(Kept.join<Row, Row>(ChildrenOf)),
   'join and sum': join(Kept.join<Row, Row, typeof sum>(ChildrenOf, sum)),
+  sum: fold(sum),
+  count: fold(Kept.count(Row, $ => Ord.gt($.n, 0))),
+  any: fold(Kept.any(Row, $ => Ord.gt($.n, 2))),
+  every: fold(Kept.every(Row, $ => Ord.lt($.n, 3))),
+  'a pipeline that sums directly': deltas => pipeline(total.pipeline, deltas),
   the: fold(Kept.the(Row, $ => $.group)),
   'count distinct': fold(Kept.countDistinct(Row, $ => $.group)),
   min: fold(Kept.min(Row, $ => $.n)),
@@ -177,4 +181,24 @@ it.each(Object.entries(views))('%s does not touch the old row', (_, view) => {
 
 it.each(Object.entries(olds))('takes back a parent the join holds, not %s', (_, old) => {
   expect(joinParents(old)).toStrictEqual(joinParents(held => held))
+})
+
+it('reads each incoming row once from the change', () => {
+  const seen: string[] = []
+  const added = {
+    ...Kept.addedDelta('a', a),
+    get row() {
+      seen.push('added')
+      return a
+    },
+  }
+  const updated = {
+    ...Kept.updatedDelta('a', a, b),
+    get after() {
+      seen.push('updated')
+      return b
+    },
+  }
+  Kept.stepFold(Kept.initFold(sum, []), [added, updated])
+  expect(seen).toEqual(['added', 'updated'])
 })

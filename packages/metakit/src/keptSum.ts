@@ -3,8 +3,8 @@
  * (avoiding intermediate safe-integer overflow drift), source-ordered refusal
  * tracking, and exact source-order double summation when floats are present.
  */
-import { Match } from 'effect'
-import { entryAt, type KeyedTable } from './keyedTable.js'
+import { Match, Option } from 'effect'
+import { entryAt, partsOf, type KeyedTable } from './keyedTable.js'
 import type { RowDelta } from './keptDelta.js'
 import { keptRefused, keptValue, type KeptOutcome, type KeptSumSpec } from './keptMakeFolds.js'
 import {
@@ -17,6 +17,7 @@ import {
   syncPositions,
 } from './keptPositions.js'
 import * as Node from './node.js'
+import { entryTable, tableGet } from './keptTable.js'
 
 const SAFE_MAX = BigInt(Number.MAX_SAFE_INTEGER)
 
@@ -28,18 +29,12 @@ export interface SumState<Row> {
   readonly exactSum: bigint
   readonly refusals: KeyedTable<Node.Refusal, string>
   readonly unsafeRows: KeyedTable<Node.Refusal, string>
+  /** A contribution per key in source order. Skips and refusals contribute zero. */
   readonly numbers: KeyedTable<number, string>
   readonly floatCount: number
   readonly floatMixed: boolean
   readonly outerEnv?: unknown
 }
-
-type NumberContrib =
-  | { readonly _tag: 'Skip' }
-  | { readonly _tag: 'Int'; readonly value: bigint }
-  | { readonly _tag: 'Float'; readonly value: number }
-  | { readonly _tag: 'Unsafe'; readonly refusal: Node.Refusal }
-  | { readonly _tag: 'Refused'; readonly refusal: Node.Refusal }
 
 /** The numeric contribution of one row to a sum or an extremum, before sum's range check. */
 export const rowNumber = <Row>(
@@ -64,27 +59,37 @@ export const rowNumber = <Row>(
   return v === 0 ? 0 : v
 }
 
-const evalNumericContrib = <Row>(
-  spec: KeptSumSpec<Row>,
-  row: Row,
-  outerEnv: unknown,
-): NumberContrib => {
-  const at = 'rows.sum'
-  const v = rowNumber(at, spec, row, outerEnv)
-  if (Node.isRefusal(v)) return { _tag: 'Refused', refusal: v }
-  if (v === null) return { _tag: 'Skip' }
-  if (Math.abs(v) > Number.MAX_SAFE_INTEGER) {
-    return {
-      _tag: 'Unsafe',
-      refusal: new Node.Refusal({
-        reason: 'unsafe-integer',
-        at,
-        detail: `the value ${v} is past ±(2^53−1)`,
-      }),
-    }
+const emptyTotals = () => ({
+  exactSum: 0n,
+  floatCount: 0,
+  refusals: emptyAuxTable<Node.Refusal>(),
+  unsafeRows: emptyAuxTable<Node.Refusal>(),
+})
+
+/** Record one answer in the new totals, returning what this key can later retract. */
+const contribute = (
+  totals: ReturnType<typeof emptyTotals>,
+  key: unknown,
+  ord: number,
+  v: number | null | Node.Refusal,
+): number => {
+  if (v === null) return 0
+  if (Node.isRefusal(v)) {
+    totals.refusals = setAuxAt(totals.refusals, key, ord, v)
+    return 0
   }
-  if (Number.isSafeInteger(v)) return { _tag: 'Int', value: BigInt(v) }
-  return { _tag: 'Float', value: v }
+  if (Math.abs(v) > Number.MAX_SAFE_INTEGER) {
+    const refusal = new Node.Refusal({
+      reason: 'unsafe-integer',
+      at: 'rows.sum',
+      detail: `the value ${v} is past ±(2^53−1)`,
+    })
+    totals.unsafeRows = setAuxAt(totals.unsafeRows, key, ord, refusal)
+    return 0
+  }
+  if (Number.isSafeInteger(v)) totals.exactSum += BigInt(v)
+  else totals.floatCount++
+  return v
 }
 
 /** Read the current `KeptOutcome<number>` of a persistent `SumState`. */
@@ -145,57 +150,16 @@ export const initSum = <Row>(
   positions: KeyedTable<undefined, string>,
   outerEnv: unknown,
 ): SumState<Row> => {
-  let exactSum = 0n
-  let floatCount = 0
-  let refusals = emptyAuxTable<Node.Refusal>()
-  let unsafeRows = emptyAuxTable<Node.Refusal>()
-  let numbers = emptyAuxTable<number>()
-  const trackNumbers = !spec.integerOnly
-
-  for (let i = 0; i < entries.length; i++) {
-    const key = keys[i]!
-    const contrib = evalNumericContrib(spec, entries[i]![1], outerEnv)
-    Match.valueTags(contrib, {
-      Skip: () => {},
-      Int: ({ value }) => {
-        exactSum += value
-        if (trackNumbers) numbers = setAuxAt(numbers, key, i, Number(value))
-      },
-      Float: ({ value }) => {
-        floatCount++
-        numbers = setAuxAt(numbers, key, i, value)
-      },
-      Unsafe: ({ refusal }) => {
-        unsafeRows = setAuxAt(unsafeRows, key, i, refusal)
-      },
-      Refused: ({ refusal }) => {
-        refusals = setAuxAt(refusals, key, i, refusal)
-      },
-    })
-  }
-  if (!trackNumbers && floatCount > 0) {
-    for (let i = 0; i < entries.length; i++) {
-      const c = evalNumericContrib(spec, entries[i]![1], outerEnv)
-      Match.valueTags(c, {
-        Int: ({ value }) => {
-          numbers = setAuxAt(numbers, keys[i]!, i, Number(value))
-        },
-        Float: () => {},
-        Skip: () => {},
-        Unsafe: () => {},
-        Refused: () => {},
-      })
-    }
-  }
+  const totals = emptyTotals()
+  const numbers = entries.map(([, row], i) =>
+    contribute(totals, keys[i], i, rowNumber('rows.sum', spec, row, outerEnv)),
+  )
   return {
     _tag: 'Sum',
     spec,
     positions,
-    exactSum,
-    refusals,
-    unsafeRows,
-    numbers,
-    floatCount,
+    ...totals,
+    numbers: entryTable<number, string>('', ...partsOf(keys, numbers)),
     floatMixed: false,
     outerEnv,
   }
@@ -208,84 +172,55 @@ export const stepSumOne = <Row>(
 ): SumState<Row> => {
   const { spec, outerEnv } = state
   const sync = syncPositions(state.positions, delta)
-  let refusals = relabelAuxTable(state.refusals, sync.relabelled)
-  let unsafeRows = relabelAuxTable(state.unsafeRows, sync.relabelled)
-  let numbers = relabelAuxTable(state.numbers, sync.relabelled)
-  let exactSum = state.exactSum
-  let floatCount = state.floatCount
-  let floatMixed = state.floatMixed
-  const trackNumbers = !spec.integerOnly || (floatCount > 0 && !floatMixed)
+  const next = {
+    ...state,
+    positions: sync.positions,
+    refusals: relabelAuxTable(state.refusals, sync.relabelled),
+    unsafeRows: relabelAuxTable(state.unsafeRows, sync.relabelled),
+    numbers: relabelAuxTable(state.numbers, sync.relabelled),
+  }
 
-  const removeOld = (key: unknown, row: Row): void => {
-    const c = evalNumericContrib(spec, row, outerEnv)
-    refusals = removeAuxKey(refusals, key)
-    unsafeRows = removeAuxKey(unsafeRows, key)
-    numbers = removeAuxKey(numbers, key)
-    Match.valueTags(c, {
-      Skip: () => {},
-      Int: ({ value }) => {
-        exactSum -= value
-      },
-      Float: () => {
-        floatCount--
-        if (floatCount === 0) floatMixed = false
-      },
-      Unsafe: () => {},
-      Refused: () => {},
-    })
+  const retract = (key: unknown): void => {
+    const value = Option.getOrThrow(tableGet(state.numbers, key))
+    next.refusals = removeAuxKey(next.refusals, key)
+    next.unsafeRows = removeAuxKey(next.unsafeRows, key)
+    if (Number.isSafeInteger(value)) next.exactSum -= BigInt(value)
+    else if (--next.floatCount === 0) next.floatMixed = false
   }
 
   const addNew = (key: unknown, ord: number, row: Row): void => {
-    const c = evalNumericContrib(spec, row, outerEnv)
-    Match.valueTags(c, {
-      Skip: () => {},
-      Int: ({ value }) => {
-        exactSum += value
-        if (trackNumbers) numbers = setAuxAt(numbers, key, ord, Number(value))
-      },
-      Float: ({ value }) => {
-        if (spec.integerOnly && !trackNumbers && exactSum !== 0n) floatMixed = true
-        floatCount++
-        numbers = setAuxAt(numbers, key, ord, value)
-      },
-      Unsafe: ({ refusal }) => {
-        unsafeRows = setAuxAt(unsafeRows, key, ord, refusal)
-      },
-      Refused: ({ refusal }) => {
-        refusals = setAuxAt(refusals, key, ord, refusal)
-      },
-    })
+    const value = contribute(next, key, ord, rowNumber('rows.sum', spec, row, outerEnv))
+    if (
+      spec.integerOnly &&
+      (state.floatCount === 0 || state.floatMixed) &&
+      next.exactSum !== 0n &&
+      !Number.isSafeInteger(value)
+    )
+      next.floatMixed = true
+    next.numbers = setAuxAt(next.numbers, key, ord, value)
   }
 
   Match.valueTags(delta, {
     Added: ({ key, row }) => {
       if (sync.oldOrd === undefined && sync.newOrd !== undefined) addNew(key, sync.newOrd, row)
     },
-    Removed: ({ key, row }) => {
-      if (sync.oldOrd !== undefined) removeOld(key, row)
+    Removed: ({ key }) => {
+      retract(key)
+      next.numbers = removeAuxKey(next.numbers, key)
     },
-    Updated: ({ key, before, after }) => {
+    Updated: ({ key, after }) => {
       if (sync.oldOrd !== undefined && sync.newOrd !== undefined) {
-        removeOld(key, before)
+        retract(key)
         addNew(key, sync.newOrd, after)
       }
     },
     Moved: ({ key }) => {
       if (sync.newOrd === undefined) return
-      refusals = moveAuxKey(refusals, key, sync.newOrd)
-      unsafeRows = moveAuxKey(unsafeRows, key, sync.newOrd)
-      numbers = moveAuxKey(numbers, key, sync.newOrd)
+      next.refusals = moveAuxKey(next.refusals, key, sync.newOrd)
+      next.unsafeRows = moveAuxKey(next.unsafeRows, key, sync.newOrd)
+      next.numbers = moveAuxKey(next.numbers, key, sync.newOrd)
     },
   })
 
-  return {
-    ...state,
-    positions: sync.positions,
-    exactSum,
-    refusals,
-    unsafeRows,
-    numbers,
-    floatCount,
-    floatMixed,
-  }
+  return next
 }

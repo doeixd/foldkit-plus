@@ -34,7 +34,7 @@ import { sourceKeyOrder, type KeyOrder } from './keptKeyOrder.js'
 import type { Store } from './keptReceive.js'
 import type { Input, RowTerm } from './keptMakeFolds.js'
 import type { CollectionOp, FallbackOp, FilterOp, MapOp } from './keptMake.js'
-import { enteringDeltas, enteringEntries, enteringStage, unread } from './keptIngress.js'
+import { enteringDeltas, enteringEntries, enteringStage } from './keptIngress.js'
 import type { RowOf, SourceList } from './keptMakePipeline.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import {
@@ -436,7 +436,7 @@ export const stepOperator = <In, Out>(
   state: OperatorState<In, Out>,
   deltas: ReadonlyArray<RowDelta<In, unknown>>,
 ): OperatorStepResult<In, Out> =>
-  stepOperatorIn(state, enteringDeltas(enteringStage(state.spec), deltas, unread))
+  stepOperatorIn(state, enteringDeltas(enteringStage(state.spec), deltas))
 
 /** A stage of a pipeline steps by rows the pipeline already copied. */
 export const stepOperatorIn = <In, Out>(
