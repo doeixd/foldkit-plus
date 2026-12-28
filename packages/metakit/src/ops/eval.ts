@@ -3,9 +3,8 @@
  *
  * Null-strict, as SQL is: an absent key reads as null, an operator over a null
  * operand gives null unless it says otherwise (`Node.Op.nulls`), and a
- * condition that is null chooses neither branch. The result is a value, null,
- * or a `Node.Refusal`. Uses each `Call`'s embedded `op.evaluate` directly, so
- * evaluating an expression never pulls unused operators into a bundle.
+ * null condition chooses neither branch. Using each call's `op.evaluate`
+ * keeps unused operators out of the bundle.
  */
 import { ifArm } from '../ifArm.js'
 import { Option, type SchemaAST } from 'effect'
@@ -29,8 +28,9 @@ import {
   unreadable,
   whole,
 } from '../pathRead.js'
-import { type Copying, isStop, reading } from '../copyWalk.js'
+import { type Copying, isObject, isStop, reading } from '../copyWalk.js'
 import { append, map } from '../platform.js'
+import { comparesWhole, comparisonOf } from '../readOnce.js'
 import { listCall } from '../listEdit.js'
 import { at } from './rows.js'
 import { isList, readFields } from '../loweredTable.js'
@@ -95,6 +95,14 @@ const applyHeld = (
   reads: Copying,
 ): unknown => {
   const { evaluateRows: withRows } = op as CallAwareOp
+  if (comparesWhole(op.id) && (isObject(values[0]) || isObject(values[1])))
+    return Node.apply(
+      op,
+      map(values, value => {
+        const copy = comparisonOf(value, reads)
+        return isStop<unknown>(copy) ? unreadable(copy) : copy
+      }),
+    )
   if (withRows === undefined) return Node.apply(op, values)
   if (!isAuthentic('op', op)) return Node.unmadeOp(op)
   const [given, ...others] = values

@@ -13,6 +13,7 @@ import * as History from '../../src/history.js'
 import { Arr, Bool, Eq, Node, Num, Ord, Path, Rec, Transition } from '../../src/index.js'
 import * as Interpreter from '../../src/interpreter.js'
 import * as Key from '../../src/key.js'
+import { reads } from '../../src/lowered.js'
 import * as Machine from '../../src/machine.js'
 import * as Migration from '../../src/migration.js'
 import * as Policy from '../../src/policy.js'
@@ -112,6 +113,11 @@ const add = Transition.make({
 const sent = () => ({ _tag: 'Sent', arm: 'Set', input: input(), supplied: {} }) as const
 
 export const calls: Readonly<Record<string, Call>> = {
+  'EnvReads.compare': lie => {
+    const value = lie(row())
+    const walk = reads(value)
+    return walk.compare(walk.end(value))
+  },
   '/#Eq.equivalence()': lie => Eq.equivalence(keyed)(lie(key()), lie(key())),
   '/compile#expr()': lie => Compile.expr(small)(lie(state())),
   '/compile#machine()': lie =>

@@ -58,6 +58,7 @@ import {
   ofPath,
   walkAstOptions,
 } from './passes/heldAsts.js'
+import { comparesWhole } from './readOnce.js'
 
 /** The runtime function of each core operator a lowering writes as one call, by id. */
 const calls: Partial<
@@ -66,18 +67,16 @@ const calls: Partial<
     {
       readonly fn: keyof typeof Lowered
       readonly arity?: number
-      /** Whether it compares its operands whole, and so is handed `sets` where one may hold a set. */
-      readonly equality?: true
     }
   >
 > = {
   'bool.and': { fn: 'and' },
   'bool.or': { fn: 'or' },
   'bool.not': { fn: 'not', arity: 1 },
-  'eq.is': { fn: 'is', arity: 2, equality: true },
-  'eq.equals': { fn: 'equals', arity: 2, equality: true },
-  'eq.in': { fn: 'isIn', arity: 2, equality: true },
-  'eq.among': { fn: 'among', arity: 2, equality: true },
+  'eq.is': { fn: 'is', arity: 2 },
+  'eq.equals': { fn: 'equals', arity: 2 },
+  'eq.in': { fn: 'isIn', arity: 2 },
+  'eq.among': { fn: 'among', arity: 2 },
   'null.isNull': { fn: 'isNull', arity: 1 },
   'ord.lt': { fn: 'lt', arity: 2 },
   'ord.lte': { fn: 'lte', arity: 2 },
@@ -302,11 +301,20 @@ const lowerCall = (
     return refuse(scope, `${op.id} of a keyed list`, call)
   if (known.arity !== undefined && args.length !== known.arity)
     return refuse(scope, `${op.id} of ${args.length} operands`, call)
+  const equality = comparesWhole(op.id)
   return J.invoke(use(unit, known.fn), [
-    ...args.map(arg =>
-      lower(scope, arg, undefined, op.id === 'null.isNull' ? 'presence' : Option.none()),
-    ),
-    ...(known.equality ? setsFor(scope, args) : []),
+    ...args.map(arg => {
+      const value = lower(
+        scope,
+        arg,
+        undefined,
+        op.id === 'null.isNull' ? 'presence' : Option.none(),
+      )
+      return equality && scope.reads !== undefined
+        ? J.invoke(J.member(scope.reads, 'compare'), [value])
+        : value
+    }),
+    ...(equality ? setsFor(scope, args) : []),
   ])
 }
 

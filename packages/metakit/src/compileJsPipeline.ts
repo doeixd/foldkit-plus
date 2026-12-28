@@ -53,7 +53,7 @@ const lower = <Def>(
   lowerer: (annotated: Pass.Annotated<Def>, pass: PassMeta) => Module,
   facts: ReadonlyArray<PassMeta>,
 ) => {
-  const meta: PassMeta = { id, version: 14 }
+  const meta: PassMeta = { id, version: 15 }
   return lowerInput(meta, lowerer, facts)
 }
 
@@ -192,7 +192,7 @@ export const jsTarget = Target.make({
   },
   endings: { print: printModulePass },
   runtime: [
-    { entry: runtime, contract: 'metakit/lowered@32' },
+    { entry: runtime, contract: 'metakit/lowered@33' },
     { entry: structuredRuntime, contract: 'metakit/lowered-structured@5' },
   ],
 })

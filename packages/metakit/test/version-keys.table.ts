@@ -735,6 +735,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A row patch names the field in an existing ambiguous null refusal. Evaluation accepts and refuses exactly the same writes. The changed compiled answer is keyed by the lowering passes.',
       },
+      {
+        version: '63',
+        hash: '4a81b74b7dbb41473820e7dfceb7aa6eec6973795ccfb88cd55be0543d5dc8a7',
+      },
     ],
   },
   {
@@ -2221,6 +2225,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The page copier checks table provenance and completeness. No solver encoding changes. Evaluation 62 retires earlier proofs.',
       },
+      {
+        version: '+prove@35 1',
+        hash: '96558c78255259bea85f9434f0a64dfe0b3c67fe64056b5378e9efef5bb13dd1',
+        unchanged:
+          'The solver encoding is unchanged. Equality replays against a snapshot of caller data and evaluation 63 invalidates prior proofs.',
+      },
     ],
   },
   {
@@ -3134,6 +3144,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,14,2,11,2 metakit/lowered@32 metakit/lowered-structured@5 11',
         hash: 'ce4bb1dfa574628bd788f1fb53b1739410f7e843e9fc480be736d2db28d214b0',
+      },
+      {
+        version: '2,15,2,11,2 metakit/lowered@33 metakit/lowered-structured@5 11',
+        hash: '828de8295300b021d568bb47624d485c9f09063c36f4871dfee184a103c8e9df',
       },
     ],
   },

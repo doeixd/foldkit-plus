@@ -60,7 +60,7 @@ import {
   Stop,
 } from './stateCopy.js'
 import type { PortableCheck } from './valueCheck.js'
-import { copyRead, leafStop, listRead, onTheWay, type Place } from './readOnce.js'
+import { comparisonOf, copyRead, leafStop, listRead, onTheWay, type Place } from './readOnce.js'
 
 type Checks = ArrayLike<PortableCheck>
 
@@ -357,6 +357,8 @@ export interface EnvReads {
   readonly at: (from: unknown, key: string) => unknown
   /** The value a read ends at, walked once: the caller's own where it is plain data. */
   readonly end: (value: unknown) => unknown
+  /** A whole operand as the equality screen and comparison must both see it. */
+  readonly compare: (value: unknown) => unknown
   /** Read the opened leaf through the descriptors the walk already saw. */
   readonly term: (value: unknown, sets?: SetsRead) => unknown
   /** Interpret a path position through the same descriptors as the walk. */
@@ -404,6 +406,11 @@ export const reads = (env: unknown): EnvReads => {
       return value === undefined ? null : walked(value)
     },
     end: whole,
+    compare: value => {
+      const copy = comparisonOf(value, state)
+      if (isStop<Place>(copy)) throw unreadable(copy)
+      return copy
+    },
     term: (value, sets) => readTerm(value, sets, state.reads?.shape),
     open: (value, form) => {
       try {

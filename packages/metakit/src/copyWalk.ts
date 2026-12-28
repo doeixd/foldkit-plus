@@ -67,6 +67,8 @@ interface FieldRead {
  * reads each part once: each own property it read, by its owner (`fieldOnce`).
  */
 export interface Reads {
+  /** Comparisons need detached wholes, while paths still give callers their own values. */
+  comparisons?: Copying
   readonly knownRows: boolean
   /** Shallow data already visited by partial readers that also project nested lists. */
   readonly snapshots: Facts<object, object> | undefined

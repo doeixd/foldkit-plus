@@ -19,6 +19,7 @@
  * copier of a built-in, and imports nothing of Effect.
  */
 import {
+  copying,
   type Copying,
   type Guide,
   isObject,
@@ -30,8 +31,9 @@ import {
   Stop,
   walkWith,
 } from './copyWalk.js'
+import type { CoreOpId } from './nodeOps.js'
 import { directShape } from './plainOption.js'
-import { arrayProto, hasOwn, isArray, objectProto, protoOf } from './platform.js'
+import { arrayProto, facts, hasOwn, isArray, objectProto, protoOf } from './platform.js'
 import { isTable, isPart, PARTIAL_LIST } from './loweredTable.js'
 import { effectOption } from './loweredOption.js'
 
@@ -76,6 +78,26 @@ const readGuide: Guide<undefined, Place> = {
 /** `value` walked once in `state` (lazy mode, `reading`): the value itself, or the `Stop` that refuses it. */
 export const copyRead = (value: unknown, state: Copying): unknown =>
   readWalk(readGuide, undefined, value, undefined, state)
+
+export const comparesWhole = (id: CoreOpId): boolean =>
+  id === 'eq.is' || id === 'eq.equals' || id === 'eq.in' || id === 'eq.among'
+
+/** Equality screens and then compares a whole operand. Its private copy uses
+ * the path's descriptors without replacing the identity returned by a path. */
+export const comparisonOf = (value: unknown, state: Copying): unknown => {
+  const reads = state.reads
+  if (!isObject(value) || reads === undefined) return value
+  if (reads.comparisons) return copyRead(value, reads.comparisons)
+  const { fresh, open } = copying()
+  const comparisons = (reads.comparisons = {
+    fresh,
+    open,
+    apart: true,
+    wholes: facts(),
+    reads: { ...reads, snapshots: undefined, options: undefined },
+  })
+  return copyRead(value, comparisons)
+}
 
 /**
  * The list a fold or a patch takes its rows from, as a reader in lazy mode
