@@ -201,15 +201,16 @@ const checker = [
     'return sum',
   ),
   mutation(
-    conformance,
+    soundness,
     'a path that is not null is taken to hold no NaN',
-    '../src/abstract/opsDecide.ts',
-    "  if (literal === null) {\n    if (!Node.$is('Path')(term) && !Node.$is('Lit')(term)) state.drop('unsupported', 'eq.is')\n    state.markNotNull(term)",
-    "  if (literal === null) {\n    if (!Node.$is('Path')(term) && !Node.$is('Lit')(term)) state.drop('unsupported', 'eq.is')\n    state.markValued(term)",
+    abstractOps,
+    '      state.markNotNull(target)',
+    '      state.markValued(target)',
   ),
 ]
 
 const path = '../src/path.ts'
+const absence = ['packages/metakit/test/transition-absence.test.ts']
 const edges = ['packages/metakit/test/transition-path.test.ts']
 
 const transitions = [
@@ -241,7 +242,7 @@ const transitions = [
     'args: [Node.Lit({ value: 1 })],',
   ),
   mutation(
-    edges,
+    absence,
     'a lifted opaque term runs over a child that is not there',
     '../src/transitionLift.ts',
     '              if (projectState && (state === null || state === undefined)) return null\n',
@@ -323,7 +324,7 @@ export default [
     'read(expr, env, options) !== false',
   ),
   mutation(
-    nullStrict,
+    absence,
     'a guard that is null fires',
     '../src/transitionStep.ts',
     '  if (answer === true) return undefined',

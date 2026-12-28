@@ -12,6 +12,18 @@ import { expectUnknown } from './support/unknownVerdict.js'
 const TIMEOUT = { timeoutMs: 10_000 }
 
 describe('shared Z3 lowering and prover soundness review fixes', () => {
+  it('1. finds the branch where floating-point addition rounds past the decimal sum', async () => {
+    const S = Schema.Struct({ flag: Schema.Boolean })
+    const { flag } = Path.from(S)
+    const sum = Num.add(Expr.when(flag, { then: 0.1, else: 0.3 }), 0.2)
+    const goal = Eq.is(sum, Expr.when(flag, { then: 0.3, else: 0.5 }))
+    expect(Expr.eval(goal, { flag: false })).toBe(true)
+    expect(Expr.eval(goal, { flag: true })).toBe(false)
+    const verdict = await Effect.runPromise(Prove.invariant(S, goal, TIMEOUT))
+    if (verdict._tag !== 'False') throw new Error(`expected False, got ${verdict._tag}`)
+    expect(Option.getOrThrow(verdict.witness)).toEqual({ flag: true })
+  })
+
   it('1. refuses non-integer float literals against Schema.Int instead of exact Real arithmetic', async () => {
     const S = Schema.Struct({
       a: Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 100 }))),

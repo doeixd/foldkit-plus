@@ -17,6 +17,7 @@ import * as History from '@doeixd/metakit/history'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Language from '@doeixd/metakit/language'
 import * as Machine from '@doeixd/metakit/machine'
+import * as Node from '@doeixd/metakit/node'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
 import { keepsOf } from '../src/loadedStages.js'
@@ -89,6 +90,31 @@ describe('a read inside a case, of a definition loaded beside its own Schemas', 
     )
     expect(await answersOf(again)).toEqual(await answersOf(step))
   }
+
+  it('the tag read inside each arm admits only that case', async () => {
+    const step = Transition.make({
+      state: Schema.Struct({ kind: Kind, label: Schema.String }),
+      input: NoInput,
+      apply: ({ state }) => [
+        Transition.set(
+          state.label,
+          Expr.matchTagsExhaustive(state.kind, {
+            Sized: value => value._tag,
+            Named: value => value._tag,
+          }),
+        ),
+      ],
+    })
+    const again = Option.getOrThrow(await besideItsOwn(step))
+    const match = again.writes[0]!.value.node
+    if (!Node.$is('Match')(match)) throw Error('expected a match')
+    expect(match.cases).toHaveLength(2)
+    for (const [tag, arm] of match.cases) {
+      if (!Node.$is('Path')(arm)) throw Error('expected a tag read')
+      const accepts = Schema.is(Schema.make(Option.getOrThrow(arm.ast)))
+      expect(['Sized', 'Named'].filter(accepts)).toEqual([tag])
+    }
+  })
 
   it(
     'a case of the state has the hash it was made with',

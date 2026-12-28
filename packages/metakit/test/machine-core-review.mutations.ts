@@ -12,12 +12,15 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
-  edit(
-    'emitting a record refuses duplicate keys as a write',
-    '../src/loweredRows.ts',
-    'reject => index.build(rows, reject),\n          () => rows,',
-    '() => index.build(rows),\n          () => rows,',
-  ),
+  {
+    ...edit(
+      'holding a record term refuses duplicate keys as a write',
+      '../src/loweredRows.ts',
+      'reject => index.build(rows, reject),\n          () => rows,',
+      '() => index.build(rows),\n          () => rows,',
+    ),
+    tests: [...tests, 'packages/metakit/test/compiled-key-hold.test.ts'],
+  },
   // H1 & M4: footprintWalk.ts & footprint.ts
   edit(
     'H1: whole-row find/byKey does not emit row bases',

@@ -205,6 +205,23 @@ describe('null-strict evaluation', () => {
     const past = Transition.run(Bump, { n: 2 ** 53 - 1 }, {})
     expect(Result.isFailure(past) && past.failure.reason).toContain('past ±(2^53−1)')
   })
+
+  it('reports a refused write value before checking for a missing parent', () => {
+    const write = Transition.make({
+      state: Schema.Struct({ child: Schema.optionalKey(Schema.Struct({ n: Schema.Int })) }),
+      input: Schema.Struct({ n: Schema.Int }),
+      apply: ({ state, input }) => [Transition.set(state.child.n, Num.add(input.n, 1))],
+    })
+    const failure = (n: number) => Result.getFailure(Transition.step(write, {}, { n }))
+    expect(failure(0)).toMatchObject({
+      value: { why: { _tag: 'Unwritable', target: ['child', 'n'] } },
+    })
+    expect(failure(Number.MAX_SAFE_INTEGER)).toMatchObject({
+      value: {
+        why: { _tag: 'Evaluation', refusal: { reason: 'unsafe-integer', at: Num.addOp.id } },
+      },
+    })
+  })
 })
 
 describe('partial evaluation keeps the answer of evaluation', () => {

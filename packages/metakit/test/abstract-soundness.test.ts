@@ -362,12 +362,27 @@ describe('bounds', () => {
   const real = Path.from(Real)
 
   it('a strict rule over reals does not tighten by one', () => {
+    // Two paths constrain their difference. Against a literal the checker can
+    // instead take the next representable double.
+    const Half = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 0.5 }))
+    const Pair = Schema.Struct({ a: Half, b: Half }).pipe(Expr.refine(s => Ord.lt(s.a, s.b)))
+    const pair = Path.from(Pair)
+    unproved(Pair, Ord.gte(pair.a, pair.b), { a: 0, b: 0.5 })
+
     const Below = Real.pipe(Expr.refine(s => Ord.lt(s.y, 5)))
     unproved(Below, Ord.lte(Path.from(Below).y, 4), { y: 4.5 })
     const Above = Schema.Struct({ y: Schema.Finite.check(Schema.isGreaterThan(0.5)) })
     unproved(Above, Ord.gte(Path.from(Above).y, 1), { y: 0.75 })
     const Whole = Schema.Struct({ y: Schema.Int.check(Schema.isGreaterThan(0.5)) })
     proved(Whole, Ord.gte(Path.from(Whole).y, 1))
+  })
+
+  it('a present number can still be NaN, which equality refuses', () => {
+    const Present = Schema.Struct({ x: Schema.NullOr(Schema.Number) }).pipe(
+      Expr.refine(s => Opt.isSome(s.x)),
+    )
+    const { x } = Path.from(Present)
+    unproved(Present, Eq.is(x, x), { x: Number.NaN })
   })
 
   it('a strict goal is not proved from a bound that is not strict', () => {

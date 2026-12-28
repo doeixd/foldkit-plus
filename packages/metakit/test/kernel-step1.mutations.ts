@@ -290,16 +290,16 @@ const foreign = [
   mutation(
     foreignTests,
     'evaluation finds an implementation by id alone',
-    '../src/ops/foreignCall.ts',
-    'const name = Node.foreignName(op)',
-    'const name = op.id',
+    '../src/implementationTable.ts',
+    'const entry = foreignEntry(table, foreignName(op))',
+    'const entry = foreignEntry(table, op.id)',
   ),
   mutation(
     foreignTests,
     'evaluation takes an answer of another kind',
     '../src/ops/foreignCall.ts',
-    'if (kindOfValue(result) !== op.returns) {',
-    'if (kindOfValue === undefined) {',
+    'return unfit(result, Node.illTyped(op.id, `a ${op.returns}`, result))',
+    'return result',
   ),
   mutation(
     foreignTests,
