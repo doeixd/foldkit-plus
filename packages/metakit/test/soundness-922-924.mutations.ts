@@ -17,7 +17,7 @@ export default [
   edit(
     '#922 Abstract: !reachedAll overwrites earlier write Unknown with vacuous True',
     '../src/abstract/stepCheck.ts',
-    "  if (!reachedAll) {\n    return done(Verdict.isTrue(overall) ? provedVacuously('zone') : unlessDropped(state, overall))\n  }",
+    "  if (!reachedAll) {\n    return done(Verdict.isTrue(overall) ? provedVacuously('zone') : overall)\n  }",
     "  if (!reachedAll) {\n    return done(provedVacuously('zone'))\n  }",
   ),
   edit(

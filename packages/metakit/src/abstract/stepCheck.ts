@@ -668,7 +668,11 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
   )
   const refused: Array<Node.Node> = []
   const breakingBranches: Array<AbstractState> = []
-  const done = (verdict: Verdict.Verdict<never>) => {
+  const done = (overall: Verdict.Verdict<never>) => {
+    const verdict = unlessDropped(state, overall)
+    // Replay checks the dropped assumptions on the actual step. Without a
+    // witness, the original obligation still explains why the check is open.
+    if (Verdict.isFalse(overall) && Verdict.isUnknown(verdict)) breakingBranches.push(state)
     const [gap] = state.gaps
     return {
       verdict:
@@ -713,7 +717,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
     const whole = fields.get(pathKey(written))
     if (whole !== undefined && isRecordWrite(value, target)) {
       overall = kleeneAnd(overall, recordFits(state, whole.ast, target, value, breakingBranches))
-      if (Verdict.isFalse(overall)) return done(unlessDropped(state, overall))
+      if (Verdict.isFalse(overall)) return done(overall)
       continue
     }
     const fit = fitsAt(state, fields, unread, ['state'], written, value)
@@ -726,14 +730,14 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
       }
     }
     overall = kleeneAnd(overall, fit.success)
-    if (Verdict.isFalse(overall)) return done(unlessDropped(state, overall))
+    if (Verdict.isFalse(overall)) return done(overall)
   }
   if (!reachedAll) {
-    return done(Verdict.isTrue(overall) ? provedVacuously('zone') : unlessDropped(state, overall))
+    return done(Verdict.isTrue(overall) ? provedVacuously('zone') : overall)
   }
   for (const goal of postGoals) {
     overall = kleeneAnd(overall, state.entails(goal))
     if (Verdict.isFalse(overall)) break
   }
-  return done(unlessDropped(state, overall))
+  return done(overall)
 }

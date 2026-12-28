@@ -47,14 +47,6 @@ it.each(shapes.optionField.schemas)(
       const reject = write(!present)
       expect(refusedInvalid(Transition.step(reject, before, {}))).toBe(true)
       const rejected = Abstract.checkTransition(State, reject)
-      // Dropping the record's presence assumption precludes a refutation without replay.
-      if (!numeric && Verdict.isUnknown(rejected)) {
-        expect(Option.getOrThrow(rejected.obligation)).toMatchObject({
-          kind: 'unsupported',
-          detail: Opt.isNullOp.id,
-        })
-        continue
-      }
       if (!Verdict.isFalse(rejected)) throw new Error(`expected False, got ${rejected._tag}`)
       const witness = under(Option.getOrThrow(rejected.witness), 'state')
       if (!Schema.is(State)(witness)) throw new Error('the Schema refused the witnessed state')
@@ -63,3 +55,21 @@ it.each(shapes.optionField.schemas)(
     }
   },
 )
+
+it('keeps a Schema gap ahead of a replayable invalid write', () => {
+  const State = Schema.Struct({ n: Schema.Int.check(Schema.isLessThan(2)) }).check(
+    Schema.makeFilter(({ n }) => n >= 0, { title: 'nonnegative' }),
+  )
+  const write = Transition.make({
+    state: State,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.n, 2)],
+  })
+  expect(refusedInvalid(Transition.step(write, { n: 0 }, {}))).toBe(true)
+  const verdict = Abstract.checkTransition(State, write)
+  if (!Verdict.isUnknown(verdict)) throw new Error(`expected Unknown, got ${verdict._tag}`)
+  expect(Option.getOrThrow(verdict.obligation)).toMatchObject({
+    kind: 'unsupported',
+    detail: 'check "nonnegative" has no registered representation identity',
+  })
+})

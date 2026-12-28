@@ -2237,6 +2237,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The solver encoding is unchanged. Equality replays against a snapshot of caller data and evaluation 63 invalidates prior proofs.',
       },
+      {
+        version: '+prove@35 1',
+        hash: '5c53a4262a9fcc7e361cdc8d807e0e007a2dfc4fe77e693f9bd5fece00a453b8',
+        unchanged:
+          'Replaying a dropped assumption can change Unknown to a witnessed False. Only True proofs are stored and their encoding is unchanged.',
+      },
     ],
   },
   {
@@ -4211,6 +4217,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8242387f1bfa775aed095ae721fbc4e918bdcca105b3c0b7694a9aabd4a945c0',
         unchanged:
           'The array element reader now asks preservesElement for the same three list edits, two membership edits and three set operations. No SQL changes.',
+      },
+      {
+        version: '2,2 2 27',
+        hash: '9d5f8b6b2b231e52d92ba8f71a57a92129298c15db87d5c26154b1a440bb5a45',
+        unchanged:
+          'Only Abstract.checkTransition consumes the extra replay candidates in stepCheck. SQL reads structsOf through abstract/readers and lowers the same terms.',
       },
     ],
   },
