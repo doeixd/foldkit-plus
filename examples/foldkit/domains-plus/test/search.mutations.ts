@@ -75,9 +75,9 @@ export default [
     name: 'Enter waits for the debounce',
     edits: [
       {
-        file: '../src/client/app.ts',
-        find: 'model: modifyFields(model, { settledLabel: () => queryToMaybeDomainLabel(model.query) }),',
-        replace: 'model,',
+        file: '../src/client/machine.ts',
+        find: 'apply: ({ state }) => [Transition.set(state.settledLabel, parseDomainLabelOp(state.query))]',
+        replace: 'apply: () => []',
       },
     ],
     tests,
