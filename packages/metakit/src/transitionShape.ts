@@ -44,10 +44,14 @@ export interface EmitSpec {
   readonly when: Option.Option<Node.Node>
 }
 
-/** A record a transition emits, built by `Transition.emit`: `E` is what a step gives for it. */
-export interface Emitted<in Env, out E> extends EmitSpec {
+/** `Fields` keeps the literal or term given for each field. `E` is the record a step gives. */
+export interface Emitted<in Env, out E, out Fields = unknown> extends EmitSpec {
   readonly _tag: 'Emitted'
-  readonly _types?: { readonly env: (env: Env) => void; readonly out: () => E }
+  readonly _types?: {
+    readonly env: (env: Env) => void
+    readonly out: () => E
+    readonly fields: () => Fields
+  }
 }
 
 /** What a list of `Transition.emit` entries gives: the union of their records. */

@@ -41,6 +41,35 @@ export interface EmitSchemaEntry {
   readonly schema: Schema.Top
 }
 
+// Object.entries gives a numeric field name its string spelling.
+type FieldNames<T> = `${keyof T & (string | number)}`
+
+// Structural assignability accepts extra fields, even ones belonging to a different tag.
+type ExtraFields<Entry, Emit> =
+  Entry extends Emitted<never, infer Event, infer Fields>
+    ? Event extends { readonly _tag: infer Tag }
+      ? Exclude<
+          FieldNames<Fields> | FieldNames<Event>,
+          FieldNames<Extract<Emit, { readonly _tag: Tag }>>
+        >
+      : never
+    : never
+
+type CheckedEmits<
+  Entries extends ReadonlyArray<unknown>,
+  Emit,
+  Declared extends boolean,
+> = Entries &
+  (Declared extends true
+    ? {
+        readonly [I in keyof Entries]: {
+          readonly [
+            K in ExtraFields<Entries[I], Emit> as `Transition.emit: undeclared field "${K}"`
+          ]: never
+        }
+      }
+    : unknown)
+
 /**
  * A body-less transition contract: Schemas, `requires`, declared `emits`,
  * `ensures`, and attached `histories`. Has no `writes`, `accepts`, or `keeps`
@@ -117,7 +146,9 @@ export interface TransitionContract<
     readonly apply: (
       env: TransitionPaths<State, Input, Supplied>,
     ) => ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>>
-    readonly emits?: (env: TransitionPaths<State, Input, Supplied>) => Entries
+    readonly emits?: (
+      env: TransitionPaths<State, Input, Supplied>,
+    ) => CheckedEmits<Entries, Emit, EmitDeclared>
   }) => Transition<
     State,
     Input,
@@ -414,7 +445,9 @@ const makeContract = <State, Input, Emit, Supplied, InputServices, EmitDeclared 
         readonly apply: (
           env: TransitionPaths<State, Input, Supplied>,
         ) => ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>>
-        readonly emits?: (env: TransitionPaths<State, Input, Supplied>) => Entries
+        readonly emits?: (
+          env: TransitionPaths<State, Input, Supplied>,
+        ) => CheckedEmits<Entries, Emit, EmitDeclared>
       }) => {
         const env = envPathsOf<State, Input, Supplied>(stateSchema, inputSchema, suppliedSchema)
         const { when: guard, apply, emits: records } = config

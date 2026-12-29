@@ -185,9 +185,8 @@ describe('Transition.contract: value core & definition-time validation', () => {
     expect(() =>
       c.implement({
         apply: ({ state, input }) => [Transition.add(state.balance, input.amount)],
-        emits: ({ input }) => [
-          Transition.emit('Withdrawn', { amount: input.amount, extra: 1 }) as never,
-        ],
+        // @ts-expect-error extra is outside the declared record
+        emits: ({ input }) => [Transition.emit('Withdrawn', { amount: input.amount, extra: 1 })],
       }),
     ).toThrow(/undeclared field "extra"/)
 

@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { Eq, Num, Ord, Transition } from '@doeixd/metakit'
+import { Eq, Expr, Num, Ord, Transition } from '@doeixd/metakit'
 import type { NoSupplied, TransitionDef } from '@doeixd/metakit'
 import * as History from '@doeixd/metakit/history'
 import type { MachineStateOf } from '@doeixd/metakit/migration'
@@ -65,6 +65,56 @@ expectTypeOf(FreeEmit).toExtend<
     NoSupplied
   >
 >()
+
+// A literal can itself have a field called node. Only the term carries an expression.
+const literal = Transition.emit('Recorded', { row: { node: 1 } })
+const term = Expr.lit({ node: 1 })
+const computed = Transition.emit('Recorded', { row: term })
+type Inputs<A> = A extends Transition.Emitted<never, unknown, infer F> ? F : never
+expectTypeOf<Inputs<typeof literal>>().toEqualTypeOf<{ readonly row: { readonly node: 1 } }>()
+expectTypeOf<Inputs<typeof computed>>().toEqualTypeOf<{ readonly row: typeof term }>()
+expectTypeOf<Transition.EmitOfEntries<[typeof computed]>>().toEqualTypeOf<
+  Transition.EmitOfEntries<[typeof literal]>
+>()
+const Recorded = DepositContract.implement({ apply: () => [], emits: () => [computed] })
+expectTypeOf(Recorded).toExtend<
+  TransitionDef<
+    { readonly balance: number },
+    { readonly amount: number },
+    { readonly _tag: 'Recorded'; readonly row: { readonly node: 1 } },
+    NoSupplied
+  >
+>()
+
+const Refunded = Schema.TaggedStruct('Refunded', { reason: Schema.optionalKey(Schema.String) })
+const Events = Transition.contract({ state: Account, input: Amount }).emits(Withdrawn, Refunded)
+Events.implement({
+  apply: () => [],
+  emits: ({ input }) => [
+    Transition.emit('Withdrawn', { amount: input.amount }),
+    Transition.emit('Refunded', {}),
+  ],
+})
+const wrongTagFields = Transition.emit('Refunded', { reason: 'duplicate', amount: 2 })
+Events.implement({
+  apply: () => [],
+  // @ts-expect-error amount belongs to Withdrawn, even when both tags are emitted
+  emits: ({ input }) => [Transition.emit('Withdrawn', { amount: input.amount }), wrongTagFields],
+})
+
+const Metrics = Schema.StructWithRest(Schema.TaggedStruct('Metrics', {}), [
+  Schema.Record(Schema.TemplateLiteral(['m_', Schema.String]), Schema.Int),
+])
+Transition.contract({ state: Account, input: Amount })
+  .emits(Metrics)
+  .implement({
+    apply: () => [],
+    emits: () => [Transition.emit('Metrics', { m_total: 1 })],
+  })
+
+Transition.contract({ state: Account, input: Amount })
+  .emits(Schema.TaggedStruct('Position', { '1': Schema.Int }))
+  .implement({ apply: () => [], emits: () => [Transition.emit('Position', { 1: 2 })] })
 
 // Negative: body-less TransitionContract cannot be stepped, run, judged, or put in Machine.make
 // @ts-expect-error Transition.step rejects a body-less TransitionContract

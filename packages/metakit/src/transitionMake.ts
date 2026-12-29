@@ -140,7 +140,8 @@ export const emit = <
   options?: { readonly when?: W },
 ): Emitted<
   EnvOfEach<F[keyof F] | W>,
-  { readonly _tag: Tag } & { readonly [K in keyof F]: ValueOfInput<F[K]> }
+  { readonly _tag: Tag } & { readonly [K in keyof F]: ValueOfInput<F[K]> },
+  F
 > => {
   return {
     _tag: 'Emitted',

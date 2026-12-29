@@ -2363,6 +2363,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Contract Schemas are captured before checking. Proofs still read the same ASTs and clauses for an existing definition.',
       },
+      {
+        version: '+prove@35 1',
+        hash: '2bfb4322e93ec73a9f60e74edb85671f16db7c5dca1b04f31fed85f0f83822b1',
+        unchanged:
+          'The extra field check and original emit inputs are types only. The prover reads the same declarations, terms and constraints.',
+      },
     ],
   },
   {
@@ -4402,6 +4408,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The builders take the same AST snapshots before assembly. This changes no terms or SQL for an assembled step.',
       },
+      {
+        version: '2,2 2 28',
+        hash: '30a955b1c5dde8d50f0aa4729f627151164478a62983ec7c450a27779d03a1b6',
+        unchanged:
+          'The emit constructor retains its input types without changing any node or SQL lowering.',
+      },
     ],
   },
   {
@@ -5821,6 +5833,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1ab35578379c21e55bd2e4cc11431d3d1dd22ef0af2bdc3ecaea18d55f1a0c7d',
         unchanged:
           'The contract now holds the Schemas it checked. Existing assembled writes use the same target Schemas and generate the same checks.',
+      },
+      {
+        version: '3',
+        hash: 'c5473c260d2e1319970fad651f8157632eed295ce583c90d2e2ee0cdd91ff663',
+        unchanged:
+          'Only TypeScript checks emitted field names earlier. The runtime checks and write targets of each step are unchanged.',
       },
     ],
   },
