@@ -19,10 +19,11 @@ const numeric = Transition.make({
   emits: ({ state }) => [Transition.emit('Moved', { at: state.n })],
 })
 const base = Transition.contract({ state, input })
-const nullable = Schema.TaggedStruct('Moved', { at: Schema.NullOr(Int) })
+const nullable = base.emits(Schema.TaggedStruct('Moved', { at: Schema.NullOr(Int) }))
+const emitsNull = nullable.implement(move)
 
 it('proves the ordinary step where the declaration accepts null', async () => {
-  const proof = await Effect.runPromise(Prove.implements(base.emits(nullable), ordinary))
+  const proof = await Effect.runPromise(Prove.implements(nullable, ordinary))
   expect(proof._tag).toBe('True')
 })
 
@@ -40,15 +41,18 @@ for (const [name, destination] of [
       expect(proof._tag).toBe('True')
     })
 
-    it('refutes the ordinary step at a null read, even under this contract', async () => {
+    it.each([
+      ['ordinary', ordinary],
+      ['declared nullable', emitsNull],
+    ] as const)('refutes the %s step at a null read under this contract', async (_, step) => {
       // @ts-expect-error A JavaScript caller can ask about an incompatible step.
-      const proof = await Effect.runPromise(Prove.implements(contract, ordinary))
+      const proof = await Effect.runPromise(Prove.implements(contract, step))
       expect(proof._tag).toBe('False')
       if (proof._tag === 'False') {
         const witness = Option.getOrThrow(proof.witness)
         const at = Schema.decodeUnknownSync(state.fields.at)(witness['state.at'])
         expect(at).toBeNull()
-        const record = Result.getOrThrow(Transition.step(ordinary, { at, n: 0 }, {})).emitted
+        const record = Result.getOrThrow(Transition.step(step, { at, n: 0 }, {})).emitted
         expect(record).toStrictEqual([{ _tag: 'Moved', at: null }])
         expect(record.map(Schema.is(destination))).toEqual([false])
       }
