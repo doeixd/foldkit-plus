@@ -793,6 +793,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only Fn argument construction calls dataValues. The copy walk and evaluation of an existing node are unchanged.',
       },
+      {
+        version: '66',
+        hash: 'c709933b631b832b6b2f927ef39169101867a91a6cead651a2a61161bb49d3c1',
+        unchanged:
+          'The literal domain carries either a function or undefined. Testing the function for truth gives the same branch in both cases.',
+      },
     ],
   },
   {
