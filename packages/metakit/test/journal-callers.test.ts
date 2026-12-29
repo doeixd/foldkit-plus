@@ -1059,6 +1059,32 @@ describe('what is written can be read back', () => {
     ).toMatchObject({ _tag: 'HistoryEncodeError', entry: 0 })
   })
 
+  it('refuses a pending command whose input fails its check in recorded order', async () => {
+    const input = Schema.Struct({ items: Sets.of(Schema.String) }).check(
+      Schema.makeFilter(({ items }) => [...items][0] === 'b'),
+    )
+    const machine = Machine.make({
+      state: Count,
+      transitions: { Add: Transition.make({ state: Count, input, apply: () => [] }) },
+    })
+    const queue = (items: string[]) =>
+      Journal.encodePending(machine, [
+        {
+          id: 'a',
+          command: { _tag: 'Sent', arm: 'Add', input: { items: new Set(items) }, supplied: {} },
+        },
+      ])
+    const text = await Effect.runPromise(queue(['b', 'c']))
+    expect(await Effect.runPromise(Journal.decodePending(machine, text, LIMITS))).toMatchObject([
+      { command: { input: { items: new Set(['b', 'c']) } } },
+    ])
+    expect(Schema.is(input)({ items: new Set(['b', 'a']) })).toBe(true)
+    expect(await Effect.runPromise(Effect.flip(queue(['b', 'a'])))).toMatchObject({
+      _tag: 'HistoryEncodeError',
+      entry: 0,
+    })
+  })
+
   it('a pending command that is read back as another one is refused', async () => {
     /** Its constructor is its author’s own, and counts one more each time a text is read through it. */
     class Later extends Schema.Class<Later>('Later')({ x: Schema.Int }) {
