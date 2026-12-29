@@ -7,6 +7,7 @@ import {
   RemoteClient,
   RemoteQueryError,
   RemoteReadError,
+  RemoteUnreachable,
   coalesceQueries,
   coalesceReads,
   requirementKey,
@@ -626,10 +627,15 @@ describe('a batch is cut to the limits the client knows (#354, #359)', () => {
 
   it('refuses a query or a mutation larger than maxBodyBytes as refused, not unreachable', async () => {
     const sent: string[] = []
+    const send = (operation: string) =>
+      Effect.failSync(() => {
+        sent.push(operation)
+        return new RemoteUnreachable({ message: 'offline' })
+      })
     const Raw = Layer.succeed(RemoteClient, {
       read: () => Effect.die('unused'),
-      query: () => Effect.sync(() => void sent.push('query')).pipe(Effect.andThen(Effect.never)),
-      mutate: () => Effect.sync(() => void sent.push('mutate')).pipe(Effect.andThen(Effect.never)),
+      query: () => send('query'),
+      mutate: () => send('mutate'),
       live: () => Stream.empty,
     })
     const errors = await Effect.runPromise(
