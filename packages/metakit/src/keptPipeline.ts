@@ -5,7 +5,6 @@
  * `snapshotPipeline`).
  */
 import { enteringDeltas, enteringEntries, enteringSource } from './keptIngress.js'
-import { takeEntries } from './keptMap.js'
 import { Match, Option } from 'effect'
 import type { RowChange, RowDelta } from './keptDelta.js'
 import {
@@ -56,7 +55,7 @@ export const initPipeline = <In, Out>(
   const stages: Array<OperatorState<unknown, unknown>> = []
   let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = enteringEntries(
     enteringSource(spec.source),
-    takeEntries(entries),
+    entries,
   )
   let keyOrder = sourceKeyOrder(spec.source)
   for (const [index, op] of chain.operators.entries()) {
@@ -144,7 +143,7 @@ export const evaluatePipeline = <In, Out>(
   const chain = chainOf(spec)
   let current: ReadonlyArray<readonly [unknown, unknown]> = enteringEntries(
     enteringSource(spec.source),
-    takeEntries(entries),
+    entries,
   )
   let keyOrder = sourceKeyOrder(spec.source)
   for (const [index, op] of chain.operators.entries()) {

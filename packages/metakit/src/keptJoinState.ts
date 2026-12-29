@@ -10,7 +10,7 @@ import { entryAt, type KeyedTable, ordOf } from './keyedTable.js'
 import { evaluateFoldIn, foldOutcome, initFoldOver, type FoldState } from './keptFolds.js'
 import type { JoinOp } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
-import { emptyMap, takeEntries, type PersistentMap } from './keptMap.js'
+import { emptyMap, type PersistentMap } from './keptMap.js'
 import { emptyAuxTable, entriesOfTable, makePositions, setAuxAt } from './keptPositions.js'
 import * as Node from './node.js'
 import * as Path from './path.js'
@@ -139,8 +139,8 @@ export const initJoin = <Parent, Child, Out>(
   outerEnv?: unknown,
 ): JoinState<Parent, Child, Out> => {
   const { parent, child } = joinDoors(spec)
-  const parentEntries = enteringEntries(parent, takeEntries(parentInput))
-  const childEntries = enteringEntries(child, takeEntries(childInput))
+  const parentEntries = enteringEntries(parent, parentInput)
+  const childEntries = enteringEntries(child, childInput)
   const pKeys = parentEntries.map(([k]) => normKey(k))
   const cKeys = childEntries.map(([k]) => normKey(k))
   const parentPositions = makePositions(pKeys)
@@ -257,8 +257,8 @@ export const evaluateJoin = <Parent, Child, Out>(
   outerEnv?: unknown,
 ): KeptOutcome<ReadonlyArray<readonly [unknown, Out]>> => {
   const { parent, child } = joinDoors(spec)
-  const parentEntries = enteringEntries(parent, takeEntries(parentInput))
-  const childEntries = enteringEntries(child, takeEntries(childInput))
+  const parentEntries = enteringEntries(parent, parentInput)
+  const childEntries = enteringEntries(child, childInput)
   const parentKeyed: Array<readonly [unknown, Parent, unknown]> = []
   for (const [pk, row] of parentEntries) {
     const res = readJoinKey(row, joinPathsOf(spec).parent, 'kept.join')

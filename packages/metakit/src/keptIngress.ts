@@ -4,6 +4,7 @@
  * already made for good as it is (`stateCopyMarks`), so a state's row or a view's is copied once.
  */
 import { Match, Option, type SchemaAST } from 'effect'
+import { takeEntries } from './keptMap.js'
 import { isStop, made } from './stateCopy.js'
 import { addedDelta, removedChange, updatedChange, readMove, type RowChange } from './keptDelta.js'
 import { inputAst, termInput, type KeptSource } from './keptMakePipeline.js'
@@ -71,7 +72,8 @@ export const enteringStage = (op: CollectionOpTop | FoldSpecTop): Enter => {
 export const enteringEntries = <Row>(
   enter: Enter,
   entries: ReadonlyArray<readonly [unknown, Row]>,
-): ReadonlyArray<readonly [unknown, Row]> => entries.map(([key, row]) => [key, enter(row)] as const)
+): ReadonlyArray<readonly [unknown, Row]> =>
+  takeEntries(entries).map(([key, row]) => [key, enter(row)] as const)
 
 /** Retractions use the contribution held for the key. Only incoming rows need copying. */
 export const enteringDeltas = <Row>(

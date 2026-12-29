@@ -4,7 +4,7 @@
  * `stepOperator`, `operatorEntries`, `operatorOutcome`, `evaluateOperator`).
  */
 import { entryTable } from './keptTable.js'
-import { normalizeMapKey, takeEntries } from './keptMap.js'
+import { normalizeMapKey } from './keptMap.js'
 import { Match } from 'effect'
 import { sameStored } from './storedSame.js'
 import { entryAt, type KeyedTable, ordOf, partsOf, rankOf, rowAt } from './keyedTable.js'
@@ -163,7 +163,7 @@ export const initOperator = <S extends SourceList, Out>(
   initOperatorOver(
     sourceKeyOrder(source),
     spec,
-    enteringEntries(enteringStage(spec), takeEntries(entries)),
+    enteringEntries(enteringStage(spec), entries),
     outerEnv,
   )
 
@@ -493,7 +493,7 @@ export const evaluateOperator = <S extends SourceList, Out>(
   evaluateOperatorOver(
     sourceKeyOrder(source),
     spec,
-    enteringEntries(enteringStage(spec), takeEntries(entries)),
+    enteringEntries(enteringStage(spec), entries),
     outerEnv,
   )
 

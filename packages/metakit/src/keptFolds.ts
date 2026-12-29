@@ -2,7 +2,7 @@
  * Persistent incremental fold keepers (`sum`, `count`, `min`, `max`, `every`,
  * `any`, and custom `reduce`) held to the kernel's `ops/folds.ts` reference.
  */
-import { emptyMap, normalizeMapKey, type PersistentMap, takeEntries } from './keptMap.js'
+import { emptyMap, normalizeMapKey, type PersistentMap } from './keptMap.js'
 import { Match, Option } from 'effect'
 import { entryAt, type KeyedTable } from './keyedTable.js'
 import type { RowChange } from './keptDelta.js'
@@ -285,7 +285,7 @@ export const initFold = <Row, Out>(
   entries: ReadonlyArray<readonly [unknown, Row]>,
   outerEnv?: unknown,
 ): FoldState<Row, Out> =>
-  initFoldOver(spec, enteringEntries(enteringStage(spec), takeEntries(entries)), outerEnv)
+  initFoldOver(spec, enteringEntries(enteringStage(spec), entries), outerEnv)
 
 /** Internal stages pass pairs produced by their preceding table. */
 export const initFoldOver = <Row, Out>(

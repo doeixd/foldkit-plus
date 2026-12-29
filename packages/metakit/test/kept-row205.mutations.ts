@@ -28,10 +28,9 @@ export default [
     name: 'a kept pipeline passes caller entries to its first operator',
     edits: [
       {
-        file: '../src/keptPipeline.ts',
-        find: '  let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = enteringEntries(\n    enteringSource(spec.source),\n    takeEntries(entries),',
-        replace:
-          '  let currentEntries: ReadonlyArray<readonly [unknown, unknown]> = enteringEntries(\n    enteringSource(spec.source),\n    entries,',
+        file: '../src/keptIngress.ts',
+        find: 'takeEntries(entries).map',
+        replace: 'entries.map',
       },
     ],
     tests: [row205],
