@@ -3,7 +3,7 @@
  * A guarded domain served from memory through the real handlers: one Todo
  * read as its owner, a member of its project, an admin and a visitor.
  */
-import { Context, Effect, Fiber, Option, Schema, Stream } from 'effect'
+import { Context, Deferred, Effect, Fiber, Option, Schema, Stream } from 'effect'
 import { RpcTest } from 'effect/rpc'
 import { TestClock } from 'effect/testing'
 import { Entity, Expr, Operators, Order, Relation } from 'foldkit-entity'
@@ -243,13 +243,37 @@ describe('a guarded domain in memory', () => {
     expect(result.entities[0]?.values).toEqual({ email: 'g@x' })
   })
 
-  it('re-reads a live change under each subscriber’s own principal', async () => {
+  const liveServer = (readers: ReadonlyArray<string>) => {
+    const ready = Deferred.makeUnsafe<void>()
+    const guarded = GuardServer.memory(Policy, [Todo, Project, Node])
+    const decided: Array<Option.Option<User>> = []
     const { server, write } = RemoteServer.memory({
       domain: Data,
       rows,
       principal: Option.none<User>(),
-      ...GuardServer.memory(Policy, [Todo, Project, Node]),
+      ...guarded,
+      readable: (principal, row) => {
+        decided.push(principal)
+        if (Option.isNone(principal)) Deferred.doneUnsafe(ready, Effect.void)
+        return guarded.readable(principal, row)
+      },
     })
+    // A withheld row may never send a change. Check the opening reads before waiting for one.
+    let remaining = readers.length
+    const received = () =>
+      Effect.sync(() => {
+        if (--remaining === 0) Deferred.doneUnsafe(ready, Effect.void)
+      })
+    const opened = Effect.gen(function* () {
+      yield* Deferred.await(ready)
+      expect(decided.map(principal => Option.getOrThrow(principal).id).sort()).toEqual(readers)
+      decided.length = 0
+    })
+    return { server, write, received, opened, decided }
+  }
+
+  it('re-reads a live change under each subscriber’s own principal', async () => {
+    const { server, write, received, opened } = liveServer(['ada', 'root'])
     const events = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub([...server.entities.values()])
@@ -265,7 +289,7 @@ describe('a guarded domain in memory', () => {
                     after: 0,
                   })
                   // After the row its stream opens with.
-                  .pipe(Stream.drop(1), Stream.take(1), Stream.runCollect)
+                  .pipe(Stream.tap(received), Stream.drop(1), Stream.take(1), Stream.runCollect)
               )
             }).pipe(
               Effect.scoped,
@@ -276,7 +300,7 @@ describe('a guarded domain in memory', () => {
           )
         const asAda = yield* subscribe(Option.some(ada))
         const asRoot = yield* subscribe(Option.some(root))
-        for (let i = 0; i < 5; i++) yield* Effect.yieldNow
+        yield* opened
         write('Todo', 't2', { email: 'g@y', title: 'Renamed' })
         yield* hub.changed({ entity: 'Todo', id: 't2' }, ['email', 'title'])
         return [...(yield* Fiber.join(asAda)), ...(yield* Fiber.join(asRoot))]
@@ -290,18 +314,7 @@ describe('a guarded domain in memory', () => {
   })
 
   it('answers each request as the principal provided to it, sharing a re-read by key', async () => {
-    const guarded = GuardServer.memory(Policy, [Todo, Project, Node])
-    const decided: Array<Option.Option<User>> = []
-    const { server, write } = RemoteServer.memory({
-      domain: Data,
-      rows,
-      principal: Option.none<User>(),
-      ...guarded,
-      readable: (principal, row) => {
-        decided.push(principal)
-        return guarded.readable(principal, row)
-      },
-    })
+    const { server, write, received, opened, decided } = liveServer(['ada', 'ada', 'root'])
     const events = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub([...server.entities.values()], {
@@ -319,6 +332,7 @@ describe('a guarded domain in memory', () => {
               })
               .pipe(
                 Stream.provideService(G.Principal, principal),
+                Stream.tap(received),
                 Stream.drop(1),
                 Stream.take(1),
                 Stream.runCollect,
@@ -330,8 +344,7 @@ describe('a guarded domain in memory', () => {
           yield* subscribe(Option.some({ ...ada })),
           yield* subscribe(Option.some(root)),
         ]
-        for (let i = 0; i < 5; i++) yield* Effect.yieldNow
-        decided.length = 0
+        yield* opened
         write('Todo', 't2', { email: 'g@y', title: 'Renamed' })
         yield* hub.changed({ entity: 'Todo', id: 't2' }, ['email', 'title'])
         return yield* Effect.forEach(fibers, Fiber.join)
