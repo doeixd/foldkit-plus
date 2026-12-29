@@ -333,6 +333,46 @@ describe('the records two steps emit, in either order', () => {
   })
 })
 
+// Draw one member or key for both writes. Independent draws often miss a collision.
+describe('pair conformance for conflicting list writes', () => {
+  const state = Schema.Struct({
+    tags: Schema.Array(Schema.String),
+    mixed: Schema.Array(Schema.Union([Schema.Int, Schema.String])),
+    rows: Schema.Array(Schema.Struct({ id: Schema.String, n: Schema.Int })),
+  })
+  const input = Schema.Struct({})
+  type Model = typeof state.Type
+  const arm = (
+    write: (
+      paths: Transition.TransitionPaths<Model, {}, {}>,
+    ) => Transition.WriteEquation<Model, {}, unknown>,
+  ) => Transition.make({ state, input, apply: paths => [write(paths)] })
+
+  it.each([-1, 0, 1])('finds the conflicting orders for member %i', n => {
+    const id = String(n)
+    const start: Model = { tags: [], mixed: [], rows: [{ id, n }] }
+    const patch = (value: number) =>
+      arm(({ state }) => Transition.patch(state.rows, id, () => ({ n: value })))
+    const add = (value: number | string) =>
+      arm(({ state }) => Transition.include(state.mixed, value))
+    for (const [a, b, reason] of [
+      [
+        arm(({ state }) => Transition.include(state.tags, id)),
+        arm(({ state }) => Transition.exclude(state.tags, id)),
+        'the two literals differ',
+      ],
+      [add(n), add(id), 'both write values of one kind'],
+      [patch(n + 1), patch(n + 2), 'they set different fields'],
+    ] as const) {
+      expect(outcomeOf(a, b, start, {}, {})).not.toEqual(outcomeOf(b, a, start, {}, {}))
+      // A later Schema check can also answer Unknown. It must not hide a false write rule.
+      for (const verdict of [Pairs.commutes(a, b), Pairs.commutes(b, a)]) {
+        expect(verdict).toMatchObject({ _tag: 'Unknown', reason: expect.stringContaining(reason) })
+      }
+    }
+  })
+})
+
 // A list keyed by an Option field, with several elements sharing a key. Its own seed, so the draws above stay as they were.
 describe('pair conformance over a list keyed by an Option field', { timeout: 60_000 }, () => {
   const listSeed = 20261205

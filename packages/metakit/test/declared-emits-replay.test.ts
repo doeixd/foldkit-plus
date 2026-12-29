@@ -57,10 +57,28 @@ const journal = (writer: Model, reader: Model) =>
     }).pipe(Effect.provideServiceEffect(Journal.JournalStore, Journal.makeMemoryStore)),
   )
 
+// Ordinary emits still use the legacy spelling check. Changing a value never qualifies.
+const ordinary = (first: boolean) =>
+  Machine.make({
+    state,
+    transitions: {
+      Move: Transition.make({
+        state,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.set(state.n, 1)],
+        emits: () => [
+          Transition.emit('Moved', { at: 1 }, { when: first }),
+          Transition.emit('Moved', { at: 2 }, { when: !first }),
+        ],
+      }),
+    },
+  })
+
 const omitted = machine(false)
 const present = machine(true)
 for (const [name, verify] of Object.entries({ history, journal })) {
   for (const [form, writer, changed] of [
+    ['one instead of two', ordinary(true), ordinary(false)],
     ['omitted', omitted, present],
     ['present null', present, omitted],
   ] as const) {
@@ -73,7 +91,7 @@ for (const [name, verify] of Object.entries({ history, journal })) {
       it('agrees when replayed unchanged', async () => {
         expect(await verify(writer, writer)).toMatchObject({ _tag: 'Agreed', compared: 1 })
       })
-      it('distinguishes omission from a present null in either direction', () => {
+      it('reports the first emitted record that differs', () => {
         expect(run).toMatchObject({
           _tag: 'Differs',
           entry: 0,
