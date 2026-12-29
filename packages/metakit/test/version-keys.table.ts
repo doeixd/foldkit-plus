@@ -827,6 +827,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Placement now consumes the evaluated record inside placeEmit. The same fresh hold and whole check run in the same order. Neither executable inputs nor wire records change.',
       },
+      {
+        version: '67',
+        hash: 'f6ef8bf094dffb04ae95f674a231d9be5190d3a2bdeb4941741a860e06ac7665',
+        unchanged:
+          'Union selection still compares the same alternatives in declaration order. The storage plan skips a further read only when both reads returned the input itself.',
+      },
     ],
   },
   {
@@ -2393,6 +2399,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Placement now consumes the evaluated record inside placeEmit. The same fresh hold and whole check run in the same order. Neither executable inputs nor wire records change.',
       },
+      {
+        version: '+prove@37 1',
+        hash: 'd9c2e298a0222b0e0f5a452d67171a6a6d6ecf70c7abead51368f915110f503e',
+        unchanged:
+          'The replay of a write requests alternatives by index in the same order. No proof formula or model decoding changed.',
+      },
     ],
   },
   {
@@ -3338,6 +3350,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,16,2,12,2 metakit/lowered@36 metakit/lowered-structured@5 11',
         hash: 'e1ab885e7340dd794e8bfca72ad4c3f410aebac2703ca3a5255730ebc770d5cb',
+      },
+      {
+        version: '2,16,2,12,2 metakit/lowered@36 metakit/lowered-structured@5 11',
+        hash: '9bc0f2fdbe2a81ebed77f42afb938dd1498e919ab4c8fc3de3a64836f8adee1d',
+        unchanged:
+          'An immutable copy read in full at an alike place needs no further projection when its text and zeros are canonical. Writes still check each alternative and use the same refusal on disagreement.',
       },
     ],
   },
@@ -6854,6 +6872,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'de6cde831b32829f38a6762c956c9a7a81f4536cc00ef3d0d914f873ed480d6a',
         unchanged:
           'Placement now consumes the evaluated record inside placeEmit. The same fresh hold and whole check run in the same order. Neither executable inputs nor wire records change.',
+      },
+      {
+        version: '8 2',
+        hash: '03a904b23b9f96eacac53e5a346d78272dac5bc3fd9a1ef1bb11b85e56b7aafe',
+        unchanged:
+          'Only how a union write calls its alternative plans changed. Their descriptions, order and contribution to the transition identity are unchanged.',
       },
     ],
   },

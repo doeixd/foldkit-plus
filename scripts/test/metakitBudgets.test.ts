@@ -184,7 +184,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes sqlRenderer +7869, checkSame +4317.
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 80_793.
-  './aggregates/sql': 95_324,
+  './aggregates/sql': 95_349,
   // 40,295 bytes measured on 2026-11-29; 45,321 on 2026-11-30 after f206648a1, a fingerprint
   // over the Schema each path reads (Effect's SchemaRepresentation and the interface projection).
   // 53,528 on 2026-12-01 after the W4 A3 commit ("bundles"): the bundle codec, the profile check
@@ -217,7 +217,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: `typeAdmits` (4,324 rendered) in place of `Schema.is` (see `./path`); measured 109,967 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaSame +5713, checkSame +4331.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 133_566.
-  './artifact': 156_032,
+  './artifact': 156_102,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
@@ -287,7 +287,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-15: initial ceiling for `@doeixd/metakit/journal` (W12 item 46, row 262).
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 144_053.
   // Row 307. Shared admission snapshots, measured without margin.
-  './journal': 170_356,
+  './journal': 170_372,
   // 2026-12-15: initial ceiling for `@doeixd/metakit/journal/visible` (W12 item 46, row 262).
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 120_734.
   // Row 307. RowChange and compiled Kept row entry add 76 Brotli bytes, measured without margin.
@@ -298,7 +298,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: `typeAdmits` (4,332 rendered) in place of `Schema.is` (see `./path`); measured 65,118 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaSame +6188, checkSame +3507.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 78_397.
-  './migration': 104_410,
+  './migration': 104_453,
   // 28,039 bytes measured on 2026-11-29.
   // 30,641 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 37,707 on 2026-12-03: W12 item 33c (replaced hand JSON Schema writer with Effect 4 `Schema.toJsonSchemaDocument` and `FieldSpec.examples`).
@@ -414,7 +414,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 70_512.
   // 2026-12-28, row 307. Equality snapshots, measured without margin (+56 bytes).
   // Row 307. Measured with the shared logical walk for opaque results.
-  './graph': 97_253,
+  './graph': 97_327,
   // 3,365 bytes measured on 2026-11-29. Effect 4.2: 3,226.
   './graph/match': 3_164,
   // 32,048 bytes measured on 2026-11-29.
@@ -455,7 +455,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 89_430.
   // 2026-12-29, row 307. Graph refusals carry sqlPieces lowering version 28.
-  './graph/readiness': 106_325,
+  './graph/readiness': 106_370,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
@@ -475,7 +475,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: `typeAdmits` (4,336 rendered) in place of `Schema.is` (see `./path`); measured 80,497 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaSame +6146, checkSame +3519.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 99_781.
-  './policy': 134_786,
+  './policy': 134_866,
   // 30,347 bytes measured on 2026-11-29.
   // 34,204 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 35,739 on 2026-12-05, plus 2%: a derived operation's implementation calls `Fn.runChecked`,
@@ -488,7 +488,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); variance records (`6de3abab6`); measured 41,140 (40,759 at ee2e1b334), plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaFreeze +3420, literalValue +2232.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 63_011.
-  './operation': 83_129,
+  './operation': 83_162,
   // 17,703 bytes measured on 2026-11-29 (was 17,126: +3.4% from the in-flight rows 55/56 table and arm changes in the SQL lowering).
   // Effect 4.2: 6,274 (the ceiling had not followed the entry's earlier drop).
   // 6,641 on 2026-12-12, plus 2%: a missing lowering is the one LowerUnsupportedError, its parts and message (compile-passes item F).
@@ -594,7 +594,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: `typeAdmits` (4,318 rendered) in place of `Schema.is` (see `./path`); measured 88,120 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaInterface +2891, loweredTable +2237.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 115_116.
-  './tooling': 145_060,
+  './tooling': 145_077,
   // 2026-12-15: initial ceiling for `@doeixd/metakit/tooling/verify` (W9 step 2, row 263).
   // 220,543 on 2026-12-23, the size measured: a path keeps the Schema it starts in (`startOf`) and joins what variants declare (`oneOfAsts`), so the decoder reads back a term built from it, and `Machine.records` asks the decoder's own functions.
   // 221,036 on 2026-12-23, the size measured, 493 over the last ceiling: a set and a map are recorded in one order (`historyOrder`) and two recorded states are compared as sets and maps (`journalSame`), one rule compares two hashes (`hashAnswer`), and one answer says whether two Schemas admit the same values (`schemaSame`, `checkSame`).
@@ -645,7 +645,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 136_752.
   // 2026-12-29, row 307. SQL 28 leaves null admission to the column instead of repeating it for a union.
-  './sql': 159_775,
+  './sql': 159_855,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
@@ -669,12 +669,12 @@ const ceilings: Record<string, number> = {
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 157_061.
   // 2026-12-29, row 307. Stored statements use SQL 28.
-  './sql/stored': 182_800,
+  './sql/stored': 182_898,
   // First published writer entry, measured with the adapter outside MetaKit.
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 129_516.
   // 2026-12-29, row 307. The writer uses SQL 28.
-  './sql/writer': 152_717,
+  './sql/writer': 152_814,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.
@@ -780,7 +780,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); `partialRows` reads a fold through the fold kernel, which keeps `ops/kind` and `passes/shapeSchema` (`0c0c4cb49`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); measured 42,545 (39,408 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `platform` 2,039 (``), `plainOption` 1,031 (`4c8a7684e`), `portable` 1,019 (`94e2a29a8`), `readFormsJoin` 376 (`4ddb1ec3f`); grown `pathSchema` +687 (`1fa6827b3`, `4ddb1ec3f`); measured 42,963 (42,528 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 41_417.
-  './relation': 63_644,
+  './relation': 63_671,
   // The namespaces of the root entry, each by itself, measured on 2026-12-04 at 13311ca00.
   // 8,522 on 2026-12-06, plus 3%: `7fea1e6fd`/`45cc248f1` (`nodeText` unified held-value boundary, `nodeOps`/`nodePaths`).
   // 9,280 on 2026-12-07, plus 3%: expr3 H1 (`a72d5d4d5`: `nodeText` Option canonical order & recursive equality) and `nodeKey` (`76a8ee9bb`).
@@ -796,7 +796,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: the entry's first ceiling (`861be1901`: printers and Vitest matchers that print why a check failed, through one redaction funnel); the entry keeps the history, temporal and prove printers (`historyPretty` 8,040, `temporalPretty` 3,354, `provePretty` 3,309) and the one redaction funnel (`valueScrub` 2,730, `historyRedact` 8,669); measured 46,173 on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes writeHolds +13062, transitionObservePlan +10262.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 87_987.
-  './vitest': 100_165,
+  './vitest': 100_183,
   './verdict': 3_611,
   // 13,149 on 2026-12-05 (CI): the held-list protocol `Path.HeldList` and `readerAst`'s keyed
   // unwrap (W12 item 42).
@@ -815,7 +815,7 @@ const ceilings: Record<string, number> = {
   // 24,033 on 2026-12-23, the size measured: whether two members of a union hold a value alike is asked of their hold plans by the one `sameData`, where the text JSON gives was compared, and the keys a plan declares are a sealed list (`holdPlanParts`).
   // 37 (0.2%) over the last ceiling, 923 (4.0%) over f0ab3a706's.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 30_226.
-  './path': 55_989,
+  './path': 56_001,
   // 6,947 on 2026-12-11, plus 3%: the entry's first ceiling (compile-passes items A and B: `Pass.fact`, `annotate`, `Pipeline`).
   './pass': 7_045,
   // 6,168 on 2026-12-11, plus 3%: the entry's first ceiling (the pass laws, which answer counted `Result`s).
@@ -865,7 +865,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes sameDuties +3222, keyRow +2565.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 113_921.
   // 2026-12-29, row 307. Check each extra field against the declared index signatures.
-  './transition': 138_805,
+  './transition': 138_863,
   // 6,654 on 2026-12-07, plus 3%: expr3 `nodeKey` (`76a8ee9bb`).
   // 7,181 on 2026-12-07, plus 3%: #746 (`545082423`: `unknownFold` in `Node.Rows`, `nodeKey` and the readers)
   // 2026-12-14: correlated body reads (`d18708f4d`); measured 7,403, plus 2%.
@@ -882,7 +882,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `platform` 2,035 (``), `plainOption` 1,021 (`4c8a7684e`), `portable` 1,019 (`94e2a29a8`); grown none; measured 16,700 (16,494 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes platform +2931, literalValue +2034.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 18_908.
-  './eq': 50_086,
+  './eq': 50_134,
   // null and opt (one entry, `opt`, since 2026-12-05, its operators in `ops/optOps`): 6,709 and 6,853 on 2026-12-04 at 15755afec, which moved `null.coalesce`'s own
   // rewrite from the laws table onto its descriptor (rule 27): the entry now carries what the
   // judge used to look up, and the judge no longer carries it for every operator.
@@ -946,7 +946,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes loweredTable +2257, literalValue +2232.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 69_867.
   // 2026-12-27, row 307. Shared row copying and admission of page tables. Measured without margin.
-  './arr': 100_031,
+  './arr': 100_033,
   // 15,221 on 2026-12-05 (CI): the folds read a held list in place (W12 item 42).
   // Effect 4.2: 15,763.
   // 16,265 on 2026-12-06, plus 3%: `45cc248f1` (`ops/for` soundness fixes) and `7fea1e6fd` (`nodeText`).
@@ -969,7 +969,7 @@ const ceilings: Record<string, number> = {
   // 55 (0.2%) over the last ceiling, 1,647 (5.9%) over f0ab3a706's.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes literalValue +2222, loweredTable +2094.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 37_134.
-  './for': 81_216,
+  './for': 81_265,
   // 30,603 on 2026-12-06, plus 3%: `45cc248f1` (`ops/rec` soundness fixes) and `7fea1e6fd` (`nodeText`).
   // 35,162 on 2026-12-07, plus 3%: expr3 HoldPlan in `ops/recSchema` (`76a8ee9bb`, runtime `ops/rec` isolated via `writeHoldRun`).
   // 2026-12-13, row 244, every module a step runs calls only built-ins captured at load, MetaKit's classes are known by a brand and frozen; measured 36,555, plus 1%.
@@ -986,7 +986,7 @@ const ceilings: Record<string, number> = {
   // 41,289 on 2026-12-23, the size measured, 26 over the last ceiling: the question `Rec` asks of the way to a record is a module `For` asks too (`readsNone`).
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes literalValue +2230, loweredTable +2058.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 49_891.
-  './rec': 81_355,
+  './rec': 81_360,
   // 16,082 on 2026-12-05, plus 3%: the folds read a held list in place (W12 item 42).
   // Effect 4.2: 16,597 in one run and over 16,600 in the next.
   // 29,990 on 2026-12-06, plus 3%: `Sets.of` declares a set over `Schema.ReadonlySet` and carries
@@ -1032,7 +1032,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 97_651.
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
-  './compile': 117_005,
+  './compile': 117_146,
   // 2026-12-14: initial ceiling for `@doeixd/metakit/compile/stored` (W12 item 54, row 257: kept-output lowering store over `EvidenceStore` and `targetIdentity`); measured 77,137, plus 3%.
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); measured 79,680 (78,581 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `absenceWrite` 1,337 (`e65b66f06`), `plainOption` 1,031 (`4c8a7684e`), `portable` 1,019 (`94e2a29a8`), `absence` 584 (``), `readFormsJoin` 376 (`4ddb1ec3f`), `loweredTable` 376 (``), `redactedMarker` 163 (`861be1901`); grown `writeHolds` +3,189 (`c35090273`, `148caff12`, `e65b66f06`), `writeHoldsOf` +1,193 (`1fa6827b3`, `c35090273`, `148caff12`), `pathSchema` +665 (`1fa6827b3`, `4ddb1ec3f`), `passes/held` +335 (`c35090273`, `148caff12`, `e65b66f06`); measured 80,135 (79,630 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
@@ -1079,7 +1079,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-28, row 307. Equality snapshots, measured without margin (+88 bytes).
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
-  './lowered': 34_654,
+  './lowered': 34_699,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -2817,7 +2817,7 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // 2026-12-27, row 307. Shared table copying and refusal of partial lists, measured without margin.
     // Row 307. Shared admission snapshots, measured without margin.
-    ceilings: { rolldown: 34_578, esbuild: 35_277 },
+    ceilings: { rolldown: 34_589, esbuild: 35_289 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -2862,7 +2862,7 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 2026-12-20, the defect above fixed as in `counterLowered`; measured 37,129 in Rolldown / 37,793 in esbuild (47,970 / 48,677 before; brotli 11,588) on a clean export, plus 0.5%.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // Row 307. Shared admission snapshots, measured without margin.
-    ceilings: { rolldown: 43_714, esbuild: 44_614 },
+    ceilings: { rolldown: 43_724, esbuild: 44_624 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -2916,7 +2916,7 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 2026-12-20: the hold split in two (`loweredHold` walks, `holdKeyed` hands it the table's code), one more step per keyed list; measured 51,966 in Rolldown / 52,773 in esbuild on a clean export, plus 0.5%.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // Row 307. Shared admission snapshots, measured without margin.
-    ceilings: { rolldown: 60_144, esbuild: 61_214 },
+    ceilings: { rolldown: 60_154, esbuild: 61_224 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -2957,7 +2957,7 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-20, the defect above fixed as in `counterLowered`; measured 36,038 in Rolldown / 36,685 in esbuild (46,874 / 47,561 before; brotli 11,339) on a clean export, plus 0.5%.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // Row 307. Shared admission snapshots, measured without margin.
-    ceilings: { rolldown: 38_430, esbuild: 39_210 },
+    ceilings: { rolldown: 38_441, esbuild: 39_216 },
   },
   machine: {
     source: `import { Schema } from 'effect'

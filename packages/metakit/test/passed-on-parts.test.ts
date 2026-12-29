@@ -199,6 +199,20 @@ const readers = (
 const UNPAGED = new Set(['a set out of order', INSTANCE, 'a key that is one'])
 
 describe('a value passed on', () => {
+  it('keeps both members of a set carried under Unknown without ordering them', () => {
+    const side = Symbol('side')
+    const held = {
+      payload: new Set([
+        { id: 1, [side]: 1 },
+        { id: 1, [side]: 2 },
+      ]),
+    }
+    const stores = readers(Struct({ payload: Schema.Unknown }), { payload: 0 })
+    // Reading the set as a list would merge the rows and lose their distinct symbol fields.
+    for (const name of ['step', 'compiled step', 'migration', 'compiled migration'])
+      expect(stores[name]?.(held), name).toStrictEqual(held)
+  })
+
   it.each(Object.entries(others))('keeps each part by itself beside %s', (kind, other) => {
     const apart: Array<string> = []
     let paged = 0

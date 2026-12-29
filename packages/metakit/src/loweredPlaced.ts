@@ -25,7 +25,7 @@ import {
 } from './platform.js'
 import { directShape } from './plainOption.js'
 import { isTable } from './loweredTable.js'
-import { readsAsHeld } from './stateCopyMarks.js'
+import { made, readsAsHeld } from './stateCopyMarks.js'
 import type { TestAsData } from './valueAdmits.js'
 
 /** A page may hold an Option as plain data, which is one only where its place declares one. */
@@ -179,11 +179,16 @@ const asHeldWhole = (
   const followed = guidedBy(guide)
   if (asItIs === 'alike' && entryOf(followed)?.whole === true)
     return readTerm(value, sets, reads?.shape)
-  const read = readGuided(value, followed, reads)
+  let all = asItIs === 'alike' && made.has(value)
+  const read = readGuided(value, followed, reads, () => {
+    all = false
+  })
   if (typeof read !== 'object' || read === null) return undefined
   // Under a Schema that says nothing a set is given as its list.
   if (protoOf(value) === setProto && (asItIs === 'passed' || !readsMembers(value, followed, reads)))
     return read
+  // As in Reading.forPlace, a complete read and canonical text and zeros leave nothing to project.
+  if (all && asHeld(value, undefined)) return value
   return withTextRead(value, reads?.shape, heldPlace(followed))
 }
 

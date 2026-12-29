@@ -728,22 +728,19 @@ const holdAt = (
     Union: ({ members, choice }) => {
       if (choice !== undefined)
         return typeof value === 'object' && value !== null
-          ? choice.store(
-              value,
-              choice.plans.map(
-                (each, at) => () =>
-                  Option.isSome(each)
-                    ? applyHoldPlan(
-                        value,
-                        each.value,
-                        // What stood as another alternative holds no field as this one does.
-                        choice.takes[at]?.(valueBefore(before)) === true ? before : NothingStood,
-                        state,
-                        phase,
-                      )
-                    : value,
-              ),
-            )
+          ? choice.store(value, at => {
+              const each = choice.plans[at]!
+              return Option.isSome(each)
+                ? applyHoldPlan(
+                    value,
+                    each.value,
+                    // What stood as another alternative holds no field as this one does.
+                    choice.takes[at]?.(valueBefore(before)) === true ? before : NothingStood,
+                    state,
+                    phase,
+                  )
+                : value
+            })
           : value
       for (const member of members) {
         const next = applyHoldPlan(value, member, before, state, phase)

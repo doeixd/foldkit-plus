@@ -21,7 +21,7 @@ import {
 import { keptOfMade } from './stateCopyMarks.js'
 
 /** What a write stores for an object given at the place of a union. */
-export type StoreChosen = (value: object, stores: ReadonlyArray<() => unknown>) => unknown
+export type StoreChosen = (value: object, store: (at: number) => unknown) => unknown
 
 /** One alternative: whether a value is of it, and whether it takes any value. */
 export interface Alternative {
@@ -82,18 +82,23 @@ export const storeChoice = (
    * What an alternative's own form of the value says, as a value
    * of a term: a part no Schema describes is read as it is held.
    */
-  const saysOf = (stored: unknown): unknown => {
-    const read = readOf(stored)
-    return typeof read !== 'object' || read === null || isRefusal(read) ? read : meantOf(read)
-  }
+  const says = (read: unknown): unknown =>
+    typeof read !== 'object' || read === null || isRefusal(read) ? read : meantOf(read)
   // What one alternative already holds is that alternative's: a list beside a set stays a list.
   // One that takes any value would keep as a list what another holds by key.
   // It may leave out a field that holds nothing, which only its place reads as null.
-  const isHeldHere = (value: object, meant: unknown): boolean =>
-    some(alternatives, ({ any, admits }) => !any && admits(value)) &&
-    isReadOf(saysOf(value), meant, same)
+  const isHeldHere = (value: object, meant: unknown): boolean => {
+    if (!some(alternatives, ({ any, admits }) => !any && admits(value))) return false
+    const read = readOf(value)
+    // When both reads kept the input, normalizing it again would give the same value.
+    return (read === value && meant === value) || isReadOf(says(read), meant, same)
+  }
   const kept = keptOfMade<boolean>()
-  return (value, stores) => {
+  // One that takes any value is asked last: it says nothing of how a value is held.
+  const inTurn: Array<number> = []
+  for (let at = 0; at < alternatives.length; at++) if (!alternatives[at]!.any) append(inTurn, at)
+  for (let at = 0; at < alternatives.length; at++) if (alternatives[at]!.any) append(inTurn, at)
+  return (value, store) => {
     if (kept(value, () => isHeldHere(value, meantOf(value)))) return value
     const meant = meantOf(value)
     // What no term reads is a value of its place alone: one that takes it stores it as it is.
@@ -103,21 +108,14 @@ export const storeChoice = (
     const readable: Array<unknown> = []
     const readAs: Array<unknown> = []
     const apart: Array<unknown> = []
-    // One that takes any value is asked last: it says nothing of how a value is held.
-    const inTurn: Array<number> = []
-    for (let at = 0; at < stores.length; at++)
-      if (alternatives[at]?.any === false) append(inTurn, at)
-    for (let at = 0; at < stores.length; at++)
-      if (alternatives[at]?.any === true) append(inTurn, at)
     for (let turn = 0; turn < inTurn.length; turn++) {
       const at = inTurn[turn]!
-      const store = stores[at]!
-      const stored = store()
+      const stored = store(at)
       if (isRefusal(stored)) {
         append(apart, stored)
         continue
       }
-      const read = saysOf(stored)
+      const read = says(readOf(stored))
       if (isRefusal(read)) {
         // `stored` may be of no alternative at all, which the state's check names.
         if (some(alternatives, ({ admits }) => admits(stored))) append(apart, read)

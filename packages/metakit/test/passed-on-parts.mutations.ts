@@ -6,6 +6,22 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 })
 
 export default [
+  {
+    name: 'a page orders a set carried unchanged under Unknown',
+    edits: [
+      {
+        file: '../src/loweredPlaced.ts',
+        find: "let all = asItIs === 'alike' && made.has(value)",
+        replace: "let all = asItIs === 'alike'",
+      },
+      {
+        file: '../src/loweredPlaced.ts',
+        find: 'if (all && asHeld(value, undefined)) return value',
+        replace: 'if (all && asHeld(value, sets)) return value',
+      },
+    ],
+    tests: ['packages/metakit/test/passed-on-parts.test.ts'],
+  },
   mutation(
     'one part that is not as a term reads it has the whole value made of what is read',
     'placeGuide',

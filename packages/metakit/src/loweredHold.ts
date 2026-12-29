@@ -35,7 +35,6 @@ import {
   includes,
   isArray,
   listOf,
-  map,
   ownKeys,
   ownNames,
   protoOf,
@@ -432,17 +431,13 @@ const holdAt = (
       const { choice } = plan
       if (choice !== undefined) {
         if (typeof value !== 'object' || value === null) return value
-        const chosen = choice.store(
-          value,
-          map(
-            choice.plans,
-            // One that cannot store the value says so, and the next is asked.
-            each => () =>
-              each === null
-                ? value
-                : refusedOr(() => holdAt(phase, keyed, effect, value, each, before, state)),
-          ),
-        )
+        const chosen = choice.store(value, at => {
+          const each = choice.plans[at]
+          // One that cannot store the value says so, and the next is asked.
+          return each === null
+            ? value
+            : refusedOr(() => holdAt(phase, keyed, effect, value, each!, before, state))
+        })
         if (isRefusal(chosen)) throw chosen
         return chosen
       }

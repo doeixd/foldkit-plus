@@ -147,8 +147,8 @@ export default [
   one(
     'a member that declares a symbol does not describe the value better',
     'placeChoice.ts',
-    'least(fieldKeys(value)',
-    'least(ownNames(value)',
+    "typeof name === 'symbol' && isRelationSlot(name)",
+    "typeof name === 'symbol'",
   ),
   one(
     'a page drops a symbol its guide cannot name',

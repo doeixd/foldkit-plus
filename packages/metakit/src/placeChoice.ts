@@ -19,7 +19,6 @@ import { effectOption } from './loweredOption.js'
 import { isTable, tableRows } from './loweredTable.js'
 import {
   append,
-  concat,
   facts,
   filter,
   find,
@@ -27,8 +26,6 @@ import {
   isArray,
   isPlainObject,
   ownKeys,
-  ownNames,
-  ownSymbols,
   put,
   some,
 } from './platform.js'
@@ -97,12 +94,6 @@ const least = <A>(
   return all
 }
 
-/** The keys a record holds data under: a relation's rows are no field of it. */
-const fieldKeys = (value: object): ReadonlyArray<string | symbol> => {
-  const symbols = filter(ownSymbols(value), key => !isRelationSlot(key))
-  return symbols.length === 0 ? ownNames(value) : concat<string | symbol>(ownNames(value), symbols)
-}
-
 /** The rows of a list, as an array or as the table a keyed one is held in. */
 const listed = (value: object): ReadonlyArray<unknown> | undefined =>
   isArray(value) ? value : isTable(value) ? tableRows(value) : undefined
@@ -166,7 +157,9 @@ export const chooserOf =
       if (child !== undefined) {
         // A set or a list has no fields, whatever a check of the fields says of it.
         if (entry.admits === undefined && !isPlainObject(value)) return DESCRIBED[NOT]
-        return least(fieldKeys(value), name => {
+        return least(ownKeys(value), name => {
+          // A relation's rows are no field of the record.
+          if (typeof name === 'symbol' && isRelationSlot(name)) return DESCRIBED[FULLY]
           const at = child(name)
           return at === undefined
             ? DESCRIBED[LOSES]
@@ -206,15 +199,15 @@ export const chooserOf =
         append(taking, { by, how, shown })
         if (takes === true && how.as > best) best = how.as
       }
-      const near = filter(taking, ({ how }) => how.as >= best)
-      const first = near[0]
+      const near = ({ how }: Taking) => how.as >= best
+      const first = find(taking, near)
       if (first === undefined) return NO_ALTERNATIVE
-      const either = some(near, ({ how }) => how.plain)
+      const either = some(taking, each => near(each) && each.how.plain)
       // An alternative of any value, or one of a list, may be the one meant of a list a set would put in order.
-      const any = some(taking, ({ how }) => how.ordered)
+      const ordered = some(taking, ({ how }) => how.ordered)
       const others = filter(
-        either ? taking : any ? filter(taking, ({ how }) => how.as !== LOSES) : near,
-        each => each !== first,
+        taking,
+        each => each !== first && (either || (ordered ? each.how.as !== LOSES : near(each))),
       )
       if (others.length === 0) return first.by.at
       const readBy = ({ by: { at }, shown }: Taking): unknown => {

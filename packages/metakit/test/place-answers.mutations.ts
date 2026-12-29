@@ -12,8 +12,8 @@ export default [
   mutation(
     'a record that leaves a part out stands beside one that takes it whole',
     'placeChoice',
-    'filter(taking, ({ how }) => how.as >= best)',
-    'taking',
+    '({ how }: Taking) => how.as >= best',
+    '() => true',
   ),
   mutation(
     'two records that read a value apart are not told apart',
