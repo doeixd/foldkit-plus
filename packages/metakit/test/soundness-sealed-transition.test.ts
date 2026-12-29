@@ -504,7 +504,7 @@ const loadedAsking = async <S, I>(
 describe('what a loaded write must find in the state stays beside what the Schema asks', () => {
   const NoInput = Schema.Struct({})
 
-  it('matches both signs of zero but still enforces a loaded restriction', async () => {
+  const withAllowed = async (allowed: ReadonlyArray<number>) => {
     const Tagged = Schema.Union([
       Schema.Struct({ _tag: Schema.Literal(0), x: Schema.Int }),
       Schema.Struct({ _tag: Schema.Literal(1), x: Schema.Int }),
@@ -516,13 +516,30 @@ describe('what a loaded write must find in the state stays beside what the Schem
         input: NoInput,
         apply: ({ state }) => [Transition.set(state.x, 42)],
       }),
-      [{ _tag: 'Variant', slot: ['state', '_tag'], allowed: [-0] }],
+      [{ _tag: 'Variant', slot: ['state', '_tag'], allowed }],
     )
     const beside = Transition.assemble({
       ...loaded,
       // cast: the Schema of another state is what is asked about
       stateSchema: Option.some(Tagged as unknown as Schema.Codec<{ _tag: number; x: number }>),
     })
+    return { loaded, beside }
+  }
+
+  it('merges identical requirements but preserves each recorded tag spelling', async () => {
+    const recorded = async (tag: number) => {
+      const { beside } = await withAllowed([tag, 1])
+      return Result.getOrThrow(beside.writes[0]!.variant).checks.map(check => check.allowed)
+    }
+    expect(await recorded(0)).toEqual([[0, 1]])
+    expect(await recorded(-0)).toEqual([
+      [0, 1],
+      [-0, 1],
+    ])
+  })
+
+  it('matches both signs of zero but still enforces a loaded restriction', async () => {
+    const { loaded, beside } = await withAllowed([-0])
     for (const step of [loaded, beside]) {
       expect(Result.getOrThrow(Transition.step(step, { _tag: 0, x: 1 }, {})).state).toEqual({
         _tag: 0,

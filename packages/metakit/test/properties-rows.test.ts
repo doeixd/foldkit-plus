@@ -18,6 +18,14 @@ import * as Conformance from '@doeixd/metakit/conformance'
 describe('foldProperties', () => {
   const reports = Conformance.checkAllFoldProperties()
 
+  it.each(['sum', 'count'] as const)('%s inherits the integer laws of addition', fold => {
+    expect(foldProperties[fold]).toMatchObject({
+      from: 'num.add',
+      commutative: { over: 'integers' },
+      associative: { over: 'integers', unlessRefused: true },
+    })
+  })
+
   it.each(reports)('every property declared of $op holds over the awkward lists', report => {
     expect(report.failures.slice(0, 3)).toEqual([])
   })

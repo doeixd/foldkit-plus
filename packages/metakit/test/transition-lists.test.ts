@@ -122,6 +122,31 @@ const Counted = Transition.make({
 })
 
 describe('the ways of writing a list', () => {
+  it('reports the fields a patch changes and the whole list for a removal', () => {
+    const clear = Transition.make({
+      state: Model,
+      input: None,
+      apply: ({ state }) => [
+        Transition.patchWhere(
+          state.todos,
+          todo => todo.completed,
+          () => ({
+            completed: false,
+            title: '',
+          }),
+        ),
+      ],
+    })
+    expect(Toggled.writes.flatMap(Transition.writtenPaths)).toEqual([
+      ['todos', Path.EVERY, 'completed'],
+    ])
+    expect(clear.writes.flatMap(Transition.writtenPaths)).toEqual([
+      ['todos', Path.EVERY, 'completed'],
+      ['todos', Path.EVERY, 'title'],
+    ])
+    expect(Deleted.writes.flatMap(Transition.writtenPaths)).toEqual([['todos']])
+  })
+
   it('patch changes every element with the key, and gives back the state where none has it', () => {
     const twice = model([todo('a'), todo('b'), todo('a')])
     const toggled = Result.getOrThrow(Transition.run(Toggled, twice, { id: 'a' }))
