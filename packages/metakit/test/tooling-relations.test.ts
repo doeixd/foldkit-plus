@@ -389,11 +389,20 @@ describe('W9 Bout 2: H4 Certainty.Exact vs May vs Unknown soundness rules', () =
         write: Bool.and(Ord.gte(row.balance, 0), Eq.is(row.reserved, 0)),
       }),
     })
-    const Defs = Kit.refs('Pol', { policy, noAlwaysPolicy })
+    const separateReads = Policy.make({
+      row: Account,
+      principal: Principal,
+      rules: ({ row, principal }) => ({
+        read: Eq.is(principal.role, 'reader'),
+        write: Bool.not(row.frozen),
+      }),
+    })
+    const Defs = Kit.refs('Pol', { policy, noAlwaysPolicy, separateReads })
     const index = await run(
       Tooling.makeIndex([
         Tooling.Definition.policy(Defs.policy),
         Tooling.Definition.policy(Defs.noAlwaysPolicy),
+        Tooling.Definition.policy(Defs.separateReads),
       ]),
     )
     const deps = await run(index.dependencies(Defs.policy))
@@ -415,6 +424,19 @@ describe('W9 Bout 2: H4 Certainty.Exact vs May vs Unknown soundness rules', () =
       noAlwaysDeps.facts.find(f => f.relation === Tooling.FactKind.ReadsPath && f.target === target)
     expect(noAlwaysCert('row.balance')?.certainty._tag).toBe('Exact')
     expect(noAlwaysCert('row.reserved')?.certainty._tag).toBe('May')
+
+    // Each rule must read its operand, but the other rule can run without it.
+    const separate = await run(index.dependencies(Defs.separateReads))
+    for (const [target, rule] of [
+      ['principal.role', 'read'],
+      ['row.frozen', 'write'],
+    ] as const) {
+      const fact = separate.facts.find(
+        f => f.relation === Tooling.FactKind.ReadsPath && f.target === target,
+      )
+      expect(fact?.certainty._tag).toBe('May')
+      expect(fact?.detail).toEqual(Option.some(`rule:${rule}`))
+    }
   })
 
   it('Transition.ensures reads are May with detail "ensures", never Exact', async () => {
