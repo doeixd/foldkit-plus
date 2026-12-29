@@ -5,6 +5,7 @@
  * what rewrites a transition holds the one constructor of transitions, which a
  * page of terms has no use for. Published as `Compile.Front`.
  */
+import { mapEmit } from '../transitionEmit.js'
 import { Option } from 'effect'
 import { copied } from '../copiedWith.js'
 import { withTransitions } from '../machineMade.js'
@@ -19,23 +20,11 @@ import { madeFrom } from './origin.js'
 import type * as Node from '../node.js'
 import { isTransition, notedAs, ownTransition } from '../transitionMade.js'
 import { remade } from '../transitionPreserve.js'
-import type { EmitSpec, Transition } from '../transitionShape.js'
+import type { Transition } from '../transitionShape.js'
 import { expr, run, type Front } from './front.js'
 
 const sameOption = <A>(a: Option.Option<A>, b: Option.Option<A>): boolean =>
   Option.isNone(a) || (Option.isSome(b) && a.value === b.value)
-
-const emit = (front: Front, entry: EmitSpec): EmitSpec => {
-  const fields = entry.fields.map(field => {
-    const node = run(front, field[1])
-    return node === field[1] ? field : ([field[0], node] as const)
-  })
-  const when = Option.map(entry.when, node => run(front, node))
-  return fields.every((field, index) => field === entry.fields[index]) &&
-    sameOption(entry.when, when)
-    ? entry
-    : copied(entry, { fields, when })
-}
 
 // any: a transition is invariant in its types, and the front reads its terms whatever they are
 type AnyTransition = Transition<any, any, any, any, any>
@@ -141,7 +130,13 @@ export const transition = <T extends AnyTransition>(front: Front, definition: T)
     )
     return value === write.value ? write : copied(write, { value })
   })
-  const emits = definition.emits.map(entry => emit(front, entry))
+  const emits = definition.emits.map(entry => {
+    const moved = mapEmit(entry, node => run(front, node))
+    return sameOption(entry.when, moved.when) &&
+      entry.fields.every((field, index) => field[1] === moved.fields[index]![1])
+      ? entry
+      : moved
+  })
   const ensures = Option.map(definition.ensures, post => expr(front, post))
   const unchanged =
     when === definition.when &&

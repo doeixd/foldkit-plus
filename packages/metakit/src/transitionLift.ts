@@ -3,6 +3,7 @@
  * path. Every read and write of the child's state moves under that path,
  * and the lifted transition is refused where the state holds no child there.
  */
+import { mapEmit } from './transitionEmit.js'
 import { Option, Result, SchemaAST } from 'effect'
 import type { Schema } from 'effect'
 import { handedAsHeld } from './handedOver.js'
@@ -19,7 +20,6 @@ import { ownTransition } from './transitionMade.js'
 import { snapshotStrings } from './transitionRecorded.js'
 import {
   type Keeps,
-  type EmitSpec,
   type NoSupplied,
   type Transition,
   type TransitionEnv,
@@ -254,11 +254,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
         value: wrap<TransitionEnv<Outer, Input, Supplied>, unknown>(move(eq.value.node)),
       })),
     ),
-    emits: transition.emits.map((entry): EmitSpec => ({
-      tag: entry.tag,
-      fields: entry.fields.map(([name, node]) => [name, move(node)] as const),
-      when: Option.map(entry.when, move),
-    })),
+    emits: transition.emits.map(entry => mapEmit(entry, move)),
     ensures: Option.map(transition.ensures, post => {
       const movePost = stateRewriter(outer, projected, POST_ROOTS)
       return wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(movePost(post.node))

@@ -2,6 +2,7 @@
  * `Machine.each`: a child Machine's transitions lifted over the rows of a list
  * declared with `Arr.keyed`, each step addressing one row by its key.
  */
+import { mapEmit } from './transitionEmit.js'
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import type * as Expr from './expr.js'
@@ -182,11 +183,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
     return rowsOver(findFold, listNode, { where: matchesKey, value: toElement(node), binder })
   }
 
-  const emits: ReadonlyArray<Transition.EmitSpec> = transition.emits.map(entry => ({
-    tag: entry.tag,
-    fields: entry.fields.map(([name, node]) => [name, rewriteEmitNode(node)] as const),
-    when: Option.map(entry.when, rewriteEmitNode),
-  }))
+  const emits = transition.emits.map(entry => mapEmit(entry, rewriteEmitNode))
 
   /**
    * The child stepped on the row `env` holds, once for the row's environment

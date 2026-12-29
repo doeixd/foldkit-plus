@@ -6,6 +6,7 @@ import { nodeOf } from './ops/core.js'
 import { refuseCallsApart } from './ops/passedOn.js'
 import * as Path from './path.js'
 import { writeTargetsProblem } from './transitionAssemble.js'
+import { snapshotStrings } from './transitionRecorded.js'
 import type { EmitSpec, WriteEquation } from './transitionShape.js'
 
 /**
@@ -65,7 +66,7 @@ export const checkedWrites = <State, Input, Supplied>(
 ): ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>> => {
   const snapped = Object.freeze(
     Array.from(writes, write => {
-      const target = Object.freeze(Array.from(write.target, segment => segment))
+      const target = snapshotStrings(write.target)
       const value = write.value
       return Object.freeze({ _tag: 'WriteEquation' as const, target, value })
     }),

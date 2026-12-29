@@ -4,6 +4,7 @@
  * no Schema, as a page holds none; beside the Schemas the definition was
  * written from it is the path they give.
  */
+import { mapEmit } from './transitionEmit.js'
 import { Option, type Schema, type SchemaAST } from 'effect'
 import { resolveRawSegments } from './schemaAt.js'
 import { caseNarrowings, narrowedRaw, type Narrowing } from './caseNarrowing.js'
@@ -98,10 +99,6 @@ export const readBy = <T extends Terms<never>>(terms: T, schemas: Roots): T => {
     ...terms,
     when: wrap(bind(nodeOf(terms.when))),
     writes: terms.writes.map(write => ({ ...write, value: wrap(bind(nodeOf(write.value))) })),
-    emits: terms.emits.map(emit => ({
-      ...emit,
-      when: Option.map(emit.when, bind),
-      fields: emit.fields.map(([name, node]) => [name, bind(node)] as const),
-    })),
+    emits: terms.emits.map(entry => mapEmit(entry, bind)),
   }
 }

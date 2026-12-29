@@ -18,10 +18,16 @@ export default [
     '[field, J.value(null)] as const',
   ),
   each(
-    'lifting changes the emitted field name',
+    'lifting leaves emitted reads on the child',
     'transitionLift',
-    '[name, move(node)] as const',
-    "['before', move(node)] as const",
+    'mapEmit(entry, move)',
+    'entry',
+  ),
+  each(
+    'rewriting changes the emitted field name',
+    'transitionEmit',
+    '[name, visit(node)] as const',
+    "['before', visit(node)] as const",
   ),
   each(
     'loading discards the emitted fields',

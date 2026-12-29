@@ -18,9 +18,9 @@ export default [
     '[field, J.value(null)] as const',
   ),
   probe(
-    'Machine.each loses the emitted field name',
+    'Machine.each leaves emitted reads on the child',
     'machineEach',
-    '[name, rewriteEmitNode(node)] as const',
-    "['other', rewriteEmitNode(node)] as const",
+    'mapEmit(entry, rewriteEmitNode)',
+    'entry',
   ),
 ]

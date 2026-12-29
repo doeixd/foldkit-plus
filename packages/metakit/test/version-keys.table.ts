@@ -2339,6 +2339,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Construction checks the same snapshot a transition stores. No encoding, proof or replay of an existing transition changed.',
       },
+      {
+        version: '+prove@35 1',
+        hash: '5e158a4d32df7799b38fec8f15e7f4c37266a245c4351b83049c83255bf884a3',
+        unchanged:
+          'The emit rewriter visits the same fields and condition. The shared target snapshot still freezes an Array.from copy. Neither changes the terms proved.',
+      },
     ],
   },
   {
@@ -3268,6 +3274,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,15,2,11,2 metakit/lowered@36 metakit/lowered-structured@5 11',
         hash: '3e22355266085db2060c0eb822fad308e498b6ca215986d323246f57da9b9fee',
+      },
+      {
+        version: '2,15,2,11,2 metakit/lowered@36 metakit/lowered-structured@5 11',
+        hash: '1c1e9b9a1a7a882d6b30296f8e8e3d900e72ec239581d6e3404e7bfc3f4f7300',
+        unchanged:
+          'The front visits the same emit terms and keeps an unchanged entry by node identity. Field order, condition and generated JavaScript are unchanged.',
       },
     ],
   },
@@ -4359,6 +4371,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,2 2 28',
         hash: '787bb8e74dc1bd41f8fb3f7d44b45b2320ec0d97a4021c96c9e4ad6380094581',
+      },
+      {
+        version: '2,2 2 28',
+        hash: '3db0b0af8d7694a5057a9c9b5be386da0a58118176a9e601f1686de94c89b927',
+        unchanged:
+          'The shared rewrite preserves the same named terms and predicate. Target copying uses the same frozen array. No SQL lowering changed.',
       },
     ],
   },
@@ -5767,6 +5785,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6968be9eb698c5f2af3a8baaee8ebffc164663dc1fe34e8c078247e4867b4180',
         unchanged:
           'The builders share checks before assembly. The write-check pass reads the same targets and terms of each assembled transition.',
+      },
+      {
+        version: '3',
+        hash: 'e8da7b671ecb8814e3401b6bfd975dead506cf6babb850f5a2d3bca3bded0946',
+        unchanged:
+          'The same target segments are copied and frozen before assembly. Rewriting emitted terms changes no write or check.',
       },
     ],
   },
