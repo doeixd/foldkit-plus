@@ -29,6 +29,9 @@ import { Domain, Text } from '@doeixd/metakit/domain'
 import { checkProperties } from '@doeixd/metakit/conformance'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Sql from '@doeixd/metakit/sql'
+import { lowering } from '../src/prove/lower.js'
+import { shapeOf } from '../src/prove/shape.js'
+import { loadZ3 } from '../src/prove/z3Instance.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
 
 const Row = Schema.Struct({
@@ -248,6 +251,27 @@ describe('a lone surrogate is U+FFFD to every reader, as a database driver holds
   const Pair = Schema.Struct({ a: both, b: both })
   const pair = Path.forSchema(Pair)
   const env = { a: '\uD800', b: '�' } as const
+
+  it('matches a literal term against a Schema whose only member is the raw surrogate', () => {
+    const Only = Schema.Struct({ a: Schema.Literal('\uD800') })
+    const goal = Eq.is(Path.forSchema(Only).a, '\uD800')
+    expect(Expr.evaluate(goal, { a: '\uD800' })).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkInvariant(Only, goal))).toBe(true)
+  })
+
+  it('cannot give two Schema members that read alike different solver values', async () => {
+    const { z3 } = await loadZ3()
+    const solver = new z3.Solver()
+    try {
+      const lowered = lowering(z3, solver, shapeOf([[[], Pair]]))
+      const apart = lowered.lower(Eq.isNot(pair.a, pair.b).node)
+      expect(await solver.check()).toBe('sat')
+      solver.add(lowered.holds(apart))
+      expect(await solver.check()).toBe('unsat')
+    } finally {
+      solver.release()
+    }
+  }, 30_000)
 
   it('to equality, a match, the checker and the solver alike', async () => {
     const held = Bool.and(Eq.is(pair.a, '\uD800'), Eq.is(pair.b, '�'))

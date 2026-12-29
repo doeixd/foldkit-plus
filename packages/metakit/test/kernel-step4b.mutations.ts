@@ -257,10 +257,10 @@ export default [
   ),
   mutation(
     step,
-    'the checker keeps a raw literal as a fact',
+    'the checker compares a raw Schema member with a normalized literal',
     '../src/abstract/opsDecide.ts',
-    'Node.textIdentity(lit.value ?? null)',
-    'lit.value ?? null',
+    'members.some(member => Node.textIdentity(member) === literal)',
+    'members.some(member => member === literal)',
   ),
   mutation(
     step,
