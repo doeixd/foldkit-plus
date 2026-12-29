@@ -18,7 +18,7 @@ import {
   put,
   some,
 } from './platform.js'
-import { keptOfMade } from './stateCopyMarks.js'
+import { keptOfMade, made } from './stateCopyMarks.js'
 
 /** What a write stores for an object given at the place of a union. */
 export type StoreChosen = (value: object, store: (at: number) => unknown) => unknown
@@ -84,23 +84,28 @@ export const storeChoice = (
    */
   const says = (read: unknown): unknown =>
     typeof read !== 'object' || read === null || isRefusal(read) ? read : meantOf(read)
-  // What one alternative already holds is that alternative's: a list beside a set stays a list.
-  // One that takes any value would keep as a list what another holds by key.
-  // It may leave out a field that holds nothing, which only its place reads as null.
-  const isHeldHere = (value: object, meant: unknown): boolean => {
-    if (!some(alternatives, ({ any, admits }) => !any && admits(value))) return false
-    const read = readOf(value)
-    // When both reads kept the input, normalizing it again would give the same value.
-    return (read === value && meant === value) || isReadOf(says(read), meant, same)
-  }
   const kept = keptOfMade<boolean>()
   // One that takes any value is asked last: it says nothing of how a value is held.
   const inTurn: Array<number> = []
   for (let at = 0; at < alternatives.length; at++) if (!alternatives[at]!.any) append(inTurn, at)
   for (let at = 0; at < alternatives.length; at++) if (alternatives[at]!.any) append(inTurn, at)
   return (value, store) => {
-    if (kept(value, () => isHeldHere(value, meantOf(value)))) return value
-    const meant = meantOf(value)
+    // A later alternative may hand back the identical immutable row. Keep its read
+    // for this write only. The plan for another write can depend on what stood there.
+    let previous: { readonly meant: unknown; readonly said: unknown } | undefined
+    const isHeldHere = (): boolean => {
+      const meant = meantOf(value)
+      // An alternative that takes any value would keep as a list what another holds by key.
+      if (!some(alternatives, ({ any, admits }) => !any && admits(value))) return false
+      const read = readOf(value)
+      if (read === value && meant === value) return true
+      const said = says(read)
+      if (isReadOf(said, meant, same)) return true
+      if (made.has(value)) previous = { meant, said }
+      return false
+    }
+    if (kept(value, isHeldHere)) return value
+    const meant = previous === undefined ? meantOf(value) : previous.meant
     // What no term reads is a value of its place alone: one that takes it stores it as it is.
     if (isRefusal(meant)) return some(alternatives, ({ admits }) => admits(value)) ? value : meant
     // The first of each kind counts; a list, since a stored value may be null.
@@ -115,7 +120,7 @@ export const storeChoice = (
         append(apart, stored)
         continue
       }
-      const read = says(readOf(stored))
+      const read = previous !== undefined && stored === value ? previous.said : says(readOf(stored))
       if (isRefusal(read)) {
         // `stored` may be of no alternative at all, which the state's check names.
         if (some(alternatives, ({ admits }) => admits(stored))) append(apart, read)

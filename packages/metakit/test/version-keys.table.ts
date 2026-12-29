@@ -833,6 +833,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Union selection still compares the same alternatives in declaration order. The storage plan skips a further read only when both reads returned the input itself.',
       },
+      {
+        version: '67',
+        hash: 'd6e2c096e038eee4bbf50db44ec3be18dd05e5ce0d8b29d70e58cece068d899b',
+        unchanged:
+          'A storage alternative returning the exact immutable input reuses the read of that input within the same write. The order of plans, checks, comparison of readings and refusals are unchanged.',
+      },
     ],
   },
   {

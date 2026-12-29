@@ -4,11 +4,22 @@ const plans = '../src/writeHoldsOf.ts'
 
 export default [
   {
+    name: 'a changed alternative keeps the partial read of the original row',
+    edits: [
+      {
+        file: choice,
+        find: 'previous !== undefined && stored === value',
+        replace: 'previous !== undefined',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a list one alternative holds already is stored as another',
     edits: [
       {
         file: choice,
-        find: 'if (kept(value, () => isHeldHere(value, meantOf(value))))',
+        find: 'if (kept(value, isHeldHere))',
         replace: 'if (false)',
       },
     ],

@@ -72,14 +72,15 @@ describe('where nothing in the value says it, the place reads what is stored as 
   })
 
   it('a record is stored as the member that keeps all of it, not as the first that takes a part', () => {
-    const Longer = Schema.Union([
-      Schema.Struct({ a: Maybe }),
-      Schema.Struct({ a: Maybe, b: Maybe }),
-    ])
-    expect(written(Longer, Schema.Struct({ a: Int, b: Int }), { a: 1, b: 2 })).toStrictEqual({
-      a: Option.some(1),
-      b: Option.some(2),
-    })
+    const given = Schema.Struct({ a: Int, b: Int })
+    // The shorter member may already admit the input. Its read then leaves out b.
+    for (const a of [Maybe, Int]) {
+      const longer = Schema.Union([Schema.Struct({ a }), Schema.Struct({ a: Maybe, b: Maybe })])
+      expect(written(longer, given, { a: 1, b: 2 })).toStrictEqual({
+        a: Option.some(1),
+        b: Option.some(2),
+      })
+    }
   })
 
   it('a list is stored as a list and a set as a set where each is an alternative, whichever is declared first', () => {
