@@ -251,6 +251,35 @@ describe('W11 dogfood fixes: Kept.deltasFromObserved on composite Key.by and sca
     expect(rekeyDeltas.map(d => d._tag)).toEqual(['Removed', 'Added'])
   })
 
+  it('uses the full table diff when writes exchange two structured keys', () => {
+    const first: Order = {
+      tenant: 'acme',
+      orderId: 7,
+      deptId: 'eng',
+      status: 'open',
+      amountCents: 500,
+    }
+    const second = { ...first, orderId: 8, amountCents: 900 }
+    const before = Keyed.make(StructOrdersKeyed, [first, second])
+    const after = Keyed.make(StructOrdersKeyed, [
+      { ...first, orderId: 8 },
+      { ...second, orderId: 7 },
+    ])
+    const rekey = (orderId: number, value: number) => ({
+      kind: 'keyed-field' as const,
+      path: ['orders'],
+      key: { field: before.keyField, value: { tenant: 'acme', orderId } },
+      field: 'orderId',
+      value,
+    })
+    // A fresh key alone also trips the sparse diff's size check. A swap through a
+    // temporary key keeps the key set intact and exposes which row gets moved.
+    const writes = [rekey(7, 9), rekey(8, 7), rekey(9, 8)]
+    expect(Kept.deltasFromObserved(['orders'], before, after, writes)).toEqual(
+      Kept.diffTables(before, after),
+    )
+  })
+
   it('emits exact deltas on scalar-keyed lists for insert, field, replace, and remove', () => {
     const State = Schema.Struct({ orders: ScalarOrdersKeyed })
 
