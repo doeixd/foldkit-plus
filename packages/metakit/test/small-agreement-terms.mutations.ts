@@ -107,8 +107,6 @@ export default [
       },
     ],
     tests: readForms('provers'),
-    survives:
-      "the CI scope gives the solver 100 ms a goal, and Z3 answers none of these within it (a probe: 'Struct({ a: NullOr(Int) })', \"a has a value\" is Unknown at 100 ms, False with the witness a = null at 2 s); every True the prover gives here is Tier 3's, which reads absence through mayHold. Owed: a kill at the nightly scope's 2 s",
   },
   {
     name: 'read forms: SQL reads a nested place from a column its path does not name',
