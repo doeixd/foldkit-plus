@@ -11,6 +11,7 @@
  * tests and stays in the process that made it.
  */
 import { memoized } from './memoized.js'
+import { rememberList } from './directHeld.js'
 import { Option, SchemaAST } from 'effect'
 import { toLogicalValue } from './logicalDomain.js'
 import type { Alternative, Guide, GuideEntry, Guided, GuideRef } from './logicalGuide.js'
@@ -177,6 +178,14 @@ const guideOf = (root: SchemaAST.AST): Guided => {
     // A fold may return a row without its index only where every position reads alike.
     const each = positionOf(list, Infinity, 0)
     entry.each = Option.match(each, { onNone: () => null, onSome: refOf })
+    if (
+      entry.of === list &&
+      list.elements.length === 0 &&
+      list.rest.length === 1 &&
+      typeof entry.each === 'number' &&
+      guide[entry.each]?.of === list.rest[0]
+    )
+      rememberList(entry, guide[entry.each]!, guide)
     entry.child = (key, length) =>
       typeof key === 'symbol'
         ? undefined

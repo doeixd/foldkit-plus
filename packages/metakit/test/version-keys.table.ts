@@ -839,6 +839,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A storage alternative returning the exact immutable input reuses the read of that input within the same write. The order of plans, checks, comparison of readings and refusals are unchanged.',
       },
+      {
+        version: '67',
+        hash: 'fcb068a449cf3d88d6d0fb1db2315c0066e7530674952125e5f5ff900b3ce8e9',
+        unchanged:
+          'On an immutable flat record, only a uniquely covering member that passes its check can take the shortcut. The full reader still decides a tie, a refused guide, competing Option interpretations and any undeclared remainder.',
+      },
     ],
   },
   {
@@ -3362,6 +3368,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9bc0f2fdbe2a81ebed77f42afb938dd1498e919ab4c8fc3de3a64836f8adee1d',
         unchanged:
           'An immutable copy read in full at an alike place needs no further projection when its text and zeros are canonical. Writes still check each alternative and use the same refusal on disagreement.',
+      },
+      {
+        version: '2,16,2,12,2 metakit/lowered@36 metakit/lowered-structured@5 11',
+        hash: '66dbf1713a2e1f9f5ff023709d2930985b1d373822ac12e3f38a226e48371e27',
+        unchanged:
+          'Flat, unopposed union moves still run the receiving field plan. The direct read requires complete coverage, admission and canonical text and zeros. Ambiguity, projection and failed checks retain the same walk and refusal.',
       },
     ],
   },

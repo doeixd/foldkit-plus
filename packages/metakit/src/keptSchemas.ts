@@ -5,7 +5,10 @@
 import type { Option, SchemaAST } from 'effect'
 import type { Guided } from './logicalGuide.js'
 import type { Node } from './nodeTree.js'
-import { facts } from './platform.js'
+import { facts, marks } from './platform.js'
+
+/** Only the canonical Int encountered by rebuild. Lean readers cannot import Schema to compare it. */
+export const builtInInt = /* @__PURE__ */ marks() // state: an identity fact that dies with the AST
 
 /**
  * Whether the conversion a read may end in changes no value of a Schema, as

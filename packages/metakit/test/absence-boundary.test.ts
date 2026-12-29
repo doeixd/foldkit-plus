@@ -89,6 +89,9 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'asks whether what stood at a place is a none, for the null written over it',
     ),
   },
+  'directHeld.ts': {
+    'SchemaAST.isOptional': keyOmitted(1, 'asks which missing keys rule out a union member'),
+  },
   'abstract/unordered.ts': {
     'SchemaAST.isOptional': keyOmitted(
       1,

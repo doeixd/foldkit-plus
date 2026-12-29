@@ -16,6 +16,7 @@ import { schema as noNul } from './domain/text.js'
 import { refusesLoneSurrogate } from './domain/wellFormed.js'
 import { create, facts, protoOf } from './platform.js'
 import { mapChildren } from './collectionOrigin.js'
+import { builtInInt } from './keptSchemas.js'
 import { frozen } from './schemaFreeze.js'
 import { priorAt } from './stateCopy.js'
 
@@ -335,6 +336,7 @@ const done = facts<SchemaAST.AST, SchemaAST.AST>() // state: a type-side node's 
 const rebuild = (ast: SchemaAST.AST): SchemaAST.AST => {
   const known = done.get(ast)
   if (known !== undefined) return known
+  if (ast === Schema.Int.ast) builtInInt.add(ast)
   const below = mapChildren(ast, rebuild)
   const checks = ast.checks?.map(rebuildCheck)
   const made =

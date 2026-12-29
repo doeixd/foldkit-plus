@@ -65,6 +65,8 @@ export const loweredCopying = [
   // The guide of a place as data, followed, and the member of a union that takes a value or a write.
   'placeGuideRead',
   'placeChoice',
+  // When one flat union member covers every key, the read and the hold use the same test.
+  'unopposed',
   // What that guide says of a value passed on, for the walk that keeps each part as it is held.
   'heldPlace',
   'valueAdmits',

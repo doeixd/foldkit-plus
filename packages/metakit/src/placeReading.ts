@@ -6,6 +6,7 @@
  * change is made again.
  */
 import { Option, type SchemaAST } from 'effect'
+import { readsEveryRow } from './directHeld.js'
 import { misplacedRows, readRelated, type RelationRef } from './foldMade.js'
 import { toLogicalValue } from './logicalDomain.js'
 import {
@@ -207,6 +208,7 @@ class Reading {
   #gives(): Gives {
     const entry = entryOf(this.#guide)
     const ask = (): Gives => {
+      if (entry !== undefined && readsEveryRow(entry, this.#stored, this.#shape)) return 'all'
       let all = true
       const given = toLogicalValue(this.#stored, 'path', {
         guide: this.#guide,

@@ -33,6 +33,7 @@ export type Role = 'value' | 'reader' | 'shared' | 'entry'
  * they are no readers, and none of them may name one, not even as a type.
  */
 export const readsByASchema = [
+  'directHeld.ts',
   'loweredBase.ts',
   'loweredSets.ts',
   'placeGuide.ts',
@@ -978,6 +979,7 @@ export const roles = {
   'historyMember.ts': 'reader',
   'historyRawArm.ts': 'reader',
   'historySpelling.ts': 'reader',
+  'directHeld.ts': 'shared',
   'keptIngress.ts': 'reader',
   'keyedArray.ts': 'value',
   'listElement.ts': 'value',
@@ -986,6 +988,7 @@ export const roles = {
   'logicalForm.ts': 'value',
   'loweredChoice.ts': 'reader',
   'loweredFields.ts': 'reader',
+  'loweredMember.ts': 'reader',
   'loweredPlaced.ts': 'reader',
   'memberName.ts': 'value',
   'observedOwn.ts': 'reader',
@@ -1014,6 +1017,7 @@ export const roles = {
   'readTwice.ts': 'value',
   'readsPlace.ts': 'value',
   'storeChoice.ts': 'shared',
+  'unopposed.ts': 'shared',
   'storesExactly.ts': 'reader',
   'valueAdmits.ts': 'shared',
   'wholeWalk.ts': 'value',

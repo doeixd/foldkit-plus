@@ -4,7 +4,15 @@
  * process that has the Schema. Which places are read alike is known when the
  * page is compiled (`compileGiven.ts`); what a value holds is asked here.
  */
-import { entryOf, type Guided, insideOption, type PlacedBy, stoodAt } from './logicalGuide.js'
+import { directMember } from './loweredMember.js'
+import {
+  entryOf,
+  isPlace,
+  type Guided,
+  insideOption,
+  type PlacedBy,
+  stoodAt,
+} from './logicalGuide.js'
 import type { EnvReads } from './loweredCopy.js'
 import { read, readTerm, same, tableRows, type SetsRead, withTextRead } from './loweredBase.js'
 import { reader } from './loweredLogical.js'
@@ -218,6 +226,30 @@ export const movedWhole = (
   sets?: SetsRead,
   asItIs?: HeldFor,
 ): unknown => {
+  if (
+    asItIs === 'alike' &&
+    typeof value === 'object' &&
+    value !== null &&
+    made.has(value) &&
+    isArray(value) &&
+    guide.at !== 'any'
+  ) {
+    const list = guide.guide[guide.at]
+    if (
+      isPlace(list, 'List') &&
+      list.elements.length === 0 &&
+      list.after.length === 0 &&
+      list.rest !== null
+    ) {
+      const direct = directMember({ guide: guide.guide, at: list.rest })
+      if (
+        direct !== undefined &&
+        every(value, row => typeof row === 'object' && row !== null && direct(row) >= 0) &&
+        asHeld(value, undefined)
+      )
+        return value
+    }
+  }
   const held = asHeldWhole(value, guide, reads, sets, asItIs)
   if (held !== undefined) return held
   let all = true

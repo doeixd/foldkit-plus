@@ -3,6 +3,7 @@ import { type PlacedBy, readApart } from './logicalGuide.js'
 import { same } from './loweredBase.js'
 import { reader } from './loweredLogical.js'
 import { optionOf } from './loweredOption.js'
+import { directMember } from './loweredMember.js'
 import { guidedBy } from './loweredPlaced.js'
 import { isRefusal, Refusal } from './loweredRefusal.js'
 import { map } from './platform.js'
@@ -19,8 +20,9 @@ export interface ChoiceData {
 
 const admits = /* @__PURE__ */ admitsBy<never>(value => optionOf(value))
 
-export const choosing = ({ place, checks }: ChoiceData): StoreChosen =>
-  storeChoice(
+export const choosing = ({ place, checks }: ChoiceData): StoreChosen => {
+  const direct = directMember(place, checks)
+  const store = storeChoice(
     map(checks, check => ({
       any: check === null,
       admits: (value: unknown) => check === null || admits(check, value),
@@ -34,3 +36,9 @@ export const choosing = ({ place, checks }: ChoiceData): StoreChosen =>
       same: (left, right) => same(left, right),
     },
   )
+  if (direct === undefined) return store
+  return (value, plan) => {
+    const at = direct(value)
+    return at < 0 ? store(value, plan) : plan(at)
+  }
+}

@@ -18,6 +18,11 @@ const OPENS = new Set(['evalNode', 'evalRowTerm', 'openedWhole', 'readWhole', 'w
 /** Each module that holds: where its value comes from, and what each value it opens is for. */
 const holders: Readonly<Record<string, { readonly from: string; readonly opens?: string[] }>> = {
   'writeHoldRun.ts': { from: 'holdWrite, which asks givenTo itself' },
+  'writeHoldsChoice.ts': {
+    from: 'the held row from writeHolds',
+    opens: ['readWhole: compare how the destination would read the stored row'],
+  },
+  'loweredChoice.ts': { from: 'the held row from the printed plan' },
   'storeChoice.ts': { from: 'the plan of a place with several members' },
   'loweredHold.ts': { from: 'the same plan, on a page' },
   'loweredStep.ts': { from: 'a write of a page (compileLower.ts)' },
