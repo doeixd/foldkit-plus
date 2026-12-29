@@ -1,6 +1,6 @@
 # W12 item 80 — Retroactive design-vulnerability audit, closed obligation algebra, and boundary censuses
 
-**Status (2026-12-23).** Decided in [row 298](../../decisions/298.md), following the Wave 1 Codex soundness review (`3d481703d`), the Artifact Decoder outside review (`ef1e2eccd`), the `can.ts` outside review (`b4cc134e0`), and the Codex Round 2 design review of item 75 (`50e7b9664`). Parts (a) to (d) have closed the findings of the table, by the commits it names. What was found since stands below it: an entry says *Closed* or *repaired* with its commit, and every other is open. The confirming reviews are owed.
+**Status (2026-12-23).** In progress. Decided in [row 298](../../decisions/298.md), following the Wave 1 Codex soundness review (`3d481703d`), the Artifact Decoder outside review (`ef1e2eccd`), the `can.ts` outside review (`b4cc134e0`), and the Codex Round 2 design review of item 75 (`50e7b9664`). Parts (a) to (d) have closed the findings of the table, by the commits it names. What was found since stands below it: an entry says *Closed* or *repaired* with its commit, and every other is open. The confirming reviews are owed.
 
 | Part | Finding | Closed by |
 | --- | --- | --- |

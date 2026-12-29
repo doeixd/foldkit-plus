@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 4". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-26).** [The design note](../../transition-algebra-DESIGN.md) was drafted, and its review by the other model family asks for a rework: a composed step is a sequence of item 76's step plans, not one step's terms put into the other's. It is rewritten after item 76's step 0. `Transition` exports no independent or sequential composition; `Machine.phases` has `choose` only.
+**Status (2026-12-26).** In progress. [The design note](../../transition-algebra-DESIGN.md) was drafted, and its review by the other model family asks for a rework: a composed step is a sequence of item 76's step plans, not one step's terms put into the other's. It is rewritten after item 76's step 0. `Transition` exports no independent or sequential composition; `Machine.phases` has `choose` only.
 
 Independent composition (two steps against one pre-state merge disjoint writes, and reject overlapping writes unless an explicit order is given; disjoint writes alone do not prove commutativity, so read and write interference counts), sequential composition, and choice (§5.2's `choose`). Construction-time failure for overlapping writes inside one arm (`#612` body §3). A type test that rejects an overlapping write at its line. Relates to K3, K14 and `Transition.commutes`.
 
