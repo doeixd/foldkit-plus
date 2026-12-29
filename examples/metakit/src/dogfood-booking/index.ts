@@ -340,7 +340,7 @@ export const initialWindow: ResourceWindow = {
 }
 
 // Contract-first: ReserveSlot (updates secondary slot, refusing overlaps with primary)
-export const ReserveSlotContract = Transition.contract({
+const reserveSlotRules = Transition.contract({
   state: ResourceWindow,
   input: ReserveWindowInput,
 })
@@ -352,7 +352,6 @@ export const ReserveSlotContract = Transition.contract({
       Bool.not(Time.overlaps(state.primaryStart, state.primaryEnd, input.startDay, input.endDay)),
     ),
   )
-  .emits(SlotReserved)
   .ensures(({ next }) =>
     Expr.all(
       CalendarDay.before(next.primaryStart, next.primaryEnd),
@@ -362,6 +361,7 @@ export const ReserveSlotContract = Transition.contract({
       ),
     ),
   )
+export const ReserveSlotContract = reserveSlotRules.emits(SlotReserved)
 
 // Contract-first: RescheduleSlot (moves primary slot, refusing overlaps with secondary)
 export const RescheduleSlotContract = Transition.contract({
@@ -415,20 +415,29 @@ export const rescheduleSlotContractHistory = History.authorContract(
   )
   .done()
 
-export const ReserveSlot = ReserveSlotContract.withHistory(reserveSlotContractHistory).implement({
-  apply: ({ state, input }) => [
+type ReserveSlotPaths = Transition.TransitionPaths<
+  typeof ResourceWindow.Type,
+  typeof ReserveWindowInput.Type,
+  Transition.NoSupplied
+>
+const reserveSlotBody = {
+  apply: ({ state, input }: ReserveSlotPaths) => [
     Transition.set(state.secondaryStart, input.startDay),
     Transition.set(state.secondaryEnd, input.endDay),
     Transition.set(state.revision, Num.add(state.revision, 1)),
   ],
-  emits: ({ state, input }) => [
+  emits: ({ state, input }: ReserveSlotPaths) => [
     Transition.emit('SlotReserved', {
       resourceId: state.resourceId,
       startDay: input.startDay,
       endDay: input.endDay,
     }),
   ],
-})
+}
+export const ReserveSlot = ReserveSlotContract.withHistory(reserveSlotContractHistory).implement(
+  reserveSlotBody,
+)
+export const SqlReserveSlot = reserveSlotRules.implement(reserveSlotBody)
 
 export const RescheduleSlot = RescheduleSlotContract.withHistory(
   rescheduleSlotContractHistory,

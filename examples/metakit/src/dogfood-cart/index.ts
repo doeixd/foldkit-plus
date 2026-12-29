@@ -178,7 +178,7 @@ export const ApplyDiscountInput = Schema.Struct({
 export const CheckoutInput = Schema.Struct({})
 
 // 1. Contract-first authoring: contracts + histories BEFORE .implement(...).
-export const AddItemContract = Transition.contract({
+const addItemRules = Transition.contract({
   state: Cart,
   input: AddItemInput,
 })
@@ -193,7 +193,6 @@ export const AddItemContract = Transition.contract({
       ),
     ),
   )
-  .emits(ItemAdded)
   .ensures(({ state, next }) =>
     Expr.all(
       Ord.lt(next.stockRemaining, state.stockRemaining),
@@ -202,8 +201,9 @@ export const AddItemContract = Transition.contract({
       Ord.lte(next.discountCents, next.subtotalCents),
     ),
   )
+export const AddItemContract = addItemRules.emits(ItemAdded)
 
-export const ApplyDiscountContract = Transition.contract({
+const applyDiscountRules = Transition.contract({
   state: Cart,
   input: ApplyDiscountInput,
 })
@@ -215,10 +215,10 @@ export const ApplyDiscountContract = Transition.contract({
       Ord.lte(input.discountCents, state.subtotalCents),
     ),
   )
-  .emits(DiscountApplied)
   .ensures(({ next }) =>
     Expr.all(Ord.gte(next.discountCents, 0), Ord.lte(next.discountCents, next.subtotalCents)),
   )
+export const ApplyDiscountContract = applyDiscountRules.emits(DiscountApplied)
 
 export const CheckoutContract = Transition.contract({
   state: Cart,
@@ -242,8 +242,13 @@ export const CheckoutContract = Transition.contract({
   )
 
 // 2. Implement contracts into executable transitions.
-export const AddItem = AddItemContract.implement({
-  apply: ({ state, input }) => [
+type AddItemPaths = Transition.TransitionPaths<
+  typeof Cart.Type,
+  typeof AddItemInput.Type,
+  Transition.NoSupplied
+>
+const addItemBody = {
+  apply: ({ state, input }: AddItemPaths) => [
     Transition.set(state.itemCount, Num.add(state.itemCount, input.quantity)),
     Transition.set(state.stockRemaining, Num.sub(state.stockRemaining, input.quantity)),
     Transition.set(
@@ -251,25 +256,34 @@ export const AddItem = AddItemContract.implement({
       Num.add(state.subtotalCents, Num.mul(input.unitPriceCents, input.quantity)),
     ),
   ],
-  emits: ({ input }) => [
+  emits: ({ input }: AddItemPaths) => [
     Transition.emit('ItemAdded', {
       quantity: input.quantity,
       lineTotalCents: Num.mul(input.unitPriceCents, input.quantity),
     }),
   ],
-})
+}
+export const AddItem = AddItemContract.implement(addItemBody)
+export const SqlAddItem = addItemRules.implement(addItemBody)
 
-export const ApplyDiscount = ApplyDiscountContract.implement({
-  apply: ({ state, input }) => [
+type ApplyDiscountPaths = Transition.TransitionPaths<
+  typeof Cart.Type,
+  typeof ApplyDiscountInput.Type,
+  Transition.NoSupplied
+>
+const applyDiscountBody = {
+  apply: ({ state, input }: ApplyDiscountPaths) => [
     Transition.set(state.discountCents, input.discountCents),
     Transition.set(state.couponCode, input.couponCode),
   ],
-  emits: ({ input }) => [
+  emits: ({ input }: ApplyDiscountPaths) => [
     Transition.emit('DiscountApplied', {
       discountCents: input.discountCents,
     }),
   ],
-})
+}
+export const ApplyDiscount = ApplyDiscountContract.implement(applyDiscountBody)
+export const SqlApplyDiscount = applyDiscountRules.implement(applyDiscountBody)
 
 export const Checkout = CheckoutContract.implement({
   apply: ({ state }) => [Transition.set(state.status, 'checked_out')],

@@ -628,9 +628,10 @@ export const ClearingHouseMachine = Machine.make({
 })
 
 // Contract-first TreasuryAccount transitions (ReserveMargin, ReleaseMargin, UpdateNote, Freeze)
-export const ReserveMarginContract = Transition.contract({
+const ReserveMarginInput = Schema.Struct({ amount: Usd })
+const reserveMarginRules = Transition.contract({
   state: TreasuryAccount,
-  input: Schema.Struct({ amount: Usd }),
+  input: ReserveMarginInput,
 })
   .requires(({ state, input }) =>
     Expr.all(
@@ -639,27 +640,34 @@ export const ReserveMarginContract = Transition.contract({
       Ord.lte(input.amount, Money.sub(state.balance, state.reserved)),
     ),
   )
-  .emits(
-    Schema.TaggedStruct('MarginReserved', {
-      desk: DeskId,
-      amount: Usd,
-    }),
-  )
   .ensures(({ state, input, next }) =>
     Expr.all(
       Eq.is(next.balance, state.balance),
       Eq.is(next.reserved, Money.add(state.reserved, input.amount)),
     ),
   )
+export const ReserveMarginContract = reserveMarginRules.emits(
+  Schema.TaggedStruct('MarginReserved', {
+    desk: DeskId,
+    amount: Usd,
+  }),
+)
 
-export const ReserveMargin = ReserveMarginContract.implement({
-  apply: ({ state, input }) => [
+type ReserveMarginPaths = Transition.TransitionPaths<
+  typeof TreasuryAccount.Type,
+  typeof ReserveMarginInput.Type,
+  Transition.NoSupplied
+>
+const reserveMarginBody = {
+  apply: ({ state, input }: ReserveMarginPaths) => [
     Transition.set(state.reserved, Money.add(state.reserved, input.amount)),
   ],
-  emits: ({ state, input }) => [
+  emits: ({ state, input }: ReserveMarginPaths) => [
     Transition.emit('MarginReserved', { desk: state.id, amount: input.amount }),
   ],
-})
+}
+export const ReserveMargin = ReserveMarginContract.implement(reserveMarginBody)
+export const SqlReserveMargin = reserveMarginRules.implement(reserveMarginBody)
 
 export const ReleaseMarginContract = Transition.contract({
   state: TreasuryAccount,

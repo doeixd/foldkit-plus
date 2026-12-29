@@ -34,8 +34,10 @@ import * as Verdict from '@doeixd/metakit/verdict'
 import * as Vite from '@doeixd/metakit/vite'
 import {
   AddItem,
+  SqlAddItem,
   AddItemContract,
   ApplyDiscount,
+  SqlApplyDiscount,
   ApplyDiscountContract,
   Cart,
   CartBase,
@@ -518,8 +520,14 @@ describe('W11 Cold Build 1 — Shopping Cart', () => {
       const addInput = { quantity: 3, unitPriceCents: 2_000 }
       const expectedStep = Result.getOrThrow(Transition.step(AddItem, initialCart, addInput)).state
 
+      const declaredAddItem = Sql.toUpdate('carts', AddItem, addInput, { dialect: 'postgres' })
+      expect(Result.isFailure(declaredAddItem)).toBe(true)
+      if (Result.isFailure(declaredAddItem))
+        expect(declaredAddItem.failure.message).toContain(
+          'the emit of "ItemAdded": SQL cannot check placement',
+        )
       const pgUpd = Result.getOrThrow(
-        Sql.toUpdate('carts', AddItem, addInput, {
+        Sql.toUpdate('carts', SqlAddItem, addInput, {
           dialect: 'postgres',
           column: snakeColumn,
           whereId: { field: s => s.id, value: 'cart-1' },
@@ -538,7 +546,7 @@ describe('W11 Cold Build 1 — Shopping Cart', () => {
       })
 
       const sqUpd = Result.getOrThrow(
-        Sql.toUpdate('carts', AddItem, addInput, {
+        Sql.toUpdate('carts', SqlAddItem, addInput, {
           dialect: 'sqlite',
           whereId: { field: s => s.id, value: 'cart-1' },
         }),
@@ -565,8 +573,16 @@ describe('W11 Cold Build 1 — Shopping Cart', () => {
       const expectedDisc = Result.getOrThrow(
         Transition.step(ApplyDiscount, sampleCarts[1]!, discInput),
       ).state
+      const declaredApplyDiscount = Sql.toUpdate('carts', ApplyDiscount, discInput, {
+        dialect: 'postgres',
+      })
+      expect(Result.isFailure(declaredApplyDiscount)).toBe(true)
+      if (Result.isFailure(declaredApplyDiscount))
+        expect(declaredApplyDiscount.failure.message).toContain(
+          'the emit of "DiscountApplied": SQL cannot check placement',
+        )
       const drUpd = Result.getOrThrow(
-        Drizzle.toUpdate(ApplyDiscount, discInput, cartsPgTable, {
+        Drizzle.toUpdate(SqlApplyDiscount, discInput, cartsPgTable, {
           dialect: 'postgres',
         }),
       )
@@ -588,7 +604,7 @@ describe('W11 Cold Build 1 — Shopping Cart', () => {
       expect(Result.isFailure(refOverStock)).toBe(true)
 
       const pgNoopUpd = Result.getOrThrow(
-        Sql.toUpdate('carts', AddItem, overStockInput, {
+        Sql.toUpdate('carts', SqlAddItem, overStockInput, {
           dialect: 'postgres',
           column: snakeColumn,
           whereId: { field: s => s.id, value: 'cart-1' },
@@ -601,7 +617,7 @@ describe('W11 Cold Build 1 — Shopping Cart', () => {
       expect(pgStillSame.rows[0]?.stock_remaining).toBe(expectedStep.stockRemaining)
 
       const sqNoopUpd = Result.getOrThrow(
-        Sql.toUpdate('carts', AddItem, overStockInput, {
+        Sql.toUpdate('carts', SqlAddItem, overStockInput, {
           dialect: 'sqlite',
           whereId: { field: s => s.id, value: 'cart-1' },
         }),
@@ -655,13 +671,13 @@ describe('W11 Cold Build 1 — Shopping Cart', () => {
 
         const upd1 = yield* SqlStored.toUpdate(
           'carts',
-          AddItem,
+          SqlAddItem,
           { quantity: 1, unitPriceCents: 500 },
           { dialect: 'sqlite', whereId: { field: s => s.id, value: 'cart-1' } },
         )
         const upd2 = yield* SqlStored.toUpdate(
           'carts',
-          AddItem,
+          SqlAddItem,
           { quantity: 1, unitPriceCents: 500 },
           { dialect: 'sqlite', whereId: { field: s => s.id, value: 'cart-1' } },
         )

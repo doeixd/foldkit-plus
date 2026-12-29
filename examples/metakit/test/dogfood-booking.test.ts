@@ -41,6 +41,7 @@ import {
   RescheduleSlot,
   RescheduleSlotContract,
   ReserveSlot,
+  SqlReserveSlot,
   ReserveSlotContract,
   Resource,
   ResourceBookings,
@@ -746,8 +747,16 @@ describe('W11 Cold Build 6 — Booking Calendar', () => {
         Transition.step(ReserveSlot, initialWindow, validReserveInput),
       ).state
 
+      const declaredReserveSlot = Sql.toUpdate('resource_windows', ReserveSlot, validReserveInput, {
+        dialect: 'postgres',
+      })
+      expect(Result.isFailure(declaredReserveSlot)).toBe(true)
+      if (Result.isFailure(declaredReserveSlot))
+        expect(declaredReserveSlot.failure.message).toContain(
+          'the emit of "SlotReserved": SQL cannot check placement',
+        )
       const pgUpd = Result.getOrThrow(
-        Sql.toUpdate('resource_windows', ReserveSlot, validReserveInput, {
+        Sql.toUpdate('resource_windows', SqlReserveSlot, validReserveInput, {
           dialect: 'postgres',
           column: snakeColumn,
           whereId: { field: s => s.resourceId, value: roomA },
@@ -769,7 +778,7 @@ describe('W11 Cold Build 6 — Booking Calendar', () => {
       })
 
       const sqUpd = Result.getOrThrow(
-        Sql.toUpdate('resource_windows', ReserveSlot, validReserveInput, {
+        Sql.toUpdate('resource_windows', SqlReserveSlot, validReserveInput, {
           dialect: 'sqlite',
           whereId: { field: s => s.resourceId, value: roomA },
         }),
@@ -800,7 +809,7 @@ describe('W11 Cold Build 6 — Booking Calendar', () => {
         true,
       )
       const pgNoop = Result.getOrThrow(
-        Sql.toUpdate('resource_windows', ReserveSlot, conflictInput, {
+        Sql.toUpdate('resource_windows', SqlReserveSlot, conflictInput, {
           dialect: 'postgres',
           column: snakeColumn,
           whereId: { field: s => s.resourceId, value: roomA },

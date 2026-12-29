@@ -86,6 +86,7 @@ import {
   RemoveLot,
   reserveHistory,
   ReserveMargin,
+  SqlReserveMargin,
   ReserveMarginContract,
   RestrictedTreasuryPolicy,
   riskCombineCheck,
@@ -824,10 +825,21 @@ describe('W11 Build 13: Multi-Currency Treasury & Derivatives Clearinghouse', ()
       )
 
       // SQL UPDATE from Transition
+      const declaredReserveMargin = Sql.toUpdate(
+        'accounts',
+        ReserveMargin,
+        { amount: Money.minor(Usd, 25_00) },
+        { dialect: 'postgres' },
+      )
+      expect(Result.isFailure(declaredReserveMargin)).toBe(true)
+      if (Result.isFailure(declaredReserveMargin))
+        expect(declaredReserveMargin.failure.message).toContain(
+          'the emit of "MarginReserved": SQL cannot check placement',
+        )
       const updatePg = Result.getOrThrow(
         Sql.toUpdate(
           'accounts',
-          ReserveMargin,
+          SqlReserveMargin,
           { amount: Money.minor(Usd, 25_00) },
           {
             dialect: 'postgres',
@@ -838,7 +850,7 @@ describe('W11 Build 13: Multi-Currency Treasury & Derivatives Clearinghouse', ()
       const updateSqlite = Result.getOrThrow(
         Sql.toUpdate(
           'accounts',
-          ReserveMargin,
+          SqlReserveMargin,
           { amount: Money.minor(Usd, 25_00) },
           {
             dialect: 'sqlite',
