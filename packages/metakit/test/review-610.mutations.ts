@@ -13,7 +13,7 @@ export default [
     edits: [
       {
         file: '../src/transitionMake.ts',
-        find: '  for (const name of Object.keys(fields)) rejectReservedField(name)\n',
+        find: '      rejectReservedField(name)\n',
         replace: '',
       },
     ],
@@ -23,9 +23,42 @@ export default [
     name: 'a hand-built emission may overwrite its tag',
     edits: [
       {
-        file: '../src/transitionMake.ts',
-        find: '        rejectReservedField(name)\n        return [name, closed(value',
-        replace: '        return [name, closed(value',
+        file: '../src/transitionEntries.ts',
+        find: 'const problem = emitFieldsProblem(pairs.map(([name]) => name))',
+        replace: 'const problem = Option.none<string>()',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'contract admission reads caller fields again after checking them',
+    edits: [
+      {
+        file: '../src/transitionEntries.ts',
+        find: 'return { tag, fields: pairs, when: Option.map(when, node => closed(node, what)) }',
+        replace: 'return { tag, fields, when: Option.map(when, node => closed(node, what)) }',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the transition lets the caller map away its emissions',
+    edits: [
+      {
+        file: '../src/transitionEntries.ts',
+        find: 'Array.from(entries, ({ tag, fields, when }) => {',
+        replace: 'entries.map(({ tag, fields, when }) => {',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a contract uses the original writes after checking their targets',
+    edits: [
+      {
+        file: '../src/transitionEntries.ts',
+        find: '  return snapped',
+        replace: '  return writes',
       },
     ],
     tests,

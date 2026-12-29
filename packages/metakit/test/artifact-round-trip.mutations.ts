@@ -8,7 +8,7 @@ const decode = '../src/artifactDecode.ts'
 const result = '../src/artifactResult.ts'
 const bundleDecode = '../src/bundleDecode.ts'
 const slots = '../src/bundleSlots.ts'
-const make = '../src/transitionMake.ts'
+const entries = '../src/transitionEntries.ts'
 
 export default [
   {
@@ -136,7 +136,7 @@ export default [
     name: 'H15: a field named twice is taken',
     edits: [
       {
-        file: make,
+        file: entries,
         find: 'const twice = names.find((name, i) => names.indexOf(name) !== i)',
         replace: 'const twice = undefined',
       },

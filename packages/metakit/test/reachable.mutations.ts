@@ -148,12 +148,18 @@ export default [
   ),
   edit(
     'take a path outside the environment',
-    make,
+    '../src/transitionEntries.ts',
     'if (Option.isSome(outside))',
     'if (false)',
     paths,
   ),
-  edit("forget the postcondition's next", make, "[...roots, 'next']", 'roots', paths),
+  edit(
+    "forget the postcondition's next",
+    make,
+    "['state', 'input', 'supplied', 'next']",
+    "['state', 'input', 'supplied']",
+    paths,
+  ),
   edit(
     'lose the conditional emit operand',
     resume,

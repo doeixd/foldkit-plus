@@ -61,7 +61,7 @@ export default [
     name: 'a transition keeps a guard that reads the element of a body it is not inside',
     edits: [
       {
-        file: '../src/transitionMake.ts',
+        file: '../src/transitionEntries.ts',
         find: '  if (Option.isSome(Node.unbound(node))) {',
         replace: '  if (false) {',
       },

@@ -89,7 +89,7 @@ export default [
   ),
   of(
     'a step does not ask the calls it takes',
-    'transitionMake.ts',
+    'transitionEntries.ts',
     '  refuseCallsApart(node)\n',
     '  void refuseCallsApart\n',
     'calls-asked-later',

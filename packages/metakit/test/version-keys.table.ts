@@ -2327,6 +2327,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The partial reader reuses the tag descriptor at a path step. The solver encodes no proxy traps, and proof keys include evaluation version 65.',
       },
+      {
+        version: '+prove@35 1',
+        hash: '242eb768f6f1b9e6b248b3bc18d24796cac8d3ba8e1da62f669413d413be8c4a',
+        unchanged:
+          'Construction checks the same snapshot a transition stores. No encoding, proof or replay of an existing transition changed.',
+      },
     ],
   },
   {
@@ -4338,6 +4344,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The SQL passes still describe columns. Step-local snapshots do not change their predicates or bindings.',
       },
+      {
+        version: '2,2 2 27',
+        hash: 'f0756d5a777ac639fb39aaa4e1a2d6d9e0c0503125b7d6c9e75ab737f98a6955',
+        unchanged:
+          'Only transition construction changed. SQL receives the same nodes for an existing transition.',
+      },
     ],
   },
   {
@@ -5739,6 +5751,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '906233e2be56272007a2b36c335dec3dbe2a94632903dd917115d78fdb4e99bf',
         unchanged:
           'Admission shares snapshots only before the guard. The checks generated for written values still use the same declarations.',
+      },
+      {
+        version: '3',
+        hash: '6968be9eb698c5f2af3a8baaee8ebffc164663dc1fe34e8c078247e4867b4180',
+        unchanged:
+          'The builders share checks before assembly. The write-check pass reads the same targets and terms of each assembled transition.',
       },
     ],
   },

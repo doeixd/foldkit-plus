@@ -13,7 +13,7 @@ import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor } from './path.js'
 import { frozen } from './schemaFreeze.js'
 import { assemble } from './transitionReassemble.js'
-import { emitFieldsProblem, writeTargetsProblem } from './transitionMake.js'
+import { checkedEmits, checkedWrites, closed } from './transitionEntries.js'
 import type {
   Emitted,
   EmitOfEntries,
@@ -132,21 +132,7 @@ export interface TransitionContract<
   readonly _supplied?: () => Supplied
 }
 
-const roots = ['state', 'input', 'supplied'] as const
 const postRoots = ['state', 'input', 'supplied', 'next'] as const
-
-const closed = (node: Node.Node, what: string, env: ReadonlyArray<string> = roots): Node.Node => {
-  if (Option.isSome(Node.unbound(node))) {
-    throw new Error(`[metakit] Transition.contract: ${what} reads an element outside its fold body`)
-  }
-  const outside = Node.outsideRoots(node, env)
-  if (Option.isSome(outside)) {
-    throw new Error(
-      `[metakit] Transition.contract: ${what} reads "${Path.format(outside.value.segments)}", outside ${env.map(root => `"${root}"`).join(', ')}`,
-    )
-  }
-  return node
-}
 
 const declineUnwalkable = (role: string, schema: Schema.Top): void => {
   const problem = unwalkable(schema.ast)
@@ -435,24 +421,8 @@ const makeContract = <State, Input, Emit, Supplied, InputServices, EmitDeclared 
           config.when === undefined
             ? wrap<Env, boolean | null>(conjoinNodes(requiresClauses.map(clause => clause.node)))
             : wrap<Env, boolean | null>(closed(toNode(config.when(env)), 'its guard'))
-        const writesRaw = config.apply(env)
-        const writeProblem = writeTargetsProblem(writesRaw.map(write => write.target))
-        if (Option.isSome(writeProblem)) {
-          throw new Error(`[metakit] Transition.contract.implement ${writeProblem.value}`)
-        }
-        const writes = Object.freeze([...writesRaw])
-        for (const write of writes) {
-          closed(write.value.node, `its write to "${Path.format(write.target)}"`)
-        }
-        const emits: ReadonlyArray<EmitSpec> = (config.emits?.(env) ?? []).map(
-          ({ tag, fields, when: emitWhen }) => {
-            const fieldProblem = emitFieldsProblem(fields.map(([name]) => name))
-            if (Option.isSome(fieldProblem)) throw new Error(`[metakit] ${fieldProblem.value}`)
-            for (const [, value] of fields) closed(value, `its emit of "${tag}"`)
-            if (Option.isSome(emitWhen)) closed(emitWhen.value, `its emit of "${tag}"`)
-            return { tag, fields, when: emitWhen }
-          },
-        )
+        const writes = checkedWrites(config.apply(env))
+        const emits = checkedEmits(config.emits?.(env) ?? [])
         if (Option.isSome(emitSchemas)) {
           validateEmitsAgainstDeclared(emits, emitSchemas.value)
         }

@@ -7,7 +7,6 @@
  */
 import { Option, type Schema } from 'effect'
 import * as Node from './node.js'
-import { outsideRoots } from './nodeReads.js'
 import { labelled } from './nodeWalks.js'
 import {
   nodeOf,
@@ -18,14 +17,14 @@ import {
   type NoInferEach,
   type ValueOfInput,
 } from './ops/core.js'
-import { refuseCallsApart } from './ops/passedOn.js'
+import { checkedEmits, checkedWrites, closed, emitFieldsProblem } from './transitionEntries.js'
 import { storedBeside } from './ops/writtenBeside.js'
 import { addOp } from './ops/num.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, Held, StatePath, StoredAt } from './path.js'
 import { ofSchemas, writeTargetsProblem } from './transitionAssemble.js'
 import { ownSchema } from './schemaOwn.js'
-export { writeTargetsProblem }
+export { emitFieldsProblem, writeTargetsProblem }
 import { patchedFields } from './transitionPatch.js'
 import {
   pathsOfSchemas,
@@ -117,21 +116,6 @@ export const combine = <State, Input, V, Supplied = NoSupplied, S = unknown>(
   ),
 })
 
-/**
- * Why an emitted record cannot hold fields named `names`, or none: its tag is
- * its `_tag`, which a field of that name would overwrite, and a name given
- * twice would keep only one of the two values.
- */
-export const emitFieldsProblem = (names: ReadonlyArray<string>): Option.Option<string> => {
-  if (names.includes('_tag')) {
-    return Option.some('an emitted record reserves the field name "_tag"; nest it instead')
-  }
-  const twice = names.find((name, i) => names.indexOf(name) !== i)
-  return twice === undefined
-    ? Option.none()
-    : Option.some(`an emitted record names the field "${twice}" twice`)
-}
-
 const rejectReservedField = (name: string): void => {
   const problem = emitFieldsProblem([name])
   if (Option.isSome(problem)) throw new Error(`[metakit] ${problem.value}`)
@@ -154,51 +138,15 @@ export const emit = <
   EnvOfEach<F[keyof F] | W>,
   { readonly _tag: Tag } & { readonly [K in keyof F]: ValueOfInput<F[K]> }
 > => {
-  for (const name of Object.keys(fields)) rejectReservedField(name)
   return {
     _tag: 'Emitted',
     tag,
-    fields: Object.entries(fields).map(([name, value]) => [name, toNode(value)] as const),
+    fields: Object.entries(fields).map(([name, value]) => {
+      rejectReservedField(name)
+      return [name, toNode(value)] as const
+    }),
     when: Option.map(Option.fromUndefinedOr(options?.when), toNode),
   }
-}
-
-const roots = ['state', 'input', 'supplied']
-
-/**
- * `node`, refused where it reads the element of a fold or list write it is not inside, or
- * reads outside its environment: a path from `Path.from(State)` reads `secret`, not
- * `state.secret`, which no step has, so its guard would be always false.
- */
-const closed = (node: Node.Node, what: string, env = roots): Node.Node => {
-  if (Option.isSome(Node.unbound(node))) {
-    throw new Error(
-      `[metakit] Transition.make: ${what} reads the element of a body it is not inside; build what reads the element inside that body`,
-    )
-  }
-  const outside = outsideRoots(node, env)
-  if (Option.isSome(outside))
-    throw new Error(
-      `[metakit] Transition.make: ${what} reads "${Path.format(outside.value.segments)}", outside ${env.map(root => `"${root}"`).join(', ')}; build it from the paths the callback is given`,
-    )
-  refuseCallsApart(node)
-  return node
-}
-
-/** The writes of one transition, snapshotted once and checked: no target twice, and none under another. */
-const checkedWrites = <State, Input, Supplied>(
-  writes: ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>>,
-): ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>> => {
-  const snapped = Object.freeze(
-    Array.from(writes, write => {
-      const target = Object.freeze(Array.from(write.target, segment => segment))
-      const value = write.value
-      return Object.freeze({ _tag: 'WriteEquation' as const, target, value })
-    }),
-  )
-  const problem = writeTargetsProblem(snapped.map(write => write.target))
-  if (Option.isSome(problem)) throw new Error(`[metakit] Transition.make ${problem.value}`)
-  return snapped
 }
 
 /**
@@ -267,13 +215,11 @@ export const make = <
                 }),
               ),
               'its postcondition',
-              [...roots, 'next'],
+              ['state', 'input', 'supplied', 'next'],
             ),
           ),
         )
   const writes = checkedWrites(apply(env))
-  for (const write of writes)
-    closed(nodeOf(write.value), `its write to "${Path.format(write.target)}"`)
   return ofSchemas<
     S['Type'],
     I['Type'],
@@ -287,14 +233,7 @@ export const make = <
     suppliedSchema: Option.some(supplied),
     when: whenExpr,
     writes,
-    emits: Array.from(emits?.(env) ?? [], ({ tag, fields, when }) => ({
-      tag,
-      fields: Array.from(fields, ([name, value]) => {
-        rejectReservedField(name)
-        return [name, closed(value, `its emit of "${tag}"`)] as const
-      }),
-      when: Option.map(when, node => closed(node, `its emit of "${tag}"`)),
-    })),
+    emits: checkedEmits(emits?.(env) ?? []),
     ensures: ensuresExpr,
   })
 }

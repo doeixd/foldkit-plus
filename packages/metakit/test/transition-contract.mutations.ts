@@ -7,8 +7,8 @@ export default [
     name: 'closed check rejects paths outside allowed roots',
     edits: [
       {
-        file: contractFile,
-        find: 'const outside = Node.outsideRoots(node, env)',
+        file: '../src/transitionEntries.ts',
+        find: 'const outside = outsideRoots(node, env)',
         replace: 'const outside = Option.none<Node.PathNode>()',
       },
     ],
