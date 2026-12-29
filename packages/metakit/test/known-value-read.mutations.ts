@@ -28,8 +28,26 @@ export default [
   change(
     'a parameter fixed by Fn.partial is a literal, with its Options opened',
     'fnBuild.ts',
-    '{ known: (fixed as Readonly<Record<string, unknown>>)[key] }',
-    'Node.Lit({ value: (fixed as Readonly<Record<string, unknown>>)[key] })',
+    '{ known: copy }',
+    'Node.Lit({ value: copy })',
+  ),
+  change(
+    'a fixed parameter invokes a getter during admission',
+    'fnBuild.ts',
+    'const field = descriptorOf(fixed, key)',
+    'const field = { enumerable: true, value: Reflect.get(fixed, key) }',
+  ),
+  change(
+    'a fixed parameter substitutes its original after checking a snapshot',
+    'fnBuild.ts',
+    '{ known: copy }',
+    '{ known: field.value }',
+  ),
+  change(
+    'shared fixed parameters read a new snapshot for every Schema',
+    'fnBuild.ts',
+    'field.value, undefined, state, memo)',
+    'field.value, undefined, state, aliases(state))',
   ),
   change(
     'an Option a read leaves as it is held is opened in the literal',

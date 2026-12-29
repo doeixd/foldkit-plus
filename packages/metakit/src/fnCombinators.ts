@@ -13,7 +13,8 @@ import {
   paramPathsOf,
   selfReturnObligation,
   clauseName,
-  substituteArgs,
+  argumentNodes,
+  substituteArgNodes,
   substituteEnsuresParams,
   substituteObligation,
 } from './fnSubstitute.js'
@@ -28,7 +29,7 @@ import type {
 } from './fnTypes.js'
 import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
-import { toNode, wrap, type ExprInput } from './ops/core.js'
+import { wrap, type ExprInput } from './ops/core.js'
 import { coalesceOp } from './ops/optOps.js'
 import { readForms } from './pathReadOf.js'
 import type { Expr as ExprType, SchemaOf } from './path.js'
@@ -84,11 +85,7 @@ export const contramap = <P extends ParamSchemas, R, P2 extends ParamSchemas>(
 ): Fn<P2, R> => {
   const mapped = mapArgs(paramPathsOf(newParams))
   const fKeys = Object.keys(f.params)
-  const fKeySet = new Set(fKeys)
-  const argNodes = new Map<string, Node.Node>()
-  for (const key of fKeys) {
-    argNodes.set(key, toNode((mapped as Readonly<Record<string, unknown>>)[key]))
-  }
+  const argNodes = argumentNodes(fKeys, mapped)
   const paramObligations: Array<FnObligation<ParamValues<P2>>> = fKeys.map(key => ({
     kind: 'param',
     label: `contramap.param:${key}`,
@@ -100,9 +97,9 @@ export const contramap = <P extends ParamSchemas, R, P2 extends ParamSchemas>(
   return buildFn({
     params: newParams,
     paramsSchema: Schema.Struct(newParams),
-    body: wrap<ParamValues<P2>, R>(substituteArgs(f.body.node, fKeySet, mapped)),
+    body: wrap<ParamValues<P2>, R>(substituteArgNodes(f.body.node, argNodes)),
     whereClauses: f.whereClauses.map(w =>
-      wrap<ParamValues<P2>, boolean | null>(substituteArgs(w.node, fKeySet, mapped)),
+      wrap<ParamValues<P2>, boolean | null>(substituteArgNodes(w.node, argNodes)),
     ),
     returnSchema: f.returnSchema,
     ensuresClauses: f.ensuresClauses.map((e, index) =>
@@ -115,7 +112,7 @@ export const contramap = <P extends ParamSchemas, R, P2 extends ParamSchemas>(
       ...f.obligations.map(ob =>
         substituteObligation<ParamValues<P>, ParamValues<P2>>(
           ob,
-          n => substituteArgs(n, fKeySet, mapped),
+          n => substituteArgNodes(n, argNodes),
           (n, clause) => substituteEnsuresParams(n, argNodes, clause),
         ),
       ),

@@ -12,7 +12,7 @@ import {
   ensuresPathsOf,
   paramPathsOf,
   selfReturnObligation,
-  substituteArgs,
+  argumentNodes,
   substituteEnsuresParams,
   type Argument,
   substituteArgNodes,
@@ -40,6 +40,9 @@ import * as Node from './node.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import { refuseCallsApart, refuseMadeApart, refusePassedApart } from './ops/passedOn.js'
 import type { Expr as ExprType, SchemaOf } from './path.js'
+import { descriptorOf, hasOwn, isPlainObject, ownKeys, put } from './platform.js'
+import { aliases, copying, isStop } from './stateCopy.js'
+import { copyUnder } from './stateCopyForms.js'
 
 export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, R> => {
   for (const part of [parts.body, ...parts.whereClauses, ...parts.ensuresClauses]) {
@@ -61,7 +64,7 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
   Option.map(parts.returnSchema, ({ ast }) =>
     refuseMadeApart(ast, parts.body.node, parts.body, 'Fn.returns'),
   )
-  const paramNames = new Set(Object.keys(parts.params))
+  const paramNames = Object.keys(parts.params)
   const optionalNames = new Set(
     Object.entries(parts.params)
       .filter(([, schema]) => SchemaAST.isOptional(schema.ast))
@@ -72,7 +75,7 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
   const bare = <Args extends ArgInputs<P>>(
     args: Args,
   ): ExprType<MergedArgEnv<Args>, ReturnCarrier<R>> =>
-    wrap(substituteArgs(parts.body.node, paramNames, args, optionalNames))
+    wrap(substituteArgNodes(parts.body.node, argumentNodes(paramNames, args, optionalNames)))
 
   const callSymbolic = <Args extends GuardedArgInputs<P>>(
     args: Args,
@@ -118,10 +121,11 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
 
   const precondition = <Args extends ArgInputs<P>>(
     args: Args,
-  ): ExprType<MergedArgEnv<Args>, boolean | null> =>
-    wrap(
-      conjoin(parts.whereClauses.map(w => substituteArgs(w.node, paramNames, args, optionalNames))),
-    )
+  ): ExprType<MergedArgEnv<Args>, boolean | null> => {
+    if (parts.whereClauses.length === 0) return wrap(conjoin([]))
+    const nodes = argumentNodes(paramNames, args, optionalNames)
+    return wrap(conjoin(parts.whereClauses.map(w => substituteArgNodes(w.node, nodes))))
+  }
 
   const self: Fn<P, R> = Object.assign(callSymbolic, {
     [FnTypeId]: fnRecord,
@@ -251,18 +255,10 @@ export function compose<P extends ParamSchemas, R, P2 extends ParamSchemas, R2>(
     gArgs = { [gParamKeys[0]!]: f.body }
   }
 
-  const gParamSet = new Set(gParamKeys)
-  const gArgNodes = new Map<string, Node.Node>()
-  for (const key of gParamKeys) {
-    if (!Object.hasOwn(gArgs, key)) {
-      throw new Error(`[metakit/fn] Fn.compose missing argument "${key}" for second function`)
-    }
-    gArgNodes.set(key, toNode(gArgs[key]))
-  }
-
-  const body = wrap<ParamValues<P>, R2>(substituteArgs(g.body.node, gParamSet, gArgs))
+  const gArgNodes = argumentNodes(gParamKeys, gArgs)
+  const body = wrap<ParamValues<P>, R2>(substituteArgNodes(g.body.node, gArgNodes))
   const gWheres = g.whereClauses.map(w =>
-    wrap<ParamValues<P>, boolean | null>(substituteArgs(w.node, gParamSet, gArgs)),
+    wrap<ParamValues<P>, boolean | null>(substituteArgNodes(w.node, gArgNodes)),
   )
   const gEnsures = g.ensuresClauses.map((e, index) =>
     wrap<EnsuresEnv<P, R2>, boolean | null>(
@@ -280,7 +276,7 @@ export function compose<P extends ParamSchemas, R, P2 extends ParamSchemas, R2>(
   const gObligations = g.obligations.map(ob =>
     substituteObligation<ParamValues<P2>, ParamValues<P>>(
       ob,
-      n => substituteArgs(n, gParamSet, gArgs),
+      n => substituteArgNodes(n, gArgNodes),
       (n, clause) => substituteEnsuresParams(n, gArgNodes, clause),
     ),
   )
@@ -311,27 +307,29 @@ export const partial = <P extends ParamSchemas, R, const Fixed extends Partial<P
   fixed: Fixed,
 ): Fn<Omit<P, keyof Fixed & keyof P>, R> => {
   type Remaining = Omit<P, keyof Fixed & keyof P>
-  const fixedKeys = Object.keys(fixed)
-  for (const key of fixedKeys) {
-    if (!Object.hasOwn(f.params, key)) {
-      throw new Error(`[metakit/fn] Fn.partial received unknown parameter "${key}"`)
+  if (!isPlainObject(fixed)) throw new Error('[metakit/fn] Fn.partial requires a parameter record')
+  const fixedArgs = new Map<string, Argument>()
+  const state = copying()
+  const memo = aliases(state)
+  for (const key of ownKeys(fixed)) {
+    if (typeof key !== 'string' || !hasOwn(f.params, key)) {
+      throw new Error(`[metakit/fn] Fn.partial received unknown parameter "${String(key)}"`)
     }
-    const val = (fixed as Readonly<Record<string, unknown>>)[key]
-    const paramSchema = f.params[key]!
-    if (!Schema.is(paramSchema)(val)) {
+    const field = descriptorOf(fixed, key)
+    if (!field?.enumerable || !hasOwn(field, 'value'))
+      throw new Error(`[metakit/fn] Fn.partial requires a data property for "${key}"`)
+    const schema = f.params[key]!
+    const copy = copyUnder(SchemaAST.toType(schema.ast), field.value, undefined, state, memo)
+    if (isStop(copy) || !Schema.is(schema)(copy)) {
       throw new Error(
         `[metakit/fn] Fn.partial value for "${key}" does not satisfy its parameter Schema`,
       )
     }
+    fixedArgs.set(key, { known: copy })
   }
-  const fixedSet = new Set(fixedKeys)
   const remainingParams: Record<string, SchemaOf> = {}
   for (const [key, schema] of Object.entries(f.params)) {
-    if (!fixedSet.has(key)) remainingParams[key] = schema
-  }
-  const fixedArgs = new Map<string, Argument>()
-  for (const key of fixedKeys) {
-    fixedArgs.set(key, { known: (fixed as Readonly<Record<string, unknown>>)[key] })
+    if (!fixedArgs.has(key)) put(remainingParams, key, schema)
   }
   const sub = (node: Node.Node): Node.Node =>
     fixedArgs.size === 0 ? node : substituteArgNodes(node, fixedArgs)

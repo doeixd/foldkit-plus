@@ -157,6 +157,39 @@ const functionsOver = ({ field, inside = [], asks = {} }: Kind) => [
 ]
 
 describe('a value fixed by Fn.partial is read as the parameter was', () => {
+  it('rejects a fixed accessor before it can pass the check and supply another value', () => {
+    const identity = Fn.make({ b: Int, c: Int }, ({ b }) => b)
+    let reads = 0
+    const fixed = {
+      get b() {
+        return ++reads === 1 ? 1 : 1.5
+      },
+    }
+    expect(() => identity.partial(fixed)).toThrow(/data property for "b"/)
+    expect(reads).toBe(0)
+  })
+
+  it('checks shared fixed arguments separately and substitutes the one admitted snapshot', () => {
+    const same = Fn.make(
+      { a: Struct({ n: Schema.Number }), b: Struct({ n: Int }), c: Int },
+      ({ a, b }) => Eq.is(a.n, b.n),
+    )
+    let reads = 0
+    const shared = new Proxy(
+      { n: 1 },
+      {
+        getOwnPropertyDescriptor(target, key) {
+          if (key === 'n') return { configurable: true, enumerable: true, value: ++reads }
+          return Reflect.getOwnPropertyDescriptor(target, key)
+        },
+      },
+    )
+    expect(Fn.run(Fn.partial(same, { a: shared, b: shared }), { c: 0 })).toBe(true)
+    expect(reads).toBe(1)
+    const fraction = { n: 1.5 }
+    expect(() => same.partial({ a: fraction, b: fraction })).toThrow(/"b" does not satisfy/)
+  })
+
   it.each(Object.entries(kinds))('%s', (_, kind) => {
     const wrong: Array<string> = []
     let answered = 0

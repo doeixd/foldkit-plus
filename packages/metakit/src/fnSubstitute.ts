@@ -9,6 +9,7 @@ import { toNode, wrap } from './ops/core.js'
 import { type ReadReplacement, replaceReads } from './replaceReads.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
+import { descriptorOf, hasOwn, isPlainObject } from './platform.js'
 import {
   GuardSubject,
   ProjectedFrom,
@@ -144,25 +145,28 @@ export const countNodesCapped = (root: Node.Node, limit: number): number => {
   return count
 }
 
-/** Substitute concrete/symbolic `args` into `node` over parameter names `paramNames`. */
-export const substituteArgs = (
-  node: Node.Node,
-  paramNames: ReadonlySet<string>,
-  args: Readonly<Record<string, unknown>>,
+/** Each clause and the body must use the same terms as the parameter obligations. */
+export const argumentNodes = (
+  paramNames: ReadonlyArray<string>,
+  args: object,
   optionalNames?: ReadonlySet<string>,
-): Node.Node => {
+): ReadonlyMap<string, Node.Node> => {
+  if (!isPlainObject(args)) throw new Error('[metakit/fn] expected an argument record')
   const argNodes = new Map<string, Node.Node>()
   for (const name of paramNames) {
-    if (!Object.hasOwn(args, name)) {
+    const field = descriptorOf(args, name)
+    if (field === undefined) {
       if (optionalNames?.has(name)) {
         argNodes.set(name, Node.Lit({ value: null }))
         continue
       }
       throw new Error(`[metakit/fn] missing argument "${name}"`)
     }
-    argNodes.set(name, toNode(args[name]))
+    if (!hasOwn(field, 'value'))
+      throw new Error(`[metakit/fn] expected a data property for argument "${name}"`)
+    argNodes.set(name, toNode(field.value))
   }
-  return substituteArgNodes(node, argNodes)
+  return argNodes
 }
 
 export const substituteArgNodes = (
