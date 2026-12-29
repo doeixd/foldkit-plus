@@ -4356,6 +4356,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only transition construction changed. SQL receives the same nodes for an existing transition.',
       },
+      {
+        version: '2,2 2 28',
+        hash: '787bb8e74dc1bd41f8fb3f7d44b45b2320ec0d97a4021c96c9e4ad6380094581',
+      },
     ],
   },
   {

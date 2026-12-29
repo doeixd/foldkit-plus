@@ -449,7 +449,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes checkSame +4317, literalValue +2166.
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 89_430.
-  './graph/readiness': 106_364,
+  // 2026-12-29, row 307. Graph refusals carry sqlPieces lowering version 28.
+  './graph/readiness': 106_395,
   // 49,678 bytes measured on 2026-11-30 (was 48,001: e31b2d7f0 and 12615abe2, the checker's soundness fixes, #692).
   // 50,202 later that day: the checker's fixes 44e1b98b0, f4a65ea68 and 1072b688c (an overflowing
   // product, a null onto an optional key, a struct copied whole).
@@ -637,7 +638,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes sqlRenderer +7869, checkSame +4329.
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 136_752.
-  './sql': 159_577,
+  // 2026-12-29, row 307. SQL 28 leaves null admission to the column instead of repeating it for a union.
+  './sql': 159_459,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.
@@ -660,11 +662,13 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes sqlRenderer +7883, checkSame +4331.
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 157_061.
-  './sql/stored': 182_605,
+  // 2026-12-29, row 307. Stored statements use SQL 28.
+  './sql/stored': 182_517,
   // First published writer entry, measured with the adapter outside MetaKit.
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 129_516.
-  './sql/writer': 152_643,
+  // 2026-12-29, row 307. The writer uses SQL 28.
+  './sql/writer': 152_532,
   // 66,169 bytes measured on 2026-11-30 (was 63,996: e31b2d7f0 and 12615abe2, the prover's soundness fixes, #692).
   // 67,004 later that day: 999c673ef asks for a counterexample whose goal is false, and 9ebfd9ab8
   // bounds a solve's wall-clock time, its wait for the gate included.

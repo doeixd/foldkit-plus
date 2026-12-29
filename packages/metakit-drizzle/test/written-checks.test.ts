@@ -45,6 +45,18 @@ const texts = <const S extends Schema.Codec<string | null | undefined, string | 
 ) => ({ kind: 'text' as const, ...each })
 
 const cases = {
+  'a required integer in a singleton union': {
+    kind: 'number',
+    member: Schema.Int,
+    before: 3,
+    copied: 7,
+  },
+  'required text in a singleton union': {
+    kind: 'text',
+    member: Schema.String,
+    before: 'old',
+    copied: 'new',
+  },
   'a multiple of 5': numbers({
     schema: Five,
     values: [0, 5, -10],
@@ -126,6 +138,8 @@ const cases = {
 }
 type Name = keyof typeof cases
 const names = [
+  'a required integer in a singleton union',
+  'required text in a singleton union',
   'a multiple of 5',
   'a multiple of 5 under 20',
   'a multiple of 5, or null',
@@ -167,6 +181,21 @@ const over = <State extends Row, Emit>(
 /** The steps of a case: a copy, each literal, and two computed terms. */
 const stepsOf = (name: Name) => {
   const one = cases[name]
+  if ('member' in one) {
+    const state = Schema.Struct({
+      id: Schema.Int,
+      a: Schema.Union([one.member]),
+      b: Schema.NullishOr(one.member),
+    })
+    const copy = Transition.make({
+      state,
+      input: none,
+      // @ts-expect-error A stored step can copy an absent value into a required column.
+      apply: ({ state: row }) => [Transition.set(row.a, row.b)],
+    })
+    const rows = [one.copied, null, undefined].map((b, id) => ({ id, a: one.before, b }))
+    return [over('stated', copy, rows)]
+  }
   if (one.kind === 'number') {
     const state = Schema.Struct({ id: Schema.Int, a: one.schema, b: one.schema })
     const rows = one.values.map((b, id, [a = b]) => ({ id, a, b }))

@@ -73,15 +73,10 @@ export default [
     ],
     tests: ['packages/metakit-drizzle/test/fraction-beside-integer.test.ts'],
   },
-  {
-    name: 'a column that takes an undefined is one that never reads null',
-    edits: [
-      {
-        file: statements,
-        find: 'return orNull(term, held, each => fitOf(rest[0]!, term, each, dialect))',
-        replace: 'return fitOf(rest[0]!, term, held, dialect)',
-      },
-    ],
-    tests: ['packages/metakit-drizzle/test/torture-steps.test.ts'],
-  },
+  change(
+    'a required column in a singleton union accepts a null copy',
+    statements,
+    'return fitOf(rest[0]!, term, held, dialect)',
+    'return orNull(term, held, each => fitOf(rest[0]!, term, each, dialect))',
+  ),
 ]

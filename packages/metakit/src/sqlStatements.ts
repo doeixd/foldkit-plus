@@ -974,8 +974,8 @@ const fitOf = (
       if (rest.length !== 1 || values.some(value => value !== null && value !== undefined)) {
         return Option.none()
       }
-      // A column holds an undefined as it holds a null; whether a null may be written is `owedAt`'s.
-      return orNull(term, held, each => fitOf(rest[0]!, term, each, dialect))
+      // fitTaking already handles absence. A union of one member need not admit null.
+      return fitOf(rest[0]!, term, held, dialect)
     },
     Option: ({ value }) => orNull(term, held, each => fitOf(value, term, each, dialect)),
     Struct: () => Option.none(),
