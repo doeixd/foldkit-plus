@@ -845,6 +845,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'On an immutable flat record, only a uniquely covering member that passes its check can take the shortcut. The full reader still decides a tie, a refused guide, competing Option interpretations and any undeclared remainder.',
       },
+      {
+        version: '67',
+        hash: '979f225906906274bc33cc52184b9ca0e9bdbd8415d835f4868ca04fce4139b8',
+        unchanged:
+          'A fully covered immutable row reuses only its member index across identical ordered layouts. Inherited fields still force the general reader. The guide checks a present Option on its snapshot and the write checks the frozen Option against the receiving member.',
+      },
     ],
   },
   {
@@ -2417,6 +2423,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The replay of a write requests alternatives by index in the same order. No proof formula or model decoding changed.',
       },
+      {
+        version: '+prove@37 1',
+        hash: '6d838189ef438c876e8f9d31480895ea0c9889d61fd2ce2d3e47943221465adc',
+        unchanged:
+          'The portable whole check still chooses the first admitting union member. Its form check also rejects a union with no admitting member. No proof formula or model decoding changed.',
+      },
     ],
   },
   {
@@ -3374,6 +3386,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '66dbf1713a2e1f9f5ff023709d2930985b1d373822ac12e3f38a226e48371e27',
         unchanged:
           'Flat, unopposed union moves still run the receiving field plan. The direct read requires complete coverage, admission and canonical text and zeros. Ambiguity, projection and failed checks retain the same walk and refusal.',
+      },
+      {
+        version: '2,16,2,12,2 metakit/lowered@36 metakit/lowered-structured@5 11',
+        hash: '598d55c637297d82f3571558f6acd1e836de257f607865d99e8ec16ca8dd052d',
+        unchanged:
+          'A printed write checks its own member even when it reuses the source layout. At a union root the form check already selects the first admitting member and reports the same failure when none admits.',
       },
     ],
   },

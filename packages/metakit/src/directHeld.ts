@@ -7,16 +7,19 @@ import { effectOption } from './loweredOption.js'
 import type { OwnShape } from './plainOption.js'
 import { append, descriptorOf, facts, hasOwn, isArray, map, some } from './platform.js'
 import { wellFormed } from './portable.js'
-import { made } from './stateCopyMarks.js'
-import { type Field, independentOptions, unopposed } from './unopposed.js'
+import { keptOfMade, made } from './stateCopyMarks.js'
+import { type Field, unopposed } from './unopposed.js'
 import { admitsType } from './typeAdmits.js'
+import { takesHeld } from './wholeWalk.js'
 
 // A filter's metadata alone does not identify the code a Schema runs.
 const scalar = (ast: SchemaAST.AST): boolean =>
   builtInInt.has(ast) ||
   (ast.checks === undefined && (SchemaAST.isNumber(ast) || SchemaAST.isString(ast)))
 
-export const directHeld = (members: ReadonlyArray<SchemaAST.AST>) => {
+type ReadMember = (at: number, value: object, shape: OwnShape) => boolean
+
+export const directHeld = (members: ReadonlyArray<SchemaAST.AST>, read?: ReadMember) => {
   const groups: Array<Array<Field>> = []
   for (let i = 0; i < members.length; i++) {
     const member = members[i]!
@@ -49,17 +52,18 @@ export const directHeld = (members: ReadonlyArray<SchemaAST.AST>) => {
     }
     append(groups, fields)
   }
-  if (!independentOptions(groups)) return undefined
+  const choose = unopposed(groups)
+  if (choose === undefined) return undefined
   const types = map(members, member => SchemaAST.toType(member))
-  return (value: object, entry?: GuideEntry, shape?: OwnShape): boolean => {
-    const at = unopposed(groups, value)
+  const admitted = keptOfMade<boolean>()
+  return (value: object, shape?: OwnShape): boolean => {
+    const at = choose(value)
     if (at < 0) return false
     const fields = groups[at]!
     let opens = false
     for (let i = 0; i < fields.length; i++) {
       const field = fields[i]!
       if (!field.option || !hasOwn(value, field.name)) continue
-      if (shape === undefined) return false
       const option = effectOption(descriptorOf(value, field.name)!.value)
       if (option === undefined || option.read === 'accessor') return false
       if (
@@ -70,16 +74,17 @@ export const directHeld = (members: ReadonlyArray<SchemaAST.AST>) => {
         return false
       opens = true
     }
-    // A present Option still goes through the guide's isolated copy and every member's check.
+    // Only frozen copies with scalar Option contents reach here. The guide
+    // asks its own question once. A destination asks its own declaration.
+    const type = types[at]!
     if (opens)
-      return (
-        shape !== undefined &&
-        entry?.choose !== undefined &&
-        entry.choose(value, shape) === entry.cases?.[at]?.at
-      )
+      return admitted(value, () => {
+        if (read !== undefined) return shape !== undefined && read(at, value, shape)
+        return takesHeld(type, value)
+      })
     // unopposed established a plain copy with every key declared. With
     // only scalars present there is no further structure for wholeWalk.
-    return admitsType(types[at]!, value)
+    return admitsType(type, value)
   }
 }
 
@@ -94,7 +99,12 @@ export const readsEveryRow = (entry: GuideEntry, rows: object, shape: OwnShape):
   return complete !== undefined && made.has(rows) && isArray(rows) && complete(rows, shape)
 }
 
-export const rememberList = (list: GuideEntry, row: GuideEntry, guide: Guide): void => {
+export const rememberList = (
+  list: GuideEntry,
+  row: GuideEntry,
+  guide: Guide,
+  read: ReadMember,
+): void => {
   const ast = row.of
   if (ast === undefined || !SchemaAST.isUnion(ast) || row.cases?.length !== ast.types.length) return
   // An earlier, deeper path may have reached the guide's depth limit at one of these members.
@@ -102,7 +112,7 @@ export const rememberList = (list: GuideEntry, row: GuideEntry, guide: Guide): v
     const at = row.cases[i]!.at
     if (typeof at !== 'number' || guide[at]?.of !== ast.types[i] || !guide[at]?.child) return
   }
-  const direct = directHeld(ast.types)
+  const direct = directHeld(ast.types, read)
   if (direct === undefined) return
   // Fields resolve lazily. Check their actual references after construction
   // so this test cannot prime an Option while the guide is still descending.
@@ -128,7 +138,7 @@ export const rememberList = (list: GuideEntry, row: GuideEntry, guide: Guide): v
     if (!complete()) return false
     for (let i = 0; i < rows.length; i++) {
       const value: unknown = rows[i]
-      if (typeof value !== 'object' || value === null || !direct(value, row, shape)) return false
+      if (typeof value !== 'object' || value === null || !direct(value, shape)) return false
     }
     return true
   })

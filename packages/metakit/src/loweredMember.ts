@@ -6,7 +6,7 @@ import { isPlace, type PlacedBy } from './logicalGuide.js'
 import { plainOption } from './plainOption.js'
 import { append, find, map } from './platform.js'
 import { wellFormed } from './portable.js'
-import { independentOptions, unopposed, type Field } from './unopposed.js'
+import { unopposed, type Field } from './unopposed.js'
 import { admitsBy, type TestAsData } from './valueAdmits.js'
 import type { CheckOf, PortableCheck } from './valueCheck.js'
 
@@ -73,9 +73,10 @@ export const directMember = (
       })),
     )
   }
-  if (!independentOptions(groups)) return undefined
+  const choose = unopposed(groups)
+  if (choose === undefined) return undefined
   return value => {
-    const member = unopposed(groups, value)
+    const member = choose(value)
     if (member < 0 || !admits(cases[member]![0], value)) return -1
     const target = checks?.[member]
     return target && !admits(target, value) ? -1 : member

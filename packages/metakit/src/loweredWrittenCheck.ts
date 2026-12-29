@@ -209,8 +209,14 @@ export const formAt = (check: PortableCheck, value: unknown): Found => {
 }
 
 /** The stored place of the first failure of a copy's whole check under `check`; undefined where it passes. */
-export const dataAt = (check: PortableCheck, value: unknown): Found =>
-  issueAt(check, value) ?? formAt(check, value)
+export const dataAt = (check: PortableCheck, value: unknown): Found => {
+  // For a union, formAt already selects the first admitting member and refuses at the union if none admits.
+  if (check._tag !== 'Union') {
+    const issue = issueAt(check, value)
+    if (issue !== undefined) return issue
+  }
+  return formAt(check, value)
+}
 
 const passedUnder = facts<PortableCheck, Marks>() // state: the values MetaKit made that passed a check, which a later step starts from; each dies with its value
 

@@ -6,6 +6,18 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
+    'a source choice overrides stricter destination rules',
+    'loweredMember',
+    'return target && !admits(target, value) ? -1 : member',
+    'return member',
+  ),
+  mutation(
+    'the whole check repeats the same union admission for the decoded form',
+    'loweredWrittenCheck',
+    "if (check._tag !== 'Union') {",
+    '{',
+  ),
+  mutation(
     'a complete set of keys suffices even if a field fails its check',
     'loweredMember',
     'member < 0 || !admits(cases[member]![0], value)',

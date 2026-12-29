@@ -395,7 +395,7 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['termValue', ['givenTo', 'isUnopened', 'itemsMade', 'madeOf', 'openedWhole']],
   ['typeAdmits', ['admitsType', 'takes', 'typeAdmits']],
   ['unheld', ['mappedOption', 'unheld']],
-  ['unopposed', ['independentOptions', 'unopposed']],
+  ['unopposed', ['unopposed']],
   ['wholeCheckPath', ['keyOfRow', 'positionAst', 'precedes', 'unwrap']],
   ['wholeWalk', ['WholeFailure', 'invalid', 'passed', 'takesHeld', 'walkBy']],
 ])

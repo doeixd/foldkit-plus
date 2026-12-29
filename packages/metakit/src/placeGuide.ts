@@ -183,9 +183,18 @@ const guideOf = (root: SchemaAST.AST): Guided => {
       list.elements.length === 0 &&
       list.rest.length === 1 &&
       typeof entry.each === 'number' &&
-      guide[entry.each]?.of === list.rest[0]
-    )
-      rememberList(entry, guide[entry.each]!, guide)
+      guide[entry.each]?.of === list.rest[0] &&
+      SchemaAST.isUnion(list.rest[0]!)
+    ) {
+      const row = guide[entry.each]!
+      const type = SchemaAST.toType(list.rest[0]!)
+      rememberList(entry, row, guide, (at, value, shape) => {
+        // A later row can force the ordinary choice. Share its snapshot and question.
+        const seen = seenBy(shape)
+        const copy = seen.copyOf(type, value)
+        return typeof copy !== 'string' && row.cases?.[at]?.takes(copy, seen.once) === true
+      })
+    }
     entry.child = (key, length) =>
       typeof key === 'symbol'
         ? undefined

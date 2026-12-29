@@ -1,10 +1,13 @@
 import { Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
+import { checkOf } from '../src/checkOf.js'
 import { directMember } from '../src/loweredMember.js'
 import { copiedRoot } from '../src/loweredWritten.js'
+import { dataAt } from '../src/loweredWrittenCheck.js'
 import { placeGuideDataOf } from '../src/placeGuideData.js'
+import { portableCheck, type PortableCheck } from '../src/valueCheck.js'
 import { printed } from './support/stepReaders.js'
 
 const { Struct, Int, optionalKey } = Schema
@@ -13,6 +16,42 @@ const Second = Struct({ id: Int, b: optionalKey(Schema.Option(Int)) })
 const Rows = Schema.Union([First, Second])
 const some = { _tag: 'Some', value: 2 }
 const none = { _tag: 'None' }
+
+const portable = (schema: Schema.Top) => Option.getOrThrow(portableCheck(checkOf(schema)))
+
+it('a receiving check can reject the member chosen by an identical layout', () => {
+  const source = Result.getOrThrow(placeGuideDataOf(Rows.ast))
+  const read = directMember(source)
+  const write = directMember(source, [
+    portable(Struct({ id: Int, a: Int.check(Schema.isGreaterThan(0)) })),
+    portable(Second),
+  ])
+  if (!read || !write) throw Error('expected both flat record choices')
+  for (const a of [1, 0]) {
+    const copy = copiedRoot({ _tag: 'Anything' }, { id: 1, a })
+    if (!copy.ok || typeof copy.state !== 'object' || copy.state === null)
+      throw Error('copy failed')
+    expect(read(copy.state)).toBe(0)
+    expect(write(copy.state)).toBe(a > 0 ? 0 : -1)
+  }
+})
+
+it('the whole check selects the first admitting member once and preserves its refusal path', () => {
+  const members = [portable(First), portable(Second)]
+  let choices = 0
+  const union: PortableCheck = {
+    _tag: 'Union',
+    get members() {
+      choices++
+      return members
+    },
+  }
+  expect(dataAt(union, { id: 1, b: some })).toBeUndefined()
+  expect(choices).toBe(1)
+  expect(dataAt(union, { id: 'invalid' })).toEqual([])
+  const malformed = Object.defineProperty({ id: 1 }, 'a', { value: 2 })
+  expect(dataAt(union, malformed)).toEqual([{ _tag: 'Field', name: 'a' }])
+})
 
 const move = (member: Schema.Top) => {
   const list = Schema.Array(member)
