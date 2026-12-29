@@ -423,6 +423,21 @@ describe('Pairs over nested keyed rows, records, index signatures, Options, and 
   const Rows = Arr.keyed(Row, r => r.id)
   const NestedState = Schema.Struct({ rows: Rows })
 
+  it('leaves the order of two inserts to a walk even when the keys differ', () => {
+    // A refinement on the row can independently keep the pair undecided.
+    const state = Schema.Struct({ items: Schema.Array(Schema.Struct({ iid: Schema.String })) })
+    const insert = (iid: string) =>
+      Transition.make({
+        state,
+        input: Schema.Struct({}),
+        apply: ({ state }) => [Transition.insert(state.items, { iid }, { key: item => item.iid })],
+      })
+    const machine = Machine.make({ state, transitions: { A: insert('a'), B: insert('b') } })
+    const report = Temporal.report(Pairs.settle(machine, { owner: 'items' }))
+    const pair = report.discharged.find(({ obligation }) => obligation.name === 'A/B')
+    expect(pair?.discharge.answer).toBe('order-matters')
+  })
+
   it('agrees with seeded two-order execution for every pair decided True over nested keyed rows, records, index signatures, and Options', () => {
     const PatchUnkeyed = Transition.make({
       state: NestedState,

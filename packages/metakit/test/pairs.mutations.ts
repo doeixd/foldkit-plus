@@ -4,8 +4,7 @@
  *
  * The two that declare a way of writing commutative are the hazard the plan
  * names, "a pair decided True wrongly": the walk run over a decided pair turns
- * red. The first is caught by the notebook of `pairs.test.ts`, the second by
- * the todo app's own walks.
+ * red. The notebook and the keyed list in `pairs.test.ts` exercise both rules.
  */
 const pairs = '../src/pairs.ts'
 const report = '../src/temporalReport.ts'
@@ -39,17 +38,12 @@ export default [
     'append: { commutes: {} },',
     "append: { commutes: { append: 'always' } },",
   ),
-  {
-    name: 'insert is declared commutative, so the todo app decides its inserts and a walk turns red',
-    edits: [
-      {
-        file: properties,
-        find: "insert: { commutes: {}, idempotent: 'always' },",
-        replace: "insert: { commutes: { insert: 'always' }, idempotent: 'always' },",
-      },
-    ],
-    tests: ['examples/todo-app/test/pairs.test.ts'],
-  },
+  mutation(
+    'insert is declared commutative despite the order of distinct keys',
+    properties,
+    "insert: { commutes: {}, idempotent: 'always' },",
+    "insert: { commutes: { insert: 'always' }, idempotent: 'always' },",
+  ),
   mutation(
     'the walk drops supplied values when dispatching a step',
     pairs,
