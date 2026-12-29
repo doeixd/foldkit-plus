@@ -97,7 +97,12 @@ const PAGES = [
 ]
 
 const open = async (path: string) => {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    timezoneId: 'Pacific/Kiritimati',
+  })
+  // A static page can be opened months after the build, across the date line.
+  await page.clock.setFixedTime(new Date('2032-01-31T23:59:00Z'))
   const errors: Array<string> = []
   page.on('pageerror', error => errors.push(String(error)))
   page.on('console', message => {

@@ -7,7 +7,7 @@ import { today } from '../../snippets/today.js'
 
 const EventStyle = Recipes.Item.style({ density: 'compact' })
 
-/** A few events, days from the day the page was loaded. */
+/** A few events, in days from the preview's starting date. */
 const EVENTS = [
   { in: 0, title: 'Design review', time: '10:00 – 11:00' },
   { in: 0, title: 'Lunch with Sam', time: '12:30' },

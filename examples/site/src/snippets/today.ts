@@ -1,5 +1,4 @@
-import { Effect } from 'effect'
 import { Calendar } from 'foldkit'
 
-/** The reader's day, read once as the module loads: an application reads it in a Command or from flags. */
-export const today = Effect.runSync(Calendar.today.local)
+/** The static previews and the browser must start on the same day, however long ago the site was built. */
+export const today = Calendar.make(2026, 11, 16)
