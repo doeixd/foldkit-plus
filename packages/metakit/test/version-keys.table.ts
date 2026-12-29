@@ -799,6 +799,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The literal domain carries either a function or undefined. Testing the function for truth gives the same branch in both cases.',
       },
+      {
+        version: '66',
+        hash: 'a518aa36ced2821afb5376e384b0eaed932a625e9825b42d0163153e48134b27',
+        unchanged:
+          'Copying reuses the same positionAst results where length cannot affect them. A trailing declaration still uses the actual length. The literal walk again compares its optional callback to undefined explicitly.',
+      },
     ],
   },
   {

@@ -24,9 +24,10 @@ export default [
     'if (near[at] === value) return false',
   ),
   mutation(
-    'every list is read by its first position',
+    'a tuple tail is cached without its length',
     'stateCopyForms.ts',
-    'every(lists, list => list.elements.length === 0 && list.rest.length <= 1)',
-    'true',
+    'if (list.rest.length > 1) return read',
+    '',
   ),
+  mutation('every list is read by its first position', 'stateCopyForms.ts', 'min(at, prefix)', '0'),
 ]

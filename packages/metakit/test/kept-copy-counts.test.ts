@@ -160,6 +160,7 @@ describe('what a copy reads of a Schema', () => {
   const read = (size: number, extra: boolean) => {
     const Declared = Schema.Struct({
       ...fields,
+      items: Schema.TupleWithRest(Schema.Tuple([fields.owner]), [Schema.Array(Schema.Int)]),
       either: Schema.Union([
         Schema.Struct({ a: Schema.Array(Schema.Int) }),
         Schema.Struct({ b: Schema.Int }),
@@ -173,6 +174,7 @@ describe('what a copy reads of a Schema', () => {
       n: i,
       tags: ['a'],
       owner: { name: 'o' },
+      items: [{ name: 'o' }, [i], [i + 1]],
       either: { a: [1] },
       ...(extra ? { maybe: Option.some(i) } : {}),
     }))

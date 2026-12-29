@@ -9,71 +9,47 @@ import { signaturesOf } from './indexSignatures.js'
 import { memoized } from './memoized.js'
 import { inherited } from './loweredRules.js'
 import { directShape } from './plainOption.js'
-import { add, every, map, find, hasOwn, includes, scratch, type Table, table } from './platform.js'
-import { flat, NONE, type Nodes, structsOf } from './stateCopyNodes.js'
+import { add, every, map, find, hasOwn, includes, scratch, table } from './platform.js'
+import { flat, NONE, type Nodes, structsOf, rootOf } from './stateCopyNodes.js'
 import { Segment } from './storedPath.js'
 
 const named = (name: PropertyKey): PropertyKey => (typeof name === 'number' ? `${name}` : name)
 
-/** The fields of `structs` and the key each is held at, read off each node once. */
-const fieldsOf = (structs: ReadonlyArray<SchemaAST.Objects>) => (key: PropertyKey) => {
-  const types = scratch<SchemaAST.AST>()
-  let declared = false
-  for (let each = 0; each < structs.length; each++) {
-    const { propertySignatures } = structs[each]!
-    for (let at = 0; at < propertySignatures.length; at++) {
-      const property = propertySignatures[at]!
-      if (named(property.name) !== key) continue
-      add(types, property.type)
-      declared = true
-    }
-    const signatures = signaturesOf(structs[each]!, key)
-    for (let at = 0; at < signatures.length; at++) add(types, signatures[at]!.type)
-  }
-  return {
-    guide: types.length === 0 ? NONE : flat(types),
-    segment:
-      declared && typeof key !== 'number' ? Segment.Field({ name: key }) : Segment.Key({ key }),
-    declared,
-  }
+interface Field {
+  readonly guide: Nodes
+  readonly segment: Segment
 }
 
-type Field = ReturnType<ReturnType<typeof fieldsOf>>
-
-/** `read`, each declared field's answer kept. */
-const kept = (read: (key: PropertyKey) => Field): ((key: PropertyKey) => Field) => {
-  const answers: Table<PropertyKey, Field> = table()
+/** Only declared names can be cached. Index signatures admit unbounded caller keys. */
+export const fieldsAt = /* @__PURE__ */ memoized((nodes: Nodes) => {
+  const structs = structsOf(nodes)
+  const answers = table<PropertyKey, Field>()
   return (key: PropertyKey): Field => {
     const found = answers.get(key)
     if (found !== undefined) return found
-    const field = read(key)
-    // Only a declared field: a record's keys under an index signature are the caller's, and many.
-    if (field.declared) answers.set(key, field)
+    const types = scratch<SchemaAST.AST>()
+    let declared = false
+    for (let each = 0; each < structs.length; each++) {
+      const { propertySignatures } = structs[each]!
+      for (let at = 0; at < propertySignatures.length; at++) {
+        const property = propertySignatures[at]!
+        if (named(property.name) !== key) continue
+        add(types, property.type)
+        declared = true
+      }
+      const signatures = signaturesOf(structs[each]!, key)
+      for (let at = 0; at < signatures.length; at++) add(types, signatures[at]!.type)
+    }
+    if (types.length === 0) return { guide: NONE, segment: Segment.Key({ key }) }
+    const field = {
+      guide: types.length === 1 ? rootOf(types[0]!) : flat(types),
+      segment:
+        declared && typeof key !== 'number' ? Segment.Field({ name: key }) : Segment.Key({ key }),
+    }
+    if (declared) answers.set(key, field)
     return field
   }
-}
-
-/** `fieldsOf` a single struct, each declared field's answer kept: the walk asks it of every row. */
-const fieldsOfOne = /* @__PURE__ */ memoized((struct: SchemaAST.Objects) =>
-  kept(fieldsOf([struct])),
-)
-
-// structsOf returns one stable list per place, so the union reader lives as long as the place.
-const fieldsOfSeveral = /* @__PURE__ */ memoized((structs: ReadonlyArray<SchemaAST.Objects>) =>
-  kept(fieldsOf(structs)),
-)
-
-/** What the structs at a place declare of each key. */
-export const fieldsAt = (
-  nodes: Nodes,
-): ((key: PropertyKey) => Pick<Field, 'guide' | 'segment'>) => {
-  const structs = structsOf(nodes)
-  return structs.length === 0
-    ? key => ({ guide: NONE, segment: Segment.Key({ key }) })
-    : structs.length === 1
-      ? fieldsOfOne(structs[0]!)
-      : fieldsOfSeveral(structs)
-}
+})
 
 // state: a struct's declared names, read once off its node; each dies with its node
 const namesOf = /* @__PURE__ */ memoized((struct: SchemaAST.Objects) =>

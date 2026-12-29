@@ -30,10 +30,16 @@ export default [
     'namesOf = ((derive) => derive)(',
   ),
   mutation(
+    'a tuple rebuilds its position guides for each row',
+    'stateCopyForms.ts',
+    'positions[min(at, prefix)] ??= read(at, length)',
+    'read(at, length)',
+  ),
+  mutation(
     'a union’s reading is made at each record',
     'stateCopyFields.ts',
-    'fieldsOfSeveral = /* @__PURE__ */ memoized(',
-    'fieldsOfSeveral = ((derive) => derive)(',
+    'fieldsAt = /* @__PURE__ */ memoized(',
+    'fieldsAt = ((derive) => derive)(',
   ),
   mutation(
     'what a place’s declaration holds is gathered at each value',

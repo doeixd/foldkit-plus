@@ -67,9 +67,9 @@ const copyOf = (value: unknown, walk: Walk, inside = false): unknown => {
   if (
     typeof value !== 'object' ||
     !(list ? isPlainArray(value) : isPlainRecord(value)) ||
-    (outside && isPathMember(value))
+    (outside !== undefined && isPathMember(value))
   ) {
-    if (outside || list || typeof value === 'function') return refuse()
+    if (outside !== undefined || list || typeof value === 'function') return refuse()
     // At the top, as a term reads one: its value, or null. Inside, no Schema says what it means, and it stays what it is.
     const option = effectOption(value)
     if (inside && option !== undefined && option.read !== 'accessor')
@@ -110,7 +110,7 @@ const copyOf = (value: unknown, walk: Walk, inside = false): unknown => {
     still &&= part === read!.value && name === key
     depth = max(depth, 1 + (depths.get(part as object) ?? 0))
   }
-  if (outside) {
+  if (outside !== undefined) {
     if (depth > MOST_NESTED) refuse(`must not nest lists and records more than ${MOST_NESTED} deep`)
     made.add(out) // no part of it can change, so the next literal holds it as it is
   }

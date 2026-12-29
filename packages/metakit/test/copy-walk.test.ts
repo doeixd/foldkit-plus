@@ -51,6 +51,13 @@ describe('the guide of a position', () => {
     amount: Schema.Int,
   })
 
+  it('reads a trailing declaration at its new position when a tuple shortens', () => {
+    const Items = Schema.TupleWithRest(Schema.Tuple([]), [Schema.Struct({ a: Schema.Int }), Money])
+    const last = new Money({ amount: 2 })
+    expect(copy(Items, [{ a: 1 }, last])).toStrictEqual([{ a: 1 }, last])
+    expect(copy(Items, [last])).toStrictEqual([last])
+  })
+
   it('is its own in a tuple, and the element’s in a list', () => {
     const Row = Schema.Struct({
       pair: Schema.Tuple([Schema.Struct({ a: Schema.Int }), Money]),

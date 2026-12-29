@@ -19,7 +19,7 @@ import { hashSetItems, isEffectHashSet } from './effectValue.js'
 import { isTable, readerOf } from './loweredTable.js'
 import { copyTableRows } from './tableRowsCopy.js'
 import { setElementOf } from './setElement.js'
-import { add, create, every, filter, protoOf, put, type Scratch, scratch } from './platform.js'
+import { add, create, filter, max, min, protoOf, put, type Scratch, scratch } from './platform.js'
 import {
   type Copy,
   aliases,
@@ -60,12 +60,21 @@ const gathered = <N>(
   return out === undefined ? NONE : flat(out)
 }
 
-// state: the one guide every position of a place's lists has, found once; false where the position chooses it
-const sameElement = /* @__PURE__ */ memoized((nodes: Nodes) => {
+// state: each Schema determines the positions that can share an element guide across rows
+const elementsOf = /* @__PURE__ */ memoized((nodes: Nodes) => {
   const lists = filter(nodes, SchemaAST.isArrays)
-  return every(lists, list => list.elements.length === 0 && list.rest.length <= 1)
-    ? gathered(lists, list => positionAst(list, 0, 1))
-    : false
+  const read = (at: number, length: number) =>
+    gathered(lists, list => positionAst(list, at, length))
+  // A trailing declaration makes the answer depend on the list's length.
+  // Otherwise all positions beyond the longest prefix share one answer.
+  let prefix = 0
+  for (let i = 0; i < lists.length; i++) {
+    const list = lists[i]!
+    if (list.rest.length > 1) return read
+    prefix = max(prefix, list.elements.length)
+  }
+  const positions = scratch<Nodes>()
+  return (at: number, length: number) => (positions[min(at, prefix)] ??= read(at, length))
 })
 
 const inner = (read: (node: SchemaAST.Declaration) => Option.Option<SchemaAST.AST>) =>
@@ -77,18 +86,10 @@ const valueNodes = inner(each => Option.map(mapOf(each), map => map.value))
 const optionNodes = inner(optionInner)
 const redactedNodes = inner(redactedInner)
 
-/** The type nodes of the element at `at` of a list of `length` at a place. */
-export const elementAt = (nodes: Nodes, at: number, length: number): Nodes => {
-  const same = sameElement(nodes)
-  return same === false
-    ? gathered(filter(nodes, SchemaAST.isArrays), list => positionAst(list, at, length))
-    : same
-}
-
 const effectGuide: Guide<Nodes, Segment> = {
   fields: fieldsAt,
   inherited: unownedAt,
-  index: elementAt,
+  index: (nodes, at, length) => elementsOf(nodes)(at, length),
   element: elementNodes,
   entry: nodes => [keyNodes(nodes), valueNodes(nodes)],
   kind: (nodes, value, proto, earlier, copy, state) => {
