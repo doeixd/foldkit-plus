@@ -2,7 +2,8 @@
  * A recorded history and a journal that MetaKit wrote while the codec version of
  * expressions was 3, read by this one. Neither holds an expression. What they pin is
  * the hash of each Schema, and a Schema with an `Expr.refine` rule has its rule's
- * expression, and so the codec version, in that hash.
+ * expression, and so the codec version, in that hash. Transition domain 8 changes
+ * the arm's pin even where the state Schema stayed the same.
  *
  * `pnpm mutate packages/metakit/test/history-codec-version.mutations.ts`.
  */
@@ -60,6 +61,8 @@ const written = [
 
 /** A rule in a message's Schema alone: the state's hash is the one it was, the arm's is not. */
 const ruledMessage = {
+  holds: 'a rule on the message alone',
+  asBefore: true,
   machine: counter(Schema.Number, Schema.Number.pipe(Expr.refine(by => Ord.gte(by, 0)))),
   state: 'sha256:b5f54e0e7ffd0446126225dfd34909c78614292369fc4c67acedca0a5fe020b5',
   add: 'sha256:feb5e75b406912728199224ccf847e8f0fb8b947a8600e75a54729103de61c64',
@@ -96,14 +99,20 @@ const restored = async (by: Written) => {
 }
 
 describe('what version 3 of the codec wrote, over a state that holds', () => {
-  it.each(written)('$holds: a recorded history', async by => {
+  it.each([...written, ruledMessage])('$holds: a recorded history', async by => {
     const history = await Effect.runPromise(History.decode(by.machine, historyText(by), limits))
     if (history._tag !== 'Recorded') throw new Error(history._tag)
     const said = await Effect.runPromise(
       History.verify(by.machine, history, History.runner, { budget }),
     )
     expect(said.run).toMatchObject({ _tag: 'Agreed', compared: 1 })
-    expect(said.identity._tag).toBe(by.asBefore ? 'Pinned' : 'Drifted')
+    expect(said.identity).toMatchObject({
+      _tag: 'Drifted',
+      arms: [{ tag: 'Add', pinned: Option.some(by.add) }],
+      foreign: [],
+    })
+    if (said.identity._tag === 'Drifted')
+      expect(Option.isNone(said.identity.state)).toBe(by.asBefore)
   })
 
   it.each(written)('$holds: a journal', async by => {
@@ -145,15 +154,6 @@ describe('what version 3 of the codec wrote, over a state that holds', () => {
 
   it('no rule, where a message has one: the arm drifted, and the journal goes on', async () => {
     const { machine } = ruledMessage
-    const history = await Effect.runPromise(
-      History.decode(machine, historyText(ruledMessage), limits),
-    )
-    if (history._tag !== 'Recorded') throw new Error(history._tag)
-    const said = await Effect.runPromise(
-      History.verify(machine, history, History.runner, { budget }),
-    )
-    expect(said.run).toMatchObject({ _tag: 'Agreed', compared: 1 })
-    expect(said.identity._tag).toBe('Drifted')
     const store = await restored(ruledMessage)
     const report = await inStore(store, Journal.verify(count, machine, { budget }))
     expect(Result.getOrThrow(report).totalCompared).toBe(1)

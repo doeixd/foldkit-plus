@@ -243,17 +243,41 @@ const readersOf = (Place: typeof Schema.Unknown | typeof Schema.Any) => {
       ],
     ] as const
   }
-  const emits = [
+  const emittedBy = (
+    name: string,
+    made: Transition.Transition<State, typeof nothing.Type, object>,
+  ) =>
     [
-      'an emitted field',
-      Transition.make({
-        state: State,
-        input: nothing,
-        apply: () => [],
-        emits: ({ state }) => [Transition.emit('Told', { x: state.x })],
-      }),
-    ],
-    [
+      [
+        name,
+        (make: () => unknown) =>
+          told(Result.getOrThrow(Transition.step(made, holds(make), {})).emitted),
+      ],
+      [
+        `${name}, on a page`,
+        (make: () => unknown) => {
+          const page = Compile.transition(made)(holds(make), {})
+          if (!page.ok) throw new Error(REFUSED)
+          return told(page.emitted)
+        },
+      ],
+    ] as const
+  const emitted = emittedBy(
+    'an emitted field',
+    Transition.make({
+      state: State,
+      input: nothing,
+      apply: () => [],
+      emits: ({ state }) => [Transition.emit('Told', { x: state.x })],
+    }),
+  )
+  /** Those that read the value alone, as what a term stands for. */
+  const alone = [
+    ['Path.get', (make: () => unknown) => Option.getOrThrow(Path.get($.x, holds(make)))],
+    ['evaluation', (make: () => unknown) => Expr.evaluate($.x, holds(make))],
+  ] as const
+  const aloneStored = [
+    ...emittedBy(
       'an emitted field, declared',
       Transition.contract({ state: State, input: nothing })
         .emits(Told(Place))
@@ -261,14 +285,7 @@ const readersOf = (Place: typeof Schema.Unknown | typeof Schema.Any) => {
           apply: () => [],
           emits: ({ state }) => [Transition.emit('Told', { x: state.x })],
         }),
-    ],
-  ] as const
-  /** Those that read the value alone, as what a term stands for. */
-  const alone = [
-    ['Path.get', (make: () => unknown) => Option.getOrThrow(Path.get($.x, holds(make)))],
-    ['evaluation', (make: () => unknown) => Expr.evaluate($.x, holds(make))],
-  ] as const
-  const aloneStored = [
+    ),
     ...step(
       'a field set',
       { apply: ({ state }) => [Transition.set(state.y, state.x)] },
@@ -292,26 +309,6 @@ const readersOf = (Place: typeof Schema.Unknown | typeof Schema.Any) => {
       'a field of a record made',
       { apply: ({ state }) => [Transition.set(state.other, Rec.make(Box, { x: state.x }))] },
       state => state.other.x,
-    ),
-  ]
-  const emitted = [
-    ...emits.flatMap(
-      ([name, made]) =>
-        [
-          [
-            name,
-            (make: () => unknown) =>
-              told(Result.getOrThrow(Transition.step(made, holds(make), {})).emitted),
-          ],
-          [
-            `${name}, on a page`,
-            (make: () => unknown) => {
-              const page = Compile.transition(made)(holds(make), {})
-              if (!page.ok) throw new Error(REFUSED)
-              return told(page.emitted)
-            },
-          ],
-        ] as const,
     ),
   ]
   /** Those that read the record it stands in. */

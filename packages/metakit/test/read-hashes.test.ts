@@ -73,7 +73,7 @@ describe('a definition written before a read held how it ends', () => {
       apply: ({ state, input }) => [Transition.add(state.n, input.by)],
     })
     expect(await Effect.runPromise(transitionFingerprint(step))).toBe(
-      'sha256:0940652916054106297b7f1cdda37cbdd1481795115af29a14106a927cec0dcb',
+      'sha256:0ef6f07485e09062d13b8d75dfaf95437b45b684d3b1264ee383bd38744d5451',
     )
   })
 })

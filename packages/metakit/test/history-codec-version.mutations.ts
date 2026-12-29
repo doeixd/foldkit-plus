@@ -9,6 +9,12 @@ const each = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   each(
+    'an unchanged state Schema hides a changed arm pin',
+    'historyIdentity',
+    "arms: answered(arms, 'Changed').map(",
+    "arms: answered(arms, 'Changed').filter(() => Option.getOrUndefined(state.running) !== pinned).map(",
+  ),
+  each(
     'a history of format 1 is refused',
     'historyTypes',
     "[FORMAT, 'metakit-history@2', 'metakit-history@1'] as const",

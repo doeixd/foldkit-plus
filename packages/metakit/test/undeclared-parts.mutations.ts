@@ -7,6 +7,12 @@ const one = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   one(
+    'a declared emit reads an opaque part instead of passing it on whole',
+    'transitionStep.ts',
+    'const destination = destinationOf(entry)',
+    'const destination = undefined',
+  ),
+  one(
     'a set silently orders two distinct symbols by one description',
     'nodeOrder.ts',
     'if (!hasOwn(b, key)) {',
