@@ -9,6 +9,7 @@ import { BigDecimal, Effect, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { digest, domains } from '../src/hash.js'
 import * as History from '../src/history.js'
+import { hashAny } from '../src/historyEncode.js'
 import { encodeState } from '../src/historyEntryEncode.js'
 import * as Journal from '../src/journal.js'
 import type { StateSchema } from '../src/journalFold.js'
@@ -282,14 +283,15 @@ const journalBefore =
   '{"format":"metakit-journal@2","stream":"sets","policy":{"maxEntries":{"_tag":"None"},"checkpointEvery":{"_tag":"None"},"keepRefused":true,"compactEvery":{"_tag":"None"},"collapseStreamsOnExit":false},"entriesSinceCompact":2,"segments":[{"index":0,"baseRevision":0,"boundary":{"_tag":"Initial"},"previous":{"_tag":"None"},"mode":"host","pins":{"stateSchema":"sha256:7f8eb9bde8a59f2c86bc8590c43ae2f603b159f6115d3e278ff76b2aeb4efd8f","arms":{"Put":{"_tag":"Some","value":"sha256:fb812de5711e03ab58a94d3d8f3a6fe2952cf4709616998a8b688033582c2866"}},"foreign":{}},"start":{"s":[2,1],"m":[["b",2],["a",1]]},"entries":[{"command":{"_tag":"Sent","arm":"Put","input":{"s":[10,9,3],"m":[["z",1],["c",2]]},"supplied":{}},"outcome":{"_tag":"Admitted","writes":[{"kind":"path","path":["s"],"value":[3,9,10]},{"kind":"path","path":["m"],"value":[["z",1],["c",2]]}],"emitted":[]}}]},{"index":1,"baseRevision":1,"boundary":{"_tag":"Checkpoint"},"previous":{"_tag":"Some","value":"sha256:2396133b538b8ec2da3eaa030858d6c6924956a64d207fee0ea770f97a486556"},"mode":"host","pins":{"stateSchema":"sha256:7f8eb9bde8a59f2c86bc8590c43ae2f603b159f6115d3e278ff76b2aeb4efd8f","arms":{"Put":{"_tag":"Some","value":"sha256:fb812de5711e03ab58a94d3d8f3a6fe2952cf4709616998a8b688033582c2866"}},"foreign":{}},"start":{"s":[3,9,10],"m":[["z",1],["c",2]]},"entries":[{"command":{"_tag":"Sent","arm":"Put","input":{"s":[10,9,3],"m":[["z",1],["c",2]]},"supplied":{}},"outcome":{"_tag":"Admitted","writes":[{"kind":"path","path":["m"],"value":[["z",1],["c",2]]}],"emitted":[]}}]}]}'
 
 describe('what was recorded in the order it was built in', () => {
-  it('is a history that is verified, and is written again in the recorded order', async () => {
+  it('replays the old history and writes the canonical order despite the changed Put pin', async () => {
     const history = await run(History.decode(holder, recordedBefore, limits))
     if (history._tag !== 'Recorded') throw new Error(history._tag)
     const said = await run(History.verify(holder, history, History.runner, { budget }))
     expect(said.run).toMatchObject({ _tag: 'Agreed', compared: 1 })
-    expect(History.passed(said)).toBe(true)
+    expect(said.identity).toMatchObject({ _tag: 'Drifted', arms: [{ tag: 'Put' }], foreign: [] })
+    expect(History.passed(said)).toBe(false)
     // Its hash is of what is written now, not of the text it was read from (`fdaf5015…` when it was recorded).
-    expect(Result.getOrThrow(said.verified).hash).toBe(
+    expect(await run(hashAny(holder, history))).toBe(
       'sha256:40159247a2e617432754d0ad3176bbeefaa15380dacb04aecc8db60541387d11',
     )
     const again = await run(History.encode(holder, history))
@@ -297,13 +299,18 @@ describe('what was recorded in the order it was built in', () => {
     expect(again).toContain('"input":{"s":[10,3,9],"m":[["c",2],["z",1]]}')
   })
 
-  it('is a journal that is verified, goes on, and is compacted', async () => {
+  it('replays the old journal across the change of Put pin', async () => {
     const store = await run(Journal.makeMemoryStore)
     await run(store.create(await run(Journal.restore(journalBefore, limits))))
     const sets = Journal.stream('sets')
     const inStore = <A, E>(effect: Effect.Effect<A, E, Journal.JournalStore>) =>
       run(Effect.provideService(effect, Journal.JournalStore, store))
-    expect(Journal.passed(await inStore(Journal.verify(sets, holder, { budget })))).toBe(true)
+    const before = await inStore(Journal.verify(sets, holder, { budget }))
+    expect(Journal.passed(before)).toBe(false)
+    expect(before.segments.map(segment => segment.verification)).toMatchObject([
+      { identity: { _tag: 'Drifted', arms: ['Put'] }, run: { _tag: 'Agreed' } },
+      { identity: { _tag: 'Drifted', arms: ['Put'] }, run: { _tag: 'Agreed' } },
+    ])
     await inStore(
       Journal.append(sets, holder, {
         _tag: 'Put',
@@ -333,6 +340,14 @@ describe('what was recorded in the order it was built in', () => {
           ['c', 2],
         ],
       },
+      // The changed Put pin opens a segment with the canonical order of the last state.
+      {
+        s: [10, 3, 9],
+        m: [
+          ['c', 2],
+          ['z', 1],
+        ],
+      },
       {
         s: [4, 40, 5],
         m: [
@@ -341,7 +356,13 @@ describe('what was recorded in the order it was built in', () => {
         ],
       },
     ])
-    expect(Journal.passed(await inStore(Journal.verify(sets, holder, { budget })))).toBe(true)
+    const after = await inStore(Journal.verify(sets, holder, { budget }))
+    expect(Journal.passed(after)).toBe(false)
+    expect(after.segments.map(segment => segment.verification)).toMatchObject([
+      ...before.segments.map(segment => segment.verification),
+      { identity: { _tag: 'Pinned' }, run: { _tag: 'Agreed' } },
+      { identity: { _tag: 'Pinned' }, run: { _tag: 'Agreed' } },
+    ])
   })
 })
 
