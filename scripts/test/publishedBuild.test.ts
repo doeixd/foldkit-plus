@@ -342,6 +342,8 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['copyMarks', ['bitMarks', 'enclosing', 'lazyMarks']],
   ['declaresNothing', ['declaresNothing']],
   ['decodedBy', ['decodeOf', 'decodedBy']],
+  // Form and maintained aggregates read whole lists through placeGuide and placeReading.
+  ['directHeld', ['directHeld', 'readsEveryRow', 'rememberList']],
   ['enterPlace', ['elementBy', 'enterAtEnd']],
   ['heldAlike', ['partsMoveAsHeld']],
   ['heldKind', ['heldKindOf', 'representationId']],
@@ -393,6 +395,7 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['termValue', ['givenTo', 'isUnopened', 'itemsMade', 'madeOf', 'openedWhole']],
   ['typeAdmits', ['admitsType', 'takes', 'typeAdmits']],
   ['unheld', ['mappedOption', 'unheld']],
+  ['unopposed', ['independentOptions', 'unopposed']],
   ['wholeCheckPath', ['keyOfRow', 'positionAst', 'precedes', 'unwrap']],
   ['wholeWalk', ['WholeFailure', 'invalid', 'passed', 'takesHeld', 'walkBy']],
 ])
