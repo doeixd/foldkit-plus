@@ -324,11 +324,16 @@ const ON_A_PAGE: ReadonlyArray<RegExp> = [
 ]
 type PageModule = Awaited<ReturnType<typeof pageModules>>[number]
 
+// nodeText and equalityBy traverse the same declared keys. Only a term
+// evaluator constructs the detached symbol-field snapshot.
+const nodeEquality = ['equalityBy', 'sameByEffect', 'isComparedRecord', 'comparisonKeys']
+
 // Form and maintained Remote judge Entity terms. A field now builds a describedPath, which
 // supplies the readers of its Schema (row 307, step 3 F). Every export below also reaches
 // a page judging Expr.eq on a single string field. Pin the exports, so another use of the
 // same module (e.g. building accessors through pathReadOf.schemaOf) still fails.
 const entityReaders = new Map<string, ReadonlyArray<string>>([
+  ['valueEquality', [...nodeEquality, 'ComparedRecord']],
   ['memoized', ['memoized']],
   ['absence', ['absenceOf']],
   ['absenceWrite', ['absentWriteOf', 'writtenForm']],
@@ -395,7 +400,7 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
 // These helpers came out of nodeKey and nodeText in step 3 F. Guard keeps only
 // those exports, without the Schema readers or the rest of unheld.
 const nodeHelpers = new Map<string, ReadonlyArray<string>>([
-  ['valueEquality', ['equalityBy', 'sameByEffect']],
+  ['valueEquality', nodeEquality],
   ['objectNumber', ['identityOf']],
   ['unheld', ['mappedOption']],
 ])
