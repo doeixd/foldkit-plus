@@ -7,7 +7,8 @@
  * Machine.dispatchClient, Machine.stepObserved, Machine.intent, and Compile's
  * printed lowered module where it lowers, or LowerUnsupportedError where it cannot).
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -19,8 +20,7 @@ import * as Lowered from '../src/lowered.js'
 import * as Machine from '../src/machine.js'
 import { LowerUnsupportedError } from '../src/pass.js'
 
-const folder = join(import.meta.dirname, `.soundness-machine-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.soundness-machine-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 let written = 0

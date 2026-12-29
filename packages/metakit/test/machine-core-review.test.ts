@@ -4,7 +4,8 @@
  * `.choose`), H6, H8, H9, H10, M3, M4, M5, L1.
  * `pnpm mutate packages/metakit/test/machine-core-review.mutations.ts`.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -296,8 +297,7 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     ).toBe(true)
   })
 
-  const folder = join(import.meta.dirname, `.lowered-machine-core-${process.pid}`)
-  mkdirSync(folder, { recursive: true })
+  const folder = testFolder('.lowered-machine-core-')
   afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
   it('seeded soundness property: Footprint.disjoint === true never misses a value change across generated writes and derived terms', async () => {

@@ -1,4 +1,5 @@
-import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -89,7 +90,7 @@ describe.each([
   const host = Compile.transition(transition)
   let printed: Printed
   beforeAll(async () => {
-    const folder = mkdtempSync(join(import.meta.dirname, '.key-admission-'))
+    const folder = testFolder('.key-admission-')
     const file = join(folder, 'step.mjs')
     writeFileSync(file, Compile.source(host))
     try {

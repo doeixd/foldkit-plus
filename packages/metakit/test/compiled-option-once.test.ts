@@ -1,4 +1,5 @@
-import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -7,7 +8,7 @@ import { Arr, Eq, Expr, Path } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 
 const readers = async <F extends (...args: never) => unknown>(host: F) => {
-  const folder = mkdtempSync(join(import.meta.dirname, '.compiled-option-once-'))
+  const folder = testFolder('.compiled-option-once-')
   const file = join(folder, 'read.mjs')
   writeFileSync(file, Compile.source(host))
   try {

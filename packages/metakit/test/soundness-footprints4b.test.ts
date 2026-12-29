@@ -3,7 +3,8 @@
  * footprint soundness pass (`docs/design/metakit/probes/soundness-footprints4-2026-12-06.md`).
  * `pnpm mutate packages/metakit/test/soundness-footprints4b.mutations.ts`.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Equal, Option, Result, Schema } from 'effect'
@@ -42,8 +43,7 @@ import { readsAt } from './footprintRoots.js'
 import { drawBelow } from './support/keys.js'
 import { expectEmittedRows } from './support/emittedKeyed.js'
 
-const folder = join(import.meta.dirname, `.lowered-soundness-fp4b-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.lowered-soundness-fp4b-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 let written = 0

@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { Session } from 'node:inspector'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -286,7 +287,7 @@ describe('the JavaScript pipeline holds its laws', () => {
     expect(whys).toEqual(new Set([true, false]))
   })
 
-  const folder = mkdtempSync(join(import.meta.dirname, '.pass-prints-'))
+  const folder = testFolder('.pass-prints-')
   afterAll(() => rmSync(folder, { recursive: true, force: true }))
   const runtime = (name: string) =>
     JSON.stringify(pathToFileURL(join(import.meta.dirname, '..', 'src', name)).href)

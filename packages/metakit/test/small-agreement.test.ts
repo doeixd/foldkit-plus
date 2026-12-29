@@ -43,7 +43,8 @@
  * naming it. `METAKIT_SCOPE=nightly` runs the scope one size larger.
  * `pnpm mutate packages/metakit/test/small-agreement.mutations.ts`.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
@@ -195,8 +196,7 @@ const fieldOf = (state: unknown): unknown =>
     : under(state, 'a')
 
 const lite = new DatabaseSync(':memory:')
-const folder = join(import.meta.dirname, `.small-agreement-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.small-agreement-')
 afterAll(() => {
   lite.close()
   rmSync(folder, { recursive: true, force: true })

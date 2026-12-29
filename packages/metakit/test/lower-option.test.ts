@@ -2,7 +2,8 @@
 // to Effect 4's plain JSON-encoded shape (`{ _tag: 'None' } | { _tag: 'Some', value }`)
 // on an emitted page, with zero imports of Effect.
 import { lowerMachinePass } from '../src/compileJsPipeline.js'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build as esbuild } from 'esbuild'
@@ -19,8 +20,7 @@ import { evaluateStep } from '../src/transitionRun.js'
 import { outsideLowered } from './support/loweredRuntime.js'
 
 const packageDir = new URL('../', import.meta.url)
-const folder = join(import.meta.dirname, `.lowered-option-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.lowered-option-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 let written = 0

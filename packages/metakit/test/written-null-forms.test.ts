@@ -12,7 +12,8 @@
  * checker, the prover) to the step this holds to the document.
  * `pnpm mutate packages/metakit/test/written-null-forms.mutations.ts`.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Effect, Option, Result, Schema } from 'effect'
@@ -63,8 +64,7 @@ const left = <S, E extends { readonly message: string }>(
 /** `outcome` of a write of the whole record, a new object: which state holds it says nothing. */
 const rebuilt = (outcome: Left): Left => ('row' in outcome ? { ...outcome, same: true } : outcome)
 
-const folder = join(import.meta.dirname, `.written-null-forms-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.written-null-forms-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 let printedCount = 0
 

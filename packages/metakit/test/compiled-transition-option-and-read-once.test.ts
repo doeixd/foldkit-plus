@@ -4,7 +4,8 @@
  * which `Compile.Held` admits; a caller's value read more than once by an
  * expression reader; and a refusal whose reason differs where both refuse.
  */
-import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -74,7 +75,7 @@ describe('Compile.transition reads an Effect Option it is handed, as Transition.
   })
 
   it('the printed module, which runs where Effect is not, refuses an Effect Option and reads the plain form', async () => {
-    const folder = mkdtempSync(join(import.meta.dirname, '.compiled-option-'))
+    const folder = testFolder('.compiled-option-')
     const file = join(folder, 'step.mjs')
     writeFileSync(file, Compile.source(compiled))
     try {

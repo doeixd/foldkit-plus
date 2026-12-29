@@ -1,4 +1,5 @@
-import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -463,7 +464,7 @@ describe('a structured keyed list agrees with the array and the lowered step', (
     'write %s agrees across array, Keyed and lowered step',
     async (_, definition) => {
       const compiled = Compile.transition(definition)
-      const folder = mkdtempSync(join(import.meta.dirname, '.keyed-agree-'))
+      const folder = testFolder('.keyed-agree-')
       const file = join(folder, 'step.mjs')
       writeFileSync(file, Compile.source(compiled))
       try {

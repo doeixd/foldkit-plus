@@ -2,7 +2,8 @@
  * Regression tests for the footprint soundness pass (2026-12-06, H1-H7).
  * `pnpm mutate packages/metakit/test/soundness-footprints.mutations.ts`.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Equal, Option, Result, Schema } from 'effect'
@@ -26,8 +27,7 @@ import { residualSettled } from '../src/residualJudge.js'
 import { commutes } from '../src/transitionCommutes.js'
 import { readsAt } from './footprintRoots.js'
 
-const folder = join(import.meta.dirname, `.lowered-soundness-fp-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.lowered-soundness-fp-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 let written = 0

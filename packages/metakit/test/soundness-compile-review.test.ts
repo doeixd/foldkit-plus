@@ -3,7 +3,8 @@
  * (H1–H11, M1–M5), testing both in-process `Compile.*` and printed `Compile.source`
  * modules against `Transition.step`, `Machine.dispatch`, and `evalNode`.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -42,8 +43,7 @@ import { portableCheck } from '../src/valueCheck.js'
 /** What making a term of plain data that cannot be read once throws. */
 const NOT_COPIED = 'must be data that can be read once and copied'
 
-const folder = join(import.meta.dirname, `.soundness-compile-review-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.soundness-compile-review-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 let nextFile = 0

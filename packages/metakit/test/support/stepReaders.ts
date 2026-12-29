@@ -3,7 +3,8 @@
  * `step-readers-conformance.test.ts` and `step-readers-loaded.test.ts` ask,
  * two files so that they run at once.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Effect, Option, Result, Schema } from 'effect'
@@ -267,7 +268,7 @@ export const expectAgreement = (
 type StepOf<S, I> = Result.Result<(state: S, input: I) => Answer, string>
 
 // Its own folder for each test file: two run at once in one process.
-const folder = mkdtempSync(join(import.meta.dirname, '..', '.step-readers-'))
+const folder = testFolder('.step-readers-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 let printedCount = 0
 

@@ -4,7 +4,8 @@
  * module `Compile.source` prints. The parent here admits rows the child does
  * not, so only the child's own check refuses one.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -20,8 +21,7 @@ import * as Machine from '../src/machine.js'
 import { LowerUnsupportedError } from '../src/passes/error.js'
 import { portableCheck } from '../src/valueCheck.js'
 
-const folder = join(import.meta.dirname, `.each-admission-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.each-admission-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 const ChildRow = Schema.Struct({ id: Schema.String, x: Schema.Int })

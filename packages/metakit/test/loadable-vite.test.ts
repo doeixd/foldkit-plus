@@ -9,7 +9,8 @@
  * dev server writes a definition again when a module it imports changes.
  * `pnpm mutate packages/metakit/test/loadable-vite.mutations.ts`.
  */
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Effect, Option, Result } from 'effect'
@@ -34,11 +35,9 @@ import { Add, Reset } from './fixtures/loadable/counter.loadable.js'
 import { outsideLowered } from './support/loweredRuntime.js'
 
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url))
-const scratchRoot = fileURLToPath(new URL('../.tsbuild/', import.meta.url))
-mkdirSync(scratchRoot, { recursive: true })
 const scratches: Array<string> = []
 const scratch = (prefix: string) => {
-  const made = mkdtempSync(join(scratchRoot, prefix))
+  const made = testFolder(prefix)
   scratches.push(made)
   return made
 }

@@ -4,9 +4,9 @@
  * `loadables()` with `hotUpdate` early cutoff.
  * `pnpm mutate packages/metakit/test/lowering-store-compile.mutations.ts`.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { Effect, Option, Result, Schema } from 'effect'
 import {
   createServer,
@@ -297,13 +297,11 @@ describe('@doeixd/metakit/compile/stored', () => {
 })
 
 describe('loadableStore and loadables() store integration', { timeout: 180_000 }, () => {
-  const scratchRoot = fileURLToPath(new URL('../.tsbuild/', import.meta.url))
-  mkdirSync(scratchRoot, { recursive: true })
   const scratches: Array<string> = []
   const servers: Array<ViteDevServer> = []
 
   const scratch = (prefix: string) => {
-    const dir = mkdtempSync(join(scratchRoot, prefix))
+    const dir = testFolder(prefix)
     scratches.push(dir)
     return dir
   }

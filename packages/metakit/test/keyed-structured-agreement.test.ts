@@ -1,4 +1,5 @@
-import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Result, Schema } from 'effect'
@@ -98,7 +99,7 @@ it.each([
   'the printed %s agrees with the step on distinct, duplicate and absent keys',
   async (_name, definition) => {
     const compiled = Compile.transition(definition)
-    const folder = mkdtempSync(join(import.meta.dirname, '.keyed-structured-'))
+    const folder = testFolder('.keyed-structured-')
     const file = join(folder, 'step.mjs')
     writeFileSync(file, Compile.source(compiled))
     try {

@@ -8,7 +8,8 @@
  * form held where the target admits it, else the first form it admits.
  * `pnpm mutate packages/metakit/test/migration-carried-forms.mutations.ts`.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -394,8 +395,7 @@ const upcast = (read: 'input' | 'state' | 'supplied') => (each: Case) => {
   )
 }
 
-const folder = join(import.meta.dirname, `.carried-forms-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.carried-forms-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 let printed = 0
 

@@ -4,7 +4,8 @@
 // inputs, invalid ones included. The printed module is imported as a page
 // imports it, from a file.
 import { lowerMachinePass } from '../src/compileJsPipeline.js'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -34,8 +35,7 @@ import { admittedStart, refusedStart } from './support/startStates.js'
 import { cart, HandCart, Line, LineMachine, Lines } from './support/eachRows.js'
 import { Cart as StatesCart, Checkout } from './support/statesCart.js'
 
-const folder = join(import.meta.dirname, `.lowered-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.lowered-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 let written = 0

@@ -5,7 +5,8 @@
  * field the value carries, and refuses a key two rows hold as the oracle does.
  * Each case is a probe of the second soundness review of rows 229 and 230.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -441,7 +442,7 @@ describe('a Key.by list on the lowered side (row 232, H)', () => {
       apply: ({ state, input }) => [Transition.set(state.x, input.x)],
     })
     const compiled = Compile.transition(SetX)
-    const folder = mkdtempSync(join(import.meta.dirname, '.written-tables-'))
+    const folder = testFolder('.written-tables-')
     try {
       const file = join(folder, 'step.mjs')
       writeFileSync(file, Compile.source(compiled))

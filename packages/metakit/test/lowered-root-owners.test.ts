@@ -4,7 +4,8 @@
  * / `Machine.dispatch`) across flat structs, optional/Option fields, keyed lists,
  * one-level lifts, two-level lifts, and two lifts into different owners.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -18,8 +19,7 @@ import * as Machine from '../src/machine.js'
 import type { Why as StepWhy } from '../src/transitionStep.js'
 import { portableCheck, type PortableCheck } from '../src/valueCheck.js'
 
-const folder = join(import.meta.dirname, `.lowered-root-owners-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.lowered-root-owners-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 let emittedCount = 0

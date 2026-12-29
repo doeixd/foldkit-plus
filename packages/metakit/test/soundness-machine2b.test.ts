@@ -5,7 +5,8 @@
  *
  * `pnpm mutate packages/metakit/test/soundness-machine2b.mutations.ts`.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
@@ -21,8 +22,7 @@ import * as Machine from '../src/machine.js'
 import { isHeldList } from '../src/pathStore.js'
 import { observedPlanOf } from '../src/transitionObserve.js'
 
-const folder = join(import.meta.dirname, `.soundness-machine2b-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.soundness-machine2b-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 let written = 0

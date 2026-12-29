@@ -8,7 +8,8 @@
  *
  * `pnpm mutate packages/metakit/test/compiled-text-domain.mutations.ts`
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Effect, Option, Result, Schema } from 'effect'
@@ -22,8 +23,7 @@ import * as Keyed from '../src/keyed.js'
 import * as Language from '../src/language.js'
 import * as Lowered from '../src/lowered.js'
 
-const folder = join(import.meta.dirname, `.compiled-text-${process.pid}`)
-mkdirSync(folder, { recursive: true })
+const folder = testFolder('.compiled-text-')
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 const lone = '\ud800'
