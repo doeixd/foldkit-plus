@@ -1,8 +1,4 @@
-/**
- * What `Prove.implements` says of a record a contract declares: nothing stores it, so it holds what
- * the terms give. A null for a key that may be left out is a null there, and an `Option` is its value;
- * "proved" would be wrong of either (#985 will have the step emit what the Schema holds).
- */
+/** An ordinary emit gives logical values even when the contract being proved declares a destination. */
 import { Expr, Rec, Transition } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 import { Effect, Option, Result, Schema } from 'effect'
@@ -50,7 +46,13 @@ const starts = [
 /** The fields a record declares, and the terms given for them, of no type: the types refuse most, and a transition read from text has none. */
 type Given = (state: any) => object
 const cases: ReadonlyArray<
-  readonly [string, Schema.Struct.Fields, Given, 'True' | 'False' | 'Unknown']
+  readonly [
+    name: string,
+    fields: Schema.Struct.Fields,
+    given: Given,
+    logical: 'True' | 'False' | 'Unknown',
+    placed?: 'Unknown' | 'refuses first',
+  ]
 > = [
   ['a literal given nothing for a key', { r: Key }, () => ({ r: { a: 1 } }), 'True'],
   ['a literal with a null for a key', { r: Key }, () => ({ r: { a: 1, b: null } }), 'False'],
@@ -101,6 +103,7 @@ const cases: ReadonlyArray<
     { rows: Schema.Array(Keyed) },
     ({ rows }) => ({ rows }),
     'Unknown',
+    'Unknown',
   ],
   ['a record held as it is read', { plain: Plain }, ({ plain }) => ({ plain }), 'True'],
   [
@@ -108,23 +111,43 @@ const cases: ReadonlyArray<
     { r: Narrow },
     ({ r, yes }) => ({ r: Expr.when(yes, { then: r, else: Rec.make(Narrow, { a: 1 }) }) }),
     'Unknown',
+    'refuses first',
   ],
 ]
 
-describe('a proof of a declared record', () => {
-  it.each(cases)('%s', async (_, fields, given, verdict) => {
-    const Told = Schema.TaggedStruct('Told', fields)
-    const contract = Transition.contract({ state: State, input: Struct({}) }).emits(Told)
-    const told = contract.implement({
-      apply: () => [],
-      emits: ({ state }: any) => [(Transition.emit as any)('Told', given(state))],
-    } as any)
-    const proof = await Effect.runPromise(Prove.implements(contract, told as any))
-    expect(proof._tag).toBe(verdict)
-    const fits = starts.map(state =>
-      Schema.is(Told)(Result.getOrThrow(Transition.step(told as any, state, {})).emitted[0]),
-    )
-    // The step agrees with either word a proof may say.
-    if (verdict !== 'Unknown') expect(fits.every(Boolean)).toBe(verdict === 'True')
-  })
+describe('ordinary and placed records checked against the same declaration', () => {
+  for (const [name, fields, given, verdict, placed] of cases)
+    it(name, async () => {
+      const Told = Schema.TaggedStruct('Told', fields)
+      const base = Transition.contract({ state: State, input: Struct({}) })
+      const contract = base.emits(Told)
+      const body = {
+        apply: () => [],
+        emits: ({ state }: any) => [(Transition.emit as any)('Told', given(state))],
+      }
+      const told = base.implement(body)
+      // @ts-expect-error The ordinary record is deliberately unchecked against the destination.
+      const proof = await Effect.runPromise(Prove.implements(contract, told))
+      expect(proof._tag).toBe(verdict)
+      const fits = starts.map(state =>
+        Schema.is(Told)(Result.getOrThrow(Transition.step(told, state, {})).emitted[0]),
+      )
+      // A proof covers successful emissions. The wider input may refuse at placement.
+      const declared = contract.implement(body)
+      const checked = await Effect.runPromise(Prove.implements(contract, declared))
+      expect(checked._tag).toBe(placed === 'Unknown' ? 'Unknown' : 'True')
+      for (const [index, state] of starts.entries()) {
+        const step = Transition.step(declared, state, {})
+        if (placed === 'refuses first' && index === 0) {
+          expect(step).toMatchObject({
+            _tag: 'Failure',
+            failure: { why: { _tag: 'Evaluation', refusal: { at: 'emit', reason: 'ill-typed' } } },
+          })
+          expect(fits[index]).toBe(false)
+        } else {
+          expect(Schema.is(Told)(Result.getOrThrow(step).emitted[0])).toBe(true)
+        }
+      }
+      if (verdict !== 'Unknown') expect(fits.every(Boolean)).toBe(verdict === 'True')
+    })
 })
