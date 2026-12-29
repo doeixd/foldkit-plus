@@ -492,7 +492,7 @@ export default [
     tests,
   },
   {
-    name: 'Confirm-M1: wholeCheckAstFor skips annotating raw ReadonlySet leaf',
+    name: 'Confirm-M1: wholeCheckAstFor skips adapting a raw ReadonlySet leaf',
     edits: [
       {
         file: '../src/historyRedactedMarkers.ts',
@@ -500,7 +500,7 @@ export default [
         replace: `false && !set.declared && SchemaAST.isDeclaration(ast)`,
       },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/collection-origin.test.ts'],
   },
   {
     name: 'Confirm-M2: escapeWireValue allows non-plain objects in Raw payloads',

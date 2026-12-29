@@ -1299,21 +1299,36 @@ describe('History outside reader + security review fixes', () => {
         bd: BigDecimal.normalize(BigDecimal.fromNumberUnsafe(3.25)),
       }
 
-      // Exact Authored (with writes + emitted carrying Coord & BigDecimal): all restored AND deeply frozen
-      const exactAuthored = History.author(M, start)
-        .send(
-          M.transitions.Move,
-          next,
-          History.Expect.exact({
-            _tag: 'Admitted',
-            writes: [
-              { kind: 'path', path: ['pt'], value: next.pt },
-              { kind: 'path', path: ['bd'], value: next.bd },
-            ],
-            emitted: [{ _tag: 'Moved', pt: { x: 5, y: 6 }, bd: next.bd }],
-          }),
-        )
-        .done()
+      // A Coord also fits the logical record's struct. Only the write keeps its class.
+      const moved = { _tag: 'Moved', pt: next.pt, bd: next.bd } as const
+      expect(Schema.is(Machine.records(M.transitions.Move))(moved)).toBe(true)
+      const exactWith = (pt: { x: number; y: number }) =>
+        History.author(M, start)
+          .send(
+            M.transitions.Move,
+            next,
+            History.Expect.exact({
+              _tag: 'Admitted',
+              writes: [
+                { kind: 'path', path: ['pt'], value: next.pt },
+                { kind: 'path', path: ['bd'], value: next.bd },
+              ],
+              emitted: [{ ...moved, pt }],
+            }),
+          )
+          .done()
+      const direct = await Effect.runPromise(
+        History.verify(M, exactWith(next.pt), History.runner, { budget: BUDGET }),
+      )
+      const snapshot = Result.getOrThrow(direct.verified).history
+      if (snapshot._tag !== 'Authored') throw new Error('expected an authored snapshot')
+      const expected = snapshot.entries[0]!.expect
+      if (expected._tag !== 'Exact' || expected.outcome._tag !== 'Admitted')
+        throw new Error('expected an exact admitted outcome')
+      const point = expected.outcome.emitted[0]!.pt
+      expect(point).toStrictEqual({ x: 5, y: 6 })
+      expect(Object.isFrozen(point)).toBe(true)
+      const exactAuthored = exactWith({ x: 5, y: 6 })
       const exactDec = await Effect.runPromise(
         History.decode(M, await Effect.runPromise(History.encode(M, exactAuthored)), DECODE),
       )
