@@ -1,5 +1,6 @@
 /**
- * Run `node bench/union-move.mjs [--baseline REF] [--smoke]` from packages/metakit.
+ * Run `node bench/union-move.mjs [--baseline REF] [--smoke | --extended]` from packages/metakit.
+ * Use --extended for five warmups and 31 alternating samples per case on a noisy machine.
  * Compare this tree to the parent of the row 296 switch (#1007). Each printed
  * page takes the original state. Evaluation takes its own previous result.
  */
@@ -13,13 +14,15 @@ import { build } from 'esbuild'
 import { Option, Result, Schema as S } from 'effect'
 
 const {
-  values: { baseline, smoke },
+  values: { baseline, smoke, extended },
 } = parseArgs({
   options: {
     baseline: { type: 'string', default: '6244303c1d8fe70d959313031ecfa008dce35e2f' },
     smoke: { type: 'boolean' },
+    extended: { type: 'boolean' },
   },
 })
+if (smoke && extended) throw new Error('Choose either --smoke or --extended.')
 const src = resolve(import.meta.dirname, '../src')
 const git = (args, input) =>
   execFileSync('git', args, { cwd: src, input, maxBuffer: 64 * 1024 * 1024 })
@@ -163,8 +166,9 @@ function runner(step, name, mode, count) {
 }
 
 const versions = [await version([historical(before)]), await version([])]
-const samples = smoke ? 1 : 7
-const warmups = smoke ? 0 : 2
+const { samples, warmups } = extended
+  ? { samples: 31, warmups: 5 }
+  : { samples: smoke ? 1 : 7, warmups: smoke ? 0 : 2 }
 const cells = []
 for (const count of smoke ? [12] : [1_000, 10_000]) {
   for (const mode of ['page', 'own']) {
@@ -192,6 +196,8 @@ console.log(
     ? 'Union move smoke passed'
     : JSON.stringify({
         node: process.version,
+        samples,
+        warmups,
         baseline: before,
         workingTreeBase: commit('HEAD'),
         cells,
