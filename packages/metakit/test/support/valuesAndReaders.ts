@@ -821,6 +821,7 @@ export const roles = {
   'stateCopyBuiltins.ts': 'shared',
   // How the Effect side copies a state by its Schema (row 240).
   'stateCopyForms.ts': 'value',
+  'stateCopyRow.ts': 'value',
   'stateCopyFields.ts': 'value',
   'stateCopyClass.ts': 'value',
   // A BigDecimal's copy, on the prototype its place's declaration teaches (rows 241 to 243).

@@ -27,12 +27,17 @@ export {
   deltasFromObserved,
   diffTables,
   movedDelta,
+  removedChange,
   removedDelta,
+  updatedChange,
   updatedDelta,
   type AddedDelta,
   type MovedDelta,
+  type RemovedChange,
   type RemovedDelta,
+  type RowChange,
   type RowDelta,
+  type UpdatedChange,
   type UpdatedDelta,
 } from './keptDelta.js'
 export { tableFromEntries, tableGet } from './keptTable.js'

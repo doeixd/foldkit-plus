@@ -313,7 +313,8 @@ export const walkWith = (others: Kinds): Walk => {
   return walk
 }
 
-const objectCopy = <G, S>(
+/** The object part of the walk, shared by a compiled root and recursive descent. */
+export const objectCopy = <G, S>(
   side: Guide<G, S>,
   guide: G,
   value: object,

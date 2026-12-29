@@ -1,5 +1,6 @@
 /** Apply, compare and compose changes to ordered keyed collections. */
 import { Match } from 'effect'
+import { filled } from './platform.js'
 import { normalizeMapKey as normalizeKey } from './keptMap.js'
 import { requireWhole, checkRowKey } from './keptTable.js'
 import { isLiteralPrefix as pathIsPrefix } from './pathSegments.js'
@@ -9,6 +10,7 @@ import {
   entryAt,
   insertedAt,
   type KeyedTable,
+  movedParts,
   tableOf,
   ordOf,
   rankOf,
@@ -27,41 +29,68 @@ export interface AddedDelta<Row, K = unknown> {
   readonly at?: number
 }
 
-/** A row left the collection (optionally from 0-based index `at`). */
-export interface RemovedDelta<Row, K = unknown> {
+/** Remove the row held for this key. */
+export interface RemovedChange<K = unknown> {
   readonly _tag: 'Removed'
   readonly key: K
-  readonly row: Row
   readonly at?: number
 }
 
-/** A row's value changed in place, carrying the row before and after. */
-export interface UpdatedDelta<Row, K = unknown> {
+/** Replace the value held for this key in place. */
+export interface UpdatedChange<Row, K = unknown> {
   readonly _tag: 'Updated'
   readonly key: K
-  readonly before: Row
   readonly after: Row
 }
 
-/** A row moved from 0-based index `from` to `to` in an ordered collection. */
-export interface MovedDelta<Row, K = unknown> {
+/** The row that left the collection. */
+export interface RemovedDelta<Row, K = unknown> extends RemovedChange<K> {
+  readonly row: Row
+}
+
+/** Both values of the changed row. */
+export interface UpdatedDelta<Row, K = unknown> extends UpdatedChange<Row, K> {
+  readonly before: Row
+}
+
+/** Move a key from 0-based index `from` to `to`. A value change needs a separate update. */
+export interface MovedDelta<K = unknown> {
   readonly _tag: 'Moved'
   readonly key: K
   readonly from: number
   readonly to: number
-  readonly row: Row
+  // Reject old moves even when an intermediate variable hides excess properties.
+  readonly row?: never
 }
 
-/** One row-level change to a keyed collection (no signed weights). */
+/** Input to a view. The view already holds what each key contributed. */
+export type RowChange<Row, K = unknown> =
+  | AddedDelta<Row, K>
+  | RemovedChange<K>
+  | UpdatedChange<Row, K>
+  | MovedDelta<K>
+
+/** Output of a view, including the previous value wherever one was retracted. */
 export type RowDelta<Row, K = unknown> =
   | AddedDelta<Row, K>
   | RemovedDelta<Row, K>
   | UpdatedDelta<Row, K>
-  | MovedDelta<Row, K>
+  | MovedDelta<K>
 
 /** Construct an `Added` delta. */
 export const addedDelta = <Row, K = unknown>(key: K, row: Row, at?: number): AddedDelta<Row, K> =>
   at === undefined ? { _tag: 'Added', key, row } : { _tag: 'Added', key, row, at }
+
+/** Remove a key without supplying its previous row. */
+export const removedChange = <K>(key: K, at?: number): RemovedChange<K> =>
+  at === undefined ? { _tag: 'Removed', key } : { _tag: 'Removed', key, at }
+
+/** Replace a key's row without supplying its previous value. */
+export const updatedChange = <Row, K = unknown>(key: K, after: Row): UpdatedChange<Row, K> => ({
+  _tag: 'Updated',
+  key,
+  after,
+})
 
 /** Construct a `Removed` delta. */
 export const removedDelta = <Row, K = unknown>(
@@ -78,18 +107,24 @@ export const updatedDelta = <Row, K = unknown>(
   after: Row,
 ): UpdatedDelta<Row, K> => ({ _tag: 'Updated', key, before, after })
 
-/** Construct a `Moved` delta. */
-export const movedDelta = <Row, K = unknown>(
-  key: K,
-  from: number,
-  to: number,
-  row: Row,
-): MovedDelta<Row, K> => ({ _tag: 'Moved', key, from, to, row })
+const moveError = '[metakit] Moved cannot carry a row. Use Updated to change its value.'
 
-/** Apply one `RowDelta` to a persistent `KeyedTable`, returning a new `KeyedTable`. */
+/** Construct a position-only move. */
+export function movedDelta<K>(key: K, from: number, to: number): MovedDelta<K> {
+  if (arguments.length > 3) throw new TypeError(moveError)
+  return { _tag: 'Moved', key, from, to }
+}
+
+/** Old JavaScript callers may still supply moves that would silently lose an update. */
+export const readMove = <K>(move: MovedDelta<K>): MovedDelta<K> => {
+  if ('row' in move) throw new TypeError(moveError)
+  return movedDelta(move.key, move.from, move.to)
+}
+
+/** Apply one change to a persistent `KeyedTable`, returning a new `KeyedTable`. */
 export const applyDelta = <Row, K extends string>(
   table: KeyedTable<Row, K>,
-  delta: RowDelta<Row, unknown>,
+  delta: RowChange<NoInfer<Row>, unknown>,
 ): KeyedTable<Row, K> => {
   requireWhole(table)
   return applyOne(table, delta)
@@ -97,7 +132,7 @@ export const applyDelta = <Row, K extends string>(
 
 const applyOne = <Row, K extends string>(
   table: KeyedTable<Row, K>,
-  delta: RowDelta<Row, unknown>,
+  delta: RowChange<NoInfer<Row>, unknown>,
 ): KeyedTable<Row, K> =>
   Match.valueTags(delta, {
     Added: ({ key, row, at }) => {
@@ -130,34 +165,27 @@ const applyOne = <Row, K extends string>(
       checkRowKey(table, k, after)
       return tableOf(table, replacedAt(table, existingOrd, k, k, after))
     },
-    Moved: ({ key, to, row }) => {
+    Moved: move => {
+      const { key, to } = readMove(move)
       const k = normalizeKey(key)
-      const existingOrd = ordOf(table, k)
-      if (existingOrd === undefined) {
+      const parts = movedParts(table, k, to)
+      if (parts !== undefined) return tableOf(table, parts)
+      if (ordOf(table, k) === undefined) {
         throw new Error(`[metakit] applyDelta: Moved requires key ${String(k)} to be present`)
       }
-      checkRowKey(table, k, row)
-      const curRank = rankOf(table, existingOrd)
-      const clamped = Math.max(0, Math.min(table.size - 1, to))
-      if (curRank === clamped) {
-        const curRow = rowAt(table, existingOrd)
-        return Object.is(curRow, row)
-          ? table
-          : tableOf(table, replacedAt(table, existingOrd, k, k, row))
-      }
-      const without = tableOf(table, removedAt(table, existingOrd, k))
-      return tableOf(without, insertedAt(without, clamped, k, row))
+      return table
     },
   })
 
-/** Apply a batch of `RowDelta`s to a persistent `KeyedTable` in order. */
+/** Apply a batch of changes to a persistent `KeyedTable` in order. */
 export const applyDeltas = <Row, K extends string>(
   table: KeyedTable<Row, K>,
-  deltas: ReadonlyArray<RowDelta<Row, unknown>>,
+  deltas: ReadonlyArray<RowChange<NoInfer<Row>, unknown>>,
 ): KeyedTable<Row, K> => {
   requireWhole(table)
   let current = table
-  for (const delta of deltas) current = applyOne(current, delta)
+  const count = deltas.length
+  for (let i = 0; i < count; i++) current = applyOne(current, deltas[i]!)
   return current
 }
 
@@ -230,15 +258,28 @@ export const placeGiving = <Row, K extends string>(
       deltas.push(updatedDelta(k, prevRow, row))
       current = tableOf(current, replacedAt(current, ord, k, k, row))
     }
-    const curOrd = ordOf(current, k)!
-    const curRank = rankOf(current, curOrd)
+    const curRank = rankOf(current, ord)
     if (curRank !== i) {
-      deltas.push(movedDelta(k, curRank, i, row))
-      const without = tableOf(current, removedAt(current, curOrd, k))
-      current = tableOf(without, insertedAt(without, i, k, row))
+      deltas.push(movedDelta(k, curRank, i))
+      current = tableOf(current, movedParts(current, k, i)!)
     }
   }
 }
+
+// Composition revisits earlier deltas. Take their fields once before looking for matching keys.
+const takeDelta = <Row, K>(delta: RowDelta<Row, K>): RowDelta<Row, K> =>
+  Match.valueTags(delta, {
+    Added: ({ key, row, at }) => addedDelta(key, row, at),
+    Removed: ({ key, row, at }) => removedDelta(key, row, at),
+    Updated: ({ key, before, after }) => updatedDelta(key, before, after),
+    Moved: move => readMove(move),
+  })
+
+const withMove = <Row, K>(
+  update: UpdatedDelta<Row, K>,
+  move: MovedDelta<K>,
+): ReadonlyArray<RowDelta<Row, K>> =>
+  sameStored(update.before, update.after) ? [move] : [update, move]
 
 /**
  * Compose two consecutive deltas targeting the same key into 0, 1, or 2
@@ -246,6 +287,13 @@ export const placeGiving = <Row, K extends string>(
  * Throws if the two deltas name different keys.
  */
 export const composeKeyDeltas = <Row, K = unknown>(
+  first: RowDelta<Row, K>,
+  second: RowDelta<Row, K>,
+): ReadonlyArray<RowDelta<Row, K>> => {
+  return composeTaken(takeDelta(first), takeDelta(second))
+}
+
+const composeTaken = <Row, K>(
   first: RowDelta<Row, K>,
   second: RowDelta<Row, K>,
 ): ReadonlyArray<RowDelta<Row, K>> => {
@@ -264,7 +312,7 @@ export const composeKeyDeltas = <Row, K = unknown>(
         },
         Removed: () => [],
         Updated: u => [addedDelta(a.key, u.after, a.at)],
-        Moved: m => [addedDelta(a.key, m.row, m.to)],
+        Moved: m => [addedDelta(a.key, a.row, m.to)],
       }),
     Removed: r =>
       Match.valueTags(second, {
@@ -274,7 +322,7 @@ export const composeKeyDeltas = <Row, K = unknown>(
           if (r.at === a.at) return contentChanged ? [updatedDelta(r.key, r.row, a.row)] : []
           const out: Array<RowDelta<Row, K>> = []
           if (contentChanged) out.push(updatedDelta(r.key, r.row, a.row))
-          out.push(movedDelta(r.key, r.at, a.at, a.row))
+          out.push(movedDelta(r.key, r.at, a.at))
           return out
         },
         Removed: () => {
@@ -303,7 +351,7 @@ export const composeKeyDeltas = <Row, K = unknown>(
         Removed: r => [removedDelta(u.key, u.before, r.at)],
         Updated: u2 =>
           sameStored(u.before, u2.after) ? [] : [updatedDelta(u.key, u.before, u2.after)],
-        Moved: m => (sameStored(u.before, m.row) ? [m] : [updatedDelta(u.key, u.before, m.row), m]),
+        Moved: m => withMove(u, m),
       }),
     Moved: m =>
       Match.valueTags(second, {
@@ -312,17 +360,9 @@ export const composeKeyDeltas = <Row, K = unknown>(
             `[metakit] composeKeyDeltas: cannot compose Added after Moved for key ${String(k1)}`,
           )
         },
-        Removed: () => [removedDelta(m.key, m.row, m.from)],
-        Updated: u =>
-          sameStored(u.before, u.after)
-            ? [m]
-            : [updatedDelta(m.key, u.before, u.after), movedDelta(m.key, m.from, m.to, u.after)],
-        Moved: m2 =>
-          m.from === m2.to
-            ? sameStored(m.row, m2.row)
-              ? []
-              : [updatedDelta(m.key, m.row, m2.row)]
-            : [movedDelta(m.key, m.from, m2.to, m2.row)],
+        Removed: r => [removedDelta(m.key, r.row, m.from)],
+        Updated: u => withMove(u, m),
+        Moved: m2 => (m.from === m2.to ? [] : [movedDelta(m.key, m.from, m2.to)]),
       }),
   })
 }
@@ -351,7 +391,7 @@ const pushComposed = <Row, K>(out: Array<RowDelta<Row, K>>, next: RowDelta<Row, 
     return
   }
   const prev = out[matchAt]!
-  const merged = composeKeyDeltas(prev, next)
+  const merged = composeTaken(prev, next)
   const tail = out.slice(matchAt + 1)
   out.length = matchAt
   if (merged.length === 2) {
@@ -370,10 +410,10 @@ export const composeDeltas = <Row, K = unknown>(
   first: ReadonlyArray<RowDelta<Row, K>>,
   second: ReadonlyArray<RowDelta<Row, K>>,
 ): ReadonlyArray<RowDelta<Row, K>> => {
-  if (first.length === 0) return second
-  if (second.length === 0) return first
-  const out: Array<RowDelta<Row, K>> = [...first]
-  for (const next of second) pushComposed(out, next)
+  const out = filled(first.length, i => takeDelta(first[i]!))
+  const count = second.length
+  if (out.length === 0) return filled(count, i => takeDelta(second[i]!))
+  for (let i = 0; i < count; i++) pushComposed(out, takeDelta(second[i]!))
   return out
 }
 
@@ -520,17 +560,15 @@ export const deltasFromObserved = <Row, K extends string>(
       working = tableOf(working, replacedAt(working, curOrd, key, key, afterRow))
     }
     unplaced.delete(key)
-    const nowOrd = ordOf(working, key)!
-    const curRank = rankOf(working, nowOrd)
+    const curRank = rankOf(working, curOrd)
     const uRanks = Array.from(unplaced, u => rankOf(working, ordOf(working, u)!))
     let beforeCur = 0
     for (const u of uRanks) if (u < curRank) beforeCur++
     if (curRank - beforeCur !== afterRank) {
       const withoutRanks = uRanks.map(u => (u < curRank ? u : u - 1)).sort((a, b) => a - b)
       const pos = targetRank(afterRank, withoutRanks)
-      deltas.push(movedDelta(key, curRank, pos, afterRow))
-      const without = tableOf(working, removedAt(working, nowOrd, key))
-      working = tableOf(without, insertedAt(without, pos, key, afterRow))
+      deltas.push(movedDelta(key, curRank, pos))
+      working = tableOf(working, movedParts(working, key, pos)!)
     }
   }
   return deltas

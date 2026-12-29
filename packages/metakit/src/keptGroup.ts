@@ -6,8 +6,17 @@
 import { valueKey } from './logicalDomain.js'
 import { Match, Result } from 'effect'
 import { sameStored } from './storedSame.js'
-import { entryAt, type KeyedTable, ordOf, rankOf, rowAt } from './keyedTable.js'
-import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } from './keptDelta.js'
+import { entryAt, type KeyedTable, rankOf } from './keyedTable.js'
+import {
+  addedDelta,
+  movedDelta,
+  removedChange,
+  removedDelta,
+  updatedChange,
+  updatedDelta,
+  type RowChange,
+  type RowDelta,
+} from './keptDelta.js'
 import {
   evaluateFoldIn,
   foldOutcome,
@@ -140,10 +149,10 @@ export const initGroup = <Row, Out>(
   }
 }
 
-/** Step a persistent `GroupState` by one `RowDelta`, pushing emitted group deltas to `out`. */
+/** Step a persistent `GroupState` by one `RowChange`, pushing emitted group deltas to `out`. */
 export const stepGroupOne = <Row, Out>(
   state: GroupState<Row, Out>,
-  delta: RowDelta<Row, unknown>,
+  delta: RowChange<Row, unknown>,
   out: Array<RowDelta<Out, unknown>>,
 ): GroupState<Row, Out> => {
   const sync = syncPositions(state.positions, delta)
@@ -197,7 +206,7 @@ export const stepGroupOne = <Row, Out>(
   const updateGroupOutput = (
     gKey: unknown,
     nextBucket: KeyedTable<Row, string> | undefined,
-    bucketDelta?: RowDelta<Row, unknown>,
+    bucketDelta?: RowChange<Row, unknown>,
   ): void => {
     const prevEntry = groupOrder.get(gKey)
     if (nextBucket === undefined || nextBucket.size === 0) {
@@ -229,9 +238,6 @@ export const stepGroupOne = <Row, Out>(
     put(gKey, { key: gKey, rows: nextBucket.toArray() })
   }
 
-  // What a change says stood before is never read: the bucket holds what was taken in.
-  const heldIn = (bucket: KeyedTable<Row, string>): Row => rowAt(bucket, ordOf(bucket, k)!) as Row
-
   Match.valueTags(delta, {
     Added: ({ row }) => {
       if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
@@ -254,13 +260,7 @@ export const stepGroupOne = <Row, Out>(
       reverse = reverse.remove(k)
       const prevBucket = buckets.get(gKey)
       if (prevBucket === undefined) return
-      const curOrd = ordOf(prevBucket, k)
-      const oldRank = curOrd === undefined ? undefined : rankOf(prevBucket, curOrd)
-      updateGroupOutput(
-        gKey,
-        removeAuxKey(prevBucket, k),
-        removedDelta(k, heldIn(prevBucket), oldRank),
-      )
+      updateGroupOutput(gKey, removeAuxKey(prevBucket, k), removedChange(k))
     },
     Updated: ({ after }) => {
       if (sync.oldOrd === undefined || sync.newOrd === undefined) return
@@ -273,13 +273,7 @@ export const stepGroupOne = <Row, Out>(
           reverse = reverse.remove(k)
           const oldB = buckets.get(oldGroup)
           if (oldB !== undefined) {
-            const curOrd = ordOf(oldB, k)
-            const oldRank = curOrd === undefined ? undefined : rankOf(oldB, curOrd)
-            updateGroupOutput(
-              oldGroup,
-              removeAuxKey(oldB, k),
-              removedDelta(k, heldIn(oldB), oldRank),
-            )
+            updateGroupOutput(oldGroup, removeAuxKey(oldB, k), removedChange(k))
           }
         }
         refusals = setAuxAt(refusals, k, sync.newOrd, res.failure)
@@ -289,15 +283,13 @@ export const stepGroupOne = <Row, Out>(
       if (hadOld && Object.is(oldGroup, nextGroup)) {
         const prevB = buckets.get(nextGroup)!
         const nextB = setAuxAt(prevB, k, sync.newOrd, after)
-        updateGroupOutput(nextGroup, nextB, updatedDelta(k, heldIn(prevB), after))
+        updateGroupOutput(nextGroup, nextB, updatedChange(k, after))
         return
       }
       if (hadOld) {
         const oldB = buckets.get(oldGroup)
         if (oldB !== undefined) {
-          const curOrd = ordOf(oldB, k)
-          const oldRank = curOrd === undefined ? undefined : rankOf(oldB, curOrd)
-          updateGroupOutput(oldGroup, removeAuxKey(oldB, k), removedDelta(k, heldIn(oldB), oldRank))
+          updateGroupOutput(oldGroup, removeAuxKey(oldB, k), removedChange(k))
         }
       }
       reverse = reverse.set(k, nextGroup)
@@ -319,7 +311,7 @@ export const stepGroupOne = <Row, Out>(
         buckets = buckets.set(gKey, nextB)
         return
       }
-      updateGroupOutput(gKey, nextB, movedDelta(k, oldRank, newRank, heldIn(nextB)))
+      updateGroupOutput(gKey, nextB, movedDelta(k, oldRank, newRank))
     },
   })
 

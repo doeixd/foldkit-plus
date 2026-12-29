@@ -781,6 +781,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '66',
         hash: 'd27b52b79dff2f7b78bbdd92ed1ab0fa53b1abf383a91fe54331e28f0e72f53b',
       },
+      {
+        version: '66',
+        hash: 'ca2daf87f5c5df367e31a9eb70d64aa3a8909013f62f222fb42d69df7c757e37',
+        unchanged:
+          'Only Kept row ingress calls compileCopy. Evaluation still uses copyUnder and the unchanged objectCopy walk.',
+      },
     ],
   },
   {

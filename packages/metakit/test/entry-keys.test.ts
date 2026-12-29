@@ -45,9 +45,11 @@ it('refuses edits whose supplied key disagrees with the declared field', () => {
   for (const delta of [
     Kept.addedDelta(30, b),
     Kept.updatedDelta(10, a, b),
-    Kept.movedDelta(10, 0, 1, b),
+    Kept.updatedChange(10, b),
   ])
     expect(() => Kept.applyDelta(byRow, delta)).toThrow(/key/i)
+  const legacy = Object.defineProperty(Kept.movedDelta(10, 0, 1), 'row', { value: b })
+  expect(() => Kept.applyDelta(byRow, legacy)).toThrow(/Moved cannot carry a row/)
 })
 
 it('checks derived keys after an edit and leaves supplied keys independent', () => {

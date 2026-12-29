@@ -4,7 +4,7 @@
  */
 import { Match } from 'effect'
 import { entryAt, type KeyedTable } from './keyedTable.js'
-import type { RowDelta } from './keptDelta.js'
+import type { RowChange } from './keptDelta.js'
 import {
   keptRefused,
   keptValue,
@@ -98,10 +98,10 @@ export const initThe = <Row, V>(
   return { _tag: 'The', spec, positions, matches, refusals, outerEnv }
 }
 
-/** Step a persistent `TheState` by one `RowDelta`. */
+/** Step a persistent `TheState` by one `RowChange`. */
 export const stepTheOne = <Row, V>(
   state: TheState<Row, V>,
-  delta: RowDelta<Row, unknown>,
+  delta: RowChange<Row, unknown>,
 ): TheState<Row, V> => {
   const { spec, outerEnv } = state
   const sync = syncPositions(state.positions, delta)
@@ -226,10 +226,10 @@ export const initCountDistinct = <Row>(
   }
 }
 
-/** Step a persistent `CountDistinctState` by one `RowDelta`. */
+/** Step a persistent `CountDistinctState` by one `RowChange`. */
 export const stepCountDistinctOne = <Row>(
   state: CountDistinctState<Row>,
-  delta: RowDelta<Row, unknown>,
+  delta: RowChange<Row, unknown>,
 ): CountDistinctState<Row> => {
   const { spec, outerEnv } = state
   const sync = syncPositions(state.positions, delta)

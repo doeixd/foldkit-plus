@@ -87,6 +87,8 @@ A `Schema.is` of one place's Schema (`Schema.make(ast)`, in `prove/fits.ts`, `pr
 
 ### A value's read forms
 
+**Kept row entry.** `compileCopy` in `stateCopyForms.ts` binds the Schema’s root and its field lookup once. Both the compiled root and `copyUnder` use `objectCopy` in `copyWalk.ts`. Descendants use the ordinary guide and share one alias memo. `test/compiled-row.test.ts` compares cycles, aliases and refusal paths, and `test/kept-ingress.test.ts` compares hostile rows at entry.
+
 Collection declarations are identified by the parser, its registered member and its descriptor in `collectionOrigin.ts`. Schema rebuilding and history use `mapChildren` there. History can inspect the element of a raw Effect set, but keeps its original parser and checks. The uniqueness check on a projected array is read through `keyDeclaration.ts`. Expression and transition footprints both collect fields through `keyFields.ts`. See `test/collection-origin.test.ts` and `test/soundness-footprints4.test.ts`.
 
 Schema-free path reads pass the operation’s property snapshot from `ops/eval.ts` to `logicalDomain.ts`, whose walk is `logicalWalk.ts`, the one a page runs too (`loweredLogical.ts`). Conversion without a path, including a result returned by an implementation, starts one snapshot for the entire value through `shapeOnce` in `copyWalk.ts`. `test/logical-once.test.ts` exercises aliased records, arrays, Options, sets, list claims and throwing traps. What a list is (its length, its positions, the first gap, the first key that is no position) is answered by `arrayLayout.ts`, which the copy, the read of a list by its rows and the conversion all ask; a claimed length bounds no loop. See `test/array-shape.test.ts`.

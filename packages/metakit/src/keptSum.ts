@@ -5,7 +5,7 @@
  */
 import { Match, Option } from 'effect'
 import { entryAt, partsOf, type KeyedTable } from './keyedTable.js'
-import type { RowDelta } from './keptDelta.js'
+import type { RowChange } from './keptDelta.js'
 import { keptRefused, keptValue, type KeptOutcome, type KeptSumSpec } from './keptMakeFolds.js'
 import {
   emptyAuxTable,
@@ -165,10 +165,10 @@ export const initSum = <Row>(
   }
 }
 
-/** Step a persistent `SumState` by one `RowDelta`. */
+/** Step a persistent `SumState` by one `RowChange`. */
 export const stepSumOne = <Row>(
   state: SumState<Row>,
-  delta: RowDelta<Row, unknown>,
+  delta: RowChange<Row, unknown>,
 ): SumState<Row> => {
   const { spec, outerEnv } = state
   const sync = syncPositions(state.positions, delta)

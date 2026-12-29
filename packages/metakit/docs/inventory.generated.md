@@ -1268,9 +1268,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `PipelineStepResult` | interface |
 | `PipelineTop` | type |
 | `RecomputeEvent` | interface |
+| `RemovedChange` | interface |
 | `RemovedDelta` | interface |
 | `RescanReportEntry` | interface |
 | `ResumablePipeline` | type |
+| `RowChange` | type |
 | `RowDelta` | type |
 | `RowOf` | type |
 | `RowTerm` | interface |
@@ -1278,6 +1280,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `SortOptions` | interface |
 | `SourceList` | type |
 | `Top` | type |
+| `UpdatedChange` | interface |
 | `UpdatedDelta` | interface |
 | `addedDelta` | const |
 | `any` | const |
@@ -1325,7 +1328,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `markUnknown` | const |
 | `max` | const |
 | `min` | const |
-| `movedDelta` | const |
+| `movedDelta` | function |
 | `operatorEntries` | const |
 | `operatorOutcome` | const |
 | `orderIndexFromEntries` | function |
@@ -1335,6 +1338,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `pipelineOutcome` | const |
 | `readResumable` | const |
 | `reduce` | const |
+| `removedChange` | const |
 | `removedDelta` | const |
 | `rescanReport` | const |
 | `rowExpr` | const |
@@ -1349,6 +1353,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `tableFromEntries` | function |
 | `tableGet` | const |
 | `the` | const |
+| `updatedChange` | const |
 | `updatedDelta` | const |
 
 ## `@doeixd/metakit/key`

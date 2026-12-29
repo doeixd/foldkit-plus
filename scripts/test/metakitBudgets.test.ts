@@ -281,7 +281,8 @@ const ceilings: Record<string, number> = {
   './journal': 170_008,
   // 2026-12-15: initial ceiling for `@doeixd/metakit/journal/visible` (W12 item 46, row 262).
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 120_734.
-  './journal/visible': 154_539,
+  // Row 307. RowChange and compiled Kept row entry add 76 Brotli bytes, measured without margin.
+  './journal/visible': 154_615,
   // 2026-12-15: initial ceiling for `@doeixd/metakit/migration` (W12 item 11, row 260); measured 61,148, plus 3%.
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); `partialRows` reads a fold through the fold kernel, which keeps `ops/kind` and `passes/shapeSchema` (`0c0c4cb49`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 63,489 (62,817 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `wholeCheckWalkable` 1,491 (`29496b1b5`), `absenceWrite` 1,337 (`e65b66f06`), `plainOption` 1,035 (`4c8a7684e`), `portable` 970 (`94e2a29a8`), `readFormsJoin` 376 (`4ddb1ec3f`), `absent` 101 (``); grown `writeHolds` +3,308 (`c35090273`, `148caff12`, `e65b66f06`), `writeHoldsOf` +1,223 (`1fa6827b3`, `c35090273`, `148caff12`), `pathSchema` +653 (`1fa6827b3`, `4ddb1ec3f`); measured 64,572 (63,386 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.

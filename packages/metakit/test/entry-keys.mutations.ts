@@ -50,12 +50,12 @@ export default [
     tests,
   },
   {
-    name: 'additions and moves skip the declared key',
+    name: 'additions skip the declared key',
     edits: [
       {
-        file: '../src/keptTable.ts',
-        find: "if (reader.kind === 'entries') return",
-        replace: "if (reader.kind !== 'selector') return",
+        file: '../src/keptDelta.ts',
+        find: 'checkRowKey(table, k, row)',
+        replace: '',
       },
     ],
     tests,

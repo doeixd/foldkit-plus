@@ -7,7 +7,7 @@ export default [
     edits: [
       {
         file,
-        find: 'Removed: removed => removed,',
+        find: 'Removed: ({ key, at }) => removedChange(key, at),',
         replace: 'Removed: removed => ({ ...removed, row: enter(removed.row) }),',
       },
     ],
@@ -18,8 +18,9 @@ export default [
     edits: [
       {
         file,
-        find: 'updatedDelta(key, before, enter(after))',
-        replace: 'updatedDelta(key, enter(before), enter(after))',
+        find: 'Updated: ({ key, after }) => updatedChange(key, enter(after))',
+        replace:
+          'Updated: updated => ({ ...updated, before: enter(updated.before), after: enter(updated.after) })',
       },
     ],
     tests,
@@ -31,7 +32,7 @@ export default [
         'Added: added => ({ ...added, row: enter(added.row) })',
       ],
       [
-        'Updated: ({ key, before, after }) => updatedDelta(key, before, enter(after))',
+        'Updated: ({ key, after }) => updatedChange(key, enter(after))',
         'Updated: updated => ({ ...updated, after: enter(updated.after) })',
       ],
     ] as const

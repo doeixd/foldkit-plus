@@ -78,12 +78,12 @@ export default [
     tests,
   },
   {
-    name: 'a move loses its held value',
+    name: 'a map reverses the emitted move',
     edits: [
       {
         file: '../src/keptOperators.ts',
-        find: 'out.push(movedDelta(k, oldRank, newRank, val))',
-        replace: 'out.push(movedDelta(k, oldRank, newRank, undefined))',
+        find: 'if (oldRank !== newRank) out.push(movedDelta(k, oldRank, newRank))',
+        replace: 'if (oldRank !== newRank) out.push(movedDelta(k, newRank, oldRank))',
       },
     ],
     tests,

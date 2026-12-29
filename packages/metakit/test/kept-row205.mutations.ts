@@ -140,9 +140,8 @@ export default [
     edits: [
       {
         file: opsFile,
-        find: '      const oldRank = rankBeforeRelabel(state.table, k)\n      if (oldRank !== undefined) {',
-        replace:
-          '      const oldRank = rankBeforeRelabel(table, k)\n      if (oldRank !== undefined) {',
+        find: 'const oldRank = rankBeforeRelabel(before, k)',
+        replace: 'const oldRank = rankBeforeRelabel(relabelled, k)',
       },
     ],
     tests: [laws],

@@ -78,6 +78,7 @@ export const UNREACHED: Readonly<Record<string, Unreached>> = {
   '/journal#shouldCheckpointOnAppend': 'tells',
   '/kept#keptValue': 'tells',
   '/kept#movedDelta': 'tells',
+  '/kept#removedChange': 'tells',
   '/keyed#isKeyed': 'tells',
   '/kit#carry': 'tells',
   '/kit#findReader': 'tells',

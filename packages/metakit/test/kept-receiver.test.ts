@@ -82,28 +82,24 @@ it('closes a mapped row by its Schema, passed on or computed', () => {
   expect(computed).toStrictEqual({ v: 1 })
   expect(held(Kept.map(Source, () => Path.of<typeof Source.Type>().child))).toStrictEqual({ v: 1 })
 })
-it("a map's own move gives the row it holds", () => {
-  const declared = Kept.map(Row, r => r.child)
-  const initial = Kept.initPipeline(Kept.pipe(Schema.Array(Row), declared), [
+it.each([
+  Kept.pipe(
+    Schema.Array(Row),
+    Kept.map(Row, r => r.child),
+  ),
+  watched,
+])('moves the held value without preparing it again', pipeline => {
+  const initial = Kept.initPipeline(pipeline, [
     ['row', original],
     ['next', changed],
   ])
-  const next = Kept.stepPipeline(initial, [Kept.movedDelta('row', 0, 1, original)])
-  expect(next.deltas).toEqual([Kept.movedDelta('row', 0, 1, original.child)])
-})
-it('moves the already held value without re-reading the source', () => {
-  const initial = Kept.initPipeline(watched, [
-    ['row', original],
-    ['next', changed],
-  ])
-  const poison = {
-    get child(): never {
-      throw new Error('a move read the row')
-    },
-  }
-  const next = Kept.stepPipeline(initial, [Kept.movedDelta('row', 0, 1, poison)])
-  expect(Kept.pipelineOutcome(next.state)).toEqual(Kept.keptValue([changed.child, original.child]))
-  expect(next.deltas).toEqual([Kept.movedDelta('row', 0, 1, original.child)])
+  const before = Kept.pipelineOutcome(initial)
+  const next = Kept.stepPipeline(initial, [Kept.movedDelta('row', 0, 1)])
+  const after = Kept.pipelineOutcome(next.state)
+  expect(after).toEqual(Kept.keptValue([changed.child, original.child]))
+  if (before._tag !== 'Value' || after._tag !== 'Value') throw new Error('expected mapped rows')
+  expect(after.value[1]).toBe(before.value[0])
+  expect(next.deltas).toStrictEqual([Kept.movedDelta('row', 0, 1)])
 })
 
 it('preserves a failed map, and accepts a union member passed on whole', () => {

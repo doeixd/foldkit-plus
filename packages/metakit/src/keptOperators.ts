@@ -14,6 +14,7 @@ import {
   movedDelta,
   removedDelta,
   updatedDelta,
+  type RowChange,
   type RowDelta,
 } from './keptDelta.js'
 import {
@@ -245,9 +246,24 @@ export const initOperatorOver = <In, Out>(
   })
 }
 
+const moveOutput = <Row>(
+  before: KeyedTable<Row, string>,
+  relabelled: KeyedTable<Row, string>,
+  k: unknown,
+  newOrd: number,
+  out: Array<RowDelta<Row>>,
+): KeyedTable<Row, string> => {
+  const oldRank = rankBeforeRelabel(before, k)
+  if (oldRank === undefined) return relabelled
+  const moved = moveAuxKey(relabelled, k, newOrd)
+  const newRank = rankOf(moved, newOrd)
+  if (oldRank !== newRank) out.push(movedDelta(k, oldRank, newRank))
+  return moved
+}
+
 const stepFilterOne = <Row>(
   state: FilterState<Row>,
-  delta: RowDelta<Row, unknown>,
+  delta: RowChange<Row, unknown>,
   out: Array<RowDelta<Row, unknown>>,
 ): FilterState<Row> => {
   const sync = syncPositions(state.positions, delta)
@@ -308,13 +324,7 @@ const stepFilterOne = <Row>(
     Moved: () => {
       if (sync.newOrd === undefined) return
       refusals = moveAuxKey(refusals, k, sync.newOrd)
-      const oldRank = rankBeforeRelabel(state.table, k)
-      if (oldRank !== undefined) {
-        table = moveAuxKey(table, k, sync.newOrd)
-        const newRank = rankOf(table, sync.newOrd)
-        if (oldRank !== newRank)
-          out.push(movedDelta(k, oldRank, newRank, rowAt(table, sync.newOrd) as Row))
-      }
+      table = moveOutput(state.table, table, k, sync.newOrd, out)
     },
   })
   return { ...state, positions: sync.positions, table, refusals }
@@ -322,7 +332,7 @@ const stepFilterOne = <Row>(
 
 const stepMapOne = <In, Out>(
   state: MapState<In, Out>,
-  delta: RowDelta<In, unknown>,
+  delta: RowChange<In, unknown>,
   out: Array<RowDelta<Out, unknown>>,
 ): MapState<In, Out> => {
   const sync = syncPositions(state.positions, delta)
@@ -377,14 +387,7 @@ const stepMapOne = <In, Out>(
     Moved: () => {
       if (sync.newOrd === undefined) return
       refusals = moveAuxKey(refusals, k, sync.newOrd)
-      const curOrd = ordOf(table, k)
-      const oldRank = rankBeforeRelabel(state.table, k)
-      if (curOrd !== undefined && oldRank !== undefined) {
-        const val = rowAt(table, curOrd) as Out
-        table = moveAuxKey(table, k, sync.newOrd)
-        const newRank = rankOf(table, sync.newOrd)
-        if (oldRank !== newRank) out.push(movedDelta(k, oldRank, newRank, val))
-      }
+      table = moveOutput(state.table, table, k, sync.newOrd, out)
     },
   })
   return { ...state, positions: sync.positions, table, refusals }
@@ -392,7 +395,7 @@ const stepMapOne = <In, Out>(
 
 const stepFallback = <In, Out>(
   state: FallbackState<In, Out>,
-  deltas: ReadonlyArray<RowDelta<In, unknown>>,
+  deltas: ReadonlyArray<RowChange<In, unknown>>,
 ): OperatorStepResult<In, Out> => {
   let source = state.source
   for (const delta of deltas) {
@@ -431,17 +434,17 @@ const stepFallback = <In, Out>(
   }
 }
 
-/** Step a persistent collection `OperatorState` by a batch of `RowDelta`s; empty batches stop in O(1). */
+/** Step a persistent collection `OperatorState` by a batch of `RowChange`s; empty batches stop in O(1). */
 export const stepOperator = <In, Out>(
   state: OperatorState<In, Out>,
-  deltas: ReadonlyArray<RowDelta<In, unknown>>,
+  deltas: ReadonlyArray<RowChange<NoInfer<In>, unknown>>,
 ): OperatorStepResult<In, Out> =>
   stepOperatorIn(state, enteringDeltas(enteringStage(state.spec), deltas))
 
 /** A stage of a pipeline steps by rows the pipeline already copied. */
 export const stepOperatorIn = <In, Out>(
   state: OperatorState<In, Out>,
-  deltas: ReadonlyArray<RowDelta<In, unknown>>,
+  deltas: ReadonlyArray<RowChange<In, unknown>>,
 ): OperatorStepResult<In, Out> => {
   if (deltas.length === 0) return { state, deltas: [], recomputed: [] }
   // cast: each operator variant steps its own state and emits deltas matching its `Out` type.

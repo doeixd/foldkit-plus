@@ -110,12 +110,9 @@ describe('RowDelta laws (apply, compose, atomic batch, ObservedWrite lowering)',
         { kind: 'keyed-insert', path: ['rows'], key, index: to, value: changed },
       ])
       for (const deltas of [Kept.diffTables(before, after), sparse]) {
-        // Replay alone misses a lost update while a move can still carry a row.
         expect(deltas).toHaveLength(2)
         expect(deltas).toContainEqual(Kept.updatedDelta(old.id, old, changed))
-        expect(deltas).toContainEqual(
-          expect.objectContaining({ _tag: 'Moved', key: old.id, from, to }),
-        )
+        expect(deltas).toContainEqual(Kept.movedDelta(old.id, from, to))
         expect(Kept.applyDeltas(before, deltas).toArray()).toStrictEqual(rows)
       }
       before = after
@@ -155,7 +152,7 @@ describe('RowDelta laws (apply, compose, atomic batch, ObservedWrite lowering)',
         return Kept.updatedDelta(key, curRow, { id: key, v: draw(50) })
       }
       const to = draw(table.size)
-      return Kept.movedDelta(key, curAt, to, curRow)
+      return Kept.movedDelta(key, curAt, to)
     }
 
     const keys = ['a', 'b', 'c', 'd', 'e']
@@ -183,12 +180,9 @@ describe('RowDelta laws (apply, compose, atomic batch, ObservedWrite lowering)',
         Kept.updatedDelta('a', { id: 'a', v: 2 }, { id: 'a', v: 1 }),
       ),
     ).toEqual([])
-    expect(
-      Kept.composeKeyDeltas(
-        Kept.movedDelta('a', 0, 2, { id: 'a', v: 1 }),
-        Kept.movedDelta('a', 2, 0, { id: 'a', v: 1 }),
-      ),
-    ).toEqual([])
+    expect(Kept.composeKeyDeltas(Kept.movedDelta('a', 0, 2), Kept.movedDelta('a', 2, 0))).toEqual(
+      [],
+    )
     expect(() =>
       Kept.composeKeyDeltas(
         Kept.addedDelta('a', { id: 'a', v: 1 }),
@@ -227,7 +221,7 @@ describe('RowDelta laws (apply, compose, atomic batch, ObservedWrite lowering)',
               ? Kept.removedDelta(key, held.value, at)
               : c === 1
                 ? Kept.updatedDelta(key, held.value, { id: key, v: draw(50) })
-                : Kept.movedDelta(key, at, draw(cur.size), held.value)
+                : Kept.movedDelta(key, at, draw(cur.size))
         }
         out.push(d)
         cur = Kept.applyDelta(cur, d)

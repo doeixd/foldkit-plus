@@ -4,28 +4,27 @@
  * already made for good as it is (`stateCopyMarks`), so a state's row or a view's is copied once.
  */
 import { Match, Option, type SchemaAST } from 'effect'
-import { aliases, copying, isStop, made } from './stateCopy.js'
-import { addedDelta, updatedDelta, type RowDelta } from './keptDelta.js'
+import { isStop, made } from './stateCopy.js'
+import { addedDelta, removedChange, updatedChange, readMove, type RowChange } from './keptDelta.js'
 import { inputAst, termInput, type KeptSource } from './keptMakePipeline.js'
 import type { CollectionOpTop } from './keptMake.js'
 import type { FoldSpecTop } from './keptMakeFolds.js'
 import * as Node from './node.js'
 import { NO_ROWS } from './keptSourceKeys.js'
 import { rowAstOfList } from './listElement.js'
-import { facts } from './platform.js'
-import { copyUnder } from './stateCopyForms.js'
+import { facts, filled } from './platform.js'
+import { compileCopy } from './stateCopyForms.js'
 
 /** The row the view holds for `row`: its copy, or the refusal of a property no reader may run. */
 export type Enter = <Row>(row: Row) => Row
 
-const copyAs =
-  (ast: SchemaAST.AST): Enter =>
-  <Row>(row: Row): Row => {
+const copyAs = (ast: SchemaAST.AST): Enter => {
+  const copyRow = compileCopy(ast)
+  return <Row>(row: Row): Row => {
     if (typeof row !== 'object' || row === null || made.has(row)) return row
     // Retrying a partial copy would let a proxy change an earlier answer.
     // Each guide checks the same snapshot, including aliases within the row.
-    const state = copying()
-    const copy = copyUnder(ast, row, undefined, state, aliases(state))
+    const copy = copyRow(row)
     // cast: a refused row stands where the row did, and each term over it answers that refusal (`evalRowTerm`).
     return (
       isStop(copy)
@@ -37,6 +36,7 @@ const copyAs =
         : copy
     ) as Row
   }
+}
 
 // state: a copier is an immutable function of the row's declaration
 const copiers = /* @__PURE__ */ facts<SchemaAST.AST, Enter>()
@@ -76,14 +76,14 @@ export const enteringEntries = <Row>(
 /** Retractions use the contribution held for the key. Only incoming rows need copying. */
 export const enteringDeltas = <Row>(
   enter: Enter,
-  deltas: ReadonlyArray<RowDelta<Row, unknown>>,
-): ReadonlyArray<RowDelta<Row, unknown>> => {
-  return deltas.map(delta =>
-    Match.valueTags(delta, {
+  deltas: ReadonlyArray<RowChange<Row, unknown>>,
+): ReadonlyArray<RowChange<Row, unknown>> => {
+  return filled(deltas.length, i =>
+    Match.valueTags(deltas[i]!, {
       Added: ({ key, row, at }) => addedDelta(key, enter(row), at),
-      Removed: removed => removed,
-      Updated: ({ key, before, after }) => updatedDelta(key, before, enter(after)),
-      Moved: moved => moved,
+      Removed: ({ key, at }) => removedChange(key, at),
+      Updated: ({ key, after }) => updatedChange(key, enter(after)),
+      Moved: move => readMove(move),
     }),
   )
 }

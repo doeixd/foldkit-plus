@@ -96,7 +96,7 @@ const applyTraceStep = (
     const [row] = rows.splice(from, 1)
     const to = draw(rows.length + 1)
     rows.splice(to, 0, row!)
-    return [Kept.movedDelta(row!.id, from, to, row!)]
+    return [Kept.movedDelta(row!.id, from, to)]
   }
   if (action === 3 && rows.length > 0) {
     // Inject a NaN row (refuses non-finite) and remove/fix on a later step.

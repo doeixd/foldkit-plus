@@ -8,8 +8,8 @@ export default [
   mutation(
     'copy twice',
     'keptIngress.ts',
-    'const state = copying()',
-    'copyUnder(ast, row, undefined, copying())\n    const state = copying()',
+    'const copy = copyRow(row)',
+    'copyRow(row)\n    const copy = copyRow(row)',
   ),
   mutation(
     'copy our own',

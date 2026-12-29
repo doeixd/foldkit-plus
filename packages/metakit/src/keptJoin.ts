@@ -10,9 +10,10 @@ import {
   addedDelta,
   movedDelta,
   placeGiving,
-  removedDelta,
+  removedChange,
   removeGiving,
-  updatedDelta,
+  updatedChange,
+  type RowChange,
   type RowDelta,
 } from './keptDelta.js'
 import { initFoldOver, stepFoldIn } from './keptFolds.js'
@@ -72,14 +73,14 @@ const relabelBucketMap = <V>(
  */
 export const stepJoin = <Parent, Child, Out>(
   state: JoinState<Parent, Child, Out>,
-  parentDeltas: ReadonlyArray<RowDelta<Parent, unknown>>,
-  childDeltas: ReadonlyArray<RowDelta<Child, unknown>>,
+  parentDeltas: ReadonlyArray<RowChange<NoInfer<Parent>, unknown>>,
+  childDeltas: ReadonlyArray<RowChange<NoInfer<Child>, unknown>>,
 ): JoinStepResult<Parent, Child, Out> => {
-  if (parentDeltas.length === 0 && childDeltas.length === 0) return { state, deltas: [] }
   const { spec, outerEnv } = state
   const doors = joinDoors(spec)
   const parentChanges = enteringDeltas(doors.parent, parentDeltas)
   const childChanges = enteringDeltas(doors.child, childDeltas)
+  if (parentChanges.length === 0 && childChanges.length === 0) return { state, deltas: [] }
   let {
     parentPositions,
     parents,
@@ -186,7 +187,7 @@ export const stepJoin = <Parent, Child, Out>(
   const stepChildFold = (
     fk: unknown,
     bucket: KeyedTable<Child, string>,
-    d: RowDelta<Child, unknown>,
+    d: RowChange<Child, unknown>,
   ): void => {
     if (spec.fold === undefined) return
     if (bucket.size === 0) {
@@ -206,13 +207,10 @@ export const stepJoin = <Parent, Child, Out>(
     childReverse = childReverse.remove(ck)
     const oldB = childrenByParent.get(oldFk)
     if (oldB === undefined) return
-    const curOrd = ordOf(oldB, ck)
-    const oldRank = curOrd === undefined ? undefined : rankOf(oldB, curOrd)
-    const row = rowAt(oldB, curOrd!) as Child
     const nextB = removeAuxKey(oldB, ck)
     childrenByParent =
       nextB.size === 0 ? childrenByParent.remove(oldFk) : childrenByParent.set(oldFk, nextB)
-    stepChildFold(oldFk, nextB, removedDelta(ck, row, oldRank))
+    stepChildFold(oldFk, nextB, removedChange(ck))
     touchedJoinKeys.add(oldFk)
   }
 
@@ -263,10 +261,9 @@ export const stepJoin = <Parent, Child, Out>(
         }
         if (oldFk !== undefined && Object.is(oldFk, res.success)) {
           const prevB = childrenByParent.get(res.success)!
-          const before = rowAt(prevB, ordOf(prevB, ck)!) as Child
           const nextB = setAuxAt(prevB, ck, sync.newOrd, after)
           childrenByParent = childrenByParent.set(res.success, nextB)
-          stepChildFold(res.success, nextB, updatedDelta(ck, before, after))
+          stepChildFold(res.success, nextB, updatedChange(ck, after))
           touchedJoinKeys.add(res.success)
           return
         }
@@ -297,8 +294,7 @@ export const stepJoin = <Parent, Child, Out>(
         const newRank = rankOf(nextB, sync.newOrd)
         childrenByParent = childrenByParent.set(fk, nextB)
         if (oldRank !== newRank) {
-          const row = rowAt(nextB, sync.newOrd) as Child
-          stepChildFold(fk, nextB, movedDelta(ck, oldRank, newRank, row))
+          stepChildFold(fk, nextB, movedDelta(ck, oldRank, newRank))
           touchedJoinKeys.add(fk)
         }
       },

@@ -11,7 +11,9 @@ import { memoized } from './memoized.js'
 import { type HashSet, Option, Redacted, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { decodedBy, decodeOf } from './decodedBy.js'
-import type { CopyMemo } from './copyWalk.js'
+import { objectCopy, type CopyMemo } from './copyWalk.js'
+import { builtinCopy } from './stateCopyBuiltins.js'
+import { RowFrame } from './stateCopyRow.js'
 import { directShape } from './plainOption.js'
 import { hashSetItems, isEffectHashSet } from './effectValue.js'
 import { isTable, readerOf } from './loweredTable.js'
@@ -20,6 +22,7 @@ import { setElementOf } from './setElement.js'
 import { add, create, every, filter, protoOf, put, type Scratch, scratch } from './platform.js'
 import {
   type Copy,
+  aliases,
   copyOf,
   type Copying,
   type Guide,
@@ -221,3 +224,25 @@ export const copyUnder = (
   state: Copying,
   memo?: CopyMemo<Nodes>,
 ): unknown => copyOf(effectGuide, rootOf(ast), value, earlier, state, memo)
+
+/**
+ * Bind a fresh row's root guide and field lookup once. The root has no
+ * earlier value and cannot recur except as a cycle. Only children need
+ * the alias memo, and each descends under its own guide.
+ */
+export const compileCopy = (ast: SchemaAST.AST) => {
+  const root = rootOf(ast)
+  const fields = fieldsAt(root)
+  const side = { ...effectGuide, fields: () => fields }
+  return (row: object): unknown => {
+    const state = new RowFrame(row)
+    let memo: CopyMemo<Nodes> | undefined
+    const copy: Copy<Nodes> = (below, part, earlier) =>
+      copyOf(effectGuide, below, part, earlier, state, (memo ??= aliases<Nodes>(state)))
+    try {
+      return objectCopy(side, root, row, undefined, copy, state, builtinCopy)
+    } catch {
+      return new Stop([], 'a value whose reading throws')
+    }
+  }
+}

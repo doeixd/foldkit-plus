@@ -87,7 +87,7 @@ export default [
     edits: [
       {
         file: ops,
-        find: 'if (oldRank !== newRank) out.push(movedDelta(k, oldRank, newRank, val))',
+        find: 'if (oldRank !== newRank) out.push(movedDelta(k, oldRank, newRank))',
         replace: '',
       },
     ],

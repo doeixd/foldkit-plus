@@ -186,7 +186,7 @@ const byField = { _tag: 'Keyed', field: 'id' } as const
 const optional = { _tag: 'Fields', fields: [['n', { _tag: 'Option' }]] } as const
 const least = Aggregate.min(Row, each => Num.add(each.n, each.n))
 /** What a sum says after a batch of changes. */
-const stepped = (deltas: ReadonlyArray<Kept.RowDelta<typeof Row.Type, unknown>>): unknown =>
+const stepped = (deltas: ReadonlyArray<Kept.RowChange<typeof Row.Type, unknown>>): unknown =>
   Kept.foldOutcome(Kept.stepFold(Kept.initFold(kept.sum, entries()), deltas))
 const lines = Relation.make('Row.lines', Row)
 const Child = Schema.Struct({ id: Schema.String, of: Schema.String, n: Schema.Int })
@@ -451,15 +451,11 @@ export const calls: Readonly<Record<string, Call>> = {
       refuted,
     ),
   '/kept#addedDelta': lie => stepped([Kept.addedDelta('c', lie(row()))]),
-  '/kept#removedDelta': lie => stepped([Kept.removedDelta('a', lie(row()))]),
+  '/kept#removedDelta': lie =>
+    Kept.composeKeyDeltas(Kept.removedDelta('a', lie(row()), 0), Kept.addedDelta('a', row(), 0)),
+  '/kept#updatedChange': lie => stepped([Kept.updatedChange('a', lie(row()))]),
   '/kept#updatedDelta': lie =>
     stepped([Kept.updatedDelta('a', lie(row()), lie({ id: 'a', n: 5 }))]),
-  '/kept#movedDelta': lie =>
-    Kept.operatorEntries(
-      Kept.stepOperator(Kept.initOperator(kept.list, kept.sort, entries()), [
-        Kept.movedDelta('a', 0, 1, lie(row())),
-      ]).state,
-    ),
   '/kept#initJoin': lie => Kept.joinEntries(Kept.initJoin(joined, lie(entries()), lie(children()))),
   '/kept#evaluateJoin': lie => Kept.evaluateJoin(joined, lie(entries()), lie(children())),
   '/journal#shouldCheckpointOnAppend': lie =>

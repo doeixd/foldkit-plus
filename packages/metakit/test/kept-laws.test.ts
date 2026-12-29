@@ -662,7 +662,7 @@ describe("item 1's law for a join over a generated trace", () => {
       // A row moved down from before the place another row is added at.
       {
         before: ['X', 'A', 'B'],
-        deltas: [Kept.movedDelta('X', 0, 2, { id: 'X' }), Kept.addedDelta('Y', { id: 'Y' }, 1)],
+        deltas: [Kept.movedDelta('X', 0, 2), Kept.addedDelta('Y', { id: 'Y' }, 1)],
         after: ['A', 'Y', 'B', 'X'],
       },
     ]

@@ -8,7 +8,7 @@
  */
 import { Match, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf, rowAt } from './keyedTable.js'
-import type { RowDelta } from './keptDelta.js'
+import type { RowChange } from './keptDelta.js'
 import {
   askReduce,
   keptRefused,
@@ -144,10 +144,10 @@ export const reduceOutcome = <Row, V>(state: ReduceState<Row, V>): KeptOutcome<V
   return keptValue(acc as V)
 }
 
-/** Step a persistent `ReduceState` by one `RowDelta`. */
+/** Step a persistent `ReduceState` by one `RowChange`. */
 export const stepReduceOne = <Row, V>(
   state: ReduceState<Row, V>,
-  delta: RowDelta<Row, unknown>,
+  delta: RowChange<Row, unknown>,
 ): ReduceState<Row, V> => {
   const { outerEnv } = state
   const spec = askReduce(state.spec, 'Kept.stepFold')

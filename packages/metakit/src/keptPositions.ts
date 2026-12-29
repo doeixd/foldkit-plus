@@ -18,7 +18,7 @@ import {
   replacedAt,
   rowAt,
 } from './keyedTable.js'
-import type { RowDelta } from './keptDelta.js'
+import type { RowChange } from './keptDelta.js'
 import { entryTable } from './keptTable.js'
 import { normalizeMapKey } from './keptMap.js'
 import type { RowTerm } from './keptMakeFolds.js'
@@ -80,10 +80,10 @@ export const rankBeforeRelabel = <V>(
   return ord === undefined ? undefined : rankOf(table, ord)
 }
 
-/** Update a source-order `positions` table for one `RowDelta`, reporting any relabelled keys. */
+/** Update a source-order `positions` table for one `RowChange`, reporting any relabelled keys. */
 export const syncPositions = (
   positions: KeyedTable<undefined, string>,
-  delta: RowDelta<unknown, unknown>,
+  delta: RowChange<unknown, unknown>,
 ): {
   readonly positions: KeyedTable<undefined, string>
   readonly oldOrd: number | undefined

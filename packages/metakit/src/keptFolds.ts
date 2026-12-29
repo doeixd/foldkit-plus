@@ -5,7 +5,7 @@
 import { emptyMap, normalizeMapKey, type PersistentMap, takeEntries } from './keptMap.js'
 import { Match, Option } from 'effect'
 import { entryAt, type KeyedTable } from './keyedTable.js'
-import type { RowDelta } from './keptDelta.js'
+import type { RowChange } from './keptDelta.js'
 import { enteringDeltas, enteringEntries, enteringStage } from './keptIngress.js'
 import {
   askReduce,
@@ -326,7 +326,7 @@ export const initFoldOver = <Row, Out>(
 
 const stepTally = <Row>(
   state: CountState<Row> | QuantifierState<Row, 'Any'> | QuantifierState<Row, 'Every'>,
-  delta: RowDelta<Row, unknown>,
+  delta: RowChange<Row, unknown>,
   where: RowTerm<Row, boolean | null>,
 ) => {
   const { positions, newOrd, relabelled } = syncPositions(state.positions, delta)
@@ -358,7 +358,7 @@ const stepTally = <Row>(
 
 const stepQuantifier = <Row>(
   state: QuantifierState<Row, 'Any'> | QuantifierState<Row, 'Every'>,
-  delta: RowDelta<Row, unknown>,
+  delta: RowChange<Row, unknown>,
 ) => {
   const tally = stepTally(state, delta, state.spec.where)
   return { ...state, ...tally, decisiveCount: tally.contributors.size }
@@ -366,7 +366,7 @@ const stepQuantifier = <Row>(
 
 const stepExtremeOne = <Row, Tag extends 'Min' | 'Max'>(
   state: ExtremeState<Row, Tag>,
-  delta: RowDelta<Row, unknown>,
+  delta: RowChange<Row, unknown>,
   at: 'rows.min' | 'rows.max',
 ): ExtremeState<Row, Tag> => {
   const { spec, outerEnv } = state
@@ -408,10 +408,10 @@ const stepExtremeOne = <Row, Tag extends 'Min' | 'Max'>(
   return { ...state, positions: sync.positions, order, refusals }
 }
 
-/** Step a persistent `FoldState` by a batch of `RowDelta`s; empty batches stop in O(1). */
+/** Step a persistent `FoldState` by a batch of `RowChange`s; empty batches stop in O(1). */
 export const stepFold = <Row, Out>(
   state: FoldState<Row, Out>,
-  deltas: ReadonlyArray<RowDelta<Row, unknown>>,
+  deltas: ReadonlyArray<RowChange<NoInfer<Row>, unknown>>,
 ): FoldState<Row, Out> => {
   const enter = enteringStage(state.spec)
   return stepFoldIn(state, enteringDeltas(enter, deltas))
@@ -419,7 +419,7 @@ export const stepFold = <Row, Out>(
 
 export const stepFoldIn = <Row, Out>(
   state: FoldState<Row, Out>,
-  deltas: ReadonlyArray<RowDelta<Row, unknown>>,
+  deltas: ReadonlyArray<RowChange<Row, unknown>>,
 ): FoldState<Row, Out> => {
   if (deltas.length === 0) return state
   let current: FoldState<Row, unknown> = state as FoldState<Row, unknown>

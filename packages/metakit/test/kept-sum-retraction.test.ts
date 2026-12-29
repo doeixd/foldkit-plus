@@ -33,7 +33,7 @@ it('keeps fractional contributions in source order and resumes exact addition af
     ['c', negative],
   ])
   expect(Kept.foldOutcome(start)).toStrictEqual(Kept.keptValue(0))
-  const moved = Kept.stepFold(start, [Kept.movedDelta('b', 1, 2, half)])
+  const moved = Kept.stepFold(start, [Kept.movedDelta('b', 1, 2)])
   expect(Kept.foldOutcome(moved)).toStrictEqual(Kept.keptValue(0.5))
   half.n = 10
   const exact = Kept.stepFold(moved, [

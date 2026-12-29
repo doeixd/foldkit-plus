@@ -7,7 +7,7 @@
 import { enteringDeltas, enteringEntries, enteringSource } from './keptIngress.js'
 import { takeEntries } from './keptMap.js'
 import { Match, Option } from 'effect'
-import type { RowDelta } from './keptDelta.js'
+import type { RowChange, RowDelta } from './keptDelta.js'
 import {
   evaluateFoldIn,
   foldOutcome,
@@ -78,16 +78,17 @@ export const initPipeline = <In, Out>(
 }
 
 /**
- * Step a persistent `PipelineState` by a batch of `RowDelta`s.
+ * Step a persistent `PipelineState` by a batch of `RowChange`s.
  * Every stage stops immediately in O(1) when its incoming delta batch is empty.
  */
 export const stepPipeline = <In, Out>(
   state: PipelineState<In, Out>,
-  deltas: ReadonlyArray<RowDelta<In, unknown>>,
+  deltas: ReadonlyArray<RowChange<NoInfer<In>, unknown>>,
 ): PipelineStepResult<In, Out> => {
-  if (deltas.length === 0) return { state, deltas: [], recomputed: [] }
   const enter = enteringSource(state.spec.source)
-  let currentDeltas: ReadonlyArray<RowDelta<unknown, unknown>> = enteringDeltas(enter, deltas)
+  let currentDeltas: ReadonlyArray<RowChange<unknown>> = enteringDeltas(enter, deltas)
+  if (currentDeltas.length === 0) return { state, deltas: [], recomputed: [] }
+  let stageDeltas: ReadonlyArray<RowDelta<unknown, unknown>> = []
   const nextStages: Array<OperatorState<unknown, unknown>> = state.stages.slice()
   const recomputed: Array<RecomputeEvent> = []
 
@@ -95,7 +96,8 @@ export const stepPipeline = <In, Out>(
     if (currentDeltas.length === 0) break
     const stepped = stepOperatorIn(nextStages[i]!, currentDeltas)
     nextStages[i] = stepped.state
-    currentDeltas = stepped.deltas
+    stageDeltas = stepped.deltas
+    currentDeltas = stageDeltas
     for (const r of stepped.recomputed) recomputed.push(r)
   }
 
@@ -105,7 +107,7 @@ export const stepPipeline = <In, Out>(
   }
   const emittedDeltas = Match.valueTags(state.spec, {
     FoldPipeline: () => [] as ReadonlyArray<RowDelta<unknown, unknown>>,
-    CollectionPipeline: () => currentDeltas,
+    CollectionPipeline: () => stageDeltas,
   })
   return {
     state: { ...state, stages: nextStages, fold: nextFold },
@@ -189,7 +191,7 @@ export const asResumable = <In, Out>(
 /** Step a `ResumablePipeline` if `Ready`, or keep it `Unknown` until the first read. */
 export const stepResumable = <In, Out>(
   resumable: ResumablePipeline<In, Out>,
-  deltas: ReadonlyArray<RowDelta<In, unknown>>,
+  deltas: ReadonlyArray<RowChange<NoInfer<In>, unknown>>,
 ): ResumablePipeline<In, Out> =>
   Match.valueTags(resumable, {
     Unknown: () => resumable,

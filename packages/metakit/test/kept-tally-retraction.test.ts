@@ -34,7 +34,7 @@ const check = <A extends boolean | number>(
       before.n = 6
       const moved = Kept.stepFold(state, [
         Kept.updatedDelta('a', before, row),
-        Kept.movedDelta('a', 0, 1, row),
+        Kept.movedDelta('a', 0, 1),
         Kept.removedDelta('b', { n: 8 }),
       ])
       expect(Kept.foldOutcome(moved)).toEqual(Kept.keptValue(hit))
@@ -64,7 +64,7 @@ const check = <A extends boolean | number>(
       ])
       expect(Kept.foldOutcome(state)).toMatchObject({ refusal: { reason: 'non-finite' } })
       const added = Kept.stepFold(state, [
-        Kept.movedDelta('accessor', 1, 0, accessor),
+        Kept.movedDelta('accessor', 1, 0),
         Kept.addedDelta('hit', row),
       ])
       expect(Kept.foldOutcome(added)).toEqual(Kept.evaluateFold(spec, [accessor, nan, row]))

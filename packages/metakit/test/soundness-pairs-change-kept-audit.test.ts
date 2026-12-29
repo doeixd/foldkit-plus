@@ -751,7 +751,7 @@ describe('H6 & M2: Kept.reduce shared foreign implementations and interleaved re
     expect(Kept.foldOutcome(initBA)).toEqual(freshBA)
 
     // Stepping into and out of the interleaved state keeps exact agreement.
-    const stepped = Kept.stepFold(initBA, [Kept.movedDelta('a', 1, 0, combFail)])
+    const stepped = Kept.stepFold(initBA, [Kept.movedDelta('a', 1, 0)])
     expect(Kept.foldOutcome(stepped)).toEqual(freshAB)
     const removed = Kept.stepFold(stepped, [Kept.removedDelta('a', combFail, 0)])
     expect(reasonOf(Kept.foldOutcome(removed))).toBe('unsafe-integer')
@@ -824,16 +824,16 @@ describe('M3: consistent strict delta algebra across applyDelta, composeDeltas, 
       Kept.composeKeyDeltas(Kept.updatedDelta('k', r1, r2), Kept.addedDelta('k', r2)),
     ).toThrow(/Added after Updated/)
     expect(() =>
-      Kept.composeKeyDeltas(Kept.movedDelta('k', 0, 0, r1), Kept.addedDelta('k', r2)),
+      Kept.composeKeyDeltas(Kept.movedDelta('k', 0, 0), Kept.addedDelta('k', r2)),
     ).toThrow(/Added after Moved/)
 
     // Missing Removed / Updated / Moved rejected consistently everywhere.
     expect(() => Kept.applyDelta(table, Kept.removedDelta('missing', r1))).toThrow(/present/)
     expect(() => Kept.applyDelta(table, Kept.updatedDelta('missing', r1, r2))).toThrow(/present/)
-    expect(() => Kept.applyDelta(table, Kept.movedDelta('missing', 0, 0, r1))).toThrow(/present/)
+    expect(() => Kept.applyDelta(table, Kept.movedDelta('missing', 0, 0))).toThrow(/present/)
     expect(() => Kept.stepFold(sumState, [Kept.removedDelta('missing', r1)])).toThrow(/present/)
     expect(() => Kept.stepFold(sumState, [Kept.updatedDelta('missing', r1, r2)])).toThrow(/present/)
-    expect(() => Kept.stepFold(sumState, [Kept.movedDelta('missing', 0, 0, r1)])).toThrow(/present/)
+    expect(() => Kept.stepFold(sumState, [Kept.movedDelta('missing', 0, 0)])).toThrow(/present/)
     expect(() =>
       Kept.composeKeyDeltas(Kept.removedDelta('k', r1), Kept.removedDelta('k', r1)),
     ).toThrow(/Removed after Removed/)
@@ -841,7 +841,7 @@ describe('M3: consistent strict delta algebra across applyDelta, composeDeltas, 
       Kept.composeKeyDeltas(Kept.removedDelta('k', r1), Kept.updatedDelta('k', r1, r2)),
     ).toThrow(/Updated after Removed/)
     expect(() =>
-      Kept.composeKeyDeltas(Kept.removedDelta('k', r1), Kept.movedDelta('k', 0, 0, r1)),
+      Kept.composeKeyDeltas(Kept.removedDelta('k', r1), Kept.movedDelta('k', 0, 0)),
     ).toThrow(/Moved after Removed/)
 
     // Valid batch: sequential applyDeltas === composeDeltas === stepFold.

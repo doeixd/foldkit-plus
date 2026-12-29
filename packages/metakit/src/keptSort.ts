@@ -6,7 +6,14 @@
 import { Match, Result } from 'effect'
 import { sameStored } from './storedSame.js'
 import { entryAt, type KeyedTable } from './keyedTable.js'
-import { addedDelta, movedDelta, removedDelta, updatedDelta, type RowDelta } from './keptDelta.js'
+import {
+  addedDelta,
+  movedDelta,
+  removedDelta,
+  updatedDelta,
+  type RowChange,
+  type RowDelta,
+} from './keptDelta.js'
 import type { SortOp } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
 import type { KeyOrder } from './keptKeyOrder.js'
@@ -154,7 +161,7 @@ const emitWindowUpsert = <Row>(
       out.push(addedDelta(key, row, newRank))
     } else {
       if (!sameStored(previousValue, row)) out.push(updatedDelta(key, previousValue!, row))
-      if (oldRank !== newRank) out.push(movedDelta(key, oldRank, newRank, row))
+      if (oldRank !== newRank) out.push(movedDelta(key, oldRank, newRank))
     }
     return
   }
@@ -171,7 +178,7 @@ const emitWindowUpsert = <Row>(
   if (oldRank >= limit && newRank >= limit) return
   if (oldRank < limit && newRank < limit) {
     if (!sameStored(previousValue, row)) out.push(updatedDelta(key, previousValue!, row))
-    if (oldRank !== newRank) out.push(movedDelta(key, oldRank, newRank, row))
+    if (oldRank !== newRank) out.push(movedDelta(key, oldRank, newRank))
     return
   }
   if (oldRank < limit && newRank >= limit) {
@@ -206,10 +213,10 @@ const emitWindowRemove = <Row>(
   }
 }
 
-/** Step a persistent `SortState` by one `RowDelta`, pushing emitted window deltas to `out`. */
+/** Step a persistent `SortState` by one `RowChange`, pushing emitted window deltas to `out`. */
 export const stepSortOne = <Row>(
   state: SortState<Row>,
-  delta: RowDelta<Row, unknown>,
+  delta: RowChange<Row, unknown>,
   out: Array<RowDelta<Row, unknown>>,
 ): SortState<Row> => {
   const sync = syncPositions(state.positions, delta)

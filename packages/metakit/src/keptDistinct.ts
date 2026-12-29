@@ -8,7 +8,7 @@ import { valueKey, type KeyPart } from './logicalDomain.js'
 import { distinctText, recordKey } from './ops/valueKey.js'
 import { Match, Result } from 'effect'
 import { entryAt, type KeyedTable } from './keyedTable.js'
-import { addedDelta, removedDelta, type RowDelta } from './keptDelta.js'
+import { addedDelta, removedDelta, type RowChange, type RowDelta } from './keptDelta.js'
 import type { KeyOrder } from './keptKeyOrder.js'
 import type { DistinctOp } from './keptMake.js'
 import { keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
@@ -230,10 +230,10 @@ export const initDistinct = <In, Out>(
   return { _tag: 'Distinct', spec, positions, reverse, counts, values, refusals, store, outerEnv }
 }
 
-/** Step a persistent `DistinctState` by one `RowDelta`, pushing a change only where a value comes or goes. */
+/** Step a persistent `DistinctState` by one `RowChange`, pushing a change only where a value comes or goes. */
 export const stepDistinctOne = <In, Out>(
   state: DistinctState<In, Out>,
-  delta: RowDelta<In, unknown>,
+  delta: RowChange<In, unknown>,
   out: Array<RowDelta<Out, unknown>>,
 ): DistinctState<In, Out> => {
   const sync = syncPositions(state.positions, delta)
