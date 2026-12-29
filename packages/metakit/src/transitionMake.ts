@@ -17,18 +17,22 @@ import {
   type NoInferEach,
   type ValueOfInput,
 } from './ops/core.js'
-import { checkedEmits, checkedWrites, closed, emitFieldsProblem } from './transitionEntries.js'
+import {
+  transitionSchemas,
+  checkedEmits,
+  checkedWrites,
+  closed,
+  emitFieldsProblem,
+} from './transitionEntries.js'
 import { storedBeside } from './ops/writtenBeside.js'
 import { addOp } from './ops/num.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, Held, StatePath, StoredAt } from './path.js'
 import { ofSchemas, writeTargetsProblem } from './transitionAssemble.js'
-import { ownSchema } from './schemaOwn.js'
 export { emitFieldsProblem, writeTargetsProblem }
 import { patchedFields } from './transitionPatch.js'
 import {
   pathsOfSchemas,
-  suppliedStruct,
   targetOf,
   type Emitted,
   type EmitOfEntries,
@@ -184,17 +188,7 @@ export const make = <
 > => {
   type Env = TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
   type PostEnv = TransitionPostEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
-  // Each is read here, once: the paths, the checks and the transition are of one Schema.
-  const state = ownSchema(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>)
-  const input = ownSchema(
-    config.input as Schema.Codec<
-      I['Type'],
-      unknown,
-      I['DecodingServices'] | I['EncodingServices'],
-      I['DecodingServices'] | I['EncodingServices']
-    >,
-  )
-  const supplied = ownSchema(suppliedStruct<Sup>(config.supplied))
+  const { state, input, supplied } = transitionSchemas<S, I, Sup>(config)
   const env = pathsOfSchemas<typeof state, typeof input, Sup>(state, input, supplied)
   const { when, apply, emits, ensures } = config
   const whenExpr: ExprType<Env, boolean | null> = wrap(

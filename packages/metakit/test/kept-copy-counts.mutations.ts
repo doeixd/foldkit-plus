@@ -32,7 +32,7 @@ export default [
   mutation(
     'a tuple rebuilds its position guides for each row',
     'stateCopyForms.ts',
-    'positions[min(at, prefix)] ??= read(at, length)',
+    'positions[slot] ??= read(at, length)',
     'read(at, length)',
   ),
   mutation(

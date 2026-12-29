@@ -58,6 +58,16 @@ describe('the guide of a position', () => {
     expect(copy(Items, [last])).toStrictEqual([last])
   })
 
+  it('keeps a short union member apart from a full tuple at the same distance from the end', () => {
+    const Items = Schema.Union([
+      Schema.Array(Schema.Unknown),
+      Schema.TupleWithRest(Schema.Tuple([]), [Schema.Int, Money, Schema.Struct({ a: Schema.Int })]),
+    ])
+    const first = new Money({ amount: 2 })
+    expect(copy(Items, [first, { a: 1 }])).toStrictEqual([first, { a: 1 }])
+    expect(copy(Items, [first])).toStrictEqual([first])
+  })
+
   it('is its own in a tuple, and the element’s in a list', () => {
     const Row = Schema.Struct({
       pair: Schema.Tuple([Schema.Struct({ a: Schema.Int }), Money]),

@@ -26,7 +26,13 @@ export default [
   mutation(
     'a tuple tail is cached without its length',
     'stateCopyForms.ts',
-    'if (list.rest.length > 1) return read',
+    'end <= tail ? prefix + end : ',
+    '',
+  ),
+  mutation(
+    'a short union member reuses a longer tuple’s last declaration',
+    'stateCopyForms.ts',
+    'if (end <= tail && length < prefix + tail) return read(at, length)',
     '',
   ),
   mutation('every list is read by its first position', 'stateCopyForms.ts', 'min(at, prefix)', '0'),

@@ -811,6 +811,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'KeyedSchema now names the decodeTo type that keyed already returns. Removing its result cast leaves the decoder, key selection and row evaluation unchanged.',
       },
+      {
+        version: '66',
+        hash: '2b38dd44b47a2943d836f095fa8344e77bdbf29132e590cfd8e33f77253fe459',
+        unchanged:
+          'Tuple guides reuse positionAst by distance from the end only when every prefix and suffix fits. Short overlapping tails still use the actual length.',
+      },
     ],
   },
   {
@@ -2350,6 +2356,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5e158a4d32df7799b38fec8f15e7f4c37266a245c4351b83049c83255bf884a3',
         unchanged:
           'The emit rewriter visits the same fields and condition. The shared target snapshot still freezes an Array.from copy. Neither changes the terms proved.',
+      },
+      {
+        version: '+prove@35 1',
+        hash: '9b0ffa2086f9f5ec832a0e84154b6413c61e7a506044050863cb4875891eddec',
+        unchanged:
+          'Contract Schemas are captured before checking. Proofs still read the same ASTs and clauses for an existing definition.',
       },
     ],
   },
@@ -4384,6 +4396,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The shared rewrite preserves the same named terms and predicate. Target copying uses the same frozen array. No SQL lowering changed.',
       },
+      {
+        version: '2,2 2 28',
+        hash: 'b5d5682b4e3fb04c34be54ad3966b6a79f076b963a0f66a36e2dfb05bc72a136',
+        unchanged:
+          'The builders take the same AST snapshots before assembly. This changes no terms or SQL for an assembled step.',
+      },
     ],
   },
   {
@@ -5797,6 +5815,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e8da7b671ecb8814e3401b6bfd975dead506cf6babb850f5a2d3bca3bded0946',
         unchanged:
           'The same target segments are copied and frozen before assembly. Rewriting emitted terms changes no write or check.',
+      },
+      {
+        version: '3',
+        hash: '1ab35578379c21e55bd2e4cc11431d3d1dd22ef0af2bdc3ecaea18d55f1a0c7d',
+        unchanged:
+          'The contract now holds the Schemas it checked. Existing assembled writes use the same target Schemas and generate the same checks.',
       },
     ],
   },

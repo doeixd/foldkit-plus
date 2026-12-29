@@ -65,16 +65,22 @@ const elementsOf = /* @__PURE__ */ memoized((nodes: Nodes) => {
   const lists = filter(nodes, SchemaAST.isArrays)
   const read = (at: number, length: number) =>
     gathered(lists, list => positionAst(list, at, length))
-  // A trailing declaration makes the answer depend on the list's length.
-  // Otherwise all positions beyond the longest prefix share one answer.
   let prefix = 0
+  let tail = 0
   for (let i = 0; i < lists.length; i++) {
     const list = lists[i]!
-    if (list.rest.length > 1) return read
     prefix = max(prefix, list.elements.length)
+    tail = max(tail, list.rest.length - 1)
   }
   const positions = scratch<Nodes>()
-  return (at: number, length: number) => (positions[min(at, prefix)] ??= read(at, length))
+  return (at: number, length: number) => {
+    // A shorter union member can truncate another's tail. Only count
+    // backwards when every declaration has room for its fixed positions.
+    const end = length - at
+    if (end <= tail && length < prefix + tail) return read(at, length)
+    const slot = end <= tail ? prefix + end : min(at, prefix)
+    return (positions[slot] ??= read(at, length))
+  }
 })
 
 const inner = (read: (node: SchemaAST.Declaration) => Option.Option<SchemaAST.AST>) =>

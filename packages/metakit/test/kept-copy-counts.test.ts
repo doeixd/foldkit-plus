@@ -161,6 +161,10 @@ describe('what a copy reads of a Schema', () => {
     const Declared = Schema.Struct({
       ...fields,
       items: Schema.TupleWithRest(Schema.Tuple([fields.owner]), [Schema.Array(Schema.Int)]),
+      trailing: Schema.TupleWithRest(Schema.Tuple([fields.owner]), [
+        Schema.Array(Schema.Int),
+        fields.owner,
+      ]),
       either: Schema.Union([
         Schema.Struct({ a: Schema.Array(Schema.Int) }),
         Schema.Struct({ b: Schema.Int }),
@@ -175,6 +179,7 @@ describe('what a copy reads of a Schema', () => {
       tags: ['a'],
       owner: { name: 'o' },
       items: [{ name: 'o' }, [i], [i + 1]],
+      trailing: [{ name: 'first' }, ...Array.from({ length: i }, () => [i]), { name: 'last' }],
       either: { a: [1] },
       ...(extra ? { maybe: Option.some(i) } : {}),
     }))

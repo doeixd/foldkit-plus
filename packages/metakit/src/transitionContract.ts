@@ -11,9 +11,9 @@ import { andOp } from './ops/bool.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor } from './path.js'
-import { frozen } from './schemaFreeze.js'
+import { ownSchema } from './schemaOwn.js'
 import { assemble } from './transitionReassemble.js'
-import { checkedEmits, checkedWrites, closed } from './transitionEntries.js'
+import { transitionSchemas, checkedEmits, checkedWrites, closed } from './transitionEntries.js'
 import type {
   Emitted,
   EmitOfEntries,
@@ -160,9 +160,9 @@ const extractEmitEntry = (schema: Schema.Top): EmitSchemaEntry => {
       '[metakit/transition] Transition.contract.emits(...) expects an Effect Schema (e.g., Schema.TaggedStruct(...) or Schema.Union(...))',
     )
   }
-  frozen(schema)
-  declineUnwalkable('emit', schema)
-  const ast = unwrapSuspend(schema.ast)
+  const held = ownSchema(schema)
+  declineUnwalkable('emit', held)
+  const ast = unwrapSuspend(held.ast)
   if (!SchemaAST.isObjects(ast)) {
     throw new Error(
       '[metakit] Transition.contract.emits: emit Schema must be a struct with a required literal string "_tag"',
@@ -179,7 +179,7 @@ const extractEmitEntry = (schema: Schema.Top): EmitSchemaEntry => {
       '[metakit] Transition.contract.emits: emit Schema must declare a required literal string "_tag" field',
     )
   }
-  return Object.freeze({ tag: tagProp.type.literal, schema })
+  return Object.freeze({ tag: tagProp.type.literal, schema: held })
 }
 
 const validateEmitsAgainstDeclared = (
@@ -417,12 +417,13 @@ const makeContract = <State, Input, Emit, Supplied, InputServices, EmitDeclared 
         readonly emits?: (env: TransitionPaths<State, Input, Supplied>) => Entries
       }) => {
         const env = envPathsOf<State, Input, Supplied>(stateSchema, inputSchema, suppliedSchema)
+        const { when: guard, apply, emits: records } = config
         const when =
-          config.when === undefined
+          guard === undefined
             ? wrap<Env, boolean | null>(conjoinNodes(requiresClauses.map(clause => clause.node)))
-            : wrap<Env, boolean | null>(closed(toNode(config.when(env)), 'its guard'))
-        const writes = checkedWrites(config.apply(env))
-        const emits = checkedEmits(config.emits?.(env) ?? [])
+            : wrap<Env, boolean | null>(closed(toNode(guard(env)), 'its guard'))
+        const writes = checkedWrites(apply(env))
+        const emits = checkedEmits(records?.(env) ?? [])
         if (Option.isSome(emitSchemas)) {
           validateEmitsAgainstDeclared(emits, emitSchemas.value)
         }
@@ -472,30 +473,15 @@ export const contract = <
   I['DecodingServices'] | I['EncodingServices'],
   false
 > => {
-  const suppliedSchema = Schema.Struct(config.supplied ?? {})
-  frozen(config.state)
-  frozen(config.input)
-  frozen(suppliedSchema)
-  declineUnwalkable('state', config.state)
-  declineUnwalkable('input', config.input)
-  declineUnwalkable('supplied values', suppliedSchema)
-  // Validate root state Schema immediately against raw ReadonlySet/HashSet (Rule 11).
-  compileHoldPlan(config.state.ast, [])
+  const { state, input, supplied } = transitionSchemas<S, I, Sup>(config)
+  declineUnwalkable('state', state)
+  declineUnwalkable('input', input)
+  declineUnwalkable('supplied values', supplied)
+  compileHoldPlan(state.ast, [])
   return makeContract({
-    stateSchema: config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>,
-    inputSchema: config.input as Schema.Codec<
-      I['Type'],
-      unknown,
-      I['DecodingServices'] | I['EncodingServices'],
-      I['DecodingServices'] | I['EncodingServices']
-    >,
-    // cast: Path.EnvOf<Sup> is a conditional over unresolved Sup, matching transitionMake.ts
-    suppliedSchema: suppliedSchema as unknown as Schema.Codec<
-      Path.EnvOf<Sup>,
-      unknown,
-      unknown,
-      unknown
-    >,
+    stateSchema: state,
+    inputSchema: input,
+    suppliedSchema: supplied,
     emitSchemas: Option.none(),
     requiresClauses: Object.freeze([]),
     ensuresClauses: Object.freeze([]),

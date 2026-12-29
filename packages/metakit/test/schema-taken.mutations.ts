@@ -150,10 +150,22 @@ export default [
     '',
   ),
   each(
-    'make asks for its state twice',
-    'transitionMake',
+    'a builder asks for its state twice',
+    'transitionEntries',
     'const state = ownSchema(config.state as',
     'void config.state\n  const state = ownSchema(config.state as',
+  ),
+  each(
+    'a contract keeps the caller emit Schema',
+    'transitionContract',
+    'literal, schema: held })',
+    'literal, schema })',
+  ),
+  each(
+    'a contract asks again for its guard',
+    'transitionContract',
+    'closed(toNode(guard(env)),',
+    'closed(toNode(config.when!(env)),',
   ),
   each(
     'opaque asks for its body at each step',

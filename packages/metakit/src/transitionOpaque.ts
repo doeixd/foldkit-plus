@@ -15,12 +15,11 @@ import { isPlainObject } from './platform.js'
 import { isHeldList, readAt, rowsOf } from './pathStore.js'
 import { isLiteralPrefix } from './pathSegments.js'
 import type { Path as PathType, StatePath } from './path.js'
+import { transitionSchemas } from './transitionEntries.js'
 import { ofSchemas } from './transitionAssemble.js'
-import { ownSchema } from './schemaOwn.js'
 import { snapshotStrings } from './transitionRecorded.js'
 import {
   pathsOfSchemas,
-  suppliedStruct,
   targetOf,
   type Emitted,
   type NoSupplied,
@@ -133,17 +132,7 @@ export const opaque = <
   I['DecodingServices'] | I['EncodingServices']
 > => {
   type Env = TransitionEnv<S['Type'], I['Type'], Path.EnvOf<Sup>>
-  // Each is read here, once: the paths, the checks and the transition are of one Schema.
-  const state = ownSchema(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>)
-  const input = ownSchema(
-    config.input as Schema.Codec<
-      I['Type'],
-      unknown,
-      I['DecodingServices'] | I['EncodingServices'],
-      I['DecodingServices'] | I['EncodingServices']
-    >,
-  )
-  const supplied = ownSchema(suppliedStruct<Sup>(config.supplied))
+  const { state, input, supplied } = transitionSchemas<S, I, Sup>(config)
   const env = pathsOfSchemas<typeof state, typeof input, Sup>(state, input, supplied)
   const { name, when, run, emits } = config
   // Each list the program gives is read once, into one of ours: its own `map` is not asked. By `Array.from` and

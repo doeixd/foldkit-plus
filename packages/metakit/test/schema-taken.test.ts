@@ -557,6 +557,42 @@ describe('the Schemas an operation is defined with are held as they were', () =>
 })
 
 describe('each part given is read once', () => {
+  it('by a contract, from the first declaration through implementation', () => {
+    const reads = new Map<string, number>()
+    const Told = Schema.TaggedStruct('Told', { v: Schema.Int })
+    const config = watched(
+      {
+        state: watched(Row, 'state', reads),
+        input: watched(Given, 'input', reads),
+      },
+      'contract',
+      reads,
+    )
+    const contract = Transition.contract(config).emits(watched(Told, 'event', reads))
+    const step = contract.implement(
+      watched(
+        {
+          when: () => true,
+          apply: () => [],
+          emits: () => [Transition.emit('Told', { v: 1 })],
+        },
+        'body',
+        reads,
+      ),
+    )
+    expect(Result.getOrThrow(Transition.step(step, { n: 0 }, { v: 2 })).emitted).toEqual([
+      { _tag: 'Told', v: 1 },
+    ])
+    const event = Option.getOrThrow(contract.emitSchemas)[0]!
+    expect(event.schema.ast).toBe(Told.ast)
+    expect(contract.stateSchema.ast).toBe(Row.ast)
+    expect(contract.inputSchema.ast).toBe(Given.ast)
+    expect(['state.ast', 'input.ast', 'event.ast', 'body.when'].map(key => reads.get(key))).toEqual(
+      [1, 1, 1, 1],
+    )
+    expect(twice(reads)).toEqual([])
+  })
+
   it('by Transition.make and Transition.opaque', () => {
     const reads = new Map<string, number>()
     const schemas = {

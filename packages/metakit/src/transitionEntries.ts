@@ -1,5 +1,6 @@
-/** The same admission of terms, writes and emitted records for both transition builders. */
-import { Option } from 'effect'
+/** Shared admission of transition Schemas and terms. */
+import { Option, type Schema } from 'effect'
+import { ownSchema } from './schemaOwn.js'
 import * as Node from './node.js'
 import { outsideRoots } from './nodeReads.js'
 import { nodeOf } from './ops/core.js'
@@ -7,7 +8,35 @@ import { refuseCallsApart } from './ops/passedOn.js'
 import * as Path from './path.js'
 import { writeTargetsProblem } from './transitionAssemble.js'
 import { snapshotStrings } from './transitionRecorded.js'
-import type { EmitSpec, WriteEquation } from './transitionShape.js'
+import {
+  suppliedStruct,
+  type SuppliedShape,
+  type EmitSpec,
+  type WriteEquation,
+} from './transitionShape.js'
+
+export const transitionSchemas = <
+  S extends Schema.Top,
+  I extends Schema.Top,
+  Sup extends SuppliedShape,
+>(config: {
+  readonly state: S
+  readonly input: I
+  readonly supplied?: Sup
+}) => {
+  // Each is read here, once: the paths, the checks and the transition are of one Schema.
+  const state = ownSchema(config.state as Schema.Codec<S['Type'], unknown, unknown, unknown>)
+  const input = ownSchema(
+    config.input as Schema.Codec<
+      I['Type'],
+      unknown,
+      I['DecodingServices'] | I['EncodingServices'],
+      I['DecodingServices'] | I['EncodingServices']
+    >,
+  )
+  const supplied = ownSchema(suppliedStruct<Sup>(config.supplied))
+  return { state, input, supplied }
+}
 
 /**
  * Why an emitted record cannot hold fields named `names`, or none: its tag is
