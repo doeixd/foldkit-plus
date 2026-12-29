@@ -128,16 +128,12 @@ export default [
     `export const safeOnTheWay = (value: unknown, reads: Copying): unknown => onTheWay(value, reads)`,
   ),
   edit(
-    'Confirm-M2-listRead: safeListRead does not catch throwing prototype traps',
-    'pathRead.ts',
-    `const safeListRead = (value: unknown, reads: Copying): unknown => {
-  try {
-    return listRead(value, reads)
-  } catch {
-    return throwingStop()
-  }
-}`,
-    `const safeListRead = (value: unknown, reads: Copying): unknown => listRead(value, reads)`,
+    'Confirm-M2-listRead: listRead checks the prototype outside its guard',
+    'readOnce.ts',
+    `try {
+    if (!isPlainArray(value)) return copyRead(value, state)`,
+    `if (!isPlainArray(value)) return copyRead(value, state)
+  try {`,
   ),
   edit(
     'Confirm-M2-leaf-accessor: checkLeafReadable skips own accessor check on non-plain leaf',

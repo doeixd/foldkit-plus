@@ -1016,6 +1016,20 @@ describe('Confirming review M2: throwing prototype traps, revoked proxies, and h
     }
   })
 
+  it('refuses a list whose prototype throws before a fold can inspect its rows', () => {
+    const xs = new Proxy([1], {
+      getPrototypeOf() {
+        throw new Error('list prototype')
+      },
+    })
+    const state = { a: 1, box: { x: 2 }, xs }
+    const verdict = Transition.can(TAnyXs, { state })
+    expect(refusalOf(verdict)).toMatchObject({ reason: 'unsupported', at: 'path' })
+    expect(Expr.evalResult(TAnyXs.when, { state, input: {}, supplied: {} })).toMatchObject({
+      failure: { reason: 'unsupported', at: 'path' },
+    })
+  })
+
   it('refuses class instance with own getter without invoking getter and rejects empty class as whole Struct', () => {
     let gets = 0
     class HostileBox {}

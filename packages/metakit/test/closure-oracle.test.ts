@@ -254,6 +254,12 @@ describe('closure oracle: what tells two states apart', () => {
     const p = Path.from(M.Profile)
     const read = retain<typeof M.Profile.Type>({ note: p.profile.note })
     const whole = retain<typeof M.Profile.Type>({ profile: p.profile })
+    // Closure alone also holds if the emit is flattened to the note.
+    for (const state of states) {
+      expect(Result.getOrThrow(share.step(state)).emitted).toStrictEqual([
+        { _tag: 'Shared', profile: { note: null } },
+      ])
+    }
     expect(closed(states, [share], { shows: read, retained: read }).answer).toBe('closed')
     expect(closed(states, [share], { shows: read, retained: whole }).answer).toBe('closed')
   })
