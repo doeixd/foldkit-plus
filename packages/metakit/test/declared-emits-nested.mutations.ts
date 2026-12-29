@@ -1,6 +1,17 @@
 const tests = ['packages/metakit/test/declared-emits-nested.test.ts']
 export default [
   {
+    name: 'the step accepts an invalid nested write after checking the next state',
+    edits: [
+      {
+        file: '../src/transitionStep.ts',
+        find: 'if (Result.isFailure(checked)) return Result.fail(checked.failure)',
+        replace: 'if (Result.isFailure(checked)) break',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'compiled emit returns only the rows inside the tuple',
     edits: [
       {

@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest'
 // The two places read alike, but copying the source cannot produce the destination.
 const key = Schema.optionalKey(Schema.Int)
 const option = Schema.Option(Schema.Int)
-const Source = Schema.Tuple([Schema.Int, Schema.Array(Schema.Struct({ a: key, b: option }))])
+const Row = Schema.Struct({ a: key, b: option })
+const Source = Schema.Tuple([Schema.Int, Schema.Array(Row)])
 const Delivered = Schema.Tuple([Schema.Int, Schema.Array(Schema.Struct({ a: option, b: key }))])
 const Listed = Schema.TaggedStruct('Listed', { batch: Delivered })
 const state = Schema.Struct({ source: Source, delivered: Delivered })
@@ -33,6 +34,30 @@ const logical = [
     { a: 5, b: null },
   ],
 ]
+
+// All three source Schemas have the same Type. Only the structural one tells
+// the reader to supply a null for the missing key before writing the Option.
+it.each([
+  ['tuple', Schema.declare(Schema.is(Source))],
+  ['row', Schema.Tuple([Schema.Int, Schema.Array(Schema.declare(Schema.is(Row)))])],
+] as const)('an opaque %s leaves the required destination key missing', (_, source) => {
+  const step = Transition.make({
+    state: Schema.Struct({ source, delivered: Delivered }),
+    input,
+    ...body,
+  })
+  const refusal = Result.getOrThrow(Result.flip(Transition.step(step, start, {})))
+  expect(refusal.why).toMatchObject({
+    _tag: 'Invalid',
+    origin: { _tag: 'Write', target: ['delivered'] },
+    at: [
+      { _tag: 'Field', name: 'delivered' },
+      { _tag: 'Index', index: 1 },
+      { _tag: 'Index', index: 0 },
+      { _tag: 'Field', name: 'a' },
+    ],
+  })
+})
 
 for (const [name, transition, batch] of [
   ['ordinary', ordinary, logical],
