@@ -2,6 +2,7 @@ import { Option, Schema } from 'effect'
 import { describe, expectTypeOf, it } from 'vitest'
 import { Arr, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
+import * as Key from '@doeixd/metakit/key'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { indexedByField, keyed, rowOf, type KeyedTable } from '@doeixd/metakit/lowered'
@@ -43,6 +44,26 @@ const LiteralRows = Arr.keyed(LiteralRow, each => each.code)
 const OnlyMeta = Schema.Struct({ meta: Schema.Struct({ x: Schema.Int }) })
 const BigIntRow = Schema.Struct({ id: Schema.BigInt })
 const UnknownRow = Schema.Struct({ id: Schema.Unknown })
+
+it('retains the row Schema when a declaration and a struct have the same decoded type', () => {
+  const details = Schema.Struct({ note: Schema.optionalKey(Schema.Int) })
+  const keys = { tenant: Schema.Int, id: Schema.Int }
+  const row = Schema.Struct({ ...keys, details })
+  const opaque = Schema.Struct({ ...keys, details: Schema.declare(Schema.is(details)) })
+  const rows = Arr.keyed(row, each => each.id)
+  const others = Arr.keyed(opaque, each => each.id)
+  expectTypeOf(rows.Type).toEqualTypeOf(others.Type)
+  expectTypeOf(rows.from.value).toEqualTypeOf(row)
+  expectTypeOf(others.from.value).toEqualTypeOf(opaque)
+  expectTypeOf(rows).not.toExtend<typeof others>()
+  expectTypeOf(others).not.toExtend<typeof rows>()
+
+  const compound = Arr.keyed(
+    row,
+    Key.by(each => [each.tenant, each.id]),
+  )
+  expectTypeOf(compound.from.value).toEqualTypeOf(row)
+})
 
 it('infers nullable nested data from every entry', () => {
   const a = { id: 'a', meta: { seen: false } }

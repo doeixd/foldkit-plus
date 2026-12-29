@@ -805,6 +805,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Copying reuses the same positionAst results where length cannot affect them. A trailing declaration still uses the actual length. The literal walk again compares its optional callback to undefined explicitly.',
       },
+      {
+        version: '66',
+        hash: 'd467c754b6c94767c76e447f9190ca617760af17335ce0b0d25008024da06367',
+        unchanged:
+          'KeyedSchema now names the decodeTo type that keyed already returns. Removing its result cast leaves the decoder, key selection and row evaluation unchanged.',
+      },
     ],
   },
   {

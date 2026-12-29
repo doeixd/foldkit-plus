@@ -55,12 +55,14 @@ type ScalarKeyCheck<E, K extends keyof E & string> = [K] extends [ScalarKeyOf<E>
 
 type UseKeyBy = { readonly 'Arr.keyed: use Key.by for a structured key': never }
 
-/** A Schema for a list of `S` rows uniquely keyed by field `K`, held as a `Keyed` and encoded as the array. */
-export type KeyedSchema<S extends Schema.Top, K extends string, Q = unknown> = Schema.Codec<
-  Keyed<S['Type'], K, Q>,
-  ReadonlyArray<S['Encoded']>,
-  S['DecodingServices'],
-  S['EncodingServices']
+/** A keyed list whose `from.value` retains the row Schema, including how its fields are read. */
+export type KeyedSchema<S extends Schema.Top, K extends string, Q = unknown> = Schema.decodeTo<
+  Schema.declareConstructor<
+    Keyed<S['Type'], K, Q>,
+    Keyed<S['Type'], K, Q>,
+    readonly [Schema.toType<S>]
+  >,
+  Schema.$Array<S>
 >
 
 /** The declared key field name of a keyed list expression, or `never` if none was declared. */
@@ -276,13 +278,12 @@ export function keyed<S extends Schema.Top>(
   if (structured === undefined || madeByKeyBy.get(structured) !== undefined) {
     keyedDeclarations.set(declaration.ast.run, { field: key, structured, rowsSince })
   }
-  // cast: `decodeTo` keeps the declaration's `Keyed` type and the array's encoded side; the codec's type names them so
   return list.pipe(
     Schema.decodeTo(declaration, {
       decode: SchemaGetter.transformEffect(fromRows),
       encode: SchemaGetter.transform(held => held.toArray()),
     }),
-  ) as unknown as KeyedSchema<S, string>
+  )
 }
 
 /**

@@ -44,8 +44,8 @@ export default [
   ),
   edit(
     'keyed: decodes to the array, not a Keyed list',
-    'decode: SchemaGetter.transformEffect(fromRows),\n      encode: SchemaGetter.transform(held => held.toArray()),\n    }),\n  ) as unknown',
-    'decode: SchemaGetter.transform(rows => rows),\n      encode: SchemaGetter.transform(held => held.toArray()),\n    }),\n  ) as unknown',
+    'decode: SchemaGetter.transformEffect(fromRows),\n      encode: SchemaGetter.transform(held => held.toArray()),\n    }),\n  )',
+    'decode: SchemaGetter.transform(rows => rows),\n      encode: SchemaGetter.transform(held => held.toArray()),\n    }),\n  )',
   ),
   edit(
     'declaredKeyOfAst: does not read a keyed declaration',
