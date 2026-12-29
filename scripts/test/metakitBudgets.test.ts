@@ -224,7 +224,8 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes literalValue +2234, nodeWalks +1944.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 68_800.
   // 2026-12-29, row 307. fnBuild snapshots fixed values and fnSubstitute reads mapped arguments once (+361 bytes).
-  './fn': 111_660,
+  // One literal walk per call in fnSubstitute and fnGuardedCall also covers aliases across parameters (+122 bytes).
+  './fn': 111_782,
   // 43,159 bytes measured by CI on 2026-11-30 (was 42,742: f28b44640, Machine.each builds its element environment itself).
   // 43,553 later that day: 45a811d37 keeps shared subterms shared, bcac8a9cc gives a lifted
   // transition its path's root Schema.

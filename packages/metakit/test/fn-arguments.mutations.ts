@@ -6,6 +6,12 @@ const change = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   change(
+    'each parameter takes a fresh copy of a shared literal',
+    'fnSubstitute',
+    'value: take(value, name)',
+    'value: dataValues(() => "invalid")(value, name)',
+  ),
+  change(
     'a mapped argument invokes a getter',
     'fnSubstitute',
     'const field = descriptorOf(args, name)',

@@ -139,6 +139,18 @@ const copy = (value: unknown, domain: Domain): unknown => {
 /** Public expressions take only data. A node written by hand may hold an instance by identity. */
 export const dataValue = (value: unknown, outside: Outside): unknown => copy(value, { outside })
 
+/** A call's literal arguments can share a child across otherwise distinct roots. */
+export const dataValues = (outside: Outside) => {
+  const walk: Walk = { copies: facts(), depths: facts(), domain: { outside } }
+  return (value: unknown, name: string) => {
+    try {
+      return copyOf(value, walk)
+    } catch {
+      throw new Error(`[metakit/fn] argument "${name}" ${walk.why ?? 'could not be read as data'}`)
+    }
+  }
+}
+
 const held: Domain = {
   outside: undefined,
   instance(value, refuse) {

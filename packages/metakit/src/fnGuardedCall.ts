@@ -19,6 +19,7 @@ import {
 import {
   type Argument,
   argumentFor,
+  readArguments,
   substituteArgNodes,
   substituteEnsuresCall,
 } from './fnSubstitute.js'
@@ -31,7 +32,6 @@ import {
   type ParamSchemas,
 } from './fnTypes.js'
 import * as Node from './node.js'
-import { toNode } from './ops/core.js'
 import { isAlwaysInteger, isIntegerLiteral, isIntegerTerm } from './ops/integerTerm.js'
 import { cannotRefuse } from './ops/kind.js'
 import { coalesceOp, isNullOp } from './ops/optOps.js'
@@ -136,15 +136,14 @@ export const buildCall = <P extends ParamSchemas, R>(
   ) => Option.Option<{ readonly node: Node.Node; readonly needsGuard: boolean }>,
   integer: IntegerTerm,
 ): Node.Node => {
-  const argValues = new Map<string, unknown>(Object.entries(args))
+  const read = readArguments(args)
   const argNodes = new Map<string, Argument>()
   const omittedParams = new Set<string>()
   const conditions: Array<GuardCondition> = []
   for (const parameter of paramPlans) {
     const { name, decodeOmitted, needsDecoding, optional, encodedOptional, plan } = parameter
-    const arg = argValues.has(name)
-      ? prepare(toNode<never, unknown>(argValues.get(name)), parameter)
-      : Option.none()
+    const node = read(name)
+    const arg = node === undefined ? Option.none() : prepare(node, parameter)
     if (Option.isNone(arg)) {
       if (encodedOptional) {
         if (decodeOmitted !== undefined) {

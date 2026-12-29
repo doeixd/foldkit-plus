@@ -787,6 +787,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only Kept row ingress calls compileCopy. Evaluation still uses copyUnder and the unchanged objectCopy walk.',
       },
+      {
+        version: '66',
+        hash: '2bf0826c1400baf5cb30455efc1094599b473d630750a09e0f56d3e5f334aba9',
+        unchanged:
+          'Only Fn argument construction calls dataValues. The copy walk and evaluation of an existing node are unchanged.',
+      },
     ],
   },
   {

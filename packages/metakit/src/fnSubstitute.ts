@@ -5,7 +5,8 @@
 import { Option } from 'effect'
 import type { Schema } from 'effect'
 import * as Node from './node.js'
-import { toNode, wrap } from './ops/core.js'
+import { isExpr, wrap } from './ops/core.js'
+import { dataValues } from './literalValue.js'
 import { type ReadReplacement, replaceReads } from './replaceReads.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
@@ -145,26 +146,37 @@ export const countNodesCapped = (root: Node.Node, limit: number): number => {
   return count
 }
 
+export const readArguments = (args: object) => {
+  if (!isPlainObject(args)) throw new Error('[metakit/fn] expected an argument record')
+  const take = dataValues(() => 'must be a plain data literal or an expression')
+  return (name: string): Node.Node | undefined => {
+    const field = descriptorOf(args, name)
+    if (field === undefined) return undefined
+    if (!hasOwn(field, 'value'))
+      throw new Error(`[metakit/fn] expected a data property for argument "${name}"`)
+    const value: unknown = field.value
+    return isExpr(value) ? value.node : Node.Lit({ value: take(value, name) })
+  }
+}
+
 /** Each clause and the body must use the same terms as the parameter obligations. */
 export const argumentNodes = (
   paramNames: ReadonlyArray<string>,
   args: object,
   optionalNames?: ReadonlySet<string>,
 ): ReadonlyMap<string, Node.Node> => {
-  if (!isPlainObject(args)) throw new Error('[metakit/fn] expected an argument record')
+  const read = readArguments(args)
   const argNodes = new Map<string, Node.Node>()
   for (const name of paramNames) {
-    const field = descriptorOf(args, name)
-    if (field === undefined) {
+    const node = read(name)
+    if (node === undefined) {
       if (optionalNames?.has(name)) {
         argNodes.set(name, Node.Lit({ value: null }))
         continue
       }
       throw new Error(`[metakit/fn] missing argument "${name}"`)
     }
-    if (!hasOwn(field, 'value'))
-      throw new Error(`[metakit/fn] expected a data property for argument "${name}"`)
-    argNodes.set(name, toNode(field.value))
+    argNodes.set(name, node)
   }
   return argNodes
 }
