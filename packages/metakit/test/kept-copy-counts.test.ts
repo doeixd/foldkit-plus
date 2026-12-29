@@ -43,6 +43,13 @@ describe('a row the caller gives', () => {
   const once = [1, 1, 1]
   const { rows, entries, read } = hosts(3)
 
+  it('folds the indexed rows even when the caller overrides map', () => {
+    const input = hosts(3)
+    Object.defineProperty(input.rows, 'map', { value: () => [] })
+    expect(Kept.evaluateFold(sum, input.rows)).toEqual({ _tag: 'Value', value: 3 })
+    expect(input.read()).toStrictEqual(once)
+  })
+
   it.each<[string, () => unknown]>([
     ['evaluateOperator', () => Kept.evaluateOperator(Schema.Array(Row), all, entries)],
     ['initOperator', () => Kept.initOperator(Schema.Array(Row), all, entries)],

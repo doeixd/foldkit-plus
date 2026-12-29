@@ -6,6 +6,12 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 })
 export default [
   mutation(
+    'a caller can omit rows by overriding map',
+    'keptFolds.ts',
+    'filled(rows.length, i => enter(rows[i]!))',
+    'rows.map(row => enter(row))',
+  ),
+  mutation(
     'copy twice',
     'keptIngress.ts',
     'const copy = copyRow(row)',

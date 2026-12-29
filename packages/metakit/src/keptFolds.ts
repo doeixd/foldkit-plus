@@ -56,6 +56,7 @@ import {
   sumFold,
   theFold,
 } from './ops/folds.js'
+import { filled } from './platform.js'
 
 /** A least or greatest value (null where no row gives one) in the form its spec asks for. */
 const extremeOf = <Row>(
@@ -73,7 +74,7 @@ export const evaluateFold = <Row, Out>(
   const enter = enteringStage(spec)
   return evaluateFoldIn(
     spec,
-    rows.map(row => enter(row)),
+    filled(rows.length, i => enter(rows[i]!)),
     outerEnv,
   )
 }
