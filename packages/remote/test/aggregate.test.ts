@@ -478,6 +478,28 @@ describe('Compared row by row when a change cannot be traced to writes', () => {
     expect(calls).toEqual({ evaluated: 0, inserted: 25, deleted: 0, updated: 0 })
   })
 
+  it('rechecks a viewer filter on the same rows without a store write', () => {
+    const User = DomainEntity.define('User', Schema.Struct({ id: Schema.String }))
+    const Mine = Query.define('Mine', {}, () =>
+      Query.from(Invoice).pipe(Query.where(Expr.eq(Invoice.fields.id, Expr.viewer(User)))),
+    )
+    const domain = Remote.make({
+      model: ModelRef.fromOptic(Remote.Model, Optic.id<Model>().key('remote')),
+      entities: [Invoice, User],
+      queries: [All, Mine],
+      viewer: model => Option.some({ entity: User.name, id: model.viewer }),
+    })
+    const invoices = domain.query(All, {}, { select: Selected, first: 25 })
+    const where = { where: Mine, input: {} }
+    const model = loadedWith(3, 'i1')
+    const total = (viewer: string) =>
+      Maintained.value(domain, { ...model, viewer }, invoices, Total, where).value
+    expect(total('i1')).toBe(centsOf(model, 'i1'))
+    expect(total('i2')).toBe(centsOf(model, 'i2'))
+    expect(total('missing')).toBe(0)
+    expect(total('i1')).toBe(centsOf(model, 'i1'))
+  })
+
   it('after more writes than are remembered', () => {
     const { aggregate, calls } = counting(Total)
     const model = loadedWith(10)
