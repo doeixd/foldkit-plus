@@ -9,6 +9,7 @@ const opsFile = '../src/keptOperators.ts'
 const joinFile = '../src/keptJoin.ts'
 
 const row205 = 'packages/metakit/test/kept-row205.test.ts'
+const rank = 'packages/metakit/test/kept-move-rank.test.ts'
 const laws = 'packages/metakit/test/kept-laws.test.ts'
 
 export default [
@@ -144,7 +145,7 @@ export default [
         replace: 'const oldRank = rankBeforeRelabel(relabelled, k)',
       },
     ],
-    tests: [laws],
+    tests: [rank],
   },
   {
     name: "a group reads a moved row's old place after its neighbours are renumbered",
@@ -155,7 +156,7 @@ export default [
         replace: 'rankBeforeRelabel(buckets.get(gKey)!, k)',
       },
     ],
-    tests: [laws],
+    tests: [rank],
   },
   {
     name: "a join reads a moved child's old place after its neighbours are renumbered",
@@ -166,7 +167,7 @@ export default [
         replace: 'rankBeforeRelabel(childrenByParent.get(fk)!, ck)',
       },
     ],
-    tests: [laws],
+    tests: [rank],
   },
   {
     name: 'distinct keeps a removed row in its reverse index (auxiliary state only, clause 2)',
