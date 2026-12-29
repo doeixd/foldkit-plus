@@ -243,17 +243,13 @@ export default [
       'PGlite reads a bigint MIN as a number; the cast is for drivers that hand a bigint over as text (node-postgres), which the tests do not run',
   },
   // 8. A page's aggregates carry no SQL
-  {
-    ...mutation(
-      'aggregates imports the SQL lowering',
-      aggregates,
-      "import * as Path from './path.js'",
-      "import * as Path from './path.js'\nimport './sql.js'",
-      aggregateTests,
-    ),
-    survives:
-      'pnpm mutate edits the module in memory, and the test walks the imports of the source on disk; checked by hand by adding the import to the file',
-  },
+  mutation(
+    'aggregates imports the SQL lowering',
+    aggregates,
+    "import * as Path from './path.js'",
+    "import * as Path from './path.js'\nimport './sql.js'",
+    aggregateTests,
+  ),
   // 9. Money and Id read their Schema
   mutation(
     'Id.value checks emptiness only, not the prefix or the lengths',
