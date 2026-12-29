@@ -54,6 +54,10 @@ const posix = path => path.split(sep).join('/')
 // Seconds per start on Actions, including the green run. The bundle suite
 // took 1,579 s for 28 starts and exceeded the 1,980 s deadline on a slower run.
 const measured = new Map([
+  // These suites were still running at 1,718 s and 1,920 s respectively
+  // when their shards stopped them. Split them before packing the shard.
+  ['scripts/test/publishedBuild.test.ts', 90],
+  ['packages/metakit/test/pairs-conformance.test.ts', 100],
   ['scripts/test/metakitBudgets.test.ts', 90],
   ['packages/guard/test/torture-rules.test.ts', 210],
   ['packages/remote-drizzle/test/columnUse.test.ts', 90],

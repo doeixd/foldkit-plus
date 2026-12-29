@@ -159,6 +159,8 @@ describe('dealing', () => {
 
   test.each([
     ['scripts/test/metakitBudgets.test.ts', 27, 1579],
+    ['scripts/test/publishedBuild.test.ts', 26, 1718],
+    ['packages/metakit/test/pairs-conformance.test.ts', 25, 1920],
     ['packages/guard/test/torture-rules.test.ts', 9, 1974],
     ['packages/remote-drizzle/test/columnUse.test.ts', 17, 1349],
     ['packages/metakit/test/kept-laws.test.ts', 8, 568],
