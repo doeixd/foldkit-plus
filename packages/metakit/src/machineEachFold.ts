@@ -46,6 +46,8 @@ import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import { destinationOf } from './transitionEmit.js'
 import type * as Transition from './transitionShape.js'
+import type { EmitDestination } from './transitionDestination.js'
+import { placeEmit } from './placeEmit.js'
 import { Refused, Why } from './transitionStep.js'
 import { beforeOf } from './absenceWrite.js'
 import { fieldBefore } from './placeBefore.js'
@@ -65,7 +67,7 @@ import { type CompiledHold, patchPlanOf } from './writeHoldsOf.js'
 interface EachEmitSpec {
   readonly hasWhen: boolean
   readonly fieldCount: number
-  readonly place: ((value: unknown) => unknown) | undefined
+  readonly destination: EmitDestination | undefined
 }
 
 /** Packed-node layout carried by `eachPatchFold` (the nodes themselves live in `rows.value` so `Node.mapRows` rewrites them). */
@@ -368,8 +370,8 @@ const firstEmitRefusal = (
       cursor += emit.fieldCount
       continue
     }
-    if (emit.place !== undefined) {
-      const placed = emit.place(run(packed[cursor++]!, rowEnv, 'term'))
+    if (emit.destination !== undefined) {
+      const placed = placeEmit(emit.destination, run(packed[cursor++]!, rowEnv, 'term'))
       if (Node.isRefusal(placed)) return placed
       continue
     }
@@ -438,11 +440,11 @@ export const packEachPatch = (
       const destination = destinationOf(entry)
       if (destination !== undefined) {
         packedNodes.push(toElement(destination.record))
-        emitSpecs.push({ hasWhen, fieldCount: 1, place: destination.place })
+        emitSpecs.push({ hasWhen, fieldCount: 1, destination })
         continue
       }
       for (const [, fieldNode] of entry.fields) packedNodes.push(toElement(fieldNode))
-      emitSpecs.push({ hasWhen, fieldCount: entry.fields.length, place: undefined })
+      emitSpecs.push({ hasWhen, fieldCount: entry.fields.length, destination })
     }
   }
   // Trailing check paths sit after `orderedWrites` and `emits`: walkers read them via `rows.value`, while `patchElement` stops at `emits`.

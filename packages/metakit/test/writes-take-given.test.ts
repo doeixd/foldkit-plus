@@ -23,7 +23,7 @@ const holders: Readonly<Record<string, { readonly from: string; readonly opens?:
   'loweredStep.ts': { from: 'a write of a page (compileLower.ts)' },
   'writeHolds.ts': { from: 'the plan of a place, and the plans inside it' },
   'transitionStep.ts': { from: 'evaluateWith, to holdWrite' },
-  'transitionDestination.ts': { from: 'the emitted record evaluated as a term, to holdWrite' },
+  'placeEmit.ts': { from: 'the record evaluated as a term, to holdWrite' },
   'machineEachFold.ts': { from: 'the evaluator the step runs by, to holdWrite' },
   'keptReceive.ts': { from: 'evaluateWith (storedRowOf), to holdWrite' },
   'migrationStore.ts': {

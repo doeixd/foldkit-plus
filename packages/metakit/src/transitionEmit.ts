@@ -11,7 +11,7 @@ export const destinationOf = (entry: EmitSpec): EmitDestination | undefined =>
 
 /** Only the declaring contract and the seal of an authenticated destination can bind one. */
 export const bindDestination = (
-  parts: Pick<EmitDestination, 'schema' | 'hold' | 'check' | 'place' | 'recordFor'>,
+  parts: Pick<EmitDestination, 'schema' | 'hold' | 'check' | 'test' | 'recordFor'>,
   entry: EmitSpec,
 ): EmitDestination => made('emit-destination', { ...parts, record: parts.recordFor(entry) })
 

@@ -30,6 +30,7 @@ import type { ProveOptions } from '../prove.js'
 import { rebuilt } from '../schemaRebuild.js'
 import * as Transition from '../transition.js'
 import { emitFieldProblem, type EmitSchemaEntry } from '../transitionContract.js'
+import { placeEmit } from '../placeEmit.js'
 import { destinationOf } from '../transitionEmit.js'
 import { emitRecord } from '../transitionDestination.js'
 import * as Verdict from '../verdict.js'
@@ -234,7 +235,7 @@ export const verifyEmits = <State, Input, Supplied>(
         goal = lit(false)
         if (emitSpec.fields.every(([, node]) => Node.$is('Lit')(node))) {
           const raw = evaluateWith(undefined)(actual.record, {}, 'term')
-          const placed = Node.isRefusal(raw) ? raw : actual.place(raw)
+          const placed = placeEmit(actual, raw)
           goal = lit(
             !Node.isRefusal(placed) && Result.isSuccess(declaredCheck(declaredSchema)(placed)),
           )

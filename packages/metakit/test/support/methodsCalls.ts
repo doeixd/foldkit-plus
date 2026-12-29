@@ -112,7 +112,15 @@ const add = Transition.make({
 })
 const sent = () => ({ _tag: 'Sent', arm: 'Set', input: input(), supplied: {} }) as const
 
+const destination = contract.emits(Schema.TaggedStruct('Seen', { row: Row })).implement({
+  apply: () => [],
+  emits: ({ state }) => [Transition.emit('Seen', { row: state.row })],
+}).emits[0]!.destination!
+const checkEmit: Call = lie => destination.test(undefined, lie({ _tag: 'Seen', row: row() }))
+
 export const calls: Readonly<Record<string, Call>> = {
+  'Destination.test': checkEmit,
+  'EmitDestination.test': checkEmit,
   'EnvReads.compare': lie => {
     const value = lie(row())
     const walk = reads(value)

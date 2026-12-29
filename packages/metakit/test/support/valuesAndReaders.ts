@@ -893,6 +893,7 @@ export const roles = {
   'transitionExplain.ts': 'reader',
   'transitionLift.ts': 'value',
   'transitionElement.ts': 'value',
+  'placeEmit.ts': 'value',
   'transitionDestination.ts': 'value',
   'transitionEmit.ts': 'value',
   'transitionEmitTypes.ts': 'value',

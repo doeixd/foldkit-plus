@@ -821,6 +821,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '67',
         hash: 'b36932c9bcb692a02b8cd1bb808feadbafccf19150a757d8402629144b92a2fa',
       },
+      {
+        version: '67',
+        hash: 'bf966df3bc6f0de2391bf610cb017003f217c22ecb9fbea143042829bbafeae9',
+        unchanged:
+          'Placement now consumes the evaluated record inside placeEmit. The same fresh hold and whole check run in the same order. Neither executable inputs nor wire records change.',
+      },
     ],
   },
   {
@@ -2380,6 +2386,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+prove@37 1',
         hash: '8a7a8fada27ff5d72188f2faf0fd3452a3cbf2ae2d04a1f70f5f77e2248d86e0',
+      },
+      {
+        version: '+prove@37 1',
+        hash: 'b6ec0c374bb0cb0624f094afcb378b7f84719e908ff5797f698ad2816555ef6b',
+        unchanged:
+          'Placement now consumes the evaluated record inside placeEmit. The same fresh hold and whole check run in the same order. Neither executable inputs nor wire records change.',
       },
     ],
   },
@@ -5878,6 +5890,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'These checks still describe state writes only. An emitted record uses a fresh place and its own whole-record check.',
       },
+      {
+        version: '3',
+        hash: 'b2d15623692b90adf0a0caec92520f33e01c5293b6c53494fa71724c8cf7e1cb',
+        unchanged:
+          'Placement now consumes the evaluated record inside placeEmit. The same fresh hold and whole check run in the same order. Neither executable inputs nor wire records change.',
+      },
     ],
   },
   {
@@ -6343,6 +6361,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A declared record uses the existing record codec with its destination Schema. Its transition identity moves to 8. The same history envelope still carries ordinary records and records stored under the legacy spelling.',
       },
+      {
+        version: 'metakit-history@3 metakit/history@1 1',
+        hash: '2dd222f61ca0456ddd29476a25cbb6161e31e87dc004ec5e75bb732f2216451a',
+        unchanged:
+          'Placement now consumes the evaluated record inside placeEmit. The same fresh hold and whole check run in the same order. Neither executable inputs nor wire records change.',
+      },
     ],
   },
   {
@@ -6482,6 +6506,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '8d21b650415d649aa232272314856c42b30fa0ff4cb6b5790f5612b69ad31db0',
         unchanged:
           'The envelope and stored entries are unchanged. The machine pin includes the new transition identity. Replay compares declared records in their stored form instead of treating them as legacy logical records.',
+      },
+      {
+        version: "'metakit-journal@4' metakit-journal@4 1",
+        hash: 'e843e22943c42b10668895b11106386d3b4ae4a8932a62d8bd2cac67e7698a04',
+        unchanged:
+          'Placement now consumes the evaluated record inside placeEmit. The same fresh hold and whole check run in the same order. Neither executable inputs nor wire records change.',
       },
     ],
   },
@@ -6818,6 +6848,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '8 2',
         hash: '07b14313abef1267c5977a76d02aedb83e68bbc1029d57847ade832b8c05ddd5',
+      },
+      {
+        version: '8 2',
+        hash: 'de6cde831b32829f38a6762c956c9a7a81f4536cc00ef3d0d914f873ed480d6a',
+        unchanged:
+          'Placement now consumes the evaluated record inside placeEmit. The same fresh hold and whole check run in the same order. Neither executable inputs nor wire records change.',
       },
     ],
   },

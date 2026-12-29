@@ -61,7 +61,7 @@ export default [
   probe(
     'a Machine.each write refusal hides the emit check',
     'machineEachFold',
-    "emit.place(run(packed[cursor++]!, rowEnv, 'term'))",
+    "placeEmit(emit.destination, run(packed[cursor++]!, rowEnv, 'term'))",
     "run(packed[cursor++]!, rowEnv, 'term')",
   ),
   probe(
