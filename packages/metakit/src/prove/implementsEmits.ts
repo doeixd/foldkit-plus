@@ -9,14 +9,20 @@
  */
 import { Effect, Option, Result, type SchemaAST } from 'effect'
 import type { Slice } from '../abstract/check.js'
-import { isDistinctSetExpr, outside, type Write, heldRead } from '../abstract/readers.js'
+import {
+  declaredCheck,
+  isDistinctSetExpr,
+  outside,
+  type Write,
+  heldRead,
+} from '../abstract/readers.js'
 import * as Node from '../node.js'
 import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
 import { countOp } from '../ops/arrOps.js'
 import { andOp, notOp, orOp } from '../ops/bool.js'
 import { isOp } from '../ops/eq.js'
 import { lteOp } from '../ops/ord.js'
-import { makeOp } from '../ops/rec.js'
+import { evaluateWith } from '../ops/eval.js'
 import { explain, LowerUnsupportedError } from '../passes/error.js'
 import * as Front from '../passes/front.js'
 import * as Path from '../path.js'
@@ -24,7 +30,8 @@ import type { ProveOptions } from '../prove.js'
 import { rebuilt } from '../schemaRebuild.js'
 import * as Transition from '../transition.js'
 import { emitFieldProblem, type EmitSchemaEntry } from '../transitionContract.js'
-import type { EmitSpec } from '../transitionShape.js'
+import { destinationOf } from '../transitionEmit.js'
+import { emitRecord } from '../transitionDestination.js'
 import * as Verdict from '../verdict.js'
 import { frontPipelines, fronted } from './frontPipelines.js'
 import { readName } from './lower.js'
@@ -43,14 +50,6 @@ const recordOf = (u: unknown): Option.Option<Readonly<Record<string, unknown>>> 
   typeof u === 'object' && u !== null
     ? Option.some(u as Readonly<Record<string, unknown>>)
     : Option.none()
-
-const buildEmitRecordNode = (emitSpec: EmitSpec): Node.Node => {
-  const allEntries: ReadonlyArray<readonly [string, Node.Node]> = [
-    ['_tag', lit(emitSpec.tag)],
-    ...emitSpec.fields,
-  ]
-  return call(makeOp, lit(allEntries.map(([name]) => name)), ...allEntries.map(([, node]) => node))
-}
 
 const buildKeysDistinct = (writes: ReadonlyArray<Write>, shape: Shape): ReadonlyArray<Node.Node> =>
   writes.flatMap(({ target, value }) => {
@@ -145,7 +144,9 @@ export const verifyEmits = <State, Input, Supplied>(
     } = ctx
     if (transition.emits.length === 0) return Option.none()
 
-    const declaredByTag = new Map(declared.map(e => [e.tag, rebuilt(e.schema)] as const))
+    const declaredByTag = new Map(
+      declared.map(e => [e.tag, { ast: e.schema.ast, schema: rebuilt(e.schema) }] as const),
+    )
     const declaredTags = new Set(declaredByTag.keys())
 
     // cast: Compile.Front.transition preserves the transition's type parameters
@@ -190,9 +191,9 @@ export const verifyEmits = <State, Input, Supplied>(
       const emitGiven = Option.isSome(emitSpec.when)
         ? [...stepGiven, emitSpec.when.value]
         : stepGiven
-      const declaredSchema = declaredByTag.get(emitSpec.tag)
+      const target = declaredByTag.get(emitSpec.tag)
 
-      if (declaredSchema === undefined) {
+      if (target === undefined) {
         const { verdict } = yield* refute(
           contractSlices,
           emitGiven,
@@ -224,18 +225,31 @@ export const verifyEmits = <State, Input, Supplied>(
         continue
       }
 
+      const declaredSchema = target.schema
+      const actual = destinationOf(emitSpec)
       let goal: Node.Node
-      if (Option.isSome(emitFieldProblem(emitSpec, declaredSchema.ast))) {
+      if (actual !== undefined && actual.schema.ast !== target.ast) {
+        // Another contract can give the same term a different storage form. For dynamic
+        // fields seek a counterexample only: a candidate must survive replay below.
+        goal = lit(false)
+        if (emitSpec.fields.every(([, node]) => Node.$is('Lit')(node))) {
+          const raw = evaluateWith(undefined)(actual.record, {}, 'term')
+          const placed = Node.isRefusal(raw) ? raw : actual.place(raw)
+          goal = lit(
+            !Node.isRefusal(placed) && Result.isSuccess(declaredCheck(declaredSchema)(placed)),
+          )
+        }
+      } else if (Option.isSome(emitFieldProblem(emitSpec, declaredSchema.ast))) {
         goal = lit(false)
       } else {
         try {
           goal = recordFits(
             declaredSchema.ast,
             [],
-            buildEmitRecordNode(emitSpec),
+            actual?.record ?? emitRecord(emitSpec),
             shape,
             ['state'],
-            false,
+            actual !== undefined,
           )
         } catch (error) {
           if (!(error instanceof LowerUnsupportedError)) throw error

@@ -4,6 +4,14 @@
  * Pure value module (Rule 26).
  */
 import { Option, Pipeable, Schema, SchemaAST } from 'effect'
+import type {
+  AdmittedEmit,
+  CheckedEmits,
+  ContractRoots,
+  EmitPaths,
+  TaggedEmitSchema,
+} from './transitionEmitTypes.js'
+import { emitDestination } from './transitionDestination.js'
 import { signaturesOf } from './indexSignatures.js'
 import { propertyOf, unwrapSuspend } from './schemaAdmits.js'
 import { absenceOf } from './absence.js'
@@ -12,12 +20,11 @@ import * as Node from './node.js'
 import { andOp } from './ops/bool.js'
 import { toNode, wrap, type ExprInput } from './ops/core.js'
 import * as Path from './path.js'
-import type { Expr as ExprType, PathAccessor } from './path.js'
+import type { Expr as ExprType } from './path.js'
 import { ownSchema } from './schemaOwn.js'
 import { assemble } from './transitionReassemble.js'
 import { transitionSchemas, checkedEmits, checkedWrites, closed } from './transitionEntries.js'
 import type {
-  Emitted,
   EmitOfEntries,
   EmitSpec,
   NoSupplied,
@@ -32,45 +39,11 @@ import type {
 import { unwalkable } from './wholeCheckWalkable.js'
 import { compileHoldPlan } from './writeHoldsOf.js'
 
-/** A Schema whose decoded value is a tagged record `{ readonly _tag: string }`. */
-export type TaggedEmitSchema = Schema.Top & {
-  readonly Type: { readonly _tag: string }
-}
-
 /** Emit Schema entry extracted and validated at contract definition time. */
 export interface EmitSchemaEntry {
   readonly tag: string
   readonly schema: Schema.Top
 }
-
-// Object.entries gives a numeric field name its string spelling.
-type FieldNames<T> = `${keyof T & (string | number)}`
-
-// Structural assignability accepts extra fields, even ones belonging to a different tag.
-type ExtraFields<Entry, Emit> =
-  Entry extends Emitted<never, infer Event, infer Fields>
-    ? Event extends { readonly _tag: infer Tag }
-      ? Exclude<
-          FieldNames<Fields> | FieldNames<Event>,
-          FieldNames<Extract<Emit, { readonly _tag: Tag }>>
-        >
-      : never
-    : never
-
-type CheckedEmits<
-  Entries extends ReadonlyArray<unknown>,
-  Emit,
-  Declared extends boolean,
-> = Entries &
-  (Declared extends true
-    ? {
-        readonly [I in keyof Entries]: {
-          readonly [
-            K in ExtraFields<Entries[I], Emit> as `Transition.emit: undeclared field "${K}"`
-          ]: never
-        }
-      }
-    : unknown)
 
 /**
  * A body-less transition contract: Schemas, `requires`, declared `emits`,
@@ -84,6 +57,8 @@ export interface TransitionContract<
   Supplied = NoSupplied,
   InputServices = unknown,
   EmitDeclared extends boolean = false,
+  Roots extends ContractRoots | undefined = undefined,
+  Dest extends TaggedEmitSchema | undefined = undefined,
 >
   extends Pipeable.Pipeable {
   readonly _tag: 'TransitionContract'
@@ -106,7 +81,7 @@ export interface TransitionContract<
     buildRequires: (
       env: TransitionPaths<State, Input, Supplied>,
     ) => ExprInput<TransitionEnv<State, Input, Supplied>, boolean | null>,
-  ) => TransitionContract<State, Input, Emit, Supplied, InputServices, EmitDeclared>
+  ) => TransitionContract<State, Input, Emit, Supplied, InputServices, EmitDeclared, Roots, Dest>
 
   /**
    * Declare allowed emitted record Schemas (`Schema.TaggedStruct`).
@@ -121,7 +96,9 @@ export interface TransitionContract<
     Schemas extends readonly [] ? never : Schemas[number]['Type'],
     Supplied,
     InputServices,
-    true
+    true,
+    Roots,
+    Schemas[number]
   >
 
   /** Add a relational postcondition (`ensures` clause over `{ state, input, supplied, next }`). Stackable. */
@@ -129,17 +106,21 @@ export interface TransitionContract<
     buildEnsures: (
       env: TransitionPostPaths<State, Input, Supplied>,
     ) => ExprInput<TransitionPostEnv<State, Input, Supplied>, boolean | null>,
-  ) => TransitionContract<State, Input, Emit, Supplied, InputServices, EmitDeclared>
+  ) => TransitionContract<State, Input, Emit, Supplied, InputServices, EmitDeclared, Roots, Dest>
 
   /** Attach one or more authored histories to this contract. Stackable. */
   readonly withHistory: (
     ...histories: ReadonlyArray<ContractHistory<State, Input, Emit, Supplied>>
-  ) => TransitionContract<State, Input, Emit, Supplied, InputServices, EmitDeclared>
+  ) => TransitionContract<State, Input, Emit, Supplied, InputServices, EmitDeclared, Roots, Dest>
 
   /** Supply writes (and optional `when` / `emits`), returning an ordinary `Transition`. */
   readonly implement: <
     const Entries extends ReadonlyArray<
-      Emitted<TransitionEnv<State, Input, Supplied>, EmitDeclared extends true ? Emit : unknown>
+      AdmittedEmit<
+        TransitionEnv<State, Input, Supplied>,
+        EmitDeclared extends true ? Emit : unknown,
+        Dest
+      >
     > = readonly [],
   >(config: {
     readonly when?: (
@@ -149,7 +130,9 @@ export interface TransitionContract<
       env: TransitionPaths<State, Input, Supplied>,
     ) => ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>>
     readonly emits?: (
-      env: TransitionPaths<State, Input, Supplied>,
+      env: EmitDeclared extends true
+        ? EmitPaths<State, Input, Supplied, Roots>
+        : TransitionPaths<State, Input, Supplied>,
     ) => CheckedEmits<Entries, Emit, EmitDeclared>
   }) => Transition<
     State,
@@ -233,20 +216,18 @@ export const emitFieldProblem = (
   return Option.none()
 }
 
-const validateEmitsAgainstDeclared = (
+const declaredEmits = (
   emits: ReadonlyArray<EmitSpec>,
   declared: ReadonlyArray<EmitSchemaEntry>,
-): void => {
+): ReadonlyArray<EmitSpec> => {
   const byTag = new Map(declared.map(entry => [entry.tag, entry.schema] as const))
-  for (const entry of emits) {
+  return emits.map(entry => {
     const schema = byTag.get(entry.tag)
     if (schema === undefined) {
       throw new Error(`[metakit] Transition.contract.implement: undeclared emit tag "${entry.tag}"`)
     }
-    const problem = emitFieldProblem(entry, schema.ast)
-    if (Option.isSome(problem))
-      throw new Error(`[metakit] Transition.contract.implement: ${problem.value}`)
-  }
+    return { ...entry, destination: emitDestination(entry, schema, emitFieldProblem) }
+  })
 }
 
 const conjoinNodes = (nodes: ReadonlyArray<Node.Node>): Node.Node => {
@@ -258,21 +239,18 @@ const conjoinNodes = (nodes: ReadonlyArray<Node.Node>): Node.Node => {
   return acc
 }
 
-const envPathsOf = <State, Input, Supplied>(
+const envPathsOf = <State, Input, Supplied, Roots extends ContractRoots | undefined = undefined>(
   stateSchema: Schema.Top,
   inputSchema: Schema.Top,
   suppliedSchema: Schema.Top,
-): TransitionPaths<State, Input, Supplied> => {
+) => {
   type Env = TransitionEnv<State, Input, Supplied>
+  // cast: the path proxy reads these exact Schemas and only state is writable.
   return {
-    state: Path.accessor<Env, State>(['state'], Option.some(stateSchema.ast)) as PathAccessor<
-      Env,
-      State,
-      true
-    >,
-    input: Path.accessor(['input'], Option.some(inputSchema.ast)),
-    supplied: Path.accessor(['supplied'], Option.some(suppliedSchema.ast)),
-  }
+    state: Path.accessor<Env, State>(['state'], Option.some(stateSchema.ast)),
+    input: Path.accessor<Env, Input>(['input'], Option.some(inputSchema.ast)),
+    supplied: Path.accessor<Env, Supplied>(['supplied'], Option.some(suppliedSchema.ast)),
+  } as TransitionPaths<State, Input, Supplied> & EmitPaths<State, Input, Supplied, Roots>
 }
 
 const postPathsOf = <State, Input, Supplied>(
@@ -336,12 +314,30 @@ interface ContractParts<State, Input, Emit, Supplied, InputServices> {
   readonly histories: ReadonlyArray<ContractHistory<State, Input, Emit, Supplied>>
 }
 
-const makeContract = <State, Input, Emit, Supplied, InputServices, EmitDeclared extends boolean>(
+const makeContract = <
+  State,
+  Input,
+  Emit,
+  Supplied,
+  InputServices,
+  EmitDeclared extends boolean,
+  Roots extends ContractRoots | undefined,
+  Dest extends TaggedEmitSchema | undefined,
+>(
   parts: ContractParts<State, Input, Emit, Supplied, InputServices>,
-): TransitionContract<State, Input, Emit, Supplied, InputServices, EmitDeclared> => {
+): TransitionContract<State, Input, Emit, Supplied, InputServices, EmitDeclared, Roots, Dest> => {
   type Env = TransitionEnv<State, Input, Supplied>
   type PostEnv = TransitionPostEnv<State, Input, Supplied>
-  type Self = TransitionContract<State, Input, Emit, Supplied, InputServices, EmitDeclared>
+  type Self = TransitionContract<
+    State,
+    Input,
+    Emit,
+    Supplied,
+    InputServices,
+    EmitDeclared,
+    Roots,
+    Dest
+  >
   const {
     stateSchema,
     inputSchema,
@@ -352,7 +348,7 @@ const makeContract = <State, Input, Emit, Supplied, InputServices, EmitDeclared 
     histories,
   } = parts
 
-  const self = Object.create(transitionContractProto) as Self
+  const self = Object.create(transitionContractProto) as Pipeable.Pipeable
 
   return Object.freeze(
     Object.assign(self, {
@@ -402,7 +398,16 @@ const makeContract = <State, Input, Emit, Supplied, InputServices, EmitDeclared 
           entries.push(entry)
         }
         type NextEmit = Schemas extends readonly [] ? never : Schemas[number]['Type']
-        return makeContract<State, Input, NextEmit, Supplied, InputServices, true>({
+        return makeContract<
+          State,
+          Input,
+          NextEmit,
+          Supplied,
+          InputServices,
+          true,
+          Roots,
+          Schemas[number]
+        >({
           stateSchema,
           inputSchema,
           suppliedSchema,
@@ -434,32 +439,22 @@ const makeContract = <State, Input, Emit, Supplied, InputServices, EmitDeclared 
           histories: Object.freeze([...histories, ...added]),
         }),
 
-      implement: <
-        const Entries extends ReadonlyArray<
-          Emitted<Env, EmitDeclared extends true ? Emit : unknown>
-        > = readonly [],
-      >(config: {
-        readonly when?: (
-          env: TransitionPaths<State, Input, Supplied>,
-        ) => ExprInput<Env, boolean | null>
-        readonly apply: (
-          env: TransitionPaths<State, Input, Supplied>,
-        ) => ReadonlyArray<WriteEquation<State, Input, unknown, Supplied>>
-        readonly emits?: (
-          env: TransitionPaths<State, Input, Supplied>,
-        ) => CheckedEmits<Entries, Emit, EmitDeclared>
-      }) => {
-        const env = envPathsOf<State, Input, Supplied>(stateSchema, inputSchema, suppliedSchema)
+      implement: config => {
+        const env = envPathsOf<State, Input, Supplied, Roots>(
+          stateSchema,
+          inputSchema,
+          suppliedSchema,
+        )
         const { when: guard, apply, emits: records } = config
         const when =
           guard === undefined
             ? wrap<Env, boolean | null>(conjoinNodes(requiresClauses.map(clause => clause.node)))
             : wrap<Env, boolean | null>(closed(toNode(guard(env)), 'its guard'))
         const writes = checkedWrites(apply(env))
-        const emits = checkedEmits(records?.(env) ?? [])
-        if (Option.isSome(emitSchemas)) {
-          validateEmitsAgainstDeclared(emits, emitSchemas.value)
-        }
+        const entries = checkedEmits(records?.(env) ?? [])
+        const emits = Option.isSome(emitSchemas)
+          ? declaredEmits(entries, emitSchemas.value)
+          : entries
         const ensures =
           ensuresClauses.length === 0
             ? Option.none<ExprType<PostEnv, boolean | null>>()
@@ -468,13 +463,7 @@ const makeContract = <State, Input, Emit, Supplied, InputServices, EmitDeclared 
                   conjoinNodes(ensuresClauses.map(clause => clause.node)),
                 ),
               )
-        return assemble<
-          State,
-          Input,
-          EmitDeclared extends true ? Emit : EmitOfEntries<Entries>,
-          Supplied,
-          InputServices
-        >({
+        return assemble({
           carried: [],
           stateSchema: Option.some(stateSchema),
           inputSchema: Option.some(inputSchema),
@@ -485,7 +474,7 @@ const makeContract = <State, Input, Emit, Supplied, InputServices, EmitDeclared 
           ensures,
         })
       },
-    }),
+    } satisfies Omit<Self, 'pipe'>),
   )
 }
 
@@ -504,7 +493,8 @@ export const contract = <
   never,
   Path.EnvOf<Sup>,
   I['DecodingServices'] | I['EncodingServices'],
-  false
+  false,
+  readonly [S, I, Schema.Struct<Sup>]
 > => {
   const { state, input, supplied } = transitionSchemas<S, I, Sup>(config)
   declineUnwalkable('state', state)
@@ -525,5 +515,13 @@ export const contract = <
 /** Whether `u` is a body-less `TransitionContract` built by `Transition.contract`. */
 export const isContract = (
   u: unknown,
-): u is TransitionContract<unknown, unknown, unknown, unknown, unknown, boolean> =>
-  typeof u === 'object' && u !== null && Object.getPrototypeOf(u) === transitionContractProto
+): u is TransitionContract<
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+  unknown,
+  boolean,
+  ContractRoots | undefined,
+  TaggedEmitSchema | undefined
+> => typeof u === 'object' && u !== null && Object.getPrototypeOf(u) === transitionContractProto

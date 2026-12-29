@@ -42,8 +42,9 @@ const makers: Readonly<Record<string, Maker>> = {
   'ops/recMake.ts': { leavesOut: 'the operator itself' },
   'ops/table.ts': { leavesOut: 'lists the operator' },
   'ops/writtenBeside.ts': { leavesOut: 'names it', drawn: [table, 'const literalWays'] },
-  'prove/implementsEmits.ts': {
-    leavesOut: 'a goal of the prover, of the fields an emit gives: no place holds it',
+  'transitionDestination.ts': {
+    leavesOut: 'only given fields belong to the fresh record, including when proof reads it',
+    drawn: ['declared-emits-presence.test.ts', 'distinguishes omission from explicit null'],
   },
   'replaceReads.ts': { leavesOut: 'keeps the names the record it rewrites left out' },
   'transitionLists.ts': { leavesOut: 'names it', drawn: [table, 'Transition.append('] },

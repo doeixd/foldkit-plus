@@ -7,6 +7,7 @@ import type { Effect } from 'effect'
 import { make as makeMachine } from './machineMake.js'
 import type { Machine } from './machineTypes.js'
 import type { TransitionContract } from './transitionContract.js'
+import type { ContractRoots, TaggedEmitSchema } from './transitionEmitTypes.js'
 import type { Transition } from './transitionShape.js'
 import { runner as referenceRunner } from './historyRunner.js'
 import type { AuthoredFor, ContractHistory } from './historySignature.js'
@@ -26,8 +27,10 @@ export const verifyContract = <
   Supplied,
   T extends Transition<State, Input, any, Supplied, any>,
   R = never,
+  Roots extends ContractRoots | undefined = undefined,
+  Dest extends TaggedEmitSchema | undefined = undefined,
 >(
-  contract: TransitionContract<State, Input, Emit, Supplied, any, boolean>,
+  contract: TransitionContract<State, Input, Emit, Supplied, any, boolean, Roots, Dest>,
   transition: T,
   history: ContractHistory<State, Input, Emit, Supplied>,
   options: { readonly budget?: VerifyBudget; readonly runner?: Runner<R> } = {},

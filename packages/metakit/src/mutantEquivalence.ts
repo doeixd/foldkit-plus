@@ -21,6 +21,7 @@ import {
 import { absenceOf } from './absence.js'
 import type * as Expr from './expr.js'
 import { equalWhyWire, whyToWire } from './historyWire.js'
+import { emitCanonicalKey, placed, samePlacedEmits } from './mutantEmit.js'
 import * as Node from './node.js'
 import { andOp, notOp, orOp } from './ops/bool.js'
 import { evalNode } from './ops/eval.js'
@@ -41,7 +42,6 @@ import {
   type Proof,
 } from './prove/readers.js'
 import * as Transition from './transition.js'
-import type { EmitSpec } from './transitionShape.js'
 import * as Verdict from './verdict.js'
 import {
   differingWritesOptionProblem,
@@ -164,13 +164,6 @@ export const proveExprEquivalent = <S extends Schema.Top, A>(
       ({ verdict }) => requireUnconditional(verdict),
     )
   })
-
-const emitCanonicalKey = (emit: EmitSpec): string =>
-  JSON.stringify([
-    emit.tag,
-    Option.match(emit.when, { onNone: () => null, onSome: Node.termKey }),
-    emit.fields.map(([k, v]) => [k, Node.termKey(v)]),
-  ])
 
 /** Prove that `original` and `mutant` transitions are semantically equivalent on all Schema-admitted inputs. */
 export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
@@ -366,7 +359,11 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
           stepGoals.push(...fieldDefs)
         }
       }
-      if (fidelity === 'full') {
+      if (fidelity === 'state-only') {
+        if (!samePlacedEmits(t1.emits, t2.emits)) {
+          return unknown('declared emits may differ in admission')
+        }
+      } else {
         const e1Keys = t1.emits.map(emitCanonicalKey)
         const e2Keys = t2.emits.map(emitCanonicalKey)
         const emitsIdentical =
@@ -396,6 +393,8 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
               if (e1Keys[i] === e2Keys[i]) continue
               const a = t1.emits[i]!
               const b = t2.emits[i]!
+              // Equal logical values may place differently, including a key left out.
+              if (placed(a) || placed(b)) return unknown('declared emit placement differs')
               if (a.tag !== b.tag || a.fields.length !== b.fields.length) {
                 return unknown('emit structure differs')
               }

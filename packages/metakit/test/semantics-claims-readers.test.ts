@@ -685,9 +685,9 @@ describe('§3 portable artifact versioning policy', () => {
   const Env = { n: Schema.Int }
   const term = Expr.in(Env, ({ n }) => Num.add(n, 1))
 
-  it('CODEC_VERSION is 6, and every encoded artifact carries codecVersion: 6', async () => {
-    expect(Artifact.CODEC_VERSION).toBe(6)
-    expect((await Effect.runPromise(Artifact.encodeExpr(term))).codecVersion).toBe(6)
+  it('CODEC_VERSION is 7, and every encoded artifact carries codecVersion: 7', async () => {
+    expect(Artifact.CODEC_VERSION).toBe(7)
+    expect((await Effect.runPromise(Artifact.encodeExpr(term))).codecVersion).toBe(7)
   })
 
   it('an artifact is its node table: each distinct node once, every node after its children, the root last', async () => {
@@ -725,7 +725,7 @@ describe('§3 portable artifact versioning policy', () => {
     expect(error).toMatchObject({
       phase: 'version',
       detail:
-        'unsupported codecVersion 1; expected 6: write the definition, or the history that holds it, again with this version of MetaKit',
+        'unsupported codecVersion 1; expected 7: write the definition, or the history that holds it, again with this version of MetaKit',
     })
   })
 

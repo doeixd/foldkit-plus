@@ -119,7 +119,7 @@ export default [
     edits: [
       {
         file: emitsFile,
-        find: "goal = recordFits(\n            declaredSchema.ast,\n            [],\n            buildEmitRecordNode(emitSpec),\n            shape,\n            ['state'],\n            false,\n          )",
+        find: "goal = recordFits(\n            declaredSchema.ast,\n            [],\n            actual?.record ?? emitRecord(emitSpec),\n            shape,\n            ['state'],\n            actual !== undefined,\n          )",
         replace: 'goal = lit(true)',
       },
     ],

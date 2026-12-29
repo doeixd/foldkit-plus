@@ -73,22 +73,13 @@ for (const [name, verify] of Object.entries({ history, journal })) {
       it('agrees when replayed unchanged', async () => {
         expect(await verify(writer, writer)).toMatchObject({ _tag: 'Agreed', compared: 1 })
       })
-      it('compares the changed record or reports the known spelling gap', () => {
-        if (writer === omitted && run._tag === 'SpelledOtherwise') {
-          expect(run.entry).toBe(0)
-          return
-        }
+      it('distinguishes omission from a present null in either direction', () => {
         expect(run).toMatchObject({
           _tag: 'Differs',
           entry: 0,
           fields: [{ _tag: 'Emitted', index: 0 }],
         })
       })
-      if (writer === omitted) {
-        it.fails('distinguishes omission from a present null (#985)', () => {
-          expect(run._tag).toBe('Differs')
-        })
-      }
     })
   }
 }

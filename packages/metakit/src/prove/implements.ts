@@ -23,6 +23,7 @@ import { rebuilt } from '../schemaRebuild.js'
 import { areSame } from '../schemaSame.js'
 import * as Transition from '../transition.js'
 import type { TransitionContract } from '../transitionContract.js'
+import type { ContractRoots, TaggedEmitSchema } from '../transitionEmitTypes.js'
 import { owedBeyond, owedReason } from '../transitionOwed.js'
 import { withProofView } from '../transitionPreserve.js'
 import type { TransitionEnv, TransitionPostEnv } from '../transitionShape.js'
@@ -97,8 +98,16 @@ const prefixWitness = (
  * a shared `timeoutMs` budget: Schema compatibility, guard refinement, state
  * invariant + `contract.ensures`, and emit contract compatibility.
  */
-export const proveImplements = <State, Input, Emit, Supplied, EmitDeclared extends boolean>(
-  contract: TransitionContract<State, Input, Emit, Supplied, any, EmitDeclared>,
+export const proveImplements = <
+  State,
+  Input,
+  Emit,
+  Supplied,
+  EmitDeclared extends boolean,
+  Roots extends ContractRoots | undefined,
+  Dest extends TaggedEmitSchema | undefined,
+>(
+  contract: TransitionContract<State, Input, Emit, Supplied, any, EmitDeclared, Roots, Dest>,
   transition: Transition.Transition<
     State,
     Input,

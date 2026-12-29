@@ -15,6 +15,7 @@
 import { Option } from 'effect'
 import { copiedUnder } from './acceptedBy.js'
 import { admits } from './compileCheck.js'
+import { lowerEmit } from './compileEmit.js'
 import type { Into } from './compileGiven.js'
 import * as J from './compileJs.js'
 import {
@@ -242,18 +243,9 @@ const lowerStep = (
       ),
     ),
   )
-  const emits = transition.emits.map(entry => {
-    const at = scope(`the emitted ${entry.tag}`)
-    const record = J.record([
-      ['_tag', J.value(entry.tag)],
-      ...entry.fields.map(([field, node]) => [field, lower(at, node)] as const),
-    ])
-    const push = J.run(J.invoke(use(unit, 'push'), [J.name('emitted'), record]))
-    return Option.match(entry.when, {
-      onNone: () => push,
-      onSome: when => J.when(J.binary('===', lower(at, when), J.value(true)), [push]),
-    })
-  })
+  const emits = transition.emits.flatMap(entry =>
+    lowerEmit(scope(`the emitted ${entry.tag}`), entry),
+  )
   const writes = transition.writes.flatMap((write, index) => {
     const target = hoist(unit, 'w', J.value(write.target))
     const value = J.name(`v${index}`)

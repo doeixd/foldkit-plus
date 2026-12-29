@@ -58,6 +58,7 @@ const again: {
   policy: 'a rewrite policy',
   reduction: 'a kept reduction',
   admission: 'an admission',
+  'emit-destination': 'an emit destination',
   'admission-value': 'an admitted value',
   stage: 'a stage of a step',
   ref: 'a reference',

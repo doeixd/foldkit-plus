@@ -27,9 +27,8 @@ export default [
     edits: [
       {
         file: bundle,
-        find: '    const recordedRefusals = recordedAdmissionRefusals(transition)\n    if (recordedRefusals.length > 0) {',
-        replace:
-          '    const recordedRefusals: ReadonlyArray<Refusal> = []\n    if (recordedRefusals.length > 0) {',
+        find: 'const recordedRefusals = recordedAdmissionRefusals(transition)',
+        replace: 'const recordedRefusals: ReadonlyArray<Refusal> = []',
       },
     ],
     tests,

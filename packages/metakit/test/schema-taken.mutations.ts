@@ -109,14 +109,14 @@ export default [
   each(
     'assemble asks what is emitted for its own map',
     'transitionAssemble',
-    'const emits = Array.from(parts.emits, ({ tag, fields, when }) => ({',
-    'const emits = parts.emits.map(({ tag, fields, when }) => ({',
+    'const emits = Array.from(parts.emits, entry => {',
+    'const emits = parts.emits.map(entry => {',
   ),
   each(
     'assemble asks the fields of what is emitted for their own map',
     'transitionAssemble',
-    'fields: Array.from(fields, ([name, node]) => [name, node] as const)',
-    'fields',
+    'fields: Array.from(entry.fields, ([name, node]) => [name, node] as const)',
+    'fields: entry.fields.map(([name, node]) => [name, node] as const)',
   ),
   each(
     'a copy of a node is built again as one made here',
@@ -242,8 +242,8 @@ export default [
   each(
     'assemble reads what is emitted by index alone',
     'transitionAssemble',
-    'Array.from(parts.emits, ({ tag',
-    'Array.from(parts.emits.slice?.() ?? [], ({ tag',
+    'Array.from(parts.emits, entry =>',
+    'Array.from(parts.emits.slice?.() ?? [], entry =>',
   ),
   each(
     'assemble leaves out a part of a write that is inherited',

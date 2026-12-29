@@ -199,8 +199,8 @@ export default [
     edits: [
       {
         file: '../src/bundle.ts',
-        find: '{ input: bundle.input, supplied: bundle.supplied, state: bundle.state, carried: [] },',
-        replace: '{ input: null, supplied: bundle.supplied, state: bundle.state, carried: [] },',
+        find: 'input: bundle.input,',
+        replace: 'input: null,',
       },
     ],
     tests,
@@ -221,8 +221,8 @@ export default [
     edits: [
       {
         file: '../src/bundle.ts',
-        find: '      [...writes.refusals, ...carried, ...predicateRefusals(root, transition)],',
-        replace: '      [...writes.refusals, ...predicateRefusals(root, transition)],',
+        find: '[...writes.refusals, ...carried,',
+        replace: '[...writes.refusals,',
       },
     ],
     tests,

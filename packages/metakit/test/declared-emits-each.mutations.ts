@@ -13,7 +13,7 @@ export default [
   ),
   probe(
     'compilation drops a present value after Machine.each',
-    'compileLower',
+    'compileEmit',
     '[field, lower(at, node)] as const',
     '[field, J.value(null)] as const',
   ),

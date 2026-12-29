@@ -15,7 +15,7 @@ export default [
     name: 'compiled emit returns only the rows inside the tuple',
     edits: [
       {
-        file: '../src/compileLower.ts',
+        file: '../src/compileEmit.ts',
         find: '[field, lower(at, node)] as const',
         replace: '[field, J.index(lower(at, node), J.value(1))] as const',
       },

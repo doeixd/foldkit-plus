@@ -107,7 +107,18 @@ const NAMED: Readonly<Record<string, string>> = {
     'withStateSchema notedAs',
   ]),
   'transitionMade.ts#madeLike made transition': NOTED,
+  'transitionEmit.ts#bindDestination made emit-destination': 'binds the record to its final terms',
+  ...of('transitionDestination.ts', 'the owned destination of a declared emit', [
+    'import bindDestination',
+    'emitDestination bindDestination',
+  ]),
+  ...of('transitionContract.ts', 'matches a declared tag to its owned Schema', [
+    'import emitDestination',
+    'declaredEmits emitDestination',
+  ]),
   ...of('transitionRecorded.ts', 'freezes and records what it sealed', [
+    'import bindDestination',
+    'produced bindDestination',
     'produced made transition',
     'sealRecorded made admission',
     'sealStage made stage',
@@ -166,6 +177,8 @@ const COPIED: Readonly<Record<string, string>> = {
 
 /** The functions that make a transition or an obligation, by the module that declares them. */
 const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  'transitionEmit.ts': ['bindDestination'],
+  'transitionDestination.ts': ['emitDestination'],
   'transitionMade.ts': ['noted', 'notedAs', 'madeLike'],
   'transitionRecorded.ts': ['produced', 'sealRecorded', 'sealWrite'],
   'transitionAssemble.ts': ['ofSchemas', 'liveParts'],

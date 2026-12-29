@@ -19,6 +19,7 @@ import type * as Stated from './stepWhy.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
 import { writeTakes } from './transitionPatch.js'
+import { destinationOf } from './transitionEmit.js'
 import { ownTransition } from './transitionMade.js'
 import type {
   Accepts,
@@ -209,13 +210,19 @@ const stages = <State, Input, Emit, Supplied>(
           const entry = emits[at]!
           const fires = Option.isNone(entry.when) ? true : valueOf(entry.when.value)
           if (fires !== true) continue
+          const destination = destinationOf(entry)
+          if (destination !== undefined) {
+            const placed = destination.place(evaluate(destination.record, env, 'term'))
+            if (isRefusal(placed)) add(refusals, placed)
+            else append(emitted, placed)
+            continue
+          }
           const record: Record<string, unknown> = { _tag: entry.tag }
           for (let field = 0; field < entry.fields.length; field++) {
             const named = entry.fields[field]!
             put(record, named[0], valueOf(named[1]))
           }
-          // cast: an emitted record is its tag and the values of the fields its entry names
-          append(emitted, record as Emit)
+          append(emitted, record)
         }
         break
       }

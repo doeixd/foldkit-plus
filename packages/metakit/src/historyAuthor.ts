@@ -10,6 +10,7 @@ import { isEffectOption } from './effectValue.js'
 import type { ClientTransitions, InputOf, SuppliedOf } from './machineTypes.js'
 import * as Path from './path.js'
 import type { TransitionContract } from './transitionContract.js'
+import type { ContractRoots, TaggedEmitSchema } from './transitionEmitTypes.js'
 import type { TransitionPostEnv, TransitionPostPaths } from './transitionShape.js'
 import type { ExpectSpec, PostPredicateBuilder, StatePredicateBuilder } from './historyExpect.js'
 import type { ContractHistory, ContractTarget, MachineSignature } from './historySignature.js'
@@ -230,8 +231,19 @@ export const authorContract = <
   Supplied,
   InputServices,
   EmitDeclared extends boolean,
+  Roots extends ContractRoots | undefined,
+  Dest extends TaggedEmitSchema | undefined,
 >(
-  contract: TransitionContract<State, Input, Emit, Supplied, InputServices, EmitDeclared>,
+  contract: TransitionContract<
+    State,
+    Input,
+    Emit,
+    Supplied,
+    InputServices,
+    EmitDeclared,
+    Roots,
+    Dest
+  >,
   start: NoInfer<State>,
 ): ContractAuthorBuilder<State, Input, Emit, Supplied> => {
   const target: ContractTarget<State, Input, Emit, Supplied> = {

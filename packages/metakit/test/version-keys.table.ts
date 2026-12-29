@@ -817,6 +817,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Tuple guides reuse positionAst by distance from the end only when every prefix and suffix fits. Short overlapping tails still use the actual length.',
       },
+      {
+        version: '67',
+        hash: 'b36932c9bcb692a02b8cd1bb808feadbafccf19150a757d8402629144b92a2fa',
+      },
     ],
   },
   {
@@ -2373,6 +2377,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@36 1',
         hash: '58a5cd9a0ee4abb3dc5ae33b39f0241b8d66308b011573332789ec21bed937f5',
       },
+      {
+        version: '+prove@37 1',
+        hash: '8a7a8fada27ff5d72188f2faf0fd3452a3cbf2ae2d04a1f70f5f77e2248d86e0',
+      },
     ],
   },
   {
@@ -2604,6 +2612,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd4817175c64ca78d4af2729d7726ada67e9956aaf154e8a3f97f3e93a8290a0e',
         unchanged:
           'The key holds the version of evaluation, which moves to 60 in the same commit, so no module written before it is served.',
+      },
+      {
+        version: '+loadable@7',
+        hash: '91ed3fa9b295c4421d353fb30d8a8d6396d832204bbfa23a40e5de5b7008f929',
+        unchanged:
+          'A loadable already keys its evidence by the codec and evaluation versions. Codec 7 refuses declared records before writing a loadable.',
       },
     ],
   },
@@ -3308,6 +3322,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1c1e9b9a1a7a882d6b30296f8e8e3d900e72ec239581d6e3404e7bfc3f4f7300',
         unchanged:
           'The front visits the same emit terms and keeps an unchanged entry by node identity. Field order, condition and generated JavaScript are unchanged.',
+      },
+      {
+        version: '2,16,2,12,2 metakit/lowered@36 metakit/lowered-structured@5 11',
+        hash: 'e1ab885e7340dd794e8bfca72ad4c3f410aebac2703ca3a5255730ebc770d5cb',
       },
     ],
   },
@@ -4417,6 +4435,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '30a955b1c5dde8d50f0aa4729f627151164478a62983ec7c450a27779d03a1b6',
         unchanged:
           'The emit constructor retains its input types without changing any node or SQL lowering.',
+      },
+      {
+        version: '2,2 2 29',
+        hash: 'a88f94ebbc923ee75f2a1a5e9e0077114ce873424f7c1b3254439c1000102514',
       },
     ],
   },
@@ -5850,6 +5872,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Emission checks only constrain record construction and proof. Existing writes still select the same targets, declarations and checks.',
       },
+      {
+        version: '3',
+        hash: 'efcf8d28d71d168f0637d55880dc99a3d592a5cde395abac66d19bcb234af7c4',
+        unchanged:
+          'These checks still describe state writes only. An emitted record uses a fresh place and its own whole-record check.',
+      },
     ],
   },
   {
@@ -5966,6 +5994,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The version of the reference names evaluation 60. A raw command is now checked by the Schema of the arm it reaches, which refuses a record and changes no answer.',
       },
+      {
+        version: '1 1',
+        hash: '8efbceac43e1ebe4f75aeb8382646c6e5327af4eca6d979362527867c132123f',
+        unchanged:
+          'Arm lookup is shared with history verification. The reference runner still selects and runs the same arm under the evaluation key.',
+      },
     ],
   },
   {
@@ -6067,12 +6101,19 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Version 6 still stores the same JSON scalars, arrays and records. Descriptor checks and copies affect only direct JavaScript inputs to PortableLiteral.',
       },
+      {
+        version: '7',
+        hash: '436dcb1224012147a477ce1f666d2b2d1abd243fcbaee95c2a388ee81590d329',
+      },
     ],
   },
   {
     id: 'codec-history',
     keys: 'a stored history: its wire format and content-hash domain',
     files: [
+      'made.ts',
+      'copiedWith.ts',
+      'transitionEmit.ts',
       'historyMember.ts',
       'historyRawArm.ts',
       'historySpelling.ts',
@@ -6296,12 +6337,22 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: 'metakit-history@3 metakit/history@1 1',
         hash: '1d9c89c61e015c8b74aed0a348b413622d935a35afd9c07337a53a7bfeb68cf4',
       },
+      {
+        version: 'metakit-history@3 metakit/history@1 1',
+        hash: '40802d317fe471a547054a5fe2c2181cbec8eb7278ce84ec2748680d4d806890',
+        unchanged:
+          'A declared record uses the existing record codec with its destination Schema. Its transition identity moves to 8. The same history envelope still carries ordinary records and records stored under the legacy spelling.',
+      },
     ],
   },
   {
     id: 'codec-journal',
     keys: 'a stored journal: its wire format',
     files: [
+      'historyRawArm.ts',
+      'made.ts',
+      'copiedWith.ts',
+      'transitionEmit.ts',
       'historyMember.ts',
       'historySpelling.ts',
       'journalCodec.ts',
@@ -6425,6 +6476,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: "'metakit-journal@4' metakit-journal@4 1",
         hash: 'fa68b776dea01100f06a924cef229b1f1cd16be45e3750dadd40d13a5e01db15',
+      },
+      {
+        version: "'metakit-journal@4' metakit-journal@4 1",
+        hash: '8d21b650415d649aa232272314856c42b30fa0ff4cb6b5790f5612b69ad31db0',
+        unchanged:
+          'The envelope and stored entries are unchanged. The machine pin includes the new transition identity. Replay compares declared records in their stored form instead of treating them as legacy logical records.',
       },
     ],
   },
@@ -6646,6 +6703,9 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
     id: 'hash-transition',
     keys: 'a transition`s executable and contract hashes',
     files: [
+      'made.ts',
+      'copiedWith.ts',
+      'transitionEmit.ts',
       'transitionHash.ts',
       'bundle.ts',
       'absenceWrite.ts',
@@ -6754,6 +6814,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '24a1d403d0bfa6156ea526be5a754c1bc1f3b5cc4987e8e98fa663c3db7dff26',
         unchanged:
           'The shared absence writer names the target of an ambiguous null refusal. No transition field, hash input or encoding changed.',
+      },
+      {
+        version: '8 2',
+        hash: '07b14313abef1267c5977a76d02aedb83e68bbc1029d57847ade832b8c05ddd5',
       },
     ],
   },

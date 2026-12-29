@@ -107,6 +107,16 @@ const piped = (row: unknown, next: unknown): any => {
 
 /** What each door stores of the record at a place declared as `at`. */
 const doors: Readonly<Record<string, (at: any, first: unknown) => unknown>> = {
+  'a declared emit': at => {
+    const contract = T.contract({ state: Struct({ src: Made }), input: Struct({}) }).emits(
+      Schema.TaggedStruct('Sent', { x: at }),
+    )
+    const send = contract.implement({
+      apply: () => [],
+      emits: ({ state }: { state: { src: unknown } }) => [T.emit('Sent', { x: make(state.src) })],
+    })
+    return got(T.step(send, { src: held() }, {})).emitted[0].x
+  },
   'Transition.set': (at, x) => step({ x: at }, { x }, s => T.set(s.x, make(s.src))).x,
   'Transition.set of a field of a record': (at, x) =>
     step({ r: Struct({ x: at }) }, { r: { x } }, s =>
@@ -288,6 +298,7 @@ const plans: Readonly<Record<string, ReadonlyArray<string> | string>> = {
   'sqlStatements.ts': ['Transition.set', 'Transition.append'],
   'storesExactly.ts': 'whether a value is stored as it is, for the prover',
   'transitionAssemble.ts': Object.keys(doors).filter(name => name.startsWith('Transition.')),
+  'transitionDestination.ts': ['a declared emit'],
 }
 
 it('is every module that asks for the plan a term is stored by', () => {

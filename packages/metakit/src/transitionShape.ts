@@ -6,6 +6,7 @@
  */
 import { Option, type Pipeable, type Result, Schema } from 'effect'
 import type * as Node from './node.js'
+import type { EmitDestination } from './transitionDestination.js'
 import type { Refused } from './transitionStep.js'
 import * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor } from './path.js'
@@ -39,6 +40,8 @@ export interface WriteEquation<State, Input, V = unknown, Supplied = NoSupplied>
 
 /** One record a step emits: a tag, a field per name, and a condition (none: always). */
 export interface EmitSpec {
+  /** A declared record is placed by its own Schema, including after a rewrite. */
+  readonly destination?: EmitDestination | undefined
   readonly tag: string
   readonly fields: ReadonlyArray<readonly [string, Node.Node]>
   readonly when: Option.Option<Node.Node>

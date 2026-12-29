@@ -12,11 +12,13 @@
  */
 import { Option, type Schema } from 'effect'
 import { checkOf } from './checkOf.js'
+import { hasOwn } from './platform.js'
 import { format } from './pathStore.js'
 import { isLiteralPrefix } from './pathSegments.js'
 import type { Checks, NoSupplied, Transition } from './transitionShape.js'
 import { ownSchema } from './schemaOwn.js'
 import { rebuilt } from './schemaRebuild.js'
+import { destinationOf } from './transitionEmit.js'
 import {
   frozenOption,
   recordedNone,
@@ -101,11 +103,17 @@ export const liveParts = <State, Input, Supplied, InputServices>(
   }))
   const { when, ensures } = parts
   // By `Array.from`, as every list given here: `listOf` reads by index and so gives nothing of a generator.
-  const emits = Array.from(parts.emits, ({ tag, fields, when }) => ({
-    tag,
-    fields: Array.from(fields, ([name, node]) => [name, node] as const),
-    when,
-  }))
+  const emits = Array.from(parts.emits, entry => {
+    // Inheriting the fields of a declared emit without its own destination would erase placement.
+    if (!hasOwn(entry, 'tag') || !hasOwn(entry, 'fields') || !hasOwn(entry, 'when'))
+      throw new Error('[metakit] Transition: an emit must own its tag, fields and condition')
+    return {
+      tag: entry.tag,
+      fields: Array.from(entry.fields, ([name, node]) => [name, node] as const),
+      when: entry.when,
+      destination: destinationOf(entry),
+    }
+  })
   const writes = Array.from(parts.writes, ({ target, value }) => ({
     target: snapshotStrings(target),
     value,

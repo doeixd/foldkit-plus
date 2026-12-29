@@ -12,7 +12,7 @@ import { signaturesOf } from './indexSignatures.js'
 import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { isPlainRecord, type ObservedWrite } from './transitionObserveSchema.js'
-import type { Transition } from './transitionShape.js'
+import type { EmitSpec, Transition } from './transitionShape.js'
 import { mapOf } from './wholeCheckForms.js'
 import { collectRedactedPaths } from './historyFlow.js'
 import { nodeReadsRedacted } from './redactedFlow.js'
@@ -22,7 +22,7 @@ import {
   isOptionOfRedacted,
   isRedactedAst,
 } from './historyEscape.js'
-import { spelledOtherwise, withNullsOf, type EmittedAt } from './historySpelling.js'
+import { declaredRecord, spelledOtherwise, withNullsOf, type EmittedAt } from './historySpelling.js'
 import { liveDifference, type Reading } from './journalSame.js'
 import {
   type AnyMachine,
@@ -86,13 +86,13 @@ export const judgedOf = (...parts: ReadonlyArray<Option.Option<Judged>>): Option
 
 /**
  * The first emitted record that differs, or else the first that cannot be compared. One that differs
- * by nothing but keys the step gives as null and the log leaves out is spelled as it was before.
+ * only in omitted keys may be an old spelling of a logical record. Declared records keep presence.
  */
 export const compareEmitted = (
   expected: ReadonlyArray<unknown>,
   actual: ReadonlyArray<Option.Option<unknown>>,
   withheld: () => void,
-  place: EmittedAt,
+  place: EmittedAt & { readonly emits: ReadonlyArray<EmitSpec> },
 ): Option.Option<Judged> => {
   const shared = Math.min(expected.length, actual.length)
   const at = (index: number): Option.Option<Judged> => {
@@ -103,6 +103,7 @@ export const compareEmitted = (
     const held = expected[index]
     const found = answerUnlike(held, answer.value, withheld)
     if (Option.isNone(found)) return Option.none()
+    if (declaredRecord(place.emits, held)) return unlike(found.value)
     const filled = withNullsOf(held, answer.value)
     if (filled === held) return unlike(found.value)
     return Option.match(answerUnlike(filled, answer.value, withheld), {

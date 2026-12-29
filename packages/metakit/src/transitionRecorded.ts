@@ -15,6 +15,7 @@ import { descriptorOf, facts, freeze, marks, ownKeys } from './platform.js'
 import { type Node, ownNode } from './nodeTree.js'
 import { nodeOf } from './term.js'
 import { FORGED } from './transitionMade.js'
+import { bindDestination, destinationOf } from './transitionEmit.js'
 import type {
   Accepts,
   EmitSpec,
@@ -310,7 +311,14 @@ export const produced = <
         Array.from(entry.fields, pair => freeze([pair[0], ownNode(pair[1])] as const)),
       )
       const emitWhen = frozenOption(Option.map(entry.when, ownNode))
-      return freeze({ tag, fields, when: emitWhen })
+      const emit = { tag, fields, when: emitWhen }
+      const destination = destinationOf(entry)
+      if (destination === undefined) return freeze(emit)
+      if (!isAuthentic('emit-destination', destination))
+        throw new Error(`[metakit] Transition: a forged emit destination; it ${FORGED}`)
+      frozenData(destination.hold)
+      frozenData(destination.check)
+      return freeze({ ...emit, destination: bindDestination(destination, emit) })
     }),
   )
   const ensures = frozenOption(Option.map(parts.ensures, ownTerm))

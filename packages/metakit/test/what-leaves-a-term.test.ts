@@ -786,6 +786,8 @@ const takesUnopened: Readonly<Record<string, ReadonlyArray<string>>> = {
   'ops/folds.ts': ['a write to a place that declares it'],
   'ops/partial.ts': ['a residual'],
   'ops/residualize.ts': ['a residual'],
+  // A constant under a different declaration is placed before checking the target.
+  'prove/implementsEmits.ts': ['a write to a place that declares it'],
   'transitionRun.ts': ['a write to a place that declares nothing', 'an emit'],
   'writeHoldRun.ts': ['a write to a place that declares it'],
   // The words of a refusal: the variant a write would have changed to.

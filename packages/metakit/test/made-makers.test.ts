@@ -38,6 +38,7 @@ const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   policy: ['ops/lawsForeign.ts'],
   reduction: ['keptMakeFolds.ts'],
   transition: ['transitionMade.ts', 'transitionRecorded.ts'],
+  'emit-destination': ['transitionEmit.ts'],
   admission: ['transitionRecorded.ts'],
   'admission-value': ['transitionRecorded.ts'],
   stage: ['transitionRecorded.ts'],
@@ -93,6 +94,8 @@ const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
   'foldMade.ts': ['relationRef'],
   'relation.ts': ['define', 'inverse', 'make'],
   'path.ts': ['accessor', 'child', 'compose', 'forSchema', 'from', 'make', 'of', 'reroot'],
+  // Only the contract binds an emit to a new destination, taken from its owned Schema.
+  'transitionContract.ts': ['contract'],
   'transitionLift.ts': ['lift'],
   'transitionMake.ts': ['make'],
   'transitionOpaque.ts': ['opaque'],

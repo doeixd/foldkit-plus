@@ -5,6 +5,13 @@ import { dispatched } from './loweredStep.js'
 import { isClientArm } from './machineTypes.js'
 import type { Transition } from './transitionShape.js'
 
+/** Only a machine's own entries can name an arm, including names such as constructor. */
+export const armNamed = (
+  machine: AnyMachine,
+  tag: string,
+): Transition<unknown, unknown, unknown, unknown> | undefined =>
+  Object.hasOwn(machine.transitions, tag) ? machine.transitions[tag] : undefined
+
 /** The arm a raw command is routed to, as the reference runner routes it; none where no arm takes it. */
 export const rawArm = <M extends AnyMachine>(
   machine: M,

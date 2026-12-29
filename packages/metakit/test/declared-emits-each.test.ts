@@ -24,13 +24,10 @@ const undef = Schema.TaggedStruct('Moved', { at: Schema.UndefinedOr(Schema.Int) 
 const destinations = [
   ['undeclared', base.implement(move), nullable, { at: null }, { at: 2 }],
   ['nullable', base.emits(nullable).implement(move), nullable, { at: null }, { at: 2 }],
-  // @ts-expect-error #985 the declared field still requires the stored representation
   ['undefined', base.emits(undef).implement(move), undef, { at: undefined }, { at: 2 }],
-  // @ts-expect-error #985 the declared field still requires the stored representation
   ['optional', base.emits(optional).implement(move), optional, {}, { at: 2 }],
   [
     'Option',
-    // @ts-expect-error #985 the declared field still requires the stored representation
     base.emits(option).implement(move),
     option,
     { at: Option.none() },
@@ -68,10 +65,7 @@ for (const [name, transition, schema, absent, present] of destinations) {
         if (answer.ok) expect(answer.emitted).toStrictEqual(result.emitted)
       })
 
-      // Agreement alone cannot tell whether every reader has lost the same destination.
-      const pending =
-        name === 'Option' || (at === null && (name === 'undefined' || name === 'optional'))
-      it(`places ${at} under the destination after Machine.each (#985)`, { fails: pending }, () => {
+      it(`places ${at} under the destination after Machine.each (#985)`, () => {
         const { emitted } = live()
         expect(emitted).toStrictEqual([{ _tag: 'Moved', ...fields }])
         expect(emitted.map(Schema.is(schema))).toStrictEqual([true])

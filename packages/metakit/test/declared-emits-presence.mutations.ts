@@ -13,7 +13,7 @@ export default [
   ),
   probe(
     'a compiled emit drops the explicit null along with the omitted key',
-    'compileLower',
+    'compileEmit',
     '[field, lower(at, node)] as const',
     '[field, J.value({})] as const',
   ),

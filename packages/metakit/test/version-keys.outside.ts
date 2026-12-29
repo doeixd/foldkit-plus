@@ -150,6 +150,8 @@ export const outside: Readonly<Record<string, Outside>> = {
   },
   'codec-journal': {
     ...spelling,
+    'loweredStep.ts':
+      'only raw command routing calls it. The journal codec looks up an already named arm',
     'schemaInside.ts': 'a digest alone asks it which parts may hold a set (`orderedJson`)',
     'artifactEncode.ts':
       'a journal holds no expression: only an authored history or a witness does',

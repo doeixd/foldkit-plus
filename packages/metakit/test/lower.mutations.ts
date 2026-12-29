@@ -153,9 +153,9 @@ export default [
     name: 'an emitted record ignores its condition',
     edits: [
       {
-        file: lower,
-        find: "onSome: when => J.when(J.binary('===', lower(at, when), J.value(true)), [push]),",
-        replace: 'onSome: () => push,',
+        file: '../src/compileEmit.ts',
+        find: "onSome: when => [J.when(J.binary('===', lower(at, when), J.value(true)), body)],",
+        replace: 'onSome: () => body,',
       },
     ],
     tests,

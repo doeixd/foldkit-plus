@@ -36,7 +36,7 @@ const same = await Effect.runPromise(
 ```json
 {
   "_tag": "Expr",
-  "codecVersion": 5,
+  "codecVersion": 7,
   "profile": "metakit/safe-int-k3@1",
   "fingerprint": "sha256:d6b6ddad0f51e9baf464ca53d86c023da8b9da0fd72e00a3eee0d0b22f6b23bc",
   "slots": [
@@ -73,7 +73,7 @@ Every bundle has:
 | Field          | What it holds                                                             |
 | -------------- | ------------------------------------------------------------------------- |
 | `_tag`         | `"Expr"` or `"Transition"`                                                |
-| `codecVersion` | `5`                                                                       |
+| `codecVersion` | `7`                                                                       |
 | `profile`      | The profile's id, `"metakit/safe-int-k3@1"`                               |
 | `fingerprint`  | The rule's definition hash (below): `sha256:` and 64 lowercase hex digits |
 | `slots`        | Each path the rule reads, once, sorted                                    |
@@ -144,6 +144,8 @@ A host refuses a call whose slot values do not fit: a value of the wrong kind, a
 
 Evaluating a node: a `Lit` gives its value; a `Path` gives the host's value for the slot with those `segments`; a `Call` evaluates every argument left to right, then applies the operator; an `If` evaluates `cond` (a boolean or null), then only `then` or `otherwise`; a `Match` evaluates `on` (text), then only the case whose label equals it, or `otherwise`. What a null, a refusal or an unmatched value does is in [`semantics.md`](./semantics.md), section 4. A rule is pure, so a node several parents refer to gives the same result for each and may be evaluated once.
 
+A contract can declare a Schema for each emitted record. The current profile refuses these transitions because it cannot describe where to place each field. This also applies after lifting and to loadable bundles.
+
 The table is canonical, so one rule has one bundle, byte for byte. Walk the roots in order (an expression's `node`; a transition's `when`, each write's `value`, then each emit's `when` then its fields), and within each node its children left to right (`args` in order; `cond`, `then`, `otherwise`; `on`, each case, `otherwise`). An entry goes into the table when the walk has finished all its children (so a child's index is always lower than its parent's), unless an equal entry is already there, in which case that entry's index is used; two entries are equal when their canonical JSON is ([`semantics.md`](./semantics.md), "Canonical JSON"), their children being indices into the table so far. Every entry is reached from a root, and a root may be the child of another root. A decoder refuses a table that is not exactly this: an entry repeated, unused, out of order, or naming a child that does not come before it.
 
 So a subterm a rule uses four times, such as the next count a transition computes in its guard, its write and its emit, is one entry, however many times the TypeScript built it.
@@ -161,7 +163,7 @@ Two bounds are on the JSON as a whole and are checked first, before the bundle i
 1. Write the entry with each child index replaced by that child's hash, a string, which an earlier entry already has.
 2. Hash it: `sha256:` and the lowercase hex SHA-256 of the UTF-8 bytes of the canonical JSON of `["metakit/expr@4", entry]`.
 
-An expression's fingerprint is its root's hash. A transition's is the SHA-256, written the same way, of `["metakit/transition@7", { when, writes, emits, input, supplied, state, carried }]`: `when` is the guard root's hash; each write is `{ target, way, value }` with `value` its root's hash; each emit is `{ tag, when, fields }` with `when` its root's hash or `null` where absent and `fields` a list of `[name, hash]`; `state`, `input` and `supplied` are the bundle's; `carried` is the empty list, since a bundle carries no Schema besides its state's.
+An expression's fingerprint is its root's hash. A transition's is the SHA-256, written the same way, of `["metakit/transition@8", { when, writes, emits, input, supplied, state, carried }]`: `when` is the guard root's hash; each write is `{ target, way, value }` with `value` its root's hash; each emit is `{ tag, when, fields }` with `when` its root's hash or `null` where absent and `fields` a list of `[name, hash]`; `state`, `input` and `supplied` are the bundle's; `carried` is the empty list, since a bundle carries no Schema besides its state's.
 
 For the bundle at the top, node 0 is hashed as this text, whose hash is `sha256:624566dd…ca816d81`:
 
@@ -183,7 +185,7 @@ A transition's fingerprint is its executable hash, which leaves `ensures` out, s
 
 `decodeBundle(raw, { env, profile })` takes the parsed JSON, the Schemas its paths are read against (`env`, such as `{ state: Account }` for the expression above, or `{ state, input, supplied }` for a transition) and the profile. It refuses a bundle that `encodeExprBundle` or `encodeTransitionBundle` would not have written, and stops at the first of these that fails:
 
-1. `codecVersion` is 5 (`ArtifactDecodeError`, phase `version`).
+1. `codecVersion` is 7 (`ArtifactDecodeError`, phase `version`).
 2. Strings, keys and nesting are within the bounds of "Size", before anything else reads the value (`ArtifactLimitError`, kind `string` or `depth`).
 3. The shape is the one in "The fields": every key present with the right type, no key not listed, and `profile` the one given (`ArtifactDecodeError`, phase `schema`). An index must be a non-negative integer.
 4. The table is the canonical one, and every index is in range (`ArtifactDecodeError`).

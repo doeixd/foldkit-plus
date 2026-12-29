@@ -1,4 +1,5 @@
 const tests = ['packages/metakit/test/term-mutants.test.ts']
+const emit = '../src/mutantEmit.ts'
 
 export default [
   {
@@ -10,15 +11,21 @@ export default [
     })),
     tests,
   },
-  ...[
-    'Node.termKey(when)',
-    'Node.termKey(w.value.node)',
-    'onSome: Node.termKey',
-    'Node.termKey(v)',
-    'Node.termKey(e.node)',
-  ].map(find => ({
+  ...['Node.termKey(when)', 'Node.termKey(w.value.node)', 'Node.termKey(e.node)'].map(find => ({
     name: 'ignore transition read at ' + find,
     edits: [{ file: '../src/mutantTransition.ts', find, replace: find.replace('termKey', 'key') }],
+    tests,
+  })),
+  ...['onSome: termKey', 'termKey(node)'].map(find => ({
+    name: 'ignore emit read at ' + find,
+    edits: [
+      {
+        file: emit,
+        find: "import { termKey } from './nodeKey.js'",
+        replace: "import { key, termKey } from './nodeKey.js'",
+      },
+      { file: emit, find, replace: find.replace('termKey', 'key') },
+    ],
     tests,
   })),
   {

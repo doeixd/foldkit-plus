@@ -44,6 +44,7 @@ import type { HeldWrite } from './passes/held.js'
 import { underRow } from './stepWhy.js'
 import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
+import { destinationOf } from './transitionEmit.js'
 import type * as Transition from './transitionShape.js'
 import { Refused, Why } from './transitionStep.js'
 import { beforeOf } from './absenceWrite.js'
@@ -64,6 +65,7 @@ import { type CompiledHold, patchPlanOf } from './writeHoldsOf.js'
 interface EachEmitSpec {
   readonly hasWhen: boolean
   readonly fieldCount: number
+  readonly place: ((value: unknown) => unknown) | undefined
 }
 
 /** Packed-node layout carried by `eachPatchFold` (the nodes themselves live in `rows.value` so `Node.mapRows` rewrites them). */
@@ -366,6 +368,11 @@ const firstEmitRefusal = (
       cursor += emit.fieldCount
       continue
     }
+    if (emit.place !== undefined) {
+      const placed = emit.place(run(packed[cursor++]!, rowEnv, 'term'))
+      if (Node.isRefusal(placed)) return placed
+      continue
+    }
     for (let f = 0; f < emit.fieldCount; f++) {
       const value = run(packed[cursor++]!, rowEnv)
       if (Node.isRefusal(value)) return value
@@ -428,8 +435,14 @@ export const packEachPatch = (
     for (const entry of emits) {
       const hasWhen = Option.isSome(entry.when)
       if (Option.isSome(entry.when)) packedNodes.push(toElement(entry.when.value))
+      const destination = destinationOf(entry)
+      if (destination !== undefined) {
+        packedNodes.push(toElement(destination.record))
+        emitSpecs.push({ hasWhen, fieldCount: 1, place: destination.place })
+        continue
+      }
       for (const [, fieldNode] of entry.fields) packedNodes.push(toElement(fieldNode))
-      emitSpecs.push({ hasWhen, fieldCount: entry.fields.length })
+      emitSpecs.push({ hasWhen, fieldCount: entry.fields.length, place: undefined })
     }
   }
   // Trailing check paths sit after `orderedWrites` and `emits`: walkers read them via `rows.value`, while `patchElement` stops at `emits`.

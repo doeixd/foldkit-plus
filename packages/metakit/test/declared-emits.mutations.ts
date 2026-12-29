@@ -6,6 +6,24 @@ const each = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   each(
+    'SQL updates ignore declared emit admission',
+    'sqlStatements',
+    'if (destinationOf(entry) !== undefined) {',
+    'if (false) {',
+  ),
+  each(
+    'a portable bundle drops the destination Schema',
+    'bundle',
+    '...carried, ...destinations, ...predicateRefusals',
+    '...carried, ...predicateRefusals',
+  ),
+  each(
+    'the executable hash ignores the emit destination',
+    'transitionHash',
+    'destinationOf(entry)?.schema',
+    'undefined',
+  ),
+  each(
     'the live step drops a null field',
     'transitionStep',
     'put(record, named[0], valueOf(named[1]))',
@@ -13,7 +31,7 @@ export default [
   ),
   each(
     'the compiled step emits null for a present value',
-    'compileLower',
+    'compileEmit',
     '[field, lower(at, node)] as const',
     '[field, J.value(null)] as const',
   ),
@@ -26,8 +44,8 @@ export default [
   each(
     'rewriting changes the emitted field name',
     'transitionEmit',
-    '[name, visit(node)] as const',
-    "['before', visit(node)] as const",
+    '[field[0], visit(field[1])] as const',
+    "['before', visit(field[1])] as const",
   ),
   each(
     'loading discards the emitted fields',

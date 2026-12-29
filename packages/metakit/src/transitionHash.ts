@@ -1,6 +1,6 @@
 /**
  * A transition's parts and its two hashes: the executable hash
- * (`metakit/transition@7`), shared by `SemanticIndex` and bundles, and the
+ * (`metakit/transition@8`), shared by `SemanticIndex` and bundles, and the
  * contract hash (`metakit/transition-contract@2`).
  */
 import { Effect, Option, Result, type Schema } from 'effect'
@@ -14,6 +14,7 @@ import type * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { format as formatPath } from './path.js'
 import { interfaceOfAst } from './schemaInterface.js'
+import { destinationOf } from './transitionEmit.js'
 import { ownTransition } from './transitionMade.js'
 import type { EmitSpec, Keeps, TransitionWrite } from './transitionShape.js'
 import { wayOf, type Way } from './transitionWay.js'
@@ -152,6 +153,7 @@ export interface Checked {
   readonly supplied: Hashable
   readonly state: Hashable
   readonly carried: ReadonlyArray<{ readonly at: ReadonlyArray<string>; readonly schema: Hashable }>
+  readonly destinations: ReadonlyArray<Hashable>
   readonly recorded?: {
     readonly input: Hashable
     readonly supplied: Hashable
@@ -162,7 +164,7 @@ export interface Checked {
 }
 
 /**
- * The executable payload of a transition (`metakit/transition@7`), given the
+ * The executable payload of a transition (`metakit/transition@8`), given the
  * hash of each of its parts in `transitionParts` order (without `ensures`)
  * and the interfaces of the Schemas its step checks. A bundle's decoder
  * builds it from the bundle's table, as `transitionExecutable` does from the
@@ -189,12 +191,14 @@ export const executablePayload = (
     way: ways[i]!,
     value: take(),
   }))
-  const emits = transition.emits.map(e => ({
+  const { destinations, ...checks } = checked
+  const emits = transition.emits.map((e, index) => ({
+    ...(destinations[index] === null ? {} : { destination: destinations[index] }),
     tag: e.tag,
     when: Option.isSome(e.when) ? take() : null,
     fields: e.fields.map(([field]) => [field, take()] as const),
   }))
-  return { when, writes, emits, ...checked }
+  return { when, writes, emits, ...checks }
 }
 
 const variantPayload = (variant: TransitionWrite<never, never>['variant']): Hashable =>
@@ -223,6 +227,9 @@ const checkedOf = (transition: TransitionExecutableTerms): Effect.Effect<Checked
       input: schemaPayload(transition.inputSchema, 'input'),
       supplied: schemaPayload(transition.suppliedSchema, 'supplied'),
       state: schemaPayload(transition.stateSchema, 'state'),
+      destinations: Effect.forEach(transition.emits, (entry, index) =>
+        schemaPayload(Option.fromUndefinedOr(destinationOf(entry)?.schema), `emits[${index}]`),
+      ),
       carried: Effect.forEach(transition.carried, ({ schema, at }) =>
         Effect.map(interfaceOfAst(schema.ast, formatPath(['state', ...at])), schema => ({
           at,
@@ -270,7 +277,7 @@ const checkedOf = (transition: TransitionExecutableTerms): Effect.Effect<Checked
     return { ...base, recorded: { ...recorded, writes } }
   })
 
-/** The executable payload and hash of a transition (`metakit/transition@7`). */
+/** The executable payload and hash of a transition (`metakit/transition@8`). */
 export const transitionExecutable = (
   transition: TransitionExecutableTerms,
   options?: EncodeOptions,
@@ -324,7 +331,7 @@ export const transitionContract = (
 
 /**
  * A transition's executable and contract hashes. The executable hash
- * (`metakit/transition@7`) covers its guard, writes and emits as node hashes
+ * (`metakit/transition@8`) covers its guard, writes and emits as node hashes
  * (each path's interface and each call's meaning among them) and the
  * interfaces of the Schemas its step checks (input, supplied values, state,
  * and each carried one at its place, in placement order); a bundle's

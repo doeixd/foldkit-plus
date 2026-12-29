@@ -24,6 +24,7 @@ import type { ObligationsOptions, ObligationsReport } from './toolingObligations
 import type { Certainty, DependencyEdgeKind, DerivedFact, EdgeKind } from './toolingRelations.js'
 import type * as Transition from './transition.js'
 import type { TransitionContract } from './transitionContract.js'
+import type { ContractRoots, TaggedEmitSchema } from './transitionEmitTypes.js'
 import { withOwnArms } from './machineTypes.js'
 import { ownTransition } from './transitionMade.js'
 
@@ -67,7 +68,20 @@ export interface DefinitionOptions {
    * Explicit link from a `Transition` entry to the `TransitionContract` ref it
    * implements (for `context`, `obligations`, `diagnostics`, and `verify`).
    */
-  readonly implements?: Ref<string, string, TransitionContract<any, any, any, any, any, any>>
+  readonly implements?: Ref<
+    string,
+    string,
+    TransitionContract<
+      any,
+      any,
+      any,
+      any,
+      any,
+      any,
+      ContractRoots | undefined,
+      TaggedEmitSchema | undefined
+    >
+  >
   /**
    * Authored/recorded/generated/witness histories attached to a `Machine` or
    * `Transition` entry (in addition to `TransitionContract.histories`).
@@ -80,11 +94,20 @@ interface EntryBase {
   readonly ref: AnyRef
   readonly origin: Option.Option<SourceOrigin>
   readonly description: Option.Option<string>
-  readonly implements: Option.Option<
-    Ref<string, string, TransitionContract<any, any, any, any, any, any>>
-  >
+  readonly implements: Option.Option<NonNullable<DefinitionOptions['implements']>>
   readonly histories: ReadonlyArray<IndexedHistory>
 }
+
+type IndexedContract = TransitionContract<
+  never,
+  never,
+  unknown,
+  unknown,
+  unknown,
+  boolean,
+  ContractRoots | undefined,
+  TaggedEmitSchema | undefined
+>
 
 export type DefinitionEntry =
   | (EntryBase & { readonly _tag: 'Expr'; readonly expr: ExprType<never, unknown> })
@@ -94,7 +117,7 @@ export type DefinitionEntry =
     })
   | (EntryBase & {
       readonly _tag: 'TransitionContract'
-      readonly contract: TransitionContract<never, never, unknown, unknown, unknown, boolean>
+      readonly contract: IndexedContract
     })
   | (EntryBase & { readonly _tag: 'Fn'; readonly fn: Artifact.FnDefinition })
   | (EntryBase & { readonly _tag: 'Operation'; readonly operation: Node.ForeignOp })
@@ -178,21 +201,27 @@ export const Definition = {
     >,
   }),
   /** A body-less transition contract (`Transition.contract`). */
-  transitionContract: <S, I, Emit, Supplied, InputServices, EmitDeclared extends boolean>(
-    ref: Ref<string, string, TransitionContract<S, I, Emit, Supplied, InputServices, EmitDeclared>>,
+  transitionContract: <
+    S,
+    I,
+    Emit,
+    Supplied,
+    InputServices,
+    EmitDeclared extends boolean,
+    Roots extends ContractRoots | undefined,
+    Dest extends TaggedEmitSchema | undefined,
+  >(
+    ref: Ref<
+      string,
+      string,
+      TransitionContract<S, I, Emit, Supplied, InputServices, EmitDeclared, Roots, Dest>
+    >,
     options?: DefinitionOptions,
   ): DefinitionEntry => ({
     ...base(ref, options, 'Definition.transitionContract'),
     _tag: 'TransitionContract',
     // cast: the entry table stores every contract erased; State, Input and Supplied are invariant
-    contract: ref.def as unknown as TransitionContract<
-      never,
-      never,
-      unknown,
-      unknown,
-      unknown,
-      boolean
-    >,
+    contract: ref.def as unknown as IndexedContract,
   }),
   /** A function (`Fn.params(...)...body(...)`). */
   fn: (

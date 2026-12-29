@@ -204,10 +204,10 @@ export default [
     'const absent = false',
   ),
   edit(
-    'H9: duplicate emit tags still throw in toTaggedUnion',
+    'H9: a shared tag only takes the first emitted shape',
     '../src/machineRecords.ts',
-    'const hasSharedTag = [...byTag.values()].some(group => group.length > 1)',
-    'const hasSharedTag = false',
+    '[tag, union(group)]',
+    '[tag, group[0]!]',
   ),
 
   // H10, M3, M5, Observation 2: machineMakeStates.ts & machinePhaseGraph.ts

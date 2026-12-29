@@ -1,19 +1,14 @@
-/**
- * A record a contract declares and a step emits, of a value the state holds. The step should emit one
- * the declared Schema takes (#985); while it does not, `Prove.implements` says so, or that it cannot tell.
- *
- * The casts: the type of an emit refuses a value read where its Schema holds an `Option`, a key left
- * out or an `undefined`. They go when the step emits what the Schema stores.
- */
+/** Declared records use the destination Schema. Ordinary emits retain their logical reads. */
 import { Path, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import { coreOps } from '@doeixd/metakit/build'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Language from '@doeixd/metakit/language'
+import * as Sql from '@doeixd/metakit/sql'
 import * as Prove from '@doeixd/metakit/prove'
 import { Effect, Option, Result, Schema } from 'effect'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 const { NullOr, Struct, TaggedStruct, UndefinedOr, optionalKey } = Schema
 
@@ -28,7 +23,7 @@ const Listed = TaggedStruct('Listed', { rows: Items })
 const list = Transition.contract({ state: Rows, input: nothing }).emits(Listed)
 const listed = list.implement({
   apply: ({ state }) => [Transition.set(state.n, 1)],
-  emits: ({ state }) => [Transition.emit('Listed', { rows: state.rows as never })],
+  emits: ({ state }) => [Transition.emit('Listed', { rows: state.rows })],
 })
 
 const Maybe = Struct({ at: NullOr(Int), n: Int })
@@ -41,17 +36,17 @@ type Paths = Transition.TransitionPaths<
 >
 const move = {
   apply: ({ state }: Paths) => [Transition.set(state.n, 1)],
-  emits: ({ state }: Paths) => [Transition.emit('Moved', { at: state.at as never })],
+  emits: ({ state }: Paths) => [Transition.emit('Moved', { at: state.at })],
 }
 const moved = field.implement(move)
 
 describe('a declared record', () => {
-  it('is not proved where the step emits one its Schema refuses, until it emits what the Schema holds', async () => {
-    expect((await Effect.runPromise(Prove.implements(list, listed)))._tag).toBe('Unknown')
-    expect((await Effect.runPromise(Prove.implements(field, moved)))._tag).toBe('False')
+  it('proves the record at its destination', async () => {
+    expect((await Effect.runPromise(Prove.implements(list, listed)))._tag).toBe('True')
+    expect((await Effect.runPromise(Prove.implements(field, moved)))._tag).toBe('True')
   })
 
-  it.fails('of a list whose records leave a key out or hold an Option is one its Schema takes (#985)', () => {
+  it('of a list whose records leave a key out or hold an Option is one its Schema takes (#985)', () => {
     const ran = Transition.step(
       listed,
       { rows: [{ o: Option.none() }, { a: 1, o: Option.some(2) }], n: 0 },
@@ -60,7 +55,7 @@ describe('a declared record', () => {
     expect(Result.getOrThrow(ran).emitted.map(Schema.is(Listed))).toStrictEqual([true])
   })
 
-  it.fails('of a null under a field that may be undefined is one its Schema takes (#985)', () => {
+  it('of a null under a field that may be undefined is one its Schema takes (#985)', () => {
     const ran = Transition.step(moved, { at: null, n: 0 }, {})
     expect(Result.getOrThrow(ran).emitted.map(Schema.is(Moved))).toStrictEqual([true])
   })
@@ -89,6 +84,19 @@ const destinations = [
   ],
 ] as const
 
+it.each(['sqlite', 'postgres'] as const)(
+  'declines a %s update that cannot check the declared result',
+  dialect => {
+    expect(Result.isSuccess(Sql.toUpdate('moves', base.implement(move), {}, { dialect }))).toBe(
+      true,
+    )
+    const declared = base.emits(undef).implement(move)
+    const answer = Sql.toUpdate('moves', declared, {}, { dialect })
+    expect(Result.isFailure(answer)).toBe(true)
+    if (Result.isFailure(answer)) expect(answer.failure.message).toContain('declared record Schema')
+  },
+)
+
 type Step = Transition.Transition<
   typeof Maybe.Type,
   typeof nothing.Type,
@@ -100,11 +108,7 @@ const lift = (step: Step) => Transition.lift(inner, step)
 for (const [name, step, schema, absent, present] of destinations) {
   describe(`Moved, ${name}`, () => {
     const direct: Step = step
-    const lifted = lift(direct)
-    const compiled = Compile.transition(direct)
-    const nested = Compile.transition(lifted)
-    const loaded: Step[] = []
-    beforeAll(async () => {
+    it('loads only records without a declared destination', async () => {
       const sent = await Effect.runPromise(
         Effect.result(Artifact.encodeLoadable(direct, { profile: Language.safeIntK3 })),
       )
@@ -116,9 +120,16 @@ for (const [name, step, schema, absent, present] of destinations) {
         })
         return
       }
-      loaded.push(
-        Result.getOrThrow(Interpreter.load(structuredClone(sent.success), Object.values(coreOps))),
+      expect(name).toBe('undeclared')
+      const copy = Result.getOrThrow(
+        Interpreter.load(structuredClone(sent.success), Object.values(coreOps)),
       )
+      for (const at of [null, 2]) {
+        const state = { at, n: 0 }
+        expect(Result.getOrThrow(Transition.step(copy, state, {}))).toStrictEqual(
+          Result.getOrThrow(Transition.step(direct, state, {})),
+        )
+      }
     })
 
     for (const [at, fields] of [
@@ -132,12 +143,9 @@ for (const [name, step, schema, absent, present] of destinations) {
         const { emitted, state: after } = live()
         expect(emitted).toMatchObject([{ _tag: 'Moved' }])
         expect(after).toStrictEqual(next)
-        for (const copy of loaded) {
-          expect(Result.getOrThrow(Transition.step(copy, state, {}))).toStrictEqual({
-            state: next,
-            emitted,
-          })
-        }
+        const lifted = lift(direct)
+        const compiled = Compile.transition(direct)
+        const nested = Compile.transition(lifted)
         expect(Result.getOrThrow(Transition.step(lifted, { inner: state }, {}))).toStrictEqual({
           state: { inner: next },
           emitted,
@@ -147,10 +155,7 @@ for (const [name, step, schema, absent, present] of destinations) {
           if (answer.ok) expect(answer.emitted).toStrictEqual(emitted)
         }
       })
-      // Only the placement assertion is pending. A refusal or a reader disagreement still fails above.
-      const pending =
-        name === 'Option' || (at === null && (name === 'undefined' || name === 'optional'))
-      it(`places ${at} in the destination (#985)`, { fails: pending }, () => {
+      it(`places ${at} in the destination (#985)`, () => {
         const { emitted } = live()
         expect(emitted).toStrictEqual([{ _tag: 'Moved', ...fields }])
         expect(emitted.map(Schema.is(schema))).toStrictEqual([true])
@@ -171,15 +176,13 @@ for (const [name, transform] of [
   describe(`executable identity, ${name}`, () => {
     const hash = async (step: Step) =>
       (await Effect.runPromise(Artifact.transitionHashes(transform(step)))).executable
-    const hashes = new Set<string>()
-    beforeAll(async () => {
-      for (const [, step] of destinations) hashes.add(await hash(step))
-    })
+    const hashes = async () =>
+      new Set(await Promise.all(destinations.map(([, step]) => hash(step))))
     it('distinguishes the same value emitted under a different field name', async () => {
-      expect(hashes).not.toContain(await hash(renamed))
+      expect(await hashes()).not.toContain(await hash(renamed))
     })
-    it.fails('distinguishes every destination (#985)', () => {
-      expect(hashes.size).toBe(destinations.length)
+    it('distinguishes every destination (#985)', async () => {
+      expect((await hashes()).size).toBe(destinations.length)
     })
   })
 }

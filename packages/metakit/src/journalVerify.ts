@@ -242,12 +242,10 @@ const verifyLog = <R = never>(
           return yield* differ(...places.map(place => ({ _tag: 'State' as const, place })))
         }
         if (fidelity === 'full') {
-          const judged = compareEmitted(
-            outcome.emitted,
-            answer.emitted,
-            () => (withheld = true),
-            place,
-          )
+          const judged = compareEmitted(outcome.emitted, answer.emitted, () => (withheld = true), {
+            ...place,
+            emits: arm.emits,
+          })
           if (Option.isSome(judged)) {
             const found = judged.value
             switch (found._tag) {

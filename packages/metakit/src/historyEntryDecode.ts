@@ -5,12 +5,12 @@
 import { Effect, Option, Schema, SchemaAST } from 'effect'
 import { isClientArm } from './machineTypes.js'
 import { type ObservedWrite } from './transitionObserveSchema.js'
-import type { Transition } from './transitionShape.js'
+import { armNamed } from './historyRawArm.js'
 import { unescapeWireValue } from './historyEscape.js'
 import { shownPath } from './historySecretsWritten.js'
 import { isValidWritePlace } from './historyFlow.js'
 import { refusedText } from './historyMember.js'
-import { isOwnReading, spelledOtherwise } from './historySpelling.js'
+import { declaredRecord, isOwnReading, spelledOtherwise } from './historySpelling.js'
 import { getMachineCodecs, recordedEntryCodec, type RecordedEntryWire } from './historySchema.js'
 import {
   HistoryDecodeError,
@@ -102,9 +102,7 @@ export const entryDecoders = (machine: AnyMachine) =>
     ): Effect.Effect<ReadonlyArray<unknown>, HistoryDecodeError | HistorySchemaError> =>
       Effect.gen(function* () {
         if (Option.isSome(armTag)) {
-          const arm = Object.hasOwn(machine.transitions, armTag.value)
-            ? (machine.transitions[armTag.value] as Transition<unknown, unknown, unknown, unknown>)
-            : undefined
+          const arm = armNamed(machine, armTag.value)
           if (arm !== undefined && arm.emits.length === 0 && rawEmitted.length > 0) {
             return yield* new HistoryDecodeError({
               phase: 'schema',
@@ -136,7 +134,9 @@ export const entryDecoders = (machine: AnyMachine) =>
                       }),
                 ),
                 Effect.filterOrFail(
-                  record => isOwnReading(SchemaAST.toType(emittedSchema.ast), record),
+                  record =>
+                    (arm !== undefined && declaredRecord(arm.emits, record)) ||
+                    isOwnReading(SchemaAST.toType(emittedSchema.ast), record),
                   before,
                 ),
               ),

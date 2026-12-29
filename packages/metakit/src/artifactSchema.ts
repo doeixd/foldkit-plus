@@ -11,9 +11,10 @@ import { isPlainObject } from './platform.js'
  * the node table: each distinct node once, children by index. Version 3: a
  * transition bundle's write states what its `null` stores (`absence`) where
  * it stated `nullable`. Version 5: a fold over related rows holds its
- * relation's digest beside its name, and no cardinality.
+ * relation's digest beside its name, and no cardinality. Version 7 separates
+ * bundles from steps whose declared emits require destination Schemas.
  */
-export const CODEC_VERSION = 6 as const
+export const CODEC_VERSION = 7 as const
 
 export { DEFAULT_LIMITS, type ArtifactLimits } from './artifactLimits.js'
 

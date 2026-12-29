@@ -50,7 +50,7 @@ export interface LoadablesOptions {
 /** One export of a `*.loadable.ts` module, as the page loads it. */
 export interface Written {
   readonly name: string
-  /** The definition's executable hash (`metakit/transition@7`, `metakit/machine@4` or `metakit/expr@4`). */
+  /** The definition's executable hash (`metakit/transition@8`, `metakit/machine@4` or `metakit/expr@4`). */
   readonly hash: Option.Option<string>
   /** The module that loads it (`definitionModule`), or the lowered step's ES module source. */
   readonly module: string

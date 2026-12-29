@@ -172,7 +172,7 @@ describe('§5 the bytes that are hashed', () => {
   it('the domain tag (Artifact.Hash.domains) is metakit/<kind>@<version>, one for each of the twenty-five payloads', () => {
     expect(Object.values(Hash.domains).map(domain => domain.tag)).toEqual([
       'metakit/expr@4',
-      'metakit/transition@7',
+      'metakit/transition@8',
       'metakit/transition-spec@1',
       'metakit/operation@2',
       'metakit/fn@2',
@@ -656,7 +656,7 @@ describe('§5 executable and contract hashes', () => {
   })
 
   describe('transition', () => {
-    it('the executable hash is metakit/transition@7: { when, writes, emits, input, supplied, state, carried }, each expression its node hash, each write { target, way, value }, each emit { tag, when, fields }, an absent emit guard null', async () => {
+    it('the executable hash is metakit/transition@8: { when, writes, emits, input, supplied, state, carried }, each expression its node hash, each write { target, way, value }, each emit { tag, when, fields }, an absent emit guard null', async () => {
       const t = Transition.make({
         state: Counter,
         input: NoInput,
@@ -672,7 +672,7 @@ describe('§5 executable and contract hashes', () => {
       const hashes = await run(Artifact.transitionHashes(t))
       expect(hashes.executable).toBe(
         recompute(
-          'metakit/transition@7',
+          'metakit/transition@8',
           `{"carried":[],"emits":[{"fields":[["was","${field}"]],"tag":"Added","when":null}],"input":${empty},"state":${await interfaceText(Counter)},"supplied":${empty},"when":"${when}","writes":[{"target":["n"],"value":"${value}","way":"add"}]}`,
         ),
       )
@@ -722,7 +722,7 @@ describe('§5 executable and contract hashes', () => {
         emits: [],
       })
       expect((await run(Artifact.transitionHashes(loaded))).executable).toBe(
-        recompute('metakit/transition@7', payload),
+        recompute('metakit/transition@8', payload),
       )
     })
 
@@ -1076,7 +1076,7 @@ describe('§5 the interface of a Schema', () => {
     }
     expect(checks[0]).toHaveProperty('rule')
     const rule = checks[0]!['rule'] as Artifact.PortableArtifact
-    expect(rule.codecVersion).toBe(6)
+    expect(rule.codecVersion).toBe(7)
     expect(rule.nodes[0]).toEqual({
       _tag: 'Path',
       segments: ['a'],

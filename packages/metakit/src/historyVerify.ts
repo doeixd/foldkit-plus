@@ -1,6 +1,6 @@
 /** `History.verify`: reruns a history against any `Runner` with finite budget and taint tracking. */
 import { Effect, Match, Option, Result } from 'effect'
-import { type EmittedAt, storedByGuess } from './historySpelling.js'
+import { storedByGuess } from './historySpelling.js'
 import { ownHistoryRunner } from './historyRunnerInput.js'
 import { RunFailed } from './historyFault.js'
 import { givenForeign } from './historyForeign.js'
@@ -26,7 +26,7 @@ import {
   type StateOf,
   type VerifyBudget,
 } from './historyTypes.js'
-import { rawArm, tagOf } from './historyRawArm.js'
+import { armNamed, rawArm, tagOf } from './historyRawArm.js'
 import { armsRun, heldTo, saidOutcome, sealed, writesOf } from './historyVerified.js'
 import type {
   Difference,
@@ -243,9 +243,7 @@ export const verify = <M extends AnyMachine, R = never>(
           passOver(i, 'rejected')
           continue
         case 'Sent': {
-          const arm = Object.hasOwn(machine.transitions, cmd.arm)
-            ? (machine.transitions[cmd.arm] as Transition<unknown, unknown, unknown, unknown>)
-            : undefined
+          const arm = armNamed(machine, cmd.arm)
           const isRedCmd = arm !== undefined && commandHasRedacted(arm, cmd)
           const isTaintRead = arm !== undefined && armReadsTainted(arm, tainted)
           if (arm !== undefined && (isRedCmd || isTaintRead)) {
@@ -310,7 +308,11 @@ export const verify = <M extends AnyMachine, R = never>(
         _tag: 'Incomparable',
         fields: [{ _tag: 'State', place: [] }],
       })
-      const placeOfEntry = (): EmittedAt => ({ entry: i, arm: tagOf(machine, h.mode, execCmd) })
+      const placeOfEntry = () => {
+        const arm = tagOf(machine, h.mode, execCmd)
+        const transition = Option.isSome(arm) ? armNamed(machine, arm.value) : undefined
+        return { entry: i, arm, emits: transition?.emits ?? [] }
+      }
       const compareEmissions = (
         expected: Option.Option<ReadonlyArray<unknown>>,
         actual: ReadonlyArray<Option.Option<unknown>>,

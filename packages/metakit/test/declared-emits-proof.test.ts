@@ -33,7 +33,6 @@ for (const [name, destination] of [
 ] as const) {
   describe(name, () => {
     const contract = base.emits(destination)
-    // @ts-expect-error #985: declared emits still require the stored type.
     const declared = contract.implement(move)
 
     it('proves the ordinary step when the read is always a number', async () => {
@@ -58,6 +57,25 @@ for (const [name, destination] of [
       }
     })
 
+    it('checks the actual stored result against a different same-tag declaration', async () => {
+      const constant = contract.implement({
+        apply: move.apply,
+        emits: () => [Transition.emit('Moved', { at: null })],
+      })
+      for (const step of [declared, constant]) {
+        // @ts-expect-error A different same-tag contract need not accept this stored record.
+        const proof = await Effect.runPromise(Prove.implements(nullable, step))
+        expect(proof._tag).toBe('False')
+        if (proof._tag === 'False') {
+          const witness = Option.getOrThrow(proof.witness)
+          const at = Schema.decodeUnknownSync(state.fields.at)(witness['state.at'])
+          const [record] = Result.getOrThrow(Transition.step(step, { at, n: 0 }, {})).emitted
+          expect(Schema.is(destination)(record)).toBe(true)
+          expect(Schema.is(Schema.NullOr(Int))(record!.at)).toBe(false)
+        }
+      }
+    })
+
     const prove = () => Effect.runPromise(Prove.implements(contract, declared))
     let proof: Awaited<ReturnType<typeof prove>>
     beforeAll(async () => {
@@ -68,7 +86,7 @@ for (const [name, destination] of [
       const record = Result.getOrThrow(Transition.step(declared, { at: null, n: 0 }, {})).emitted
       expect(proof._tag).toBe(Schema.is(destination)(record[0]) ? 'True' : 'False')
     })
-    it.fails('proves the declared step after placement (#985)', () => {
+    it('proves the declared step after placement (#985)', () => {
       expect(proof._tag).toBe('True')
     })
   })

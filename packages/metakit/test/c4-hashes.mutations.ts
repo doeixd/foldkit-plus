@@ -18,8 +18,8 @@ export default [
       },
       {
         file: transitionHash,
-        find: '  return { when, writes, emits, ...checked }',
-        replace: '  return { when, writes, emits, ...checked, ensures: hashes.slice(next) }',
+        find: '  return { when, writes, emits, ...checks }',
+        replace: '  return { when, writes, emits, ...checks, ensures: hashes.slice(next) }',
       },
     ],
     tests,
@@ -136,8 +136,8 @@ export default [
     edits: [
       {
         file: transitionHash,
-        find: "      state: schemaPayload(transition.stateSchema, 'state'),\n      carried:",
-        replace: '      state: Effect.succeed(null),\n      carried:',
+        find: "      state: schemaPayload(transition.stateSchema, 'state'),\n      destinations:",
+        replace: '      state: Effect.succeed(null),\n      destinations:',
       },
     ],
     tests,

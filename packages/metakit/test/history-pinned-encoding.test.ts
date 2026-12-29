@@ -119,7 +119,7 @@ describe('the bytes of an encoded history', () => {
     expect(text).not.toContain('second')
     expect(pinned(text)).toEqual([
       2186,
-      '05558aa5ed0c26102d1f081359123085d9cfad8cf85ef22f30ca24aa536f2c7d',
+      'be2500c0f23845d7dd2ff66539c6ea9d42dff88a3651498658ec28af5a774514',
     ])
   })
 
@@ -127,13 +127,13 @@ describe('the bytes of an encoded history', () => {
     const text = Effect.runSync(History.encode(machine, authored()))
     expect(pinned(text)).toEqual([
       990,
-      '7214b89174d6842d8f4404fb66914d82558a5a27a9b107158939fa7b1c3bdefc',
+      '87e4e4e01070fa2acc6ed819d452c112ab3cbb96cbda604eb20ff7e67f4dc0e0',
     ])
   })
 
   describe('whose expression another codec version wrote is refused, and says what to do', () => {
     const limits = { maxBytes: 100_000, maxDepth: 64 }
-    const VERSION = '"codecVersion":6'
+    const VERSION = '"codecVersion":7'
     const atMostTen = authored().invariants[0]!
     const broken = () =>
       Effect.runSync(
@@ -161,10 +161,10 @@ describe('the bytes of an encoded history', () => {
       expect(parts).toHaveLength(places + 1)
       const older = [parts.slice(0, at), parts.slice(at)]
         .map(each => each.join(VERSION))
-        .join('"codecVersion":5')
+        .join('"codecVersion":6')
       const refused = Effect.runSync(Effect.flip(History.decode(machine, older, limits)))
       expect(refused).toMatchObject({ _tag: 'HistoryDecodeError', phase: 'expr' })
-      expect(refused.message).toContain('unsupported codecVersion 5; expected 6')
+      expect(refused.message).toContain('unsupported codecVersion 6; expected 7')
       expect(refused.message).toContain('or the history that holds it, again')
     })
 
@@ -189,7 +189,7 @@ describe('the bytes of an encoded history', () => {
     expect(secrets(again).flat()).toContain('outcome')
     expect(pinned(again)).toEqual([
       2116,
-      '1c460e47e9bcfcca155026ee5ef30f713dcbaa56a29ae2473d0a52e095987f16',
+      '48f50d680fc76626e9b43c5bd3d61d1141cf9bb6878e0451dce72b44883a6185',
     ])
     expect(back._tag === 'Recorded' ? back.entries.map(e => e.outcome._tag) : []).toEqual([
       'Admitted',

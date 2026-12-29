@@ -8,6 +8,7 @@
  */
 import { Option } from 'effect'
 import { givenBound } from './givenBound.js'
+import { emitCanonicalKey } from './mutantEmit.js'
 import * as Node from './node.js'
 import { wrap } from './ops/core.js'
 import { kindOf } from './ops/kind.js'
@@ -49,11 +50,7 @@ const transitionKey = (
   JSON.stringify([
     Node.termKey(when),
     writes.map(w => [w.target, Node.termKey(w.value.node)]),
-    emits.map(e => [
-      e.tag,
-      Option.match(e.when, { onNone: () => null, onSome: Node.termKey }),
-      e.fields.map(([k, v]) => [k, Node.termKey(v)]),
-    ]),
+    emits.map(emitCanonicalKey),
     Option.match(ensures, { onNone: () => null, onSome: e => Node.termKey(e.node) }),
   ])
 

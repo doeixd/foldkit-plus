@@ -65,12 +65,13 @@ const journal = async (machine: Machines, text: string) => {
         Journal.verify(old, machine, { budget: { steps: 50, evaluations: 500 } }),
       )
       if (Result.isFailure(report)) return refusal(report.failure)
-      const { run } = report.success.segments[0]!.verification
+      const { identity, run } = report.success.segments[0]!.verification
       if (run._tag === 'SpelledOtherwise') return refusal(run.detail)
-      if (!Journal.passed(report.success)) {
-        expect(JSON.stringify(report.success)).toContain('Differs')
-        return 'differs'
-      }
+      if (run._tag === 'Differs') return 'differs'
+      // The recorded transition predates domain 8. Replay can agree without certifying its identity.
+      expect(identity).toMatchObject({ _tag: 'Drifted', arms: ['Go'], foreign: [] })
+      expect(Journal.passed(report.success)).toBe(false)
+      expect(run).toMatchObject({ _tag: 'Agreed', fidelity: 'full' })
       expect(report.success.totalCompared).toBe(entries)
       return 'compared'
     },

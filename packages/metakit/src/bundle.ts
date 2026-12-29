@@ -37,6 +37,7 @@ import type { ReadinessProfile } from './languageReadiness.js'
 import { format as formatPath, type EnvOf, type Expr } from './path.js'
 import { interfaceOfAst } from './schemaInterface.js'
 import { nodeOf } from './term.js'
+import { destinationOf } from './transitionEmit.js'
 import { executablePayload, transitionParts, type TransitionTerms } from './transitionHash.js'
 import { owedBeyond, owedReason } from './transitionOwed.js'
 import type { Transition } from './transitionShape.js'
@@ -66,7 +67,7 @@ export const requiredSlots = (
 
 /**
  * The executable hash of a transition bundle, from its table's root hashes:
- * the payload `Artifact.transitionHashes` hashes (`metakit/transition@7`).
+ * the payload `Artifact.transitionHashes` hashes (`metakit/transition@8`).
  * A bundle carries no Schema besides its state's, so `carried` is empty.
  */
 export const transitionBundleHash = (
@@ -93,7 +94,13 @@ export const transitionBundleHash = (
           ...e.fields.map(([, i]) => i),
         ]),
       ].map(index => hashes[index]!),
-      { input: bundle.input, supplied: bundle.supplied, state: bundle.state, carried: [] },
+      {
+        input: bundle.input,
+        supplied: bundle.supplied,
+        state: bundle.state,
+        carried: [],
+        destinations: bundle.emits.map(() => null),
+      },
     ),
   )
 
@@ -357,13 +364,24 @@ export const encodeProfiledTransition = <State, Input, Emit, Supplied, InputServ
     }))
     // Recorded-only admission obligations cannot be stated in a bundle without dropping them on decode.
     const recordedRefusals = recordedAdmissionRefusals(transition)
+    const destinations = transition.emits.flatMap((entry, index): Refusal[] =>
+      destinationOf(entry) === undefined
+        ? []
+        : [
+            {
+              at: `emits[${index}]`,
+              reason: 'slot',
+              detail: 'the bundle cannot state the declared record Schema for this emit',
+            },
+          ],
+    )
     if (recordedRefusals.length > 0) {
       return yield* new BundleRefusedError({ profile: profile.id, refusals: recordedRefusals })
     }
     const { table, slots } = yield* assemble(
       partsOfTransition(transition, root),
       profile,
-      [...writes.refusals, ...carried, ...predicateRefusals(root, transition)],
+      [...writes.refusals, ...carried, ...destinations, ...predicateRefusals(root, transition)],
       requiredSlots(writes.stated, root),
     )
     const content = {

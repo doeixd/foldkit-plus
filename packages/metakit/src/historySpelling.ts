@@ -12,13 +12,23 @@ import { isRefusal } from './nodeOps.js'
 import { readWhole } from './readBySchema.js'
 import type { WhyWire } from './historyWire.js'
 import { unsaidSite } from './placeBefore.js'
-import { hasOwn, isArray, ownKeys, put } from './platform.js'
+import { dataOf, hasOwn, isArray, ownKeys, put } from './platform.js'
+import { destinationOf } from './transitionEmit.js'
+import type { EmitSpec } from './transitionShape.js'
 import { isPlainRecord } from './transitionObserveSchema.js'
 
 /** Where a record stands: the entry, and the arm whose step emitted it. */
 export interface EmittedAt {
   readonly entry: number
   readonly arm: Option.Option<string>
+}
+
+/** A log carries a tag, not the conditional emit that fired. Where a destination
+ * can give that tag, a missing key can be meaningful even beside a logical emit. */
+export const declaredRecord = (emits: ReadonlyArray<EmitSpec>, record: unknown): boolean => {
+  if (record === null || typeof record !== 'object') return false
+  const tag = dataOf(record, '_tag')
+  return emits.some(entry => entry.tag === tag && destinationOf(entry) !== undefined)
 }
 
 const entryOf = ({ entry, arm }: EmittedAt): string =>

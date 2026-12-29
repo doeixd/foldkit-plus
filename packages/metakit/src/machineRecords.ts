@@ -1,8 +1,7 @@
 /**
  * The Schema of the records a transition emits (`Transition.emit`), derived
- * from its emit declarations: a tagged struct of the record's tag and one
- * field per declared field, each typed by the result Schema of the
- * expression that gives it. A journal, a saga or an event store decodes a
+ * from each record's destination or, without one, the logical results of
+ * its field expressions. A journal, a saga or an event store decodes a
  * record of unknown shape with it, with no handler written by hand.
  */
 import { Option, Schema } from 'effect'
@@ -17,6 +16,7 @@ import { membersDroppingChecks } from './absenceShape.js'
 import { oneOfAsts } from './pathSchema.js'
 import { logicalFormOf } from './logicalForm.js'
 import type { Transition } from './transition.js'
+import { destinationOf } from './transitionEmit.js'
 import { ownTransition } from './transitionMade.js'
 
 /** A record Schema per emitted tag, and the union of them. */
@@ -283,17 +283,17 @@ const readForm = (schema: Schema.Top): Schema.Top => {
 
 /**
  * The Schema of the records `transition` emits, derived once per transition:
- * the union of one tagged struct per `Transition.emit`, and each by its tag
+ * the union of each declared destination or inferred tagged struct, and each by its tag
  * as `cases.<Tag>`. Multiple conditional emits sharing a tag are unioned
  * under that tag's case. A transition that emits nothing gives a Schema that
- * decodes nothing. Throws, naming the record and the field, for a field whose
+ * decodes nothing. Throws, naming the record and the field, for an undeclared record whose field
  * expression has no result Schema (an opaque term, or a fold that gives a row).
  */
 export const records = <State, Input, Emit, Supplied>(
   transition: Transition<State, Input, Emit, Supplied>,
 ): Records<Emit> => {
   ownTransition(transition)
-  // cast: one tagged struct per emit, each field typed by its expression's result Schema, is the records `Emit` types
+  // cast: one Schema per emit, declared or inferred, covers the records `Emit` types
   return recordsOf(transition, 'read') as unknown as Records<Emit>
 }
 
@@ -309,37 +309,43 @@ const recordsOf = <State, Input, Emit, Supplied>(
   const known = built[holds].get(transition)
   if (known !== undefined) return known
   const reads = readsOf(transition)
-  const members = transition.emits.map(({ tag, fields }) =>
-    Schema.TaggedStruct(
-      tag,
-      Object.fromEntries(
-        fields.map(([name, node]) => [
-          name,
-          Option.getOrThrowWith(
-            Option.map(resultSchema(node, reads), schema =>
-              holds === 'read' ? readForm(schema) : schema,
-            ),
-            () =>
-              new Error(
-                `[metakit] Machine.records: the field "${name}" of the record "${tag}" is an expression with no result Schema (${node._tag}), so no Schema of the record can be derived`,
+  // Declared records never had a legacy spelling.
+  const emits =
+    holds === 'read'
+      ? transition.emits
+      : transition.emits.filter(entry => destinationOf(entry) === undefined)
+  const schemas = emits.map(
+    entry =>
+      destinationOf(entry)?.schema ??
+      Schema.TaggedStruct(
+        entry.tag,
+        Object.fromEntries(
+          entry.fields.map(([name, node]) => [
+            name,
+            Option.getOrThrowWith(
+              Option.map(resultSchema(node, reads), schema =>
+                holds === 'read' ? readForm(schema) : schema,
               ),
-          ),
-        ]),
+              () =>
+                new Error(
+                  `[metakit] Machine.records: the field "${name}" of the record "${entry.tag}" is an expression with no result Schema (${node._tag}), so no Schema of the record can be derived`,
+                ),
+            ),
+          ]),
+        ),
       ),
-    ),
   )
+  // Steps emit decoded values. A transport codec could require a service or a different input.
+  const members = holds === 'read' ? schemas.map(schema => Schema.toType(schema)) : schemas
   const byTag = new Map<string, Array<Schema.Top>>()
-  for (const [index, { tag }] of transition.emits.entries()) {
+  for (const [index, { tag }] of emits.entries()) {
     const group = byTag.get(tag)
     if (group === undefined) byTag.set(tag, [members[index]!])
     else group.push(members[index]!)
   }
-  const hasSharedTag = [...byTag.values()].some(group => group.length > 1)
-  const schema: Schema.Top = !hasSharedTag
-    ? Schema.Union(members).pipe(Schema.toTaggedUnion('_tag'))
-    : Object.assign(Schema.Union(members), {
-        cases: Object.fromEntries([...byTag.entries()].map(([tag, group]) => [tag, union(group)])),
-      })
+  const schema = Object.assign(Schema.Union(members), {
+    cases: Object.fromEntries([...byTag].map(([tag, group]) => [tag, union(group)])),
+  })
   built[holds].set(transition, schema)
   return schema
 }

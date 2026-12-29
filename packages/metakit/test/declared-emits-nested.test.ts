@@ -19,8 +19,12 @@ const body = {
   emits: ({ state }: Paths) => [Transition.emit('Listed', { batch: state.source })],
 }
 const ordinary = Transition.make({ state, input, ...body })
-// @ts-expect-error #985 declared emits still require the stored representation.
-const declared = Transition.contract({ state, input }).emits(Listed).implement(body)
+const declared = Transition.contract({ state, input })
+  .emits(Listed)
+  .implement({
+    apply: body.apply,
+    emits: ({ state }) => [Transition.emit('Listed', { batch: state.source })],
+  })
 
 const start: typeof state.Type = {
   source: [7, [{ b: Option.some(3) }, { a: 5, b: Option.none() }]],
@@ -83,7 +87,7 @@ for (const [name, transition, batch] of [
       }
     })
 
-    it('emits the nested rows in the required form (#985)', { fails: name === 'declared' }, () => {
+    it('emits the nested rows in the required form (#985)', () => {
       expect(live().emitted).toStrictEqual([{ _tag: 'Listed', batch }])
     })
   })

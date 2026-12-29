@@ -80,6 +80,7 @@ import { foldRefusalIn } from './sqlRelatedRows.js'
 import { operandKind, type OperandKind } from './passes/shapeKind.js'
 import { fieldsOf, finiteColumns, mayHoldNoValue, presence, witnesses } from './sqlPresence.js'
 import type { Refused, Transition } from './transition.js'
+import { destinationOf } from './transitionEmit.js'
 import { owedBeyond, owedReason } from './transitionOwed.js'
 import type { Owner } from './transitionShape.js'
 import { collapsedTextTags, taggedUnion, variantChecks } from './variantWrite.js'
@@ -1865,6 +1866,11 @@ export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
   }
   for (const entry of transition.emits) {
     const operator = `the emit of "${entry.tag}"`
+    if (destinationOf(entry) !== undefined) {
+      return Result.fail(
+        unsupportedError(`${operator}: SQL cannot check placement in a declared record Schema`),
+      )
+    }
     const fields: Array<Sql> = []
     for (const [, field] of entry.fields) {
       const term = prepare(field)

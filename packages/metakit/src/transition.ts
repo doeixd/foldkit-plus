@@ -43,9 +43,9 @@ export {
   contract,
   isContract,
   type EmitSchemaEntry,
-  type TaggedEmitSchema,
   type TransitionContract,
 } from './transitionContract.js'
+export type { TaggedEmitSchema } from './transitionEmitTypes.js'
 export { type TransitionParts } from './transitionRecorded.js'
 export {
   CheckingStages,

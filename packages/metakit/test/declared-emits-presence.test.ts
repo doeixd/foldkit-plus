@@ -39,14 +39,10 @@ for (const [name, step] of [
       }
     })
 
-    it(
-      'distinguishes omission from explicit null only at a declared place (#985)',
-      { fails: name === 'declared' },
-      () => {
-        const { state, emitted } = live()
-        const expected = name === 'declared' ? state.detail : { omitted: null, explicit: null }
-        expect(emitted).toStrictEqual([{ _tag: 'Sent', detail: expected }])
-      },
-    )
+    it('distinguishes omission from explicit null only at a declared place (#985)', () => {
+      const { state, emitted } = live()
+      const expected = name === 'declared' ? state.detail : { omitted: null, explicit: null }
+      expect(emitted).toStrictEqual([{ _tag: 'Sent', detail: expected }])
+    })
   })
 }

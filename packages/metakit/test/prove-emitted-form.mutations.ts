@@ -38,8 +38,8 @@ export default [
     'if (false) throw unsupported(',
   ),
   mutation(
-    'a declared record is proved as one stored',
-    "['state'],\n            false,",
+    'an ordinary record is proved as one stored',
+    "['state'],\n            actual !== undefined,",
     "['state'],\n            true,",
     'prove/implementsEmits',
   ),

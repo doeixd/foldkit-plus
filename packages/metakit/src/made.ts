@@ -29,6 +29,7 @@ export type MadeKind =
   | 'policy'
   | 'reduction'
   | 'transition'
+  | 'emit-destination'
   | 'admission'
   | 'admission-value'
   | 'stage'

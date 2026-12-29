@@ -53,7 +53,7 @@ const lower = <Def>(
   lowerer: (annotated: Pass.Annotated<Def>, pass: PassMeta) => Module,
   facts: ReadonlyArray<PassMeta>,
 ) => {
-  const meta: PassMeta = { id, version: 15 }
+  const meta: PassMeta = { id, version: 16 }
   return lowerInput(meta, lowerer, facts)
 }
 
@@ -108,7 +108,7 @@ const lowerMachineClientPass = /* @__PURE__ */ lower<AnyMachine>(
   [heldOfMachine.meta],
 )
 const lowerMachineRequestPass = lowerInput<AnnotatedMachineRequest>(
-  { id: 'metakit.js.lowerMachineRequest', version: 11 },
+  { id: 'metakit.js.lowerMachineRequest', version: 12 },
   ({ annotated, clientOnly }, pass) => lowerMachine(annotated, pass, { clientOnly }),
   [heldOfMachine.meta],
 )

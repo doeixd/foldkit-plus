@@ -22,7 +22,7 @@ export {
   type Declared,
   type Unfollowable,
 } from './replacedReads.js'
-export { covers } from './domain.js'
+export { covers, declaredCheck } from './domain.js'
 export { absentForms, formsAsDeclared, takesAbsence, type Absent } from './fields.js'
 export { abstractOps } from './ops.js'
 export type { AbstractOp, PredicateOp, TermOp } from './ops.js'

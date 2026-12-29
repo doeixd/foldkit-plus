@@ -23,6 +23,7 @@ const holders: Readonly<Record<string, { readonly from: string; readonly opens?:
   'loweredStep.ts': { from: 'a write of a page (compileLower.ts)' },
   'writeHolds.ts': { from: 'the plan of a place, and the plans inside it' },
   'transitionStep.ts': { from: 'evaluateWith, to holdWrite' },
+  'transitionDestination.ts': { from: 'the emitted record evaluated as a term, to holdWrite' },
   'machineEachFold.ts': { from: 'the evaluator the step runs by, to holdWrite' },
   'keptReceive.ts': { from: 'evaluateWith (storedRowOf), to holdWrite' },
   'migrationStore.ts': {
@@ -38,6 +39,7 @@ const holders: Readonly<Record<string, { readonly from: string; readonly opens?:
   'loweredForms.ts': { from: 'the value a migration has already been given' },
   'loweredCarry.ts': { from: 'the value the page was given (compileMigration.ts)' },
   'compileLower.ts': { from: 'a write lowered at its place (compileGiven.ts)' },
+  'compileEmit.ts': { from: 'an emitted record lowered at its place (compileGiven.ts)' },
   'compileMigration.ts': { from: 'the transform lowered at the target (compileGiven.ts)' },
   'loweredObserved.ts': { from: 'a notice of a step, whose value is stored already' },
   'loweredObservedTable.ts': { from: 'the rows of such a notice' },

@@ -400,10 +400,13 @@ describe('the lowerings read holds only from the Held fact', () => {
   // A module a lowering would read a Schema's held forms through, other than the Held fact.
   const schemaReaders =
     /from '\.\/(?:absenceShape|pathSchema|writeHoldsOf|schemaAdmits|ops\/arrKeyed)\.js'|\bSchemaAST\b/
-  it.each(['compileScope.ts', 'compileNode.ts', 'compileRows.ts', 'compileLower.ts'])(
-    '%s reads no Schema for held forms itself',
-    file => {
-      expect(source(file).match(schemaReaders)).toBeNull()
-    },
-  )
+  it.each([
+    'compileScope.ts',
+    'compileNode.ts',
+    'compileRows.ts',
+    'compileLower.ts',
+    'compileEmit.ts',
+  ])('%s reads no Schema for held forms itself', file => {
+    expect(source(file).match(schemaReaders)).toBeNull()
+  })
 })
