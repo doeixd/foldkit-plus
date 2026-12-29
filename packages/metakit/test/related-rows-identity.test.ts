@@ -22,6 +22,7 @@ import { settledState, stateDifference } from '../src/journalHead.js'
 import { withoutSecrets } from '../src/journalRedactNormalize.js'
 import { countFold } from '../src/ops/folds.js'
 import { holdsValue } from '../src/ops/kind.js'
+import { Elements, elementsOf } from '../src/ops/rows.js'
 import { relationDigest } from '../src/relationHash.js'
 
 const Order = Schema.Struct({ id: Schema.Int })
@@ -139,6 +140,10 @@ describe('a fold reads the rows of the relation it was built from', () => {
 
   it.each(misplaced)('leaving a partly known row open where they are held %s', (_, held) => {
     const big = Relation.any(row, Lines, line => Eq.is(line.qty, 3))
+    // A partial path can defer before the fold sees the owner. Check the fold
+    // itself when it receives that same owner as an already known value.
+    if (!Node.$is('Rows')(big.node)) throw new Error('expected a related fold')
+    expect(elementsOf(big.node, held, true)).toEqual(Elements.Absent())
     const partial = { row: held }
     expect(Verdict.isUnknown(Expr.judge(big, partial))).toBe(true)
     // What is left refuses the row as it stands, and reads the rows a completion gives it.
