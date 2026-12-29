@@ -6,28 +6,25 @@
  */
 import { Option } from 'effect'
 import { Laws } from 'foldkit-entity/laws'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import nodeModule from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { entryOf, lawsReport, notAModule, tsxWithoutApi } from '../src/laws.js'
+import { report } from './laws/report.js'
 import writes from './laws/writes.js'
 
 const root = resolve(import.meta.dirname, '../../..')
 const fixture = (name: string) => join(import.meta.dirname, 'laws', name)
 
-/** What `Laws.show` printed of the writes example's report, kept in its LAWS.md by its own test. */
-const exampleText = () => {
-  const kept = readFileSync(join(root, 'examples/writes/LAWS.md'), 'utf8')
-  return /```text\n([\s\S]*?)\n```/.exec(kept)![1]!
-}
-
 describe('lawsReport', () => {
-  it("prints the example's report from its named export, and its findings do not fail the command", async () => {
-    expect(exampleText()).toContain('unreached')
-    expect(await lawsReport('examples/writes/src/laws.ts#report', root)).toEqual({
-      text: `${exampleText()}\n`,
+  // cli.test.ts checks the full writes example against LAWS.md.
+  it('prints a named report without treating its findings as a command failure', async () => {
+    const text = Laws.show(report)
+    expect(text).toContain('unreached')
+    expect(await lawsReport('laws/report.ts#report', import.meta.dirname)).toEqual({
+      text: `${text}\n`,
       isError: false,
     })
   })
