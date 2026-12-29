@@ -47,8 +47,8 @@ export default [
       },
       {
         file: '../src/prove/implementsEmits.ts',
-        find: "import { Effect, Option, Result, SchemaAST } from 'effect'",
-        replace: "import { Effect, Option, Result, Schema, SchemaAST } from 'effect'",
+        find: "import { Effect, Option, Result, type SchemaAST } from 'effect'",
+        replace: "import { Effect, Option, Result, Schema, type SchemaAST } from 'effect'",
       },
     ],
     tests: ['packages/metakit/test/prove-implements.test.ts'],

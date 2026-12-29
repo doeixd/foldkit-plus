@@ -97,22 +97,44 @@ export default [
     edits: [
       {
         file: contractFile,
-        find: 'if (!absenceOf(prop.type).forms.omitted && !provided.has(prop.name)) {',
+        find: 'if (!supplied && !absenceOf(prop.type).forms.omitted) {',
         replace: 'if (false) {',
       },
     ],
     tests,
   },
   {
+    name: 'implement accepts any key when an index signature exists',
+    edits: [
+      {
+        file: contractFile,
+        find: 'if (signaturesOf(ast, name).length === 0) {',
+        replace: 'if (ast.indexSignatures.length === 0) {',
+      },
+    ],
+    tests: ['packages/metakit/test/declared-emits-index.test.ts'],
+  },
+  {
+    name: 'implement treats a symbol as its string spelling',
+    edits: [
+      {
+        file: contractFile,
+        find: "typeof prop.name !== 'symbol' && remaining.delete(name)",
+        replace: 'remaining.delete(name)',
+      },
+    ],
+    tests: ['packages/metakit/test/declared-emits-index.test.ts'],
+  },
+  {
     name: 'implement refuses excess undeclared emit field',
     edits: [
       {
         file: contractFile,
-        find: 'if (!declaredNames.has(name)) {',
+        find: 'if (signaturesOf(ast, name).length === 0) {',
         replace: 'if (false) {',
       },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/declared-emits-index.test.ts'],
   },
   {
     name: 'conjoinNodes conjoins all stacked requires clauses',

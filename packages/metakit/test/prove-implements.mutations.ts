@@ -97,7 +97,7 @@ export default [
     edits: [
       {
         file: emitsFile,
-        find: 'if (!fitsStructure(emitSpec, declaredSchema.ast)) {\n        goal = lit(false)\n      }',
+        find: 'if (Option.isSome(emitFieldProblem(emitSpec, declaredSchema.ast))) {\n        goal = lit(false)\n      }',
         replace: 'if (false) {\n        goal = lit(false)\n      }',
       },
     ],

@@ -2,13 +2,12 @@
  * Obligation 4 of `Prove.implements`: emit contract compatibility.
  *
  * Pre-checks structural emit fields (missing required fields or excess fields
- * on closed structs lower to `Lit(false)` so reachable violations refute with a
+ * outside the declared keys lower to `Lit(false)` so reachable violations refute with a
  * replayed witness instead of `Unknown`), lowers declared emit schemas via
  * `recordFits`, and replays every witness against `Transition.step` across all
  * emitted records.
  */
-import { Effect, Option, Result, SchemaAST } from 'effect'
-import { absenceOf } from '../absence.js'
+import { Effect, Option, Result, type SchemaAST } from 'effect'
 import type { Slice } from '../abstract/check.js'
 import { isDistinctSetExpr, outside, type Write, heldRead } from '../abstract/readers.js'
 import * as Node from '../node.js'
@@ -24,7 +23,7 @@ import * as Path from '../path.js'
 import type { ProveOptions } from '../prove.js'
 import { rebuilt } from '../schemaRebuild.js'
 import * as Transition from '../transition.js'
-import type { EmitSchemaEntry } from '../transitionContract.js'
+import { emitFieldProblem, type EmitSchemaEntry } from '../transitionContract.js'
 import type { EmitSpec } from '../transitionShape.js'
 import * as Verdict from '../verdict.js'
 import { frontPipelines, fronted } from './frontPipelines.js'
@@ -40,36 +39,10 @@ import { at } from './witness.js'
 const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
 
-const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
-  let current = ast
-  const seen = new Set<SchemaAST.AST>()
-  while (SchemaAST.isSuspend(current)) {
-    if (seen.has(current)) return current
-    seen.add(current)
-    current = current.thunk()
-  }
-  return current
-}
-
 const recordOf = (u: unknown): Option.Option<Readonly<Record<string, unknown>>> =>
   typeof u === 'object' && u !== null
     ? Option.some(u as Readonly<Record<string, unknown>>)
     : Option.none()
-
-/** Whether `emitSpec` provides every field a declared struct requires, and, where it has no index signature, none it does not declare. */
-const fitsStructure = (emitSpec: EmitSpec, declaredAst: SchemaAST.AST): boolean => {
-  const ast = unwrapSuspend(declaredAst)
-  if (!SchemaAST.isObjects(ast)) return true
-  const provided = new Set(emitSpec.fields.map(([name]) => name))
-  const declaredNames = new Set<string>()
-  for (const prop of ast.propertySignatures) {
-    if (typeof prop.name !== 'string') continue
-    declaredNames.add(prop.name)
-    if (prop.name === '_tag') continue
-    if (!absenceOf(prop.type).forms.omitted && !provided.has(prop.name)) return false
-  }
-  return ast.indexSignatures.length > 0 || [...provided].every(name => declaredNames.has(name))
-}
 
 const buildEmitRecordNode = (emitSpec: EmitSpec): Node.Node => {
   const allEntries: ReadonlyArray<readonly [string, Node.Node]> = [
@@ -252,7 +225,7 @@ export const verifyEmits = <State, Input, Supplied>(
       }
 
       let goal: Node.Node
-      if (!fitsStructure(emitSpec, declaredSchema.ast)) {
+      if (Option.isSome(emitFieldProblem(emitSpec, declaredSchema.ast))) {
         goal = lit(false)
       } else {
         try {

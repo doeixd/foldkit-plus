@@ -2369,6 +2369,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The extra field check and original emit inputs are types only. The prover reads the same declarations, terms and constraints.',
       },
+      {
+        version: '+prove@36 1',
+        hash: '58a5cd9a0ee4abb3dc5ae33b39f0241b8d66308b011573332789ec21bed937f5',
+      },
     ],
   },
   {
@@ -5839,6 +5843,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'c5473c260d2e1319970fad651f8157632eed295ce583c90d2e2ee0cdd91ff663',
         unchanged:
           'Only TypeScript checks emitted field names earlier. The runtime checks and write targets of each step are unchanged.',
+      },
+      {
+        version: '3',
+        hash: '9e801798eeab5dd3e80edc16f158a00672c87a17c8e980d9c3286f4f318e24c8',
+        unchanged:
+          'Emission checks only constrain record construction and proof. Existing writes still select the same targets, declarations and checks.',
       },
     ],
   },

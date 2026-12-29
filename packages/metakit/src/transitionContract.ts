@@ -4,6 +4,8 @@
  * Pure value module (Rule 26).
  */
 import { Option, Pipeable, Schema, SchemaAST } from 'effect'
+import { signaturesOf } from './indexSignatures.js'
+import { propertyOf, unwrapSuspend } from './schemaAdmits.js'
 import { absenceOf } from './absence.js'
 import type { ContractHistory } from './historySignature.js'
 import * as Node from './node.js'
@@ -172,34 +174,28 @@ const declineUnwalkable = (role: string, schema: Schema.Top): void => {
   }
 }
 
-const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
-  let current = ast
-  const seen = new Set<SchemaAST.AST>()
-  while (SchemaAST.isSuspend(current)) {
-    if (seen.has(current)) {
-      throw new Error('[metakit] Transition.contract.emits: cyclic suspended emit Schema')
-    }
-    seen.add(current)
-    current = current.thunk()
-  }
-  return current
-}
-
-const extractEmitEntry = (schema: Schema.Top): EmitSchemaEntry => {
-  if (!Schema.isSchema(schema)) {
-    throw new Error(
-      '[metakit/transition] Transition.contract.emits(...) expects an Effect Schema (e.g., Schema.TaggedStruct(...) or Schema.Union(...))',
-    )
-  }
-  const held = ownSchema(schema)
-  declineUnwalkable('emit', held)
-  const ast = unwrapSuspend(held.ast)
+const emitStruct = (declared: SchemaAST.AST): SchemaAST.Objects => {
+  const ast = unwrapSuspend(declared)
+  if (SchemaAST.isSuspend(ast))
+    throw new Error('[metakit] Transition.contract.emits: cyclic suspended emit Schema')
   if (!SchemaAST.isObjects(ast)) {
     throw new Error(
       '[metakit] Transition.contract.emits: emit Schema must be a struct with a required literal string "_tag"',
     )
   }
-  const tagProp = ast.propertySignatures.find(prop => prop.name === '_tag')
+  return ast
+}
+
+const extractEmitEntry = (schema: Schema.Top): EmitSchemaEntry => {
+  if (!Schema.isSchema(schema)) {
+    throw new Error(
+      '[metakit/transition] Transition.contract.emits(...) expects an Effect Schema (e.g., Schema.TaggedStruct(...))',
+    )
+  }
+  const held = ownSchema(schema)
+  declineUnwalkable('emit', held)
+  const ast = emitStruct(held.ast)
+  const tagProp = Option.getOrUndefined(propertyOf(ast, '_tag'))
   if (
     tagProp === undefined ||
     absenceOf(tagProp.type).forms.omitted ||
@@ -213,6 +209,30 @@ const extractEmitEntry = (schema: Schema.Top): EmitSchemaEntry => {
   return Object.freeze({ tag: tagProp.type.literal, schema: held })
 }
 
+// Admission and proof ask the same question before either checks field values.
+export const emitFieldProblem = (
+  entry: EmitSpec,
+  declared: SchemaAST.AST,
+): Option.Option<string> => {
+  const ast = emitStruct(declared)
+  const remaining = new Set(entry.fields.map(([name]) => name))
+  for (let i = 0; i < ast.propertySignatures.length; i++) {
+    const prop = ast.propertySignatures[i]!
+    if (prop.name === '_tag') continue
+    const name = String(prop.name)
+    const supplied = typeof prop.name !== 'symbol' && remaining.delete(name)
+    if (!supplied && !absenceOf(prop.type).forms.omitted) {
+      return Option.some(`emit "${entry.tag}" is missing required field "${name}"`)
+    }
+  }
+  for (const name of remaining) {
+    if (signaturesOf(ast, name).length === 0) {
+      return Option.some(`emit "${entry.tag}" has undeclared field "${name}"`)
+    }
+  }
+  return Option.none()
+}
+
 const validateEmitsAgainstDeclared = (
   emits: ReadonlyArray<EmitSpec>,
   declared: ReadonlyArray<EmitSchemaEntry>,
@@ -223,29 +243,9 @@ const validateEmitsAgainstDeclared = (
     if (schema === undefined) {
       throw new Error(`[metakit] Transition.contract.implement: undeclared emit tag "${entry.tag}"`)
     }
-    const ast = unwrapSuspend(schema.ast)
-    if (!SchemaAST.isObjects(ast)) continue
-    const provided = new Set(entry.fields.map(([name]) => name))
-    const declaredNames = new Set<string>()
-    for (const prop of ast.propertySignatures) {
-      if (typeof prop.name !== 'string') continue
-      declaredNames.add(prop.name)
-      if (prop.name === '_tag') continue
-      if (!absenceOf(prop.type).forms.omitted && !provided.has(prop.name)) {
-        throw new Error(
-          `[metakit] Transition.contract.implement: emit "${entry.tag}" is missing required field "${prop.name}"`,
-        )
-      }
-    }
-    if (ast.indexSignatures.length === 0) {
-      for (const name of provided) {
-        if (!declaredNames.has(name)) {
-          throw new Error(
-            `[metakit] Transition.contract.implement: emit "${entry.tag}" has undeclared field "${name}"`,
-          )
-        }
-      }
-    }
+    const problem = emitFieldProblem(entry, schema.ast)
+    if (Option.isSome(problem))
+      throw new Error(`[metakit] Transition.contract.implement: ${problem.value}`)
   }
 }
 
