@@ -192,6 +192,15 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       expect(Settled.$is('Open')(settleNode(root.lines.node, part))).toBe(true)
     })
 
+    // A whole path can shed the index before append. Give the operation the
+    // table itself so it must keep both rows when the index rejects the key.
+    it.each([
+      ['scalar', lines, Keyed.toArray(lines), { id: 'b', qty: 9, note: 'new', price: 40 }],
+      ['structured', grid, Keyed.toArray(grid), { row: 0, col: 1, val: 9 }],
+    ] as const)('appends a distinct row with a repeated %s key', (_, table, rows, row) => {
+      expect(coreOps['arr.append'].evaluate([table, row])).toStrictEqual([...rows, row])
+    })
+
     it('counts an appended row even when its key is already present', () => {
       const input = Path.forSchema(Schema.Struct({ row: Line }))
       const appended = Node.Call({

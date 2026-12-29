@@ -19,6 +19,7 @@ import { Text } from '@doeixd/metakit/domain'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Operation from '@doeixd/metakit/operation'
 import { residualVerdict } from '@doeixd/metakit/conformance'
+import { admitted } from '../src/ops/admitted.js'
 
 const expectJudgeAgrees = <Env>(
   expr: Expr.Expr<Env, boolean | null>,
@@ -116,6 +117,11 @@ describe('Expr.judge reader review (2026-12-06)', () => {
   })
 
   describe('H2: admitted inspects plain objects and Option.some for NaN/Infinity', () => {
+    // A Schema-guided path can open the Option before the judge tests admission.
+    it.each([1, Number.NaN, Infinity, -Infinity])('screens %s while still held in Some', n => {
+      expect(admitted([Option.some({ n })])).toBe(Number.isFinite(n))
+    })
+
     const Items = Arr.keyed(Schema.Struct({ id: Schema.String, qty: Schema.Int }), e => e.id)
     const Env = Schema.Struct({
       x: Schema.NullOr(Schema.Int),
