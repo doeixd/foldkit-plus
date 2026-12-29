@@ -78,6 +78,15 @@ describe.each(dialects)('%s', dialect => {
       .filter(row => Result.getOrNull(Expr.evalResult(predicate, { row })) === true)
       .map(row => row.id)
 
+  const lower = (
+    term: Expr.Expr<{ readonly row: typeof N.Type }, boolean | null>,
+  ): Readonly<Record<string, Lowered>> => ({
+    'Sql.toWhere': Sql.toWhere(term, { dialect }),
+    'Drizzle.toWhere': Result.map(Drizzle.toWhere(term, table(dialect), { dialect }), each =>
+      drizzleQuery(dialect, each),
+    ),
+  })
+
   it('binds values up to the binding limit, and refuses more by name; a list is one value', async () => {
     const limit = LIMIT[dialect]
     const list = Array.from({ length: limit + 10 }, (_, index) => index - 20)
@@ -98,14 +107,7 @@ describe.each(dialects)('%s', dialect => {
       [matching(arms + 1), 'refused'],
     ] as const
     for (const [predicate, binds] of cases) {
-      const doors: Readonly<Record<string, Lowered>> = {
-        'Sql.toWhere': Sql.toWhere(predicate, { dialect }),
-        'Drizzle.toWhere': Result.map(
-          Drizzle.toWhere(predicate, table(dialect), { dialect }),
-          each => drizzleQuery(dialect, each),
-        ),
-      }
-      for (const [door, lowered] of Object.entries(doors)) {
+      for (const [door, lowered] of Object.entries(lower(predicate))) {
         if (binds === 'refused') {
           expect(Result.getOrThrow(Result.flip(lowered)).message, door).toContain(
             `binds at most ${limit} parameters`,
@@ -190,15 +192,17 @@ describe.each(dialects)('%s', dialect => {
   // #865: a subterm read twice is written twice, so the SQL of a chain of squares doubles at each
   // level, and 250 deep ran the worker out of memory. Its size is counted as it is lowered, and
   // past the bound both doors refuse by name after bounded work.
-  it('refuses by name, in bounded time, a term whose SQL grows exponentially', async () => {
+  it('refuses by name, in bounded time, a term whose SQL grows exponentially', () => {
     const lowered = Result.getOrThrow(Sql.toWhere(squares(8), { dialect }))
     const twice = Result.getOrThrow(Sql.toWhere(squares(9), { dialect }))
     expect(twice.text.length).toBeGreaterThan(1.9 * lowered.text.length)
     // 17 deep first: written out it is about 20 MB, so a lowering that does not refuse it still ends.
     for (const depth of [17, 250]) {
       const started = performance.now()
-      for (const got of await throughDoors(squares(depth))) {
-        expect(Result.isFailure(got) && got.failure).toMatch(/SQL writes at most 500000/)
+      for (const [door, got] of Object.entries(lower(squares(depth)))) {
+        expect(Result.isFailure(got) && got.failure.message, door).toMatch(
+          /SQL writes at most 500000/,
+        )
       }
       expect(performance.now() - started, `${depth} deep`).toBeLessThan(10_000)
     }
@@ -211,52 +215,41 @@ describe.each(dialects)('%s', dialect => {
     return term
   }
 
-  /** `term` through both `WHERE` doors: the rows each keeps, or its refusal's message. */
-  const throughDoors = async (
-    term: Expr.Expr<{ readonly row: typeof N.Type }, boolean | null>,
-  ): Promise<ReadonlyArray<Result.Result<ReadonlyArray<number>, string>>> => {
-    const doors: ReadonlyArray<Lowered> = [
-      Result.map(Sql.toWhere(term, { dialect }), each => ({
-        text: each.text,
-        params: each.params,
-      })),
-      Result.map(Drizzle.toWhere(term, table(dialect), { dialect }), each =>
-        drizzleQuery(dialect, each),
-      ),
-    ]
-    return Promise.all(
-      doors.map(lowered =>
-        Result.isFailure(lowered)
-          ? Promise.resolve(Result.fail(lowered.failure.message))
-          : kept(db, 't', lowered.success),
-      ),
-    )
-  }
-
-  // SS-L1, SS-L2 (#865): past the depth the lowering takes (400) or the nesting the dialect parses
-  // (SQLite 750, Postgres 1,500), both doors refuse by name; they neither throw nor hand the
-  // database a statement it raises on.
-  it('refuses by name a term deeper than it lowers or the database parses', async () => {
+  // SS-L2: this limit applies to the input term before lowering.
+  it('refuses by name a term deeper than it lowers', () => {
     for (const term of [deep(1_000), deep(2_500), deepRight(2_500), deepSum(1_000)]) {
-      for (const got of await throughDoors(term)) {
-        expect(Result.isFailure(got) && got.failure).toMatch(
-          /SQL lowers a term at most 400 deep|parses an expression nested at most/,
+      for (const [door, got] of Object.entries(lower(term))) {
+        expect(Result.isFailure(got) && got.failure.message, door).toMatch(
+          /SQL lowers a term at most 400 deep/,
         )
       }
     }
   }, 120_000)
 
-  it('runs each term within both limits as evaluation does, or refuses it by name', async () => {
-    let ran = 0
-    for (const term of [deep(390), deepRight(390), ...[50, 100, 150, 200, 250, 390].map(deepSum)]) {
-      for (const got of await throughDoors(term)) {
-        if (Result.isSuccess(got)) {
-          ran++
-          expect(got.success).toEqual(want(term))
-        } else expect(got.failure).toMatch(/parses an expression nested at most/)
+  // SS-L1: a sum nests five levels per add on SQLite and seven on Postgres.
+  // Even if the guard regresses, never send over-limit SQL to the parser.
+  const sums =
+    dialect === 'sqlite'
+      ? { accepted: [50, 100], refused: [150, 200, 250, 390], limit: 750 }
+      : { accepted: [50, 100, 150, 200], refused: [250, 390], limit: 1_500 }
+
+  it('refuses by name a statement nested deeper than the dialect parses', () => {
+    for (const depth of sums.refused) {
+      for (const [door, got] of Object.entries(lower(deepSum(depth)))) {
+        expect(Result.isFailure(got) && got.failure.message, door).toContain(
+          `${dialect} parses an expression nested at most ${sums.limit} deep`,
+        )
       }
     }
-    expect(ran).toBeGreaterThan(6)
+  })
+
+  it('runs each term within both limits as evaluation does', async () => {
+    for (const term of [deep(390), deepRight(390), ...sums.accepted.map(deepSum)]) {
+      const expected = Result.succeed(want(term))
+      for (const [door, got] of Object.entries(lower(term))) {
+        expect(await kept(db, 't', Result.getOrThrow(got)), door).toEqual(expected)
+      }
+    }
   }, 120_000)
 
   it('names each term it cannot lower, and agrees where it lowers', async () => {
