@@ -3,6 +3,18 @@ import ts from 'typescript-6'
 import { expect, it } from 'vitest'
 import { publishedProgram, srcDirectory } from './support/typeCensusProgram.js'
 
+// A namespace can be destructured without an import binding for the comparator.
+const symbolOf = (node: ts.Identifier | ts.StringLiteral, checker: ts.TypeChecker) => {
+  const parent = node.parent
+  if (ts.isShorthandPropertyAssignment(parent))
+    return checker.getShorthandAssignmentValueSymbol(parent)
+  if (ts.isBindingElement(parent))
+    return checker.getTypeAtLocation(parent.parent).getProperty(node.text)
+  if (ts.isStringLiteral(node) && ts.isElementAccessExpression(parent))
+    return checker.getTypeAtLocation(parent.expression).getProperty(node.text)
+  return checker.getSymbolAtLocation(node)
+}
+
 const callers = () => {
   const program = publishedProgram(ts.sys.readDirectory(srcDirectory, ['.ts'], ['**/*.d.ts']))
   const checker = program.getTypeChecker()
@@ -56,20 +68,20 @@ const callers = () => {
       ) {
         if (!local.has(node.text)) return
         const parent = node.parent
+        if (ts.isBindingElement(parent) && (parent.propertyName ?? parent.name) !== node) return
         // Both implementations inject their kernel into the same read and write choices.
         if (
           (file === 'storeChoice.ts' || file === 'placeChoice.ts') &&
           node.text === 'same' &&
           (ts.isBindingElement(parent) || ts.isParameter(parent))
         ) {
-          const parameter = checker.getSymbolAtLocation(node)
+          const parameter = checker.getSymbolAtLocation(parent.name)
+          if (ts.isIdentifier(parent.name)) local.add(parent.name.text)
           if (parameter) targets.set(parameter, 'injected')
           return
         }
         if (ts.isVariableDeclaration(parent) && parent.name === node) return
-        const symbol = ts.isShorthandPropertyAssignment(parent)
-          ? checker.getShorthandAssignmentValueSymbol(parent)
-          : checker.getSymbolAtLocation(node)
+        const symbol = symbolOf(node, checker)
         if (!symbol) return
         const target = targets.get(
           symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol,
