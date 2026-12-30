@@ -213,10 +213,15 @@ const ambiguous = (place: Place, held: unknown): boolean =>
   insidesOf(place).length > 0 &&
   besideOptions(place).some(ast => looksHeld([ast]))
 
-/** A part of a whole: an `Option` is held as one where the Schema says nothing, and refused where it declares something else. */
+/** A nested part the Schema leaves open retains its storage form even where a direct read would open it. */
 const readPart = (place: Place, held: unknown): Read => {
   if (ambiguous(place, held)) return Result.fail('no such value')
-  if (isOpen(place) && insidesOf(place).length === 0 && Option.isOption(held)) return asHeld(held)
+  if (
+    isOpen(place) &&
+    insidesOf(place).length === 0 &&
+    (held === undefined || held instanceof Set || Option.isOption(held))
+  )
+    return asHeld(held)
   return readWhole(place, held)
 }
 
