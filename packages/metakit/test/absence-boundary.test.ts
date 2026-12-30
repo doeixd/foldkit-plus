@@ -291,12 +291,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       'builds and matches a record by its keys: which may be left out, and which literal fixes a variant',
     ),
   },
-  'ops/sameAnswer.ts': {
-    isEffectOption: heldValue(
-      4,
-      'two answers are one only when both hold an Option or neither does, compared inside it',
-    ),
-  },
   'optionAmbiguity.ts': {
     keyOmitted: keyOmitted(
       1,

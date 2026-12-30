@@ -4,8 +4,8 @@
  * answered.
  *
  * The language's equality asks whether a reader can tell two values apart, so
- * it reads `-0` as `0`, a lone surrogate as `U+FFFD` and an Effect `Option` as
- * the plain record of the same tag. This asks whether a store keeps them apart:
+ * it reads `-0` as `0` and a lone surrogate as `U+FFFD`. A store keeps them
+ * apart and includes related rows that logical equality leaves out:
  * two orders of steps leave one state only if what they store is identical
  * (`pairsOutcome.ts`, `transitionWrites.ts`), and a kept view may skip a
  * row's update only if the row it keeps is the row recomputing would keep

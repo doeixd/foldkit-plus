@@ -2455,6 +2455,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the common reader now tracks unordered set lists under evaluation 68. The prover keeps its encoding and rules',
       },
+      {
+        version: '+prove@37 1',
+        hash: 'c85970d7b3113017591ba0af5857d3a6ab033f889ba48050002cf39248ef5519',
+        unchanged:
+          'only the agreement referee changed in this dependency. Its answer comparisons do not participate in proof encoding',
+      },
     ],
   },
   {
@@ -4552,6 +4558,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the shared operand screen changed under evaluation 68. The SQL lowering and its supported set operands are unchanged',
       },
+      {
+        version: '2,2 2 29',
+        hash: 'feca2a8558814b63e61c86f8facaa7aceeba1f52cf5225048ad21c47ea358218',
+        unchanged:
+          'the referee compares completed answers. It changes neither the SQL translation nor the execution of a translated expression',
+      },
     ],
   },
   {
@@ -6007,6 +6019,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd5a8ff9f814f3e2993f806d8a6bbb26c982392222a645e8466c18d1a09b0a9ca',
         unchanged:
           'the evaluation dependency now refuses unordered positions. The pass still checks the same writes against the same places',
+      },
+      {
+        version: '3',
+        hash: '41c19804e6f9bbe754725c9f8720761a47529f0f390feb49cb7a33e6fec43a18',
+        unchanged:
+          'the referee compares completed answers outside the pass that checks writes. No check or emitted place changes',
       },
     ],
   },

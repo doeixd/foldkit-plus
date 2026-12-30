@@ -141,12 +141,12 @@ export default [
     tests,
   },
   {
-    name: 'the referee does not look at rows',
+    name: 'stored equality drops related rows',
     edits: [
       {
-        file: '../src/ops/sameAnswer.ts',
-        find: ' && sameBeside(left, right)',
-        replace: '',
+        file: '../src/storedSame.ts',
+        find: 'const keys = Reflect.ownKeys(x)',
+        replace: 'const keys = Object.keys(x)',
       },
     ],
     tests,

@@ -233,7 +233,7 @@ export const orderFields = (
  * Total canonical ordering over the values a set may hold: `null` (an `undefined` is one), booleans
  * (`false < true`), numbers (ascending, `-0 === 0`, `NaN` last), text by
  * Unicode code point, lists by element, plain records by sorted own keys then
- * values, `Date` by its time, an `Option` in either form (a none first, then by
+ * values, `Date` by its time, an Effect `Option` (a none first, then by
  * what it holds), bigints, `DateTime.Utc` by its time, `Duration` by its length,
  * `BigDecimal` by its value whatever its scale, `DateTime.Zoned` by its
  * time and then its zone, and a zone by its offset or name. Any other value

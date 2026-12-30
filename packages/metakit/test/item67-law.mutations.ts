@@ -13,9 +13,8 @@ export default [
     edits: [
       {
         file: '../src/ops/sameAnswer.ts',
-        find: '  const a = listRows(left)',
-        replace:
-          '  if (Array.isArray(left) !== Array.isArray(right)) return false\n  const a = listRows(left)',
+        find: 'return [filled(length, i => field(rows, i)), false]',
+        replace: 'return [filled(length, i => field(rows, i)), !Array.isArray(value)]',
       },
     ],
     tests: [...tests, 'packages/metakit/test/list-membership.test.ts'],

@@ -147,10 +147,12 @@ describe('sameAnswer, the referee of every agreement test (W12 item 78 (c))', ()
     expect(forms.filter(([, a, b]) => sameAnswer(a, b)).map(([name]) => name)).toEqual([])
   })
 
-  it('compares whole lists by their rows, including the forms and related rows inside', () => {
+  it('compares whole lists by row forms and leaves attached rows to storage', () => {
     const rows = [{ id: 1 }]
     const held = Keyed.make(Lines, rows)
     const partial = Keyed.partial(Lines, rows)
+    expect(sameAnswer(partial, partial)).toBe(true)
+    expect(sameAnswer(partial, Keyed.partial(Lines, rows))).toBe(false)
     expect(sameAnswer(partial, held)).toBe(false)
     expect(sameAnswer(rows, partial)).toBe(false)
     expect(sameAnswer(Option.some(held), Option.some(rows))).toBe(true)
@@ -159,7 +161,7 @@ describe('sameAnswer, the referee of every agreement test (W12 item 78 (c))', ()
     expect(sameAnswer(table(new Set([1])), table([1]))).toBe(false)
     expect(sameAnswer(table(Option.some(1)), table({ _tag: 'Some', value: 1 }))).toBe(false)
     const related = Symbol()
-    expect(sameAnswer(table({ [related]: 1 }), table({ [related]: 2 }))).toBe(false)
+    expect(sameAnswer(table({ [related]: 1 }), table({ [related]: 2 }))).toBe(true)
   })
 
   it('reads -0 as 0, as semantics.md\'s "Equality" says', () => {

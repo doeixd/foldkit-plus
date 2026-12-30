@@ -24,6 +24,7 @@ import {
   same,
   textIdentity,
 } from '../src/nodeText.js'
+import { sameStored } from '../src/storedSame.js'
 import { sameAnswer } from '../src/ops/sameAnswer.js'
 
 const Order = Schema.Struct({ id: Schema.Finite })
@@ -259,10 +260,15 @@ it('a read of a declared set of rows refuses it, held as a Set or as a HashSet',
   })
 })
 
-it('two answers are one only where the rows they hold are', () => {
-  expect(sameAnswer(order(1, 10), order(1, 10))).toBe(true)
-  expect(sameAnswer(order(1, 10), order(1, 20))).toBe(false)
-  expect(sameAnswer(order(1, 10), bare)).toBe(false)
-  expect(sameAnswer(bare, order(1, 10))).toBe(false)
-  expect(sameAnswer([{ of: order(1, 10) }], [{ of: bare }])).toBe(false)
+it('related rows distinguish stored values while the referee compares logical answers', () => {
+  for (const [a, b] of [
+    [order(1, 10), order(1, 20)],
+    [order(1, 10), bare],
+    [bare, order(1, 10)],
+    [[{ of: order(1, 10) }], [{ of: bare }]],
+  ]) {
+    expect(sameAnswer(a, b)).toBe(true)
+    expect(sameStored(a, b)).toBe(false)
+  }
+  expect(sameStored(order(1, 10), order(1, 10))).toBe(true)
 })

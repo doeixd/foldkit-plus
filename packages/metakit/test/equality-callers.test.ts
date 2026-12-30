@@ -118,7 +118,6 @@ it('accounts for every use of the kernel, its mirror and the referee', () => {
     'same in ops/traits.ts': 1,
     // Referee recursion and agreement with evaluation, residuals and decoded SQL.
     'same in ops/sameAnswer.ts': 1,
-    'sameAnswer in ops/sameAnswer.ts': 1,
     'sameAnswer in conformance.ts': 5,
     'sameAnswer in conformanceLowerings.ts': 1,
     // Expressions, ensures and emitted answers. Never a raw state or observed write.
