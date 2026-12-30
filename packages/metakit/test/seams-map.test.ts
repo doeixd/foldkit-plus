@@ -1241,7 +1241,12 @@ describe('the seam map', () => {
       }),
     )
     expect(elsewhere).toEqual([])
-    expect([...specTexts.keys()].sort()).toEqual(['evaluate.ts', 'held.ts', 'step.ts'])
+    expect([...specTexts.keys()].sort()).toEqual([
+      'evaluate.ts',
+      'held.ts',
+      'setOrder.ts',
+      'step.ts',
+    ])
     const imported = [...specTexts].flatMap(([file, text]) =>
       kernelImports(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)).map(
         specifier => `${file} imports ${specifier}`,

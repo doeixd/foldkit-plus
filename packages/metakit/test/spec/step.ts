@@ -17,7 +17,7 @@
  */
 import type { Node, TransitionDef } from '@doeixd/metakit'
 import { Cause, Equal, Exit, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
-import { evaluate, NotSpecified, Refused, type Evaluated } from './evaluate.js'
+import { evaluate, evaluateWrite, NotSpecified, Refused, type Evaluated } from './evaluate.js'
 import {
   fieldOf,
   fields,
@@ -153,6 +153,9 @@ interface Write {
   readonly value: unknown
 }
 
+const ambiguous = (target: Target) =>
+  Refused.unstated(`${JSON.stringify(target)} needs an explicit None or Some instead of null`)
+
 const literalOf = (struct: SchemaAST.Objects, name: string): Option.Option<unknown> =>
   Option.flatMap(fieldOf(struct, name), type =>
     SchemaAST.isLiteral(type) ? Option.some(type.literal) : Option.none(),
@@ -210,11 +213,15 @@ const put = (
   const left: Stage<Stored> =
     rest.length > 0
       ? Result.map(put(under, Option.getOrUndefined(now), write, rest), Option.some)
-      : Result.mapError(holdWritten(under, write.value, now), () => ({
-          _tag: 'Invalid',
-          at: fieldsOf(write.target),
-          origin: { _tag: 'Write', target: write.target },
-        }))
+      : Result.mapError(holdWritten(under, write.value, now), (failure): SpecWhy => {
+          if (failure === 'ambiguous absence')
+            return { _tag: 'Evaluation', refusal: ambiguous(write.target) }
+          return {
+            _tag: 'Invalid',
+            at: fieldsOf(write.target),
+            origin: { _tag: 'Write', target: write.target },
+          }
+        })
   return Result.map(left, stored => {
     if (isSameStored(now, stored)) return held
     const others = fields(held)
@@ -310,7 +317,7 @@ export const specStep = <State, Input, Emit, Supplied>(
   }
   const writes = transition.writes.map(({ target, value }): Write => ({
     target,
-    value: collect(ask(value.node)),
+    value: collect(evaluateWrite(value.node, target, schema, { state, input, supplied })),
   }))
   const emitted = transition.emits.flatMap(
     ({ tag, fields, when, destination }): ReadonlyArray<unknown> => {
@@ -327,6 +334,8 @@ export const specStep = <State, Input, Emit, Supplied>(
         const stored = placed.success.value
         if (Option.isNone(failsAt(schema, stored))) return [stored]
         refusals.push(Refused.named('ill-typed', 'emit'))
+      } else if (Result.isFailure(placed) && placed.failure === 'ambiguous absence') {
+        refusals.push(ambiguous([tag]))
       } else {
         refusals.push(Refused.unstated('a declared emit failed placement'))
       }

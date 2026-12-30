@@ -1,0 +1,133 @@
+import { BigDecimal, DateTime, Duration, Option, Result, Schema } from 'effect'
+import { expect, it } from 'vitest'
+import { coreOps } from '@doeixd/metakit/build'
+import { Expr, Node, Path, Sets } from '@doeixd/metakit'
+import { converted, listAt } from './spec/held.js'
+import { orderedMembers } from './spec/setOrder.js'
+import { evaluate } from './spec/evaluate.js'
+
+const key = Symbol('slot')
+it('orders declared symbol fields after named fields', () => {
+  const schema = Schema.Struct({
+    xs: Sets.of(Schema.Struct({ id: Schema.Int, [key]: Schema.Int })),
+  })
+  const { xs } = Path.forSchema(schema)
+  const expected = [
+    { id: 1, [key]: 2 },
+    { id: 2, [key]: 0 },
+    { id: 2, [key]: 1 },
+  ]
+  const env = { xs: new Set([...expected].reverse()) }
+  expect(Result.getOrThrow(Expr.evalResult(xs, env))).toStrictEqual(expected)
+  expect(Result.getOrThrow(evaluate(xs.node, schema, env))).toStrictEqual(expected)
+})
+
+const model = Schema.Struct({ values: Schema.Unknown })
+const { values } = Path.forSchema(model)
+it('an unordered set can be copied and counted but has no first member', () => {
+  const env = { values: new Set([/a/]) }
+  expect(Result.getOrThrow(evaluate(values.node, model, env))).toStrictEqual([/a/])
+  const count = Node.Call({ op: coreOps['arr.count'], args: [values.node] })
+  expect(Result.getOrThrow(evaluate(count, model, env))).toBe(1)
+  const same = Node.Call({ op: coreOps['eq.is'], args: [values.node, values.node] })
+  expect(evaluate(same, model, env)).toMatchObject({
+    failure: { reason: 'unsupported', at: 'eq.is' },
+  })
+  for (const index of [0, null, 0.5]) {
+    const at = Node.Call({ op: coreOps['arr.at'], args: [values.node, Node.Lit({ value: index })] })
+    const expected =
+      index === null
+        ? Result.succeed(null)
+        : { failure: { reason: index === 0 ? 'unsupported' : 'ill-typed', at: 'arr.at' } }
+    expect(evaluate(at, model, env)).toMatchObject(expected)
+    expect(Expr.evalResult(Expr.fromNode<typeof model.Type, unknown>(at), env)).toMatchObject(
+      expected,
+    )
+  }
+})
+const decimal = BigDecimal.fromStringUnsafe
+const utc = DateTime.makeUnsafe(1)
+const east = DateTime.makeZonedUnsafe(1, { timeZone: 3600000 })
+const west = DateTime.makeZonedUnsafe(1, { timeZone: -3600000 })
+const date = new Date(100)
+const scale = decimal('1.00')
+const rows: ReadonlyArray<readonly [string, ReadonlyArray<unknown>, ReadonlyArray<unknown>]> = [
+  ['numbers', [NaN, 1, Infinity, -2, -Infinity], [-Infinity, -2, 1, Infinity, NaN]],
+  ['nullish', [1, undefined, null], [undefined, 1]],
+  ['text', ['\u{10000}', '\ud800', '\ufffd', 'a'], ['a', '\ufffd', '\u{10000}']],
+  ['lists', [[2], [1, 2], [1], [1, 2], []], [[], [1], [1, 2], [2]]],
+  [
+    'records',
+    [{ a: 2, b: 0 }, { a: 1, z: 1 }, { z: 1, a: 1 }, { a: 1 }],
+    [{ a: 1 }, { a: 1, z: 1 }, { a: 2, b: 0 }],
+  ],
+  ['decimal scale', [scale, decimal('1'), decimal('-1')], [decimal('-1'), scale]],
+  [
+    'groups',
+    [
+      scale,
+      Duration.nanos(1n),
+      utc,
+      1n,
+      Option.some(1),
+      Option.none(),
+      date,
+      {},
+      [],
+      'a',
+      1,
+      true,
+      false,
+      null,
+    ],
+    [
+      null,
+      false,
+      true,
+      1,
+      'a',
+      [],
+      {},
+      date,
+      Option.none(),
+      Option.some(1),
+      1n,
+      utc,
+      Duration.nanos(1n),
+      scale,
+    ],
+  ],
+]
+it('breaks ties between zoned instants by zone', () => {
+  expect(orderedMembers([east.zone, west.zone, east, west])).toStrictEqual([
+    west,
+    east,
+    west.zone,
+    east.zone,
+  ])
+})
+it.each(rows)('orders open set members by %s', (_, members, expected) => {
+  const env = { values: new Set(members) }
+  expect(Result.getOrThrow(Expr.evalResult(values, env))).toStrictEqual(expected)
+  const answer = Result.getOrThrow(evaluate(values.node, model, env))
+  expect(answer).toStrictEqual(expected)
+  if (members.includes(scale) && Array.isArray(answer)) expect(answer).toContain(scale)
+})
+it('opens schema-free Options before comparing and counting members', () => {
+  const held = new Set([Option.some(2), Option.none(), Option.some(1), Option.some(2)])
+  expect(Result.getOrThrow(converted(held))).toStrictEqual([null, 1, 2])
+  expect(Result.getOrThrow(listAt(Option.none(), held, []))).toStrictEqual([null, 1, 2])
+})
+it('orders a declared set after reading its members', () => {
+  const schema = Schema.Struct({
+    xs: Sets.of(Schema.Struct({ index: Schema.Int, n: Schema.optionalKey(Schema.Int) })),
+  })
+  const { xs } = Path.forSchema(schema)
+  const env = { xs: new Set([{ index: 2 }, { index: 1 }, { index: 2 }]) }
+  const expected = [
+    { index: 1, n: null },
+    { index: 2, n: null },
+  ]
+  expect(Result.getOrThrow(Expr.evalResult(xs, env))).toStrictEqual(expected)
+  expect(Result.getOrThrow(evaluate(xs.node, schema, env))).toStrictEqual(expected)
+})

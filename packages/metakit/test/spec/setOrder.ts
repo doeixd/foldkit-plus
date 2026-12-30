@@ -1,0 +1,80 @@
+/** Independent sort keys for ordered set members, from semantics.md §1. */
+import { BigDecimal, DateTime, Duration, Option } from 'effect'
+
+type Key = number | bigint | BigDecimal.BigDecimal | Duration.Duration | Key[]
+
+const compare = (a: Key, b: Key): number => {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    for (const [at, left] of a.entries()) {
+      const right = b[at]
+      if (right === undefined) return 1
+      const difference = compare(left, right)
+      if (difference !== 0) return difference
+    }
+    return a.length - b.length
+  }
+  if (typeof a === 'number' && typeof b === 'number') {
+    if (Number.isNaN(a)) return Number.isNaN(b) ? 0 : 1
+    if (Number.isNaN(b)) return -1
+    return a === b ? 0 : a - b
+  }
+  if (typeof a === 'bigint' && typeof b === 'bigint') return Number(a - b)
+  if (BigDecimal.isBigDecimal(a) && BigDecimal.isBigDecimal(b)) return BigDecimal.Order(a, b)
+  if (Duration.isDuration(a) && Duration.isDuration(b)) return Duration.Order(a, b)
+  throw new Error('inconsistent set order keys')
+}
+
+const points = (text: string) => Array.from(text, char => char.codePointAt(0) ?? 0)
+
+const keyOf = (value: unknown): Key[] => {
+  if (value === null || value === undefined) return [0]
+  if (typeof value === 'boolean') return [1, Number(value)]
+  if (typeof value === 'number') return [2, value]
+  if (typeof value === 'string') return [3, points(value)]
+  if (Array.isArray(value)) return [4, value.map(keyOf)]
+  if (value instanceof Date) return [6, value.getTime()]
+  if (Option.isOption(value)) return Option.isNone(value) ? [7] : [7, keyOf(value.value)]
+  if (typeof value === 'bigint') return [8, value]
+  if (DateTime.isDateTime(value))
+    return DateTime.isUtc(value)
+      ? [9, value.epochMilliseconds]
+      : [12, value.epochMilliseconds, keyOf(value.zone)]
+  if (Duration.isDuration(value)) return [10, value]
+  if (BigDecimal.isBigDecimal(value)) return [11, value]
+  if (DateTime.isTimeZone(value))
+    return DateTime.isTimeZoneOffset(value) ? [13, 0, value.offset] : [13, 1, points(value.id)]
+  if (
+    typeof value === 'object' &&
+    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+  ) {
+    const keys = Object.keys(value).sort((a, b) => compare(points(a), points(b)))
+    // Record reads visit symbol fields in declaration order after projecting away excess keys.
+    return [
+      5,
+      keys.map(name => [points(name), keyOf(Reflect.get(value, name))]),
+      Object.getOwnPropertySymbols(value).map(name => keyOf(Reflect.get(value, name))),
+    ]
+  }
+  throw new Unordered()
+}
+
+class Unordered extends Error {}
+const unordered = new WeakSet<ReadonlyArray<unknown>>()
+export const lacksOrder = (value: unknown) => Array.isArray(value) && unordered.has(value)
+
+export const orderedMembers = (members: ReadonlyArray<unknown>): ReadonlyArray<unknown> => {
+  // Sorting the keys alongside their members keeps undefined in the sort and ties stable.
+  try {
+    const sorted = members
+      .map(value => ({ value, key: keyOf(value) }))
+      .sort((a, b) => compare(a.key, b.key))
+    return sorted.flatMap(({ value, key }, at) => {
+      const prior = sorted[at - 1]
+      return prior && compare(prior.key, key) === 0 ? [] : [value]
+    })
+  } catch (error) {
+    if (!(error instanceof Unordered)) throw error
+    unordered.add(members)
+    return members
+  }
+}

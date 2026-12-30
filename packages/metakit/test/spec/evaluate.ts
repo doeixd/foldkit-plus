@@ -9,9 +9,11 @@
  * operands is not specified again here: the descriptor a `Call` holds carries
  * it, and SQLite, Postgres and the solver hold it independently.
  */
+import { lacksOrder } from './setOrder.js'
 import type { Node } from '@doeixd/metakit'
-import { Match, Option, Predicate, Result, Schema } from 'effect'
+import { Equal, Match, Option, Predicate, Result, Schema } from 'effect'
 import {
+  appended,
   constructed,
   converted,
   formedText,
@@ -106,11 +108,18 @@ const call = (
   node: Extract<Node.Node, { readonly _tag: 'Call' }>,
   schema: Schema.Top,
   ask: Ask,
+  destination: ReadonlyArray<string> | undefined,
 ): Evaluated => {
   const { op } = node
   if (op._tag === 'Foreign') throw new NotSpecified(`the custom operation ${op.id}`)
   // Every operand is evaluated, left to right, whatever an earlier one gave.
-  const byRows = positional.has(op.id)
+  const source = node.args[0]
+  const editsOwnList =
+    op.id === 'arr.append' &&
+    source?._tag === 'Path' &&
+    source.bound === undefined &&
+    Equal.equals(source.segments, destination)
+  const byRows = positional.has(op.id) || editsOwnList
   // A test for null looks at no part of the value, so a part no read could give refuses nothing.
   const operands = node.args.map((arg, at) =>
     ask(arg, (byRows && at === 0) || op.id === 'null.isNull'),
@@ -118,10 +127,19 @@ const call = (
   if (op.id === 'null.coalesce') return coalesce(operands)
   return Result.flatMap(Result.all(operands), args => {
     const answered = op.nulls === 'strict' ? strict(op, args) : answerOf(op.evaluate(args))
+    // A null or invalid index decides before a position is needed.
+    if (Result.isSuccess(answered) && !(op.nulls === 'strict' && args.includes(null))) {
+      const compares = op.id.startsWith('eq.') || op.id.startsWith('set.')
+      const positions = op.id.startsWith('arr.') && op.id !== 'arr.count' && op.id !== 'arr.isEmpty'
+      if ((compares && args.some(lacksOrder)) || (positions && lacksOrder(args[0])))
+        return Result.fail(Refused.named('unsupported', op.id))
+    }
     if (op.id === 'rec.make') return Result.map(answered, record => constructed(record, args[0]))
     // A record append carries the same field list after the destination list.
-    if (op.id === 'arr.append' && Result.isSuccess(answered) && isList(answered.success))
+    if (op.id === 'arr.append' && Result.isSuccess(answered) && isList(answered.success)) {
+      if (editsOwnList) appended(answered.success)
       constructed(answered.success.at(-1), args[1])
+    }
     const [list] = node.args
     const [held, index] = args
     if (op.id !== 'arr.at' || list === undefined || !isList(held) || typeof index !== 'number')
@@ -152,6 +170,8 @@ const foldRows = (rows: Node.Rows, schema: Schema.Top, env: unknown, ask: Ask): 
   return Result.flatMap(ask(list, true), held => {
     if (held === null) return Result.succeed(null)
     if (!isList(held)) throw new NotSpecified(`${fold.id} over a non-array`)
+    if (fold.id === 'find' && lacksOrder(held))
+      return Result.fail(Refused.named('unsupported', 'rows.find'))
     let answer: Evaluated = Result.succeed(fold.id === 'any' ? false : null)
     for (const [index, row] of held.entries()) {
       const read = (shallow: boolean) => selected(schema, list, index, held.length, row, shallow)
@@ -166,6 +186,14 @@ const foldRows = (rows: Node.Rows, schema: Schema.Top, env: unknown, ask: Ask): 
   })
 }
 
+/** Only the expression supplying the write can edit the destination in place. */
+export const evaluateWrite = (
+  node: Node.Node,
+  target: ReadonlyArray<string>,
+  schema: Schema.Top,
+  env: unknown,
+): Evaluated => evaluate(node, schema, env, false, undefined, ['state', ...target])
+
 /** `node`'s value over `env`, a record `schema` types. */
 export const evaluate = (
   node: Node.Node,
@@ -173,8 +201,31 @@ export const evaluate = (
   env: unknown,
   asList = false,
   element?: Element,
+  destination?: ReadonlyArray<string>,
 ): Evaluated => {
   const ask: Ask = (each, list) => evaluate(each, schema, env, list, element)
+  // An append paired with its own unchanged source is a conditional edit. Other branches give terms.
+  const branch = (each: Node.Node, other: Node.Node) => {
+    let source = each
+    let edit = other
+    if (each._tag === 'Call') {
+      source = other
+      edit = each
+    }
+    if (
+      source._tag === 'Path' &&
+      source.bound === undefined &&
+      Equal.equals(source.segments, destination) &&
+      edit._tag === 'Call' &&
+      edit.op.id === 'arr.append' &&
+      edit.args[0]?._tag === 'Path' &&
+      edit.args[0].bound === undefined &&
+      Equal.equals(edit.args[0].segments, destination) &&
+      Equal.equals(edit.args[0].forms, source.forms)
+    )
+      return evaluate(each, schema, env, source === each, element, destination)
+    return ask(each)
+  }
   return Match.valueTags(node, {
     Lit: ({ value }) => Result.succeed(value),
     Path: path => {
@@ -200,11 +251,11 @@ export const evaluate = (
         ),
       )
     },
-    Call: each => call(each, schema, ask),
+    Call: each => call(each, schema, ask, destination),
     If: ({ cond, then, otherwise }) =>
       Result.flatMap(ask(cond), (chosen): Evaluated => {
-        if (chosen === true) return ask(then)
-        if (chosen === false) return ask(otherwise)
+        if (chosen === true) return branch(then, otherwise)
+        if (chosen === false) return branch(otherwise, then)
         return chosen === null
           ? Result.succeed(null)
           : Result.fail(Refused.named('ill-typed', 'if'))
