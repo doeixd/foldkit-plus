@@ -3,6 +3,17 @@ const tests = ['packages/metakit/test/abstract-equality-kernel.test.ts']
 
 export default [
   {
+    name: 'a guard compares a stored Schema literal without reading its key',
+    edits: [
+      {
+        file: '../src/abstract/opsDecide.ts',
+        find: 'members.some(member => Node.textIdentity(member) === literal)',
+        replace: 'members.some(member => member === literal)',
+      },
+    ],
+    tests,
+  },
+  {
     name: "a written list's canonical order compares raw values, not the kernel's keys",
     edits: [
       // The literal constructor already forms text. Both boundaries must fail for raw text to reach the order.

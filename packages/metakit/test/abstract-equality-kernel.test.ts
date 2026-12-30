@@ -1,16 +1,18 @@
 /**
  * The checker compares the primitive literals of its facts (an `eq.is` fact,
  * a literal set, a `Match` arm, a written list's canonical order) by the
- * kernel's key, `textIdentity`, since a fact is a key in a map: two
- * primitives the kernel's `same` calls one value have one key, and two it
- * tells apart have two, so the checker keeps the kernel's equality.
+ * key of their reads. A Schema literal can still hold a lone surrogate
+ * where the corresponding term sees U+FFFD.
  */
-import { Option } from 'effect'
+import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { Eq, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
 import { isDistinctSetExpr } from '../src/abstract/readers.js'
 import { resolveMatchArm } from '../src/abstract/matches.js'
 import * as Node from '../src/node.js'
-import { refusedForEquality, same, textIdentity } from '../src/nodeText.js'
+import { readHeld, refusedForEquality, same, textIdentity } from '../src/nodeText.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 const primitives: ReadonlyArray<unknown> = [
   null,
@@ -38,14 +40,32 @@ const primitives: ReadonlyArray<unknown> = [
 ]
 
 describe("the checker's key for a primitive literal", () => {
-  it('is one key exactly where the kernel calls two values one', () => {
-    const compared = primitives.filter(value => refusedForEquality('eq.is', value) === undefined)
-    expect(compared).toHaveLength(primitives.length)
+  it('is one key exactly where the kernel calls the two reads equal', () => {
+    const compared = primitives.map(stored => ({
+      key: textIdentity(stored),
+      read: readHeld(stored),
+    }))
     for (const a of compared) {
+      expect(refusedForEquality('eq.is', a.read)).toBeUndefined()
       for (const b of compared) {
-        expect(textIdentity(a) === textIdentity(b), `${String(a)} / ${String(b)}`).toBe(same(a, b))
+        expect(a.key === b.key, `${String(a.read)} / ${String(b.read)}`).toBe(same(a.read, b.read))
       }
     }
+  })
+
+  it('does not prove a bad write unreachable when a stored surrogate satisfies the guard', () => {
+    const State = Schema.Struct({
+      t: Schema.Literals(['\uD800', 'b']),
+      n: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    })
+    const write = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      when: ({ state }) => Eq.is('\uFFFD', state.t),
+      apply: ({ state }) => [Transition.set(state.n, -1)],
+    })
+    expect(refusedInvalid(Transition.step(write, State.make({ t: '\uD800', n: 0 }), {}))).toBe(true)
+    expect(Verdict.isUnknown(Abstract.checkTransition(State, write))).toBe(true)
   })
 
   it('takes no literal list holding two values the kernel calls one as distinct', () => {
