@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: 'new Set(), false, () => true)',
-        replace: 'new Set(), false, () => false)',
+        find: 'new Set(), equalityScalar, () => true)',
+        replace: 'new Set(), equalityScalar, () => false)',
       },
     ],
     tests,

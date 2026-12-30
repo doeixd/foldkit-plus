@@ -6,9 +6,16 @@
  * (`delete` / `keyed-field-delete`) so journals round-trip through JSON
  * without loss and `applyObserved` rebuilds the stepped state exactly.
  */
-import { isPlainObject as isPlainRecord } from './platform.js'
+import {
+  descriptorOf,
+  hasOwn,
+  isArray,
+  isInteger,
+  isPlainObject as isPlainRecord,
+  ownKeys,
+} from './platform.js'
 import { Option, Schema } from 'effect'
-import { isEffectOption } from './effectValue.js'
+import { effectOptionTag, isEffectOption } from './effectValue.js'
 import type { Json } from './keyCodec.js'
 import { decodeWireLeaf, isWireEscape, WIRE_NOT_SENTINEL } from './loweredObservedTable.js'
 import { isRefusal } from './nodeOps.js'
@@ -18,46 +25,78 @@ import { isHeldList } from './pathStore.js'
 /** Whether `value` is a plain record (`Object.prototype` or `null` prototype). */
 export { isPlainRecord }
 
-/** Whether `value` is `undefined` or holds an `undefined` anywhere inside plain records, arrays, `Set`s, `Option`s or held lists. */
-export const hasUndefined = (value: unknown, seen: Set<object> = new Set()): boolean => {
-  if (value === undefined) return true
-  if (value === null || typeof value !== 'object') return false
-  if (seen.has(value)) return false
-  seen.add(value)
-  if (Array.isArray(value)) return value.some(item => hasUndefined(item, seen))
-  if (value instanceof Set) {
-    for (const item of value) {
-      if (hasUndefined(item, seen)) return true
+/**
+ * Visit only fields that survive JSON. A relation slot is a symbol even when
+ * it is hidden. Inspect a descriptor once, without invoking an accessor.
+ */
+export const visitWireFields = (
+  value: object,
+  visit: (key: string, part: unknown) => string | undefined,
+): string | undefined => {
+  const keys = ownKeys(value)
+  const length: unknown = isArray(value) ? descriptorOf(value, 'length')?.value : undefined
+  let items = 0
+  for (const key of keys) {
+    if (typeof key === 'symbol') return 'a symbol key cannot be sent on the wire'
+    if (typeof length === 'number') {
+      if (key === 'length') continue
+      const index = Number(key)
+      if (String(index) !== key || !isInteger(index) || index < 0 || index >= length)
+        return 'a named array field cannot be sent on the wire'
     }
-    return false
+    const field = descriptorOf(value, key)
+    if (!field?.enumerable) return 'a hidden field cannot be sent on the wire'
+    if (!hasOwn(field, 'value')) return 'an accessor cannot be sent on the wire'
+    const issue = visit(key, field.value)
+    if (issue !== undefined) return issue
+    items++
   }
-  if (isEffectOption(value)) return Option.isSome(value) && hasUndefined(value.value, seen)
-  if (isHeldList(value)) return value.toArray().some(row => hasUndefined(row, seen))
-  if (isPlainRecord(value)) {
-    return Object.keys(value).some(key => hasUndefined(value[key], seen))
-  }
-  return false
+  return length !== undefined && items !== length
+    ? 'a sparse array cannot be sent on the wire'
+    : undefined
 }
 
-/** Whether `value` holds a non-finite number (`NaN`, `Infinity`, `-Infinity`) or `-0` anywhere inside plain records, arrays, `Set`s, `Option`s or held lists. */
-export const hasNonFinite = (value: unknown, seen: Set<object> = new Set()): boolean => {
-  if (typeof value === 'number') return !Number.isFinite(value) || Object.is(value, -0)
-  if (value === null || typeof value !== 'object') return false
-  if (seen.has(value)) return false
+// Sets and Dates carry no own data. Some carries only its own value.
+// Return the captured Option so no encoder has to read the tag or value again.
+export const wireOption = (value: object): Option.Option<unknown> | string | undefined => {
+  const keys = ownKeys(value)
+  const tag = effectOptionTag(value)
+  if (tag === 'some') {
+    const field = descriptorOf(value, 'value')
+    if (keys.length === 1 && keys[0] === 'value' && field?.enumerable && hasOwn(field, 'value'))
+      return Option.some(field.value)
+    return 'invalid Some fields'
+  }
+  if (tag === 'accessor') return 'an accessor cannot be sent on the wire'
+  if (tag === 'none' || value instanceof Set || value instanceof Date) {
+    if (keys.length) return 'unexpected wire field'
+    if (tag === 'none') return Option.none()
+  }
+  if (keys.some(key => typeof key === 'symbol')) return 'a symbol key cannot be sent on the wire'
+  return undefined
+}
+
+/** The first part of a prepared write that its wire form would lose. */
+export const observedIssue = (value: unknown, seen = new Set<object>()): string | undefined => {
+  if (value === undefined)
+    return 'an observed write carries no undefined value; use kind "delete" or "keyed-field-delete"'
+  if (typeof value === 'number' && (!Number.isFinite(value) || Object.is(value, -0)))
+    return 'an observed write carries no non-finite number or -0; encode with metakit/NonFinite'
+  if (value === null || typeof value !== 'object' || seen.has(value)) return undefined
   seen.add(value)
-  if (Array.isArray(value)) return value.some(item => hasNonFinite(item, seen))
+  if (isHeldList(value)) return observedIssue(value.toArray(), seen)
+  if (Array.isArray(value) || isPlainRecord(value))
+    return visitWireFields(value, (_, part) => observedIssue(part, seen))
+  const option = wireOption(value)
+  if (typeof option === 'string') return option
+  if (option && Option.isSome(option)) return observedIssue(option.value, seen)
   if (value instanceof Set) {
     for (const item of value) {
-      if (hasNonFinite(item, seen)) return true
+      const issue = observedIssue(item, seen)
+      if (issue !== undefined) return issue
     }
-    return false
   }
-  if (isEffectOption(value)) return Option.isSome(value) && hasNonFinite(value.value, seen)
-  if (isHeldList(value)) return value.toArray().some(row => hasNonFinite(row, seen))
-  if (isPlainRecord(value)) {
-    return Object.keys(value).some(key => hasNonFinite(value[key], seen))
-  }
-  return false
+  return undefined
 }
 
 const KeyJson: Schema.Codec<Json, Json> = Schema.suspend(() =>
@@ -76,15 +115,7 @@ const KeyJson: Schema.Codec<Json, Json> = Schema.suspend(() =>
 )
 
 const DefinedValue = Schema.Unknown.check(
-  Schema.makeFilter(
-    value =>
-      hasUndefined(value)
-        ? 'an observed write carries no undefined value; use kind "delete" or "keyed-field-delete"'
-        : hasNonFinite(value)
-          ? 'an observed write carries no non-finite number or -0; encode with metakit/NonFinite'
-          : undefined,
-    { title: 'DefinedValue' },
-  ),
+  Schema.makeFilter(value => observedIssue(value), { title: 'DefinedValue' }),
 )
 
 const PathSegments = Schema.Array(Schema.String)

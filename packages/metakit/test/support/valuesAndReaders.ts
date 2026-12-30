@@ -471,6 +471,7 @@ export const roles = {
   'mutantExpr.ts': 'reader',
   'mutantKinds.ts': 'reader',
   'mutantMachine.ts': 'reader',
+  'mutantOutcome.ts': 'reader',
   'mutantReport.ts': 'reader',
   'mutantReportFormat.ts': 'reader',
   'mutantSample.ts': 'reader',

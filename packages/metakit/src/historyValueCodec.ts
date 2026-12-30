@@ -14,7 +14,7 @@ import { refusedText } from './historyMember.js'
 import { HistoryDecodeError, HistorySchemaError } from './historyTypes.js'
 import { livePlanOf } from './transitionObservePlan.js'
 import { prepareObserved } from './transitionObservePrepare.js'
-import { hasNonFinite, hasUndefined, type ObservedWrite } from './transitionObserveSchema.js'
+import { observedIssue, type ObservedWrite } from './transitionObserveSchema.js'
 
 const decodeWritePair = (
   targetAst: SchemaAST.AST | undefined,
@@ -39,11 +39,12 @@ const decodeWritePair = (
     )
   }
   const observed = prepareObserved(decoded, { plan: livePlanOf(Schema.make(targetAst)) })
-  if (hasUndefined(observed) || hasNonFinite(observed)) {
+  const issue = observedIssue(observed)
+  if (issue !== undefined) {
     return Result.fail(
       new HistoryDecodeError({
         phase: 'schema',
-        detail: 'write value holds unencoded undefined or non-finite number',
+        detail: issue,
       }),
     )
   }

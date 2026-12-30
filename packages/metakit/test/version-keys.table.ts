@@ -851,6 +851,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A fully covered immutable row reuses only its member index across identical ordered layouts. Inherited fields still force the general reader. The guide checks a present Option on its snapshot and the write checks the frozen Option against the receiving member.',
       },
+      {
+        version: '67',
+        hash: '4a9a810a8f83c88f5ed299c12d5b75861c7646fe16602ca1d15625aeeeb9c263',
+        unchanged:
+          'The same walk still refuses NUL and NaN for equality and non-finite numbers for placement. Only the new sameRead comparison supplies a different scalar check.',
+      },
     ],
   },
   {
@@ -2428,6 +2434,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6d838189ef438c876e8f9d31480895ea0c9889d61fd2ce2d3e47943221465adc',
         unchanged:
           'The portable whole check still chooses the first admitting union member. Its form check also rejects a union with no admitting member. No proof formula or model decoding changed.',
+      },
+      {
+        version: '+prove@37 1',
+        hash: '840c876771c8d0fd6db0b274f17c01cc3fb5d02c75b6b2ef32b58cd551b87dab',
+        unchanged:
+          'sameRead is a new build export used by mutant replay. The prover reads neither that comparison nor the checks on live write fields when deciding a claim.',
       },
     ],
   },
@@ -4506,6 +4518,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 29',
         hash: 'a88f94ebbc923ee75f2a1a5e9e0077114ce873424f7c1b3254439c1000102514',
       },
+      {
+        version: '2,2 2 29',
+        hash: '6332ebcdaa8bdd388e0c0fb61d5bf279156032c8ec7e9d4c1e24dfee7a97f914',
+        unchanged:
+          'The build entry also exports sameRead. SQL lowering does not call the new state comparison.',
+      },
     ],
   },
   {
@@ -5950,6 +5968,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Placement now consumes the evaluated record inside placeEmit. The same fresh hold and whole check run in the same order. Neither executable inputs nor wire records change.',
       },
+      {
+        version: '3',
+        hash: 'e7a4907f3413c9f2df4633723028b81bcea1acef756eb8413d1babb071320504',
+        unchanged:
+          'The build entry also exports sameRead. The write checks still use the same declarations and readers.',
+      },
     ],
   },
   {
@@ -6421,6 +6445,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Placement now consumes the evaluated record inside placeEmit. The same fresh hold and whole check run in the same order. Neither executable inputs nor wire records change.',
       },
+      {
+        version: 'metakit-history@3 metakit/history@1 1',
+        hash: 'e8d8f3d91478ed2bebab1c3bb523f594bb8703b6cdd2abfca0cbab31bea840f2',
+        unchanged:
+          'The encoder now refuses fields a wire value would lose. The observed write tags, payloads and interpretation of previously encoded fields are unchanged.',
+      },
     ],
   },
   {
@@ -6567,6 +6597,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Placement now consumes the evaluated record inside placeEmit. The same fresh hold and whole check run in the same order. Neither executable inputs nor wire records change.',
       },
+      {
+        version: "'metakit-journal@4' metakit-journal@4 1",
+        hash: 'd0742c967133daaa3ae1a843961d1a426c7d8d58ca18aa12522adae5a07d1e24',
+        unchanged:
+          'The shared write check rejects unrepresentable live fields before encoding. Every encoded journal still uses the same fields, tags and decoding.',
+      },
     ],
   },
   {
@@ -6616,6 +6652,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e536bf44cce29c2b4770a76a178a13fd5ca88ab62039114223b778e81daf9fc2',
         unchanged:
           'The items of a list are walked by a function that moved to listItems.ts. A batch is written as it was.',
+      },
+      {
+        version: '1',
+        hash: 'd259f10cf645bb4ef5820d3033d7d4084a0a5e0d90328d4d605cb4f4df680e41',
+        unchanged:
+          'Invalid live fields are refused before encoding. The batch tags and payloads on the wire are unchanged. Comparing storage after decoding writes no batch.',
       },
     ],
   },

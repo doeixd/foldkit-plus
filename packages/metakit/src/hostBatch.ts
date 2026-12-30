@@ -11,6 +11,7 @@ import { evalNode } from './ops/eval.js'
 import { sameAnswer } from './ops/sameAnswer.js'
 import type { Expr } from './path.js'
 import { holdsLoneSurrogate } from './portable.js'
+import { sameStored } from './storedSame.js'
 import { Segment } from './storedPath.js'
 import { stepObserved } from './transitionObserve.js'
 import type { Transition } from './transitionShape.js'
@@ -216,12 +217,14 @@ const encodeBounded = <A>(
   schema: Schema.Codec<A, unknown>,
   value: A,
   limits: ArtifactLimits,
+  kind: 'request' | 'response',
 ): Effect.Effect<unknown, HostTransportError> =>
   // A host's answer is a stranger's live value: one whose reading throws is a refusal, not a crash.
   Effect.suspend(() => {
-    const err = boundBatchJson(value, limits)
-    if (err !== undefined) return Effect.fail(new HostTransportError({ detail: err }))
-    return mapTransport(S.encodeEffect(schema)(value, STRICT_DECODE))
+    const bounded = boundBatchJson(value, limits, kind)
+    if (Result.isFailure(bounded))
+      return Effect.fail(new HostTransportError({ detail: bounded.failure }))
+    return mapTransport(S.encodeUnknownEffect(schema)(bounded.success, STRICT_DECODE))
   }).pipe(
     Effect.catchDefect(cause =>
       Effect.fail(new HostTransportError({ detail: 'unreadable batch value', cause })),
@@ -246,7 +249,7 @@ export const encodeBatchRequest = <P, E = P>(
 ): Effect.Effect<unknown, HostTransportError> =>
   Effect.suspend(() => {
     const l = resolveLimits(limits)
-    return encodeBounded(BatchRequestSchema(program, l), request, l)
+    return encodeBounded(BatchRequestSchema(program, l), request, l, 'request')
   })
 
 /** Decode a `BatchResponse` strictly. Answer ids may repeat here: `hostedLaw` reports each that does. */
@@ -265,7 +268,7 @@ export const encodeBatchResponse = (
 ): Effect.Effect<unknown, HostTransportError> =>
   Effect.suspend(() => {
     const l = resolveLimits(limits)
-    return encodeBounded(batchResponseSchema(l), response, l)
+    return encodeBounded(batchResponseSchema(l), response, l, 'response')
   })
 
 /** A host that executes a batch of calls against one program. */
@@ -488,18 +491,17 @@ const originEqual = (a: RefusalOrigin, b: RefusalOrigin): boolean =>
   })
 
 /**
- * Whether a host's `Answer` is the reference's: values by the referee every
- * agreement test asks (`sameAnswer`), refusals by reason, stage, place and
- * origin; `Crashed` never agrees.
+ * A state and its writes must agree as stored. Values and emitted records
+ * agree by what a term reads. Diagnostic text never decides a refusal.
  */
 export const answersAgree = (expected: Answer, actual: Answer): boolean =>
   Match.valueTags(expected, {
     Value: ({ value }) => actual._tag === 'Value' && sameAnswer(value, actual.value),
     Stepped: ({ state, emitted, writes }) =>
       actual._tag === 'Stepped' &&
-      sameAnswer(state, actual.state) &&
+      sameStored(state, actual.state) &&
       sameAnswer(emitted, actual.emitted) &&
-      sameAnswer(writes, actual.writes),
+      sameStored(writes, actual.writes),
     Refused: ({ reason, stage, place, origin }) =>
       actual._tag === 'Refused' &&
       reason === actual.reason &&

@@ -272,6 +272,7 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `refuseClaim` | base | Throws for a value that carries the mark of a term this copy did not make (decoded data, a copy of a term); a constructor that lifts plain values asks it first. |
 | `residualizeNode` | base | Simplifies a node using known inputs and preserves what remains to evaluate. |
 | `same` | base | The language's equality of two values (`semantics.md`, "Equality"): text after its lone surrogates become U+FFFD, `-0` as `0`, an `Option` in either form by what it holds. A module outside the kernel that compares two values asks it. |
+| `sameRead` | base | Compares two values read at the same Schema. Returns a refusal when a read fails or a value falls outside equality. A NUL or NaN alone does not block comparison of the state. |
 | `sameAnswer` | base | The referee of agreement: two answers of one term are one where the values are equal by the kernel's equality and held in one runtime form, or the refusals share reason and place. |
 | `sameLawAnswer` | base | The referee of a law: as `sameAnswer`, but two refusals need only share a reason, since a law's two sides are different terms. |
 | `scalar` | base | The literal of a number, text, boolean or null: a term that holds no list or record carries no walk to copy one. |
@@ -507,6 +508,7 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `readForms` | Kernel | gives the read forms of a path node built by hand from its end Schema | 0 | No | Yes, from formOf |
 | `readHeld` | Kernel | gives a held value as a read gives it | 0 | No | No, reference read rule |
 | `readWhole` | Kernel | gives what a place holds as a term reads it | 0 | No | No, reference read rule |
+| `sameRead` | Kernel | compares the two logical reads at a declared place | 0 | No | No, reference equality domain |
 | `readBy` | Kernel | gives what a place holds, still knowing what it was read from | 0 | No | No, reference read rule |
 | `givenTo` | Kernel | says what a write takes of a value read elsewhere | 0 | No | No, reference read rule |
 | `openedFor` | Kernel | says what a reader outside of terms takes of a value a term holds | 0 | No | No, reference read rule |

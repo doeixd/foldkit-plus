@@ -249,7 +249,11 @@ export const outside: Readonly<Record<string, Outside>> = {
     ]),
     'effectValue.ts': 'whether a value is one of Effect`s own; `hostWire.ts` writes each',
     'ops/sameAnswer.ts': 'it compares two answers for a test, and writes none',
-    'transitionObserveSchema.ts': 'whether a value is a plain record; no Schema of it is taken',
+    'transitionObserveSchema.ts':
+      'checks field descriptors and Option shape on live input. hostWire owns the tags and encoding',
+    'platform.ts': 'intrinsic operations for reading data descriptors and dates on live input',
+    'storedSame.ts':
+      'compares round-tripped states and writes for the host law and writes no batch',
   },
   'codec-manifest': {
     ...hashing,

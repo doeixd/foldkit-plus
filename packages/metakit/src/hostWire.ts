@@ -11,14 +11,10 @@ import {
   SchemaIssue,
   SchemaTransformation,
 } from 'effect'
-import {
-  isEffectDateTime,
-  isEffectDecimal,
-  isEffectDuration,
-  isEffectOption,
-} from './effectValue.js'
+import { isEffectDateTime, isEffectDecimal, isEffectDuration } from './effectValue.js'
 import { type ArtifactLimits, resolveLimits } from './artifactLimits.js'
-import { isPlainRecord } from './transitionObserveSchema.js'
+import { put } from './platform.js'
+import { isPlainRecord, visitWireFields, wireOption } from './transitionObserveSchema.js'
 import { describeRefusal, openTaken, takeWire } from './wireTake.js'
 
 const DATE_MAX_MS = 8_640_000_000_000_000
@@ -151,24 +147,6 @@ const decodeItems = (
   return ok(out)
 }
 
-const encodeRecordFields = (
-  record: Readonly<Record<string, unknown>>,
-  depth: number,
-  budget: Budget,
-  ancestors: Set<object>,
-): Result.Result<Record<string, unknown>, string> => {
-  const out: Record<string, unknown> = {}
-  for (const key of Object.keys(record)) {
-    if (key === '__proto__') return fail('wire record key "__proto__" is forbidden')
-    const err = checkString(budget, key, 'wire record key')
-    if (err !== undefined) return fail(err)
-    const encoded = encodeNode(record[key], depth + 1, budget, ancestors)
-    if (Result.isFailure(encoded)) return fail(encoded.failure)
-    out[key] = encoded.success
-  }
-  return ok(out)
-}
-
 const encodeNode = (
   value: unknown,
   depth: number,
@@ -199,9 +177,11 @@ const encodeNode = (
 
   if (typeof value !== 'object') return fail(`unsupported wire value of type ${typeof value}`)
 
-  if (isEffectOption(value)) {
-    if (Option.isNone(value)) return ok({ _id: WIRE_OPTION_ID, _tag: 'None' })
-    const inner = encodeNode(value.value, depth + 1, budget, ancestors)
+  const option = Array.isArray(value) || isPlainRecord(value) ? undefined : wireOption(value)
+  if (typeof option === 'string') return fail(option)
+  if (option) {
+    if (Option.isNone(option)) return ok({ _id: WIRE_OPTION_ID, _tag: 'None' })
+    const inner = encodeNode(option.value, depth + 1, budget, ancestors)
     if (Result.isFailure(inner)) return inner
     return ok({ _id: WIRE_OPTION_ID, _tag: 'Some', value: inner.success })
   }
@@ -263,15 +243,24 @@ const encodeNode = (
       return ok({ _id: WIRE_SET_ID, values: items })
     }
 
-    if (Array.isArray(value)) return encodeItems(value, depth, budget, ancestors)
-
-    if (isPlainRecord(value)) {
-      const encoded = encodeRecordFields(value, depth, budget, ancestors)
-      if (Result.isFailure(encoded)) return encoded
-      if (Object.hasOwn(value, '_id') && isReservedId(value._id)) {
-        return ok({ _id: WIRE_ESCAPE_ID, value: encoded.success })
+    if (Array.isArray(value) || isPlainRecord(value)) {
+      const out: Record<string, unknown> | Array<unknown> = Array.isArray(value) ? [] : {}
+      const issue = visitWireFields(value, (key, part) => {
+        if (key === '__proto__') return 'wire record key "__proto__" is forbidden'
+        if (!Array.isArray(out)) {
+          const err = checkString(budget, key, 'wire record key')
+          if (err !== undefined) return err
+        }
+        const encoded = encodeNode(part, depth + 1, budget, ancestors)
+        if (Result.isFailure(encoded)) return encoded.failure
+        put(out, key, encoded.success)
+        return undefined
+      })
+      if (issue !== undefined) return fail(issue)
+      if (!Array.isArray(out) && Object.hasOwn(out, '_id') && isReservedId(out._id)) {
+        return ok({ _id: WIRE_ESCAPE_ID, value: out })
       }
-      return encoded
+      return ok(out)
     }
 
     return fail('unsupported non-plain object on wire')

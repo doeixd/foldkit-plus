@@ -23,8 +23,8 @@ export default [
     edits: [
       {
         file: '../src/hostBatch.ts',
-        find: '    if (err !== undefined) return Effect.fail(new HostTransportError({ detail: err }))\n',
-        replace: '',
+        find: 'const bounded = boundBatchJson(value, limits, kind)',
+        replace: 'const bounded = Result.succeed(value)',
       },
     ],
     tests,
@@ -78,7 +78,7 @@ export default [
     edits: [
       {
         file: '../src/hostLaw.ts',
-        find: `    const rawTargetResponse = yield* host.runBatch(targetRequest)\n    const encodedTarget = yield* encodeBatchResponse(rawTargetResponse, spec.limits)\n    const targetResponse = yield* decodeBatchResponse(encodedTarget, spec.limits)`,
+        find: `    const targetResponse = yield* Effect.flatMap(host.runBatch(targetRequest), roundTrip)`,
         replace: `    const targetResponse = yield* host.runBatch(targetRequest)`,
       },
     ],

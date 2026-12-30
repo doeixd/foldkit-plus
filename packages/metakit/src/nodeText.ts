@@ -258,6 +258,18 @@ const holdsItself = (at: string): Refusal =>
 /** Whether a set whose members hold data under a symbol has no one list. Handed to the screen, so a page that screens only literals does not carry the making of a list. */
 type Apart = (set: ReadonlySet<unknown>) => boolean
 
+type ScalarScreen = (at: string, value: unknown) => Refusal | undefined
+
+const equalityScalar: ScalarScreen = (at, value) => {
+  if (typeof value === 'string' && hasNul(value)) return unportable(at)
+  return Number.isNaN(value) ? unordered(at) : undefined
+}
+
+const finiteScalar: ScalarScreen = (at, value) =>
+  typeof value === 'number' && !Number.isFinite(value)
+    ? new Refusal({ reason: 'non-finite', at, detail: `${value} in a set or list` })
+    : equalityScalar(at, value)
+
 const hasNoOneList: Apart = set => isRefusal(canonicalSetFrom(set))
 
 /**
@@ -271,7 +283,7 @@ const refusedForEqualityInner = (
   at: string,
   value: unknown,
   seen: Set<object>,
-  finite: boolean,
+  scalar: ScalarScreen,
   apart: Apart,
   open: Set<object> = new Set(),
   member: Beside | undefined = undefined,
@@ -281,26 +293,19 @@ const refusedForEqualityInner = (
     if (seen.has(value)) return undefined
     open.add(value)
     try {
-      return refusedParts(at, value, seen, finite, apart, open, member)
+      return refusedParts(at, value, seen, scalar, apart, open, member)
     } finally {
       open.delete(value)
     }
   }
-  if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
-  if (typeof value === 'number') {
-    if (finite && !Number.isFinite(value)) {
-      return new Refusal({ reason: 'non-finite', at, detail: `${value} in a set or list` })
-    }
-    return Number.isNaN(value) ? unordered(at) : undefined
-  }
-  return undefined
+  return scalar(at, value)
 }
 
 const refusedParts = (
   at: string,
   value: object,
   seen: Set<object>,
-  finite: boolean,
+  scalar: ScalarScreen,
   apart: Apart,
   open: Set<object>,
   member: Beside | undefined,
@@ -316,7 +321,7 @@ const refusedParts = (
       case 'none':
         return undefined
       case 'some':
-        return refusedForEqualityInner(at, option.held, seen, finite, apart, open, member)
+        return refusedForEqualityInner(at, option.held, seen, scalar, apart, open, member)
       case 'accessor':
         return new Refusal({
           reason: 'unsupported',
@@ -336,7 +341,7 @@ const refusedParts = (
     const parts = isSet && member === undefined ? new Set<object>() : seen
     const within = member ?? (isSet ? { held: false } : undefined)
     for (const item of rows) {
-      const refused = refusedForEqualityInner(at, item, parts, finite, apart, open, within)
+      const refused = refusedForEqualityInner(at, item, parts, scalar, apart, open, within)
       if (refused !== undefined) return refused
     }
     return isSet && within?.held === true && apart(rows) ? membersApart(at) : undefined
@@ -344,7 +349,7 @@ const refusedParts = (
   if (isComparedRecord(value)) {
     if (member !== undefined && Object.getOwnPropertySymbols(value).length > 0) member.held = true
     for (const key of comparisonKeys(value)) {
-      const refused = refusedForEqualityInner(at, value[key], seen, finite, apart, open, member)
+      const refused = refusedForEqualityInner(at, value[key], seen, scalar, apart, open, member)
       if (refused !== undefined) return refused
     }
     return undefined
@@ -375,16 +380,22 @@ export const OUTSIDE_EQUALITY =
  * text holding a NUL, or NaN; candidates, arrays and plain objects are looked into.
  */
 export const refusedForEquality = (at: string, value: unknown): Refusal | undefined => {
-  if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
-  if (typeof value === 'number') return Number.isNaN(value) ? unordered(at) : undefined
-  if (value === null || typeof value !== 'object') return undefined
-  return refusedForEqualityInner(at, value, new Set(), false, hasNoOneList)
+  if (value === null || typeof value !== 'object') return equalityScalar(at, value)
+  return refusedForEqualityInner(at, value, new Set(), equalityScalar, hasNoOneList)
 }
+
+/**
+ * Compare two whole reads. A NUL or NaN can stop an equality expression, but
+ * does not stop a term from reading a different field of that state.
+ */
+export const sameLogicalValues = (left: unknown, right: unknown): boolean | Refusal =>
+  refusedForEqualityInner('sameRead', [left, right], new Set(), () => undefined, hasNoOneList) ??
+  same(left, right)
 
 /** `refusedForEquality` of a literal's value, for a page that makes no set's list. No literal holds a set; one whose members hold data under a symbol is refused without a look at its list. */
 export const refusedLiteral = (at: string, value: unknown): Refusal | undefined =>
-  refusedForEqualityInner(at, value, new Set(), false, () => true)
+  refusedForEqualityInner(at, value, new Set(), equalityScalar, () => true)
 
 /** Screen the contents of a set or list for NUL text or non-finite numbers before null decides. */
 export const refusedForSet = (at: string, value: unknown): Refusal | undefined =>
-  refusedForEqualityInner(at, value, new Set(), true, hasNoOneList)
+  refusedForEqualityInner(at, value, new Set(), finiteScalar, hasNoOneList)

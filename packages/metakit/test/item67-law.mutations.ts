@@ -58,8 +58,9 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: 'in a set or list` })\n    }\n    return Number.isNaN(value) ? unordered(at) : undefined',
-        replace: 'in a set or list` })\n    }\n    return undefined',
+        find: 'return refusedForEqualityInner(at, value, new Set(), equalityScalar, hasNoOneList)',
+        replace:
+          'return refusedForEqualityInner(at, value, new Set(), (at, v) => Number.isNaN(v) ? undefined : equalityScalar(at, v), hasNoOneList)',
       },
     ],
     tests,

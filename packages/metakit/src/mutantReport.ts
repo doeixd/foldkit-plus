@@ -30,11 +30,8 @@ import {
   type MutantReport,
 } from './mutantKinds.js'
 import { mutantsOfMachine } from './mutantMachine.js'
-import {
-  buildMutantReport,
-  classifyEquivalenceVerdict,
-  sameStepOutcome,
-} from './mutantReportFormat.js'
+import { sameStepOutcome } from './mutantOutcome.js'
+import { buildMutantReport, classifyEquivalenceVerdict } from './mutantReportFormat.js'
 import { mutantsOfTransition } from './mutantTransition.js'
 
 const DEFAULT_TIMEOUT_MS = 2_000

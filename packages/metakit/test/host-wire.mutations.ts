@@ -10,8 +10,8 @@ export default [
     edits: [
       {
         file: '../src/hostWire.ts',
-        find: `      if (Object.hasOwn(value, '_id') && isReservedId(value._id)) {`,
-        replace: `      if (false && Object.hasOwn(value, '_id') && isReservedId(value._id)) {`,
+        find: `      if (!Array.isArray(out) && Object.hasOwn(out, '_id') && isReservedId(out._id)) {`,
+        replace: `      if (false && !Array.isArray(out) && Object.hasOwn(out, '_id') && isReservedId(out._id)) {`,
       },
     ],
     tests,

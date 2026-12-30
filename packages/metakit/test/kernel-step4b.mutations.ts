@@ -97,9 +97,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: "if (typeof value === 'number') return Number.isNaN(value) ? unordered(at) : undefined",
-        replace: "if (typeof value === 'number') return undefined",
-        all: true,
+        find: 'return Number.isNaN(value) ? unordered(at) : undefined',
+        replace: 'return undefined',
       },
     ],
     tests: step,

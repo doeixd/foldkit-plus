@@ -3,8 +3,8 @@
  * whose write lists differ are generated (a write dropped, moved or added, a
  * literal swapped for one the language calls equal), and each pair
  * `proveTransitionEquivalent` answers `True` for is run from every small state
- * and input. The states are compared by `sameAnswer`, the referee the prover's
- * own replay asks: `-0` is `0`, and a none is not a null. A kind with no pair
+ * and input. Replay compares what a reader sees at the state's Schema:
+ * `-0` and `0` give one value, as do missing and null. A kind with no pair
  * called equivalent has shown nothing, so it fails unless it says why there
  * can be none.
  */
@@ -15,7 +15,7 @@ import { covers } from '../src/abstract/domain.js'
 import { claimOf } from '../src/comparedCases.js'
 import { enumerateForSchema } from '../src/conformanceEnumerate.js'
 import { proveTransitionEquivalent } from '../src/mutantEquivalence.js'
-import { sameAnswer } from '../src/ops/sameAnswer.js'
+import { sameToReaders } from '../src/mutantOutcome.js'
 
 type Field = Schema.Codec<unknown>
 
@@ -175,7 +175,7 @@ const pairsRun = async (kind: Kind, equivalent: () => void): Promise<void> => {
           const z = Transition.step(other, state, input)
           const agree =
             Result.isSuccess(a) && Result.isSuccess(z)
-              ? sameAnswer(a.success.state, z.success.state)
+              ? sameToReaders(State.ast, a.success.state, z.success.state)
               : Result.isFailure(a) && Result.isFailure(z)
           const shown = [left, right].map(list => list.map(([name]) => name))
           if (!agree) expect.fail(`${JSON.stringify(shown)} differ from ${String(state.x)}`)

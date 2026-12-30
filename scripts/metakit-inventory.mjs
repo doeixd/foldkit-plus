@@ -325,6 +325,7 @@ const kernelClasses = {
     residualizeNode: reader,
     same: reader,
     sameAnswer: reader,
+    sameRead: reader,
     sameLawAnswer: reader,
     scalar: apply,
     scalarCall: apply,

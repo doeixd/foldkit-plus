@@ -13,23 +13,24 @@ const table = '../src/loweredObservedTable.ts'
 
 export default [
   {
-    name: 'hasUndefined accepts top-level undefined',
+    name: 'observed writes accept top-level undefined',
     edits: [
       {
         file: schema,
-        find: '  if (value === undefined) return true',
-        replace: '  if (value === undefined) return false',
+        find: '  if (value === undefined)\n    return',
+        replace: '  if (false)\n    return',
       },
     ],
     tests,
   },
   {
-    name: 'hasUndefined ignores undefined inside nested plain records',
+    name: 'observed writes ignore undefined inside nested plain records',
     edits: [
       {
         file: schema,
-        find: '  if (isPlainRecord(value)) {\n    return Object.keys(value).some(key => hasUndefined(value[key], seen))\n  }',
-        replace: '',
+        find: 'if (Array.isArray(value) || isPlainRecord(value))\n    return visitWireFields(value, (_, part) => observedIssue(part, seen))',
+        replace:
+          'if (Array.isArray(value)) return visitWireFields(value, (_, part) => observedIssue(part, seen))',
       },
     ],
     tests,
@@ -103,12 +104,13 @@ export default [
     tests,
   },
   {
-    name: 'hasUndefined ignores undefined inside Set values',
+    name: 'observed writes ignore undefined inside Set values',
     edits: [
       {
         file: schema,
-        find: '  if (value instanceof Set) {\n    for (const item of value) {\n      if (hasUndefined(item, seen)) return true\n    }\n    return false\n  }',
-        replace: '',
+        find: 'if (value instanceof Set) {\n    for (const item of value) {\n      const issue = observedIssue(item, seen)',
+        replace:
+          'if (value instanceof Set) {\n    for (const item of value) {\n      const issue = undefined',
       },
     ],
     tests,

@@ -1,13 +1,9 @@
 /**
- * Report aggregation, status formatting, and step outcome comparison helpers
- * for `mutantReport.ts`.
+ * Report aggregation and status formatting for `mutantReport.ts`.
  */
-import { Option, Result, type Schema } from 'effect'
+import { Option } from 'effect'
 import { comparedAny } from './comparedCases.js'
 import type * as History from './history.js'
-import { equalWhyWire, whyToWire } from './historyWire.js'
-import { sameAnswer } from './ops/sameAnswer.js'
-import type * as Transition from './transition.js'
 import { safeJsonStringify } from './valueJson.js'
 import * as Verdict from './verdict.js'
 import {
@@ -136,33 +132,3 @@ export const classifyEquivalenceVerdict = <M extends History.AnyMachine>(
           distinguishingWitness: Option.none(),
           equivalenceUnknown: Option.some(verdict.reason),
         })
-
-/** Compare two `Transition.step` outcomes at `'full'` or `'state-only'` fidelity. */
-export const sameStepOutcome = (
-  stateAst: Schema.Top['ast'],
-  left: Result.Result<
-    { readonly state: unknown; readonly emitted: ReadonlyArray<unknown> },
-    { readonly why: Transition.Why }
-  >,
-  right: Result.Result<
-    { readonly state: unknown; readonly emitted: ReadonlyArray<unknown> },
-    { readonly why: Transition.Why }
-  >,
-  fidelity: 'full' | 'state-only',
-): boolean => {
-  if (Result.isSuccess(left) !== Result.isSuccess(right)) return false
-  if (Result.isSuccess(left) && Result.isSuccess(right)) {
-    if (!sameAnswer(left.success.state, right.success.state)) return false
-    if (fidelity === 'full' && !sameAnswer(left.success.emitted, right.success.emitted))
-      return false
-    return true
-  }
-  if (Result.isFailure(left) && Result.isFailure(right)) {
-    if (fidelity === 'state-only') return true
-    const w1 = whyToWire(left.failure.why, stateAst)
-    const w2 = whyToWire(right.failure.why, stateAst)
-    if (Result.isFailure(w1) || Result.isFailure(w2)) return false
-    return equalWhyWire(w1.success, w2.success)
-  }
-  return true
-}

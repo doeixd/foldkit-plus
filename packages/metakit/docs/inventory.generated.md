@@ -474,6 +474,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `same` | const | boundary: reader |
 | `sameAnswer` | const | boundary: reader |
 | `sameLawAnswer` | const | boundary: reader |
+| `sameRead` | const | boundary: reader |
 | `scalar` | const | formation rule: apply |
 | `scalarCall` | const | formation rule: apply |
 | `scalarNode` | const | formation rule: apply |

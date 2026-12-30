@@ -230,9 +230,6 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
       because:
         "dispatches on the `_tag` of the wire's own `metakit/Option` envelope (`_id` and exact keys already checked), not on a held value; a plain Option is a different form",
     },
-    // No Schema reaches the wire codec, so there is no plan to ask; the held-forms table of
-    // W12 item 69 phase 3 takes these over.
-    isEffectOption: heldValue(1, 'a held Option is a wire sentinel (encodeNode)'),
   },
   'inspect.ts': {
     'SchemaAST.isOptional': keyOmitted(1, 'reports each field of a Schema as optional or required'),
@@ -411,7 +408,7 @@ const heldAndOmitted: Readonly<Record<string, Partial<Record<Ask, Exception>>>> 
   },
   'transitionObserveSchema.ts': {
     isEffectOption: heldValue(
-      11,
+      9,
       'checks held Option values when scanning for undefined, wiring Sets, reviving JSON Options, and rebuilding held values',
     ),
   },

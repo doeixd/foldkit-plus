@@ -20,8 +20,8 @@ import {
 } from './abstract/readers.js'
 import { absenceOf } from './absence.js'
 import type * as Expr from './expr.js'
-import { equalWhyWire, whyToWire } from './historyWire.js'
 import { emitCanonicalKey, placed, samePlacedEmits } from './mutantEmit.js'
+import { sameStepOutcome } from './mutantOutcome.js'
 import * as Node from './node.js'
 import { andOp, notOp, orOp } from './ops/bool.js'
 import { evalNode } from './ops/eval.js'
@@ -208,29 +208,27 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
         input,
         supplied,
       )
-      if (Result.isSuccess(r1) !== Result.isSuccess(r2)) return true
-      if (Result.isSuccess(r1) && Result.isSuccess(r2)) {
-        if (!sameAnswer(r1.success.state, r2.success.state)) return true
-        if (fidelity === 'full' && !sameAnswer(r1.success.emitted, r2.success.emitted)) return true
-        if (Option.isSome(original.ensures) && Option.isSome(mutant.ensures)) {
-          const postEnv = { state: before, input, supplied, next: r1.success.state }
-          if (
-            !sameAnswer(
-              evalNode(original.ensures.value.node, postEnv),
-              evalNode(mutant.ensures.value.node, postEnv),
-            )
-          ) {
-            return true
-          }
-        }
-        return false
-      }
-      if (Result.isFailure(r1) && Result.isFailure(r2)) {
-        if (fidelity === 'state-only') return false
-        const w1 = whyToWire(r1.failure.why, stateSchema.ast)
-        const w2 = whyToWire(r2.failure.why, stateSchema.ast)
-        if (Result.isFailure(w1) || Result.isFailure(w2)) return true
-        return !equalWhyWire(w1.success, w2.success)
+      if (!sameStepOutcome(stateSchema.ast, r1, r2, fidelity)) return true
+      if (
+        Result.isSuccess(r1) &&
+        Result.isSuccess(r2) &&
+        Option.isSome(original.ensures) &&
+        Option.isSome(mutant.ensures)
+      ) {
+        return !sameAnswer(
+          evalNode(original.ensures.value.node, {
+            state: before,
+            input,
+            supplied,
+            next: r1.success.state,
+          }),
+          evalNode(mutant.ensures.value.node, {
+            state: before,
+            input,
+            supplied,
+            next: r2.success.state,
+          }),
+        )
       }
       return false
     }

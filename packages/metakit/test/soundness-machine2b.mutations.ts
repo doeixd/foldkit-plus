@@ -280,8 +280,8 @@ export default [
     edits: [
       {
         file: observeSchema,
-        find: "        : hasNonFinite(value)\n          ? 'an observed write carries no non-finite number or -0; encode with metakit/NonFinite'\n          : undefined,",
-        replace: '        : undefined,',
+        find: "if (typeof value === 'number' && (!Number.isFinite(value) || Object.is(value, -0)))",
+        replace: 'if (false)',
       },
     ],
     tests,

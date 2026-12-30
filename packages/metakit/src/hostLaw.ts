@@ -17,6 +17,7 @@ import {
   inProcessHost,
   type Answer,
   type BatchRequest,
+  type BatchResponse,
   type CallEntry,
   type Host,
   type InProcessProgram,
@@ -99,7 +100,7 @@ export interface HostedLawSpec<P> {
   readonly allowUnloadable?: boolean | undefined
   /** Optional upper bound on `expectedDeclined` when `allowUnloadable` is true. */
   readonly maxDeclined?: number | undefined
-  /** Optional resource limits enforced when validating the target host's response. */
+  /** Resource limits applied to both responses before comparison. */
   readonly limits?: Partial<ArtifactLimits> | undefined
 }
 
@@ -139,7 +140,12 @@ const executeHostedLaw = <P>(
       calls,
     }
 
-    const refResponse = yield* referenceHost.runBatch(refRequest)
+    // Compare what the codec carries on both sides, even for an in-process host.
+    const roundTrip = (response: BatchResponse) =>
+      Effect.flatMap(encodeBatchResponse(response, spec.limits), encoded =>
+        decodeBatchResponse(encoded, spec.limits),
+      )
+    const refResponse = yield* Effect.flatMap(referenceHost.runBatch(refRequest), roundTrip)
     const expectedById = yield* Match.valueTags(refResponse, {
       Unloadable: ({ reasons }) =>
         Effect.fail(
@@ -175,9 +181,7 @@ const executeHostedLaw = <P>(
       )
     }
 
-    const rawTargetResponse = yield* host.runBatch(targetRequest)
-    const encodedTarget = yield* encodeBatchResponse(rawTargetResponse, spec.limits)
-    const targetResponse = yield* decodeBatchResponse(encodedTarget, spec.limits)
+    const targetResponse = yield* Effect.flatMap(host.runBatch(targetRequest), roundTrip)
 
     return Match.valueTags(targetResponse, {
       Unloadable: ({ reasons }): UnloadableReport => {
