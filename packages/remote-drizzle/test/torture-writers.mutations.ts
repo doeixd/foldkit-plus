@@ -5,13 +5,19 @@
  * D1, a copy answered with its failure.
  * `pnpm mutate packages/remote-drizzle/test/torture-writers.mutations.ts`.
  */
-const edit = (name: string, find: string, replace: string) => ({
+const edit = (name: string, find: string, replace: string, file = '../src/index.ts') => ({
   name,
-  edits: [{ file: '../src/index.ts', find, replace }],
+  edits: [{ file, find, replace }],
   tests: ['packages/remote-drizzle/test/torture-writers.test.ts'],
 })
 
 export default [
+  edit(
+    'guess retries even for fresh operations',
+    "delivery === 'untracked' &&",
+    '',
+    '../../remote-server/src/memoryWriter.ts',
+  ),
   edit(
     'a refused transition prevents a retry from judging the row',
     'if (!(cause instanceof QueryEvaluateError)) throw cause',

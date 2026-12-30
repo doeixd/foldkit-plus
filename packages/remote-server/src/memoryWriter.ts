@@ -168,6 +168,14 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
   store: MemoryStore,
   entity: E,
   options: MemoryWriterOptions<E> = {},
+): EntityWriter<P> => memoryWriterFor(store, entity, options, 'untracked')
+
+/** A ledger can establish that an operation is new even when its values already match. */
+export const memoryWriterFor = <P, E extends AnyEntity>(
+  store: MemoryStore,
+  entity: E,
+  options: MemoryWriterOptions<E>,
+  delivery: 'fresh' | 'untracked',
 ): EntityWriter<P> => {
   const operators = options.operators ?? Operators.kernel
   const revisionField = options.revision
@@ -427,7 +435,9 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
           )
         // A row a revision on could be another's increment or computation: only the
         // write itself says it landed, since neither repeats without effect.
-        const incrementing = Object.keys(increments).length + Object.keys(assignments).length > 0
+        const mayInferRetry =
+          delivery === 'untracked' &&
+          Object.keys(increments).length + Object.keys(assignments).length === 0
         if (
           Option.isSome(expect) &&
           !StoredRow.same(row[expect.value.field], expect.value.revision)
@@ -436,7 +446,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
           // write landed already and its answer was lost: a retry answers the
           // row rather than conflicting with itself.
           const { field, revision } = expect.value
-          return !incrementing &&
+          return mayInferRetry &&
             typeof revision === 'number' &&
             row[field] === revision + 1 &&
             holdsWritten(declared, row, written)
@@ -447,7 +457,7 @@ export const memoryWriter = <P, E extends AnyEntity = AnyEntity>(
         // that landed, and judged as a row, not as a change: writing it again
         // changes nothing. The Drizzle writer guesses the same.
         const retried =
-          Object.keys(written).length > 0 && !incrementing && holdsWritten(declared, row, written)
+          Object.keys(written).length > 0 && mayInferRetry && holdsWritten(declared, row, written)
         if (!(yield* holds(row, when))) {
           if (retried) return answer(row)
           return yield* unmet(id)

@@ -35,6 +35,8 @@ import { integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite
 import { Cause, Effect, Logger, Option, type Layer } from 'effect'
 import { Remote } from 'foldkit-remote'
 import { RemoteServer, type EntityWriter } from 'foldkit-remote-server'
+// Load the server barrel before its internal writer, which imports the server's error classes.
+import { memoryWriterFor } from '../../remote-server/src/memoryWriter.js'
 import { Miniflare } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { walkUntil } from '../../metakit/test/support/walkUntil.js'
@@ -196,7 +198,13 @@ const inMemory = (domain: Domain, program: Program, mode: Mode): Backend => {
     mutations: store => {
       registered = registering(
         mutations,
-        RemoteServer.memoryWriter(store, domain.Item, mode.moves ? { revision: 'revision' } : {}),
+        // Each first send has a distinct operation id. Only SQL handles the replay below.
+        memoryWriterFor(
+          store,
+          domain.Item,
+          mode.moves ? { revision: 'revision' } : {},
+          mode.ledger ? 'fresh' : 'untracked',
+        ),
       )
       return registered.sources as never
     },
@@ -498,17 +506,6 @@ const connectedD1 = (
     async statement => (await d1.prepare(statement).all()).results,
   )
 
-/** One write sent, with what the memory writer and the database's writer said of it. */
-interface Answered {
-  readonly program: Program
-  readonly sent: Sent
-  readonly row: Stored | undefined
-  readonly want: string
-  readonly got: string
-  /** What each side logged of a failure of its own. */
-  readonly memoryLog: string
-  readonly databaseLog: string
-}
 const given = (at: string): Said => ({ k: 'i', at })
 
 /** `program` with its rows at `revision`. */
@@ -516,6 +513,46 @@ const atRevision = (revision: number, program: Program): Program => ({
   ...program,
   rows: program.rows.map(row => ({ ...row, revision })),
 })
+
+// Seed 176912480, program 117. The row already holds flag, but both checks fail.
+const competing = oneWrite(
+  {
+    sets: ['flag'],
+    expect: false,
+    becomes: Option.some({
+      k: 'op',
+      op: 'eq',
+      args: [
+        { k: 'r', at: 'shelf' },
+        { k: 'lit', value: 'o1' },
+      ],
+    }),
+  },
+  { flag: false },
+  [
+    {
+      before: true,
+      holds: {
+        k: 'op',
+        op: 'isNull',
+        args: [
+          {
+            k: 'op',
+            op: 'add',
+            args: [
+              { k: 'b', at: 'held' },
+              { k: 'r', at: 'qty' },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+)
+const competingRefusals = {
+  ...competing,
+  rows: competing.rows.map(row => ({ ...row, shelfId: 'o:2' })),
+}
 
 /**
  * The smallest programs of the faults these walks found, repaired since, and
@@ -527,6 +564,17 @@ const repaired: ReadonlyArray<{
   readonly moves?: true
   readonly ledger?: true
 }> = [
+  {
+    id: 'a change rule competes with becomes on an unchanged flag with a ledger',
+    moves: true,
+    ledger: true,
+    program: competingRefusals,
+  },
+  {
+    id: 'a change rule competes with becomes on an unchanged flag without a ledger',
+    moves: true,
+    program: competingRefusals,
+  },
   {
     id: 'a write to a row at the last revision there is, judged as new under a ledger',
     moves: true,
@@ -652,30 +700,6 @@ const repaired: ReadonlyArray<{
   },
 ]
 
-/**
- * With no ledger a row already holding what a write sets is taken for its
- * retry, whatever its `when` or an invariant over the change says, and with a
- * revision one behind the row's or a rule over the change refused. A ledger knows the operation is new, so
- * SQL judges it: the one answer the two may differ in.
- */
-const guessed = ({ program, sent, row, want, got, databaseLog }: Answered): boolean => {
-  if (sent.by === 'Insert' || row === undefined || !want.includes('"Success"')) return false
-  const { sets, links, increments, decrements, computes } = program.writes[sent.by]!
-  const given = withRefs(sent.input)
-  return (
-    increments.length + decrements.length + computes.length === 0 &&
-    [...sets, ...links].every(
-      name => JSON.stringify(wellFormed(given[name])) === JSON.stringify(row[name]),
-    ) &&
-    [
-      '"Unmet"',
-      '"Invalid"',
-      ...(sent.stale === -1 ? ['"Conflict"'] : []),
-      ...(databaseLog.includes('evaluation refused') ? ['"incident"'] : []),
-    ].some(each => got.includes(each))
-  )
-}
-
 const databases = [
   ['SQLite', overSqlite],
   ['Postgres', overPostgres],
@@ -719,7 +743,6 @@ const parting = async (
   for (const [at, sent] of program.sends.entries()) {
     const name = sent.by === 'Insert' ? 'Insert' : `Write${sent.by}`
     if (!memory.takes.has(name) || !database.takes.has(name)) continue
-    const row = (await memory.rows()).find(({ id }) => id === sent.id)
     const whole = await database.whole()
     logged = ''
     const want = await memory.send(sent, name, `op${at}`)
@@ -731,20 +754,6 @@ const parting = async (
     if (counting) count(`${name === 'Insert' ? name : 'Write'} ${tagOf(want)}`)
     if (tagOf(got) !== 'Success' && (await database.whole()) !== whole) {
       return `write ${at} (${name}) was refused and left something\n  ${short(got)}\n  before ${short(whole)}\n  after  ${short(await database.whole())}`
-    }
-    const answered: Answered = {
-      program,
-      sent,
-      row,
-      want: JSON.stringify(want),
-      got: JSON.stringify(got),
-      memoryLog,
-      databaseLog: logged,
-    }
-    if (mode.ledger && guessed(answered)) {
-      if (counting) count('answered as a retry in memory, judged with a ledger')
-      if (left !== held) return undefined
-      continue
     }
     const say = (what: string, wanted: unknown, given: unknown) =>
       `write ${at} (${name}), ${what}\n  memory   ${short(wanted)}\n  database ${short(given)}\n  logged   ${[...`${memoryLog} ${logged}`.matchAll(/\w*Error: .*/g)].map(([line]) => line.slice(0, 300)).join(' | ')}`
