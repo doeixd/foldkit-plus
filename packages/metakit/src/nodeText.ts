@@ -187,8 +187,8 @@ const textIdentityInner = (value: unknown, walk: Normalizing): unknown => {
 }
 
 /**
- * Equality, Match, the checker and the solver compare well-formed text at
- * every depth. Unchanged parts keep their identity. Check `isRefusal` when
+ * Match, the checker and the solver need the key of a stored value as a
+ * term would read it, with text made well formed at every depth. Unchanged parts keep their identity. Check `isRefusal` when
  * the value can contain a set whose equal members differ in related rows.
  */
 export const textIdentity = (value: unknown): unknown => {
@@ -205,8 +205,8 @@ const compared = (value: unknown): unknown =>
 /**
  * Two values as every equality compares them: the one kernel every reader
  * calls on read values, shared with `loweredBase.same`. Text as a database holds it, `-0` as `0`,
- * a set as its canonical list and a held list as its rows, an `Option` in
- * either form a page holds it by what it holds (a none only to a none),
+ * a set as its canonical list and a held list as its rows, an Effect
+ * Option by what it holds (plain lookalikes stay records),
  * an `undefined` as null, lists by element, plain records by their own enumerable keys, a `Date` by
  * its time, a pattern by its text and an Effect data type (`BigDecimal`,
  * `DateTime`) by its own `Equal`; any other object only to itself. It is

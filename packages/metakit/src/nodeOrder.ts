@@ -14,7 +14,7 @@ import {
   isEffectDuration,
   isEffectTimeZone,
 } from './effectValue.js'
-import { optionOf } from './loweredOption.js'
+import { effectOption } from './loweredOption.js'
 import type { OwnShape } from './plainOption.js'
 import { listRows, noteUnordered, unorderedList } from './loweredTable.js'
 import {
@@ -28,6 +28,7 @@ import {
   isArray,
   isPlainObject,
   listOf,
+  filled,
   max,
   min,
   ownNames,
@@ -100,7 +101,7 @@ const placed = (value: unknown): Placed => {
   if (typeof value !== 'object') return UNORDERED
   const list = listRows(value)
   if (list !== undefined) return { place: 4, held: list }
-  const option = optionOf(value)
+  const option = effectOption(value)
   // A none is before every some, as the shorter of two lists is.
   if (option?.read === 'none') return { place: 7, held: [] }
   if (option?.read === 'some') return { place: 7, held: [option.held] }
@@ -328,7 +329,14 @@ export const canonicalizeSet = <T>(
     fields === undefined
       ? compareCanonical
       : (a: unknown, b: unknown) => compareWithin(a, b, undefined, fields)
-  const sorted = sort(listOf(items), compare)
+  let sorted = listOf(items)
+  // Native sort sends undefined to the end without calling compare. Where it
+  // occurs, sort positions so null and undefined tie in their original order.
+  if (includes(sorted, undefined)) {
+    const positions = filled(sorted.length, i => i)
+    sort(positions, (a, b) => compare(sorted[a], sorted[b]))
+    sorted = filled(sorted.length, i => sorted[positions[i]!]!)
+  } else sort(sorted, compare)
   // listOf owns every slot, so moving a survivor never calls an inherited setter.
   let removed = 0
   for (let at = 1; at < sorted.length; at++) {

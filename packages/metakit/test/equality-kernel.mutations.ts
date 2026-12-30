@@ -10,6 +10,17 @@ const read = ['packages/metakit/test/item67-read.test.ts']
 
 export default [
   {
+    name: 'recognize an ordinary tagged record as an Option during comparison',
+    edits: [
+      {
+        file: '../src/valueEquality.ts',
+        find: "import { effectOption } from './loweredOption.js'",
+        replace: "import { optionOf as effectOption } from './loweredOption.js'",
+      },
+    ],
+    tests: kernel,
+  },
+  {
     name: 'the kernel compares an Option as a record, not by what it holds',
     edits: [
       {

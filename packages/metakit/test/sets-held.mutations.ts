@@ -33,8 +33,8 @@ export default [
     edits: [
       {
         file: '../src/nodeOrder.ts',
-        find: '  const sorted = sort(listOf(items), compare)',
-        replace: '  const sorted = [...items]',
+        find: '} else sort(sorted, compare)',
+        replace: '}',
       },
     ],
     tests,

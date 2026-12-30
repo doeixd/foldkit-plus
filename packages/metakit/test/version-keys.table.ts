@@ -861,6 +861,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '68',
         hash: 'd9c6fbe8ba047c6fbaa2783864d6f823702b16396b357a63e01c35ad2d947a85',
       },
+      {
+        version: '69',
+        hash: '78c8f42229b2ace9a389c7e2292e0c990e487aca54ecac6cd86591243f12edd0',
+      },
     ],
   },
   {
@@ -3418,6 +3422,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,16,2,12,2 metakit/lowered@37 metakit/lowered-structured@6 11',
         hash: '0e97239be1673e55a119f8b8ee4743b6623af609522bdbbc67d6994b899d7527',
+      },
+      {
+        version: '2,16,2,12,2 metakit/lowered@38 metakit/lowered-structured@7 11',
+        hash: 'fa80d4f2cb0f360b9cf3639bdbb942e643720327ac7dc4bb9aa603ff1f8d6f76',
       },
     ],
   },

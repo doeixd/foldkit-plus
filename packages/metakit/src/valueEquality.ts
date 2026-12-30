@@ -1,5 +1,5 @@
 import { equalMethod } from './effectValue.js'
-import { optionOf } from './loweredOption.js'
+import { effectOption } from './loweredOption.js'
 import { wellFormed } from './portable.js'
 import {
   apply,
@@ -42,7 +42,7 @@ export const isComparedRecord = (value: object): value is Readonly<Record<Proper
  * One comparison for evaluation and printed pages. Each supplies its list
  * representation and how it reads built-ins (a page uses captured methods).
  * Text as a database holds it, zero by value, a set as its canonical list
- * and a table as its rows, an Option in either form by what it holds, lists
+ * and a table as its rows, an Effect Option by what it holds, lists
  * by element, plain records by their own enumerable keys, a `Date` by its
  * time, a pattern by its text and an Effect data type by its own `Equal`;
  * any other object only to itself.
@@ -58,8 +58,8 @@ export const equalityBy = <S>(
       return a === b || wellFormed(a) === wellFormed(b)
     if (objectIs(a, b) || (a ?? null) === (b ?? null)) return true
     if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false
-    const optionA = optionOf(a)
-    const optionB = optionOf(b)
+    const optionA = effectOption(a)
+    const optionB = effectOption(b)
     if (optionA || optionB) {
       if (optionA?.read === 'some' && optionB?.read === 'some')
         return same(optionA.held, optionB.held, sets)

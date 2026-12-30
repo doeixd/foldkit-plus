@@ -119,11 +119,21 @@ describe('the equality kernel and its Effect-free mirror', () => {
     expect(mirror(a, b)).toEqual(outcome)
   })
 
-  it('compares both Option forms by their contents independently of screening', () => {
+  it('a plain Option shape compares as a record even with attached rows', () => {
+    const rows = Symbol()
+    for (const record of [{ _tag: 'None' }, { _tag: 'Some', value: 1 }]) {
+      const withRows = { ...record, [rows]: [2] }
+      expect(kernel(record, withRows)).toEqual({ same: true })
+      expect(mirror(record, withRows)).toEqual({ same: true })
+    }
+  })
+
+  it('only genuine Options compare by their payload before screening', () => {
     for (const same of [kernelSame, mirrorSame]) {
-      expect(same(Option.some(1), { _tag: 'Some', value: 1 })).toBe(true)
-      expect(same(Option.some(1), { _tag: 'Some', value: 2 })).toBe(false)
-      expect(same(Option.none(), { _tag: 'None' })).toBe(true)
+      expect(same(Option.some(1), { _tag: 'Some', value: 1 })).toBe(false)
+      expect(same(Option.none(), { _tag: 'None' })).toBe(false)
+      expect(same(Option.some('\uD800'), Option.some('�'))).toBe(true)
+      expect(same(Option.some(1), Option.some(2))).toBe(false)
     }
   })
 

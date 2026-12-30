@@ -136,7 +136,8 @@ describe('the order of values and their equality are one answer', () => {
     expect(parted).toEqual([])
     // The pairs of the table that are one value written twice, each counted both ways round.
     // An undefined is one with null: alone, in a list and in a record, each counted both ways round.
-    expect(equal).toBe(42)
+    // Neither Some nor None ties with an ordinary record bearing the same tag.
+    expect(equal).toBe(38)
   })
 
   it('is transitive', () => {
@@ -187,6 +188,19 @@ describe('a set is one value whatever order its members were added in', () => {
         `${names[a]}, ${names[b]} as the mirror lists them`,
       ).toBe(true)
       expect(list).toHaveLength(same(left[a]![1], right[b]![1]) ? 1 : 2)
+    }
+  })
+
+  it('a nullish member sorts before numbers and keeps its first representative', () => {
+    for (const members of [
+      [undefined, 1, null],
+      [null, 1, undefined],
+      [undefined, 1],
+    ]) {
+      const value = new Set(members)
+      expect(readValue(value)).toStrictEqual([members[0], 1])
+      expect(mirrorRead(value, sets)).toStrictEqual([members[0], 1])
+      expect(same(value, new Set([1, null]))).toBe(true)
     }
   })
 

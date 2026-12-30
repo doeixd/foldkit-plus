@@ -39,6 +39,12 @@ const one = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   one('skips shifting survivors', order, 'if (removed > 0)', 'if (removed < 0)'),
+  one(
+    'let native sort move undefined away from null',
+    order,
+    'if (includes(sorted, undefined))',
+    'if (false)',
+  ),
   one('keeps a stale tail', order, 'sorted.length -= removed', 'sorted.length -= 0'),
   one(
     'misses later conflicts',
@@ -85,10 +91,10 @@ export default [
     '  return order\n',
   ),
   one(
-    'an Option Effect made is not ordered with its plain form',
+    'an Effect Option ties with a list of its contents',
     order,
     "  if (option?.read === 'some') return { place: 7, held: [option.held] }",
-    "  if (option?.read === 'some') return { place: isPlainObject(value) ? 7 : 4, held: [option.held] }",
+    "  if (option?.read === 'some') return { place: 4, held: [option.held] }",
   ),
   one(
     'NaN is ordered as equal to every number',
@@ -105,8 +111,8 @@ export default [
   one(
     'the last given of two members that are one is kept',
     order,
-    'const sorted = sort(listOf(items), compare)',
-    'const sorted = sort([...listOf(items)].reverse(), compare)',
+    'let sorted = listOf(items)',
+    'let sorted = listOf(items).reverse()',
   ),
   one(
     'every value has an order, so a set of secrets is compared',
