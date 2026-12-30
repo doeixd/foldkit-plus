@@ -14,7 +14,7 @@ import { mapNodes } from '../nodeWalks.js'
 import { mapTerm } from './frontTerm.js'
 import { Refusal } from '../nodeOps.js'
 import { readRowField } from '../readRowField.js'
-import { listEdit } from '../listEdit.js'
+import { listCall, listEdit } from '../listEdit.js'
 import { eachPatchOf } from '../machineEachRow.js'
 import { madeFrom } from './origin.js'
 import type * as Node from '../node.js'
@@ -96,12 +96,13 @@ const writeTerms = (
       )
     }
     if (node._tag !== 'If') return afterSource(node)
+    const append = listCall(node)
     let index = 0
     return madeFrom(
       mapNodes(node, part => {
         const at = index++
         if (at === 0) return visit(part)
-        if (at === 1) return part
+        if (part !== append) return part
         return afterSource(part)
       }),
       node,

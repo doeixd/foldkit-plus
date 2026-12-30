@@ -37,24 +37,32 @@ export const unwrapKeyedSource = (node: Node.Node): Node.Node => {
   return node
 }
 
-/** An edit reads its list by position. An insert also reads that list in its no-op arm. */
+/** A conditional append reads the same stored list in its no-op arm. */
 export const listCall = (node: Node.Node): Node.Call | undefined => {
   let call: Node.Node = node
-  if (node._tag === 'If') call = node.otherwise
+  let unchanged: Node.Node | undefined
+  if (node._tag === 'If') {
+    call = node.otherwise
+    unchanged = node.then
+    if (node.then._tag === 'Call') {
+      call = node.then
+      unchanged = node.otherwise
+    }
+  }
   if (call._tag !== 'Call' || isForeign(call.op)) return undefined
   const id = call.op.id
   if (!preservesKey(id)) return undefined
-  if (call.args.length < 2 || (node._tag === 'If' && id !== 'arr.append')) return undefined
+  if (call.args.length < 2 || (unchanged !== undefined && id !== 'arr.append')) return undefined
   const source = call.args[0]!
   if (source._tag !== 'Path' || (source.bound === undefined && source.segments[0] !== 'state'))
     return undefined
   if (
-    node._tag === 'If' &&
-    node.then !== source &&
-    (node.then._tag !== 'Path' ||
-      node.then.bound !== source.bound ||
-      !sameItems(node.then.segments, source.segments) ||
-      !sameRead(node.then.forms, source.forms))
+    unchanged !== undefined &&
+    unchanged !== source &&
+    (unchanged._tag !== 'Path' ||
+      unchanged.bound !== source.bound ||
+      !sameItems(unchanged.segments, source.segments) ||
+      !sameRead(unchanged.forms, source.forms))
   )
     return undefined
   return call

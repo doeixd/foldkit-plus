@@ -17,8 +17,8 @@ export default [
   edit(
     'rewrite the no-op arm as a whole read',
     front,
-    'if (at === 1) return part',
-    'if (at === 1) return visit(part)',
+    'if (part !== append) return part',
+    'if (part !== append) return visit(part)',
   ),
   edit(
     'skip the insertion condition in a front pass',

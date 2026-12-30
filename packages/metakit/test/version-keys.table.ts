@@ -865,6 +865,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '69',
         hash: '78c8f42229b2ace9a389c7e2292e0c990e487aca54ecac6cd86591243f12edd0',
       },
+      {
+        version: '70',
+        hash: '833b4f0794ae7128de2c89c85220d38ec215d2032b8fc9df7f4eedf439dba4df',
+      },
     ],
   },
   {
@@ -2461,6 +2465,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'only the agreement referee changed in this dependency. Its answer comparisons do not participate in proof encoding',
       },
+      {
+        version: '+prove@37 1',
+        hash: '80afabf0349cd39b5d01a97ba75c34709d128fb41c13b8a97d89d46ac436bc21',
+        unchanged:
+          'Evaluation 70 separates proofs that replay a conditional append with its stored rows intact. The solver encoding is unchanged.',
+      },
     ],
   },
   {
@@ -3432,6 +3442,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,16,2,12,2 metakit/lowered@38 metakit/lowered-structured@7 11',
         hash: 'fa80d4f2cb0f360b9cf3639bdbb942e643720327ac7dc4bb9aa603ff1f8d6f76',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@38 metakit/lowered-structured@7 11',
+        hash: 'f4bb128bddbe160c57c273c1187f59b3ca750b5ee6d1f7909ac4900c6910b2aa',
       },
     ],
   },
@@ -4563,6 +4577,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'feca2a8558814b63e61c86f8facaa7aceeba1f52cf5225048ad21c47ea358218',
         unchanged:
           'the referee compares completed answers. It changes neither the SQL translation nor the execution of a translated expression',
+      },
+      {
+        version: '2,2 2 29',
+        hash: '2f3306ecccb068318bcce049b2e1d6b62af6aa0776ab754528fdd97e32b7a26f',
+        unchanged:
+          'Evaluation 70 covers which operands of a conditional append enter the front. SQL still lowers the resulting terms with the same statements and parameters.',
       },
     ],
   },
@@ -7008,6 +7028,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '03a904b23b9f96eacac53e5a346d78272dac5bc3fd9a1ef1bb11b85e56b7aafe',
         unchanged:
           'Only how a union write calls its alternative plans changed. Their descriptions, order and contribution to the transition identity are unchanged.',
+      },
+      {
+        version: '8 2',
+        hash: 'ef98e04bc3690857ee55141493ec80a0eb5fc1dd6ce084b51c1d3053bab53772',
+        unchanged:
+          'A conditional append now reads stored rows in either arm order. The term, write way and hold plan that enter the executable hash are unchanged.',
       },
     ],
   },
