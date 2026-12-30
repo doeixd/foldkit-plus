@@ -157,29 +157,36 @@ interface Write {
 const ambiguous = (target: Target) =>
   Refused.unstated(`${JSON.stringify(target)} needs an explicit None or Some instead of null`)
 
-/**
- * Whether the variant the state holds before the step takes a write to
- * `target`: at each union of structs on the way, the member held declares the
- * field, and a write of the tag alone writes the tag held.
- */
-const variantTakes = (place: Place, before: unknown, { target, value }: Write): boolean => {
-  const [name, ...rest] = target
-  if (name === undefined || !isRecord(before)) return true
-  const structs = structsOf(place)
-  const tag = structs.length > 1 ? tagOf(structs) : Option.none()
-  const held = Option.flatMap(tag, each => ownOf(before, each))
-  if (rest.length === 0 && Option.contains(tag, name)) return Option.contains(held, value)
-  const lacksField = structs.some(each => placeUnder([each], name).length === 0)
-  if (structs.length > 1 && lacksField) {
-    const member = structs.find(each =>
-      Option.exists(tag, field => Equal.equals(literalOf(each, field), held)),
-    )
-    if (member === undefined || placeUnder([member], name).length === 0) return false
+/** The variant held before the step determines both access and storage, even for a shared field. */
+const writePlace = (
+  root: Place,
+  before: unknown,
+  { target, value }: Write,
+): Option.Option<Place> => {
+  let place = root
+  for (const [at, name] of target.entries()) {
+    if (!isRecord(before)) return Option.none()
+    const structs = structsOf(place)
+    const tag = structs.length > 1 ? tagOf(structs) : Option.none()
+    if (Option.isSome(tag)) {
+      const held = ownOf(before, tag.value)
+      if (at === target.length - 1 && tag.value === name && !Option.contains(held, value))
+        return Option.none()
+      const member = structs.find(each => Equal.equals(literalOf(each, tag.value), held))
+      if (member === undefined) return Option.none()
+      place = placeUnder([member], name)
+      if (place.length === 0) return Option.none()
+    } else {
+      if (structs.length > 1 && structs.some(each => placeUnder([each], name).length === 0))
+        return Option.none()
+      place = placeUnder(place, name)
+      // An unmatched record entry is writable unless another variant alone declares it.
+      if (place.length === 0 && target.slice(0, at + 1).reduce(placeUnder, root).length > 0)
+        return Option.none()
+    }
+    before = Option.getOrUndefined(ownOf(before, name))
   }
-  return variantTakes(placeUnder(place, name), Option.getOrUndefined(ownOf(before, name)), {
-    target: rest,
-    value,
-  })
+  return Option.some(place)
 }
 
 /** `held` with `write` stored at `target`: `held` itself where that changes nothing, a refusal by the check it fails. */
@@ -193,12 +200,11 @@ const put = (
   // Nothing is written inside an `Option` or under a field that holds no value.
   if (name === undefined || !isRecord(held))
     return Result.fail({ _tag: 'Unwritable', target: write.target })
-  const under = placeUnder(place, name)
   const now = ownOf(held, name)
   const left: Stage<Stored> =
     rest.length > 0
-      ? Result.map(put(under, Option.getOrUndefined(now), write, rest), Option.some)
-      : Result.mapError(holdWritten(under, write.value, now), (failure): SpecWhy => {
+      ? Result.map(put(place, Option.getOrUndefined(now), write, rest), Option.some)
+      : Result.mapError(holdWritten(place, write.value, now), (failure): SpecWhy => {
           if (failure === 'ambiguous absence')
             return { _tag: 'Evaluation', refusal: ambiguous(write.target) }
           return {
@@ -335,9 +341,9 @@ export const specStep = <State, Input, Emit, Supplied>(
   // 5. Each write in turn is checked, then applied to what the earlier ones left.
   let after: unknown = state
   for (const write of writes) {
-    if (!variantTakes([bound.ast], state, write))
-      return refuse({ _tag: 'Unwritable', target: write.target })
-    const left = put([bound.ast], after, write, write.target)
+    const place = writePlace([bound.ast], state, write)
+    if (Option.isNone(place)) return refuse({ _tag: 'Unwritable', target: write.target })
+    const left = put(place.value, after, write, write.target)
     if (Result.isFailure(left)) return refuse(left.failure)
     after = left.success
   }

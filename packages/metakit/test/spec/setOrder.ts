@@ -62,6 +62,18 @@ class Unordered extends Error {}
 const unordered = new WeakSet<ReadonlyArray<unknown>>()
 export const lacksOrder = (value: unknown) => Array.isArray(value) && unordered.has(value)
 
+/** Equality observes every projected part. Position reads need only the outer list's order. */
+export const containsUnordered = (value: unknown): boolean => {
+  if (Array.isArray(value)) return lacksOrder(value) || value.some(containsUnordered)
+  if (value === null || typeof value !== 'object') return false
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) return false
+  return Reflect.ownKeys(value).some(key => {
+    const field = Object.getOwnPropertyDescriptor(value, key)
+    return field?.enumerable && containsUnordered(field.value)
+  })
+}
+
 export const orderedMembers = (members: ReadonlyArray<unknown>): ReadonlyArray<unknown> => {
   // Sorting the keys alongside their members keeps undefined in the sort and ties stable.
   try {

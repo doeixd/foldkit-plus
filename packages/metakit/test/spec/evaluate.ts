@@ -9,7 +9,7 @@
  * operands is not specified again here: the descriptor a `Call` holds carries
  * it, and SQLite, Postgres and the solver hold it independently.
  */
-import { lacksOrder } from './setOrder.js'
+import { containsUnordered, lacksOrder } from './setOrder.js'
 import type { Node } from '@doeixd/metakit'
 import { Equal, Match, Option, Predicate, Result, Schema } from 'effect'
 import {
@@ -127,11 +127,20 @@ const call = (
   if (op.id === 'null.coalesce') return coalesce(operands)
   return Result.flatMap(Result.all(operands), args => {
     const answered = op.nulls === 'strict' ? strict(op, args) : answerOf(op.evaluate(args))
-    // A null or invalid index decides before a position is needed.
-    if (Result.isSuccess(answered) && !(op.nulls === 'strict' && args.includes(null))) {
+    if (Result.isSuccess(answered)) {
+      // Among has no comparison to make when its candidate list is null or empty (§1).
+      const candidates = args[1]
+      if (
+        op.id === 'eq.among' &&
+        (candidates === null || (isList(candidates) && candidates.length === 0))
+      )
+        return answered
       const compares = op.id.startsWith('eq.') || op.id.startsWith('set.')
+      if (compares && args.some(containsUnordered))
+        return Result.fail(Refused.named('unsupported', op.id))
+      // A null or invalid index decides before a position is needed.
       const positions = op.id.startsWith('arr.') && op.id !== 'arr.count' && op.id !== 'arr.isEmpty'
-      if ((compares && args.some(lacksOrder)) || (positions && lacksOrder(args[0])))
+      if (positions && lacksOrder(args[0]) && !(op.nulls === 'strict' && args.includes(null)))
         return Result.fail(Refused.named('unsupported', op.id))
     }
     if (op.id === 'rec.make') return Result.map(answered, record => constructed(record, args[0]))
