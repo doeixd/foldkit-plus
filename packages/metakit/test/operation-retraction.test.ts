@@ -9,6 +9,7 @@ import * as Artifact from '../src/artifact.js'
 import * as Conformance from '../src/conformance.js'
 import * as Fn from '../src/fn.js'
 import * as Operation from '../src/operation.js'
+import { sampleArg } from '../src/operationChecksSamples.js'
 
 const Small = Schema.Int.check(Schema.isBetween({ minimum: -1000, maximum: 1000 }))
 
@@ -81,6 +82,32 @@ describe('a retraction claim', () => {
     // The operation undone is owed too, as an inverse is: the claim is checked through it.
     expect(owed).toEqual(['law:fmt.read@1/retraction/js', 'law:fmt.show@1/total/js'])
     expect(Conformance.lawObligations(read('3'), [table]).map(o => o.name)).toEqual(owed)
+  })
+
+  it('undoes the text a term reads from both hand and seeded samples', () => {
+    const Text = Schema.Literals(['\ud800', '\ufffd', 'b'])
+    const samples = sampleArg(Text, 1, 'strict')
+    expect(samples.hand).toContain('\ufffd')
+    expect(samples.hand).not.toContain('\ud800')
+    expect(new Set(samples.seeded)).toEqual(new Set(['\ufffd', 'b']))
+
+    const forward = Operation.define({ id: 'text.forward', args: [Text], returns: Text })
+    const undo = Operation.define({
+      id: 'text.undo',
+      args: [Text],
+      returns: Text,
+      claims: { retraction: { of: forward } },
+    })
+    const operations = Operation.implementations(
+      'js',
+      Operation.implement(forward, text => text),
+      Operation.implement(undo, text => text),
+    )
+    const report = Conformance.checkOperation(undo, operations)
+    expect(report.failures).toEqual([])
+    expect(report.discharges).toMatchObject([
+      { result: { _tag: 'Held', runs: samples.hand.length + samples.seeded.length } },
+    ])
   })
 
   it('holds over records under the reference equality', () => {

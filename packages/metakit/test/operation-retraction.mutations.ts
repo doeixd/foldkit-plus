@@ -13,6 +13,18 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    'a retraction takes raw hand samples',
+    samples,
+    'const hand = reads(admitted)',
+    'const hand = admitted',
+  ),
+  edit(
+    'a retraction takes raw seeded samples',
+    samples,
+    'reads(sampled.values.filter(val => (admitNull && val === null) || is(val)))',
+    'sampled.values.filter(val => (admitNull && val === null) || is(val))',
+  ),
+  edit(
     'a retraction claim is not stored',
     define,
     ': { retraction: Object.freeze({ of: claimed(retraction.of) }) }),',

@@ -69,29 +69,29 @@ export const sampleArg = (
   if (hasBoolean) pool.push(...AWKWARD_BOOLEANS)
   if (pool.length === 0) pool.push(...AWKWARD_NUMBERS, ...AWKWARD_STRINGS, ...AWKWARD_BOOLEANS)
 
-  const hand: Array<unknown> = []
+  const admitted: Array<unknown> = []
   const outside: Array<unknown> = []
   const seen = new Set<string>()
   const admitNull = nulls === 'own' || is(null)
   if (admitNull) {
     seen.add('object:null')
-    hand.push(null)
+    admitted.push(null)
   }
   for (const val of pool) {
     const key = `${typeof val}:${formatVal(val)}`
     if (seen.has(key)) continue
     seen.add(key)
-    if (is(val)) hand.push(val)
+    if (is(val)) admitted.push(val)
     else outside.push(val)
   }
 
+  // A claim compares term answers. Only the out-of-Schema probes need the raw inputs.
+  const reads = (values: ReadonlyArray<unknown>) =>
+    values.map(value => readWhole(schema.ast, value)).filter(value => !Node.isRefusal(value))
+  const hand = reads(admitted)
   const sampled = sampleArbitrary<unknown>(schema, { count: 200, seed, size: 12 })
   const seeded = Option.isSome(sampled.error)
     ? hand
-    : sampled.values
-        .filter(val => (admitNull && val === null) || is(val))
-        // A claim compares an argument with an answer, so a record is drawn as a term holds it.
-        .map(val => (typeof val === 'object' && val !== null ? readWhole(schema.ast, val) : val))
-        .filter(val => !Node.isRefusal(val))
+    : reads(sampled.values.filter(val => (admitNull && val === null) || is(val)))
   return { hand, seeded, outside, arbitraryError: sampled.error }
 }
