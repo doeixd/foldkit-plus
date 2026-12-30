@@ -12,6 +12,7 @@
  * imports nothing of Effect.
  */
 import type { Admission } from './stateCopy.js'
+import { noteUnordered, unorderedList } from './loweredTable.js'
 import { enclosing, lazyMarks } from './copyMarks.js'
 import {
   append,
@@ -416,7 +417,8 @@ const gapAt = <S>(
  * alone (`listPositions` in `readOnce.ts`): its length and each position's
  * descriptor, so a hole, an accessor element or a property no list holds is
  * refused, and its elements are left to the fold, which reads each row's
- * parts as it reads them. The caller's own list, or the `Stop` that refuses it.
+ * parts as it reads them. A list stored from an earlier set read starts a
+ * new read in its own order, without changing the earlier answer.
  */
 export const positionsOf = <S>(
   value: ReadonlyArray<unknown>,
@@ -429,12 +431,14 @@ export const positionsOf = <S>(
   const layout = layoutOf(value, shape, keySegment)
   if (isStop<S>(layout)) return layout
   const { length, end } = layout
+  const stored: Array<unknown> | undefined = unorderedList(value) ? [] : undefined
   for (let at = 0; at < end; at++) {
     const read = dataOf<S>(value, `${at}`, state)
     if (isStop(read)) return read.under(indexSegment(at))
+    if (stored) append(stored, read.value)
   }
   if (end < length) return gapAt(value, shape, end, indexSegment(end))
-  return value
+  return stored ?? value
 }
 
 const recordCopy = <G, S>(
@@ -510,6 +514,10 @@ const arrayCopy = <G, S>(
     }
   }
   if (end < length) return gapAt(value, shape, end, side.indexSegment(end))
+  if (unorderedList(value)) {
+    if (hasOwn(state, 'comparing') && state.comparing) noteUnordered(out)
+    same = false
+  }
   if (state.reads?.snapshots) {
     define(out, 'length', size)
     state.reads.snapshots.set(value, out)

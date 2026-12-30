@@ -12,6 +12,8 @@ import {
   claimsList,
   LIST_NOT_MADE_HERE,
   wholeRows,
+  unorderedList,
+  UNORDERED_MEMBER,
 } from './loweredTable.js'
 import { freeze, isArray } from './platform.js'
 import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
@@ -53,6 +55,11 @@ export const pageEdit = <A>(reader: TableReader, edit: () => A): A => {
 /** Page reads and edits cannot treat the known rows as the entire list. */
 export const requireWhole = (list: unknown, at: string): void => {
   if (isPart(list)) throw new Refusal('unsupported', at, PARTIAL_LIST)
+}
+
+/** Counting and quantifying can still use the members when a set has no canonical order. */
+export const requireOrder = (list: unknown, at: string): void => {
+  if (unorderedList(list)) throw new Refusal('unsupported', at, UNORDERED_MEMBER)
 }
 
 /** A non-list passes on to the destination's check. A partial list cannot be stored as its rows. */

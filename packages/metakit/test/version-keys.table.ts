@@ -857,6 +857,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The same walk still refuses NUL and NaN for equality and non-finite numbers for placement. Only the new sameRead comparison supplies a different scalar check.',
       },
+      {
+        version: '68',
+        hash: 'd9c6fbe8ba047c6fbaa2783864d6f823702b16396b357a63e01c35ad2d947a85',
+      },
     ],
   },
   {
@@ -2441,6 +2445,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'sameRead is a new build export used by mutant replay. The prover reads neither that comparison nor the checks on live write fields when deciding a claim.',
       },
+      {
+        version: '+prove@37 1',
+        hash: 'c8423fe9c6dc21796c6259910e0f6311f211217c385890cad619482324b19b2a',
+        unchanged:
+          'the common reader now tracks unordered set lists under evaluation 68. The prover keeps its encoding and rules',
+      },
     ],
   },
   {
@@ -3404,6 +3414,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '598d55c637297d82f3571558f6acd1e836de257f607865d99e8ec16ca8dd052d',
         unchanged:
           'A printed write checks its own member even when it reuses the source layout. At a union root the form check already selects the first admitting member and reports the same failure when none admits.',
+      },
+      {
+        version: '2,16,2,12,2 metakit/lowered@37 metakit/lowered-structured@6 11',
+        hash: '0e97239be1673e55a119f8b8ee4743b6623af609522bdbbc67d6994b899d7527',
       },
     ],
   },
@@ -4523,6 +4537,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6332ebcdaa8bdd388e0c0fb61d5bf279156032c8ec7e9d4c1e24dfee7a97f914',
         unchanged:
           'The build entry also exports sameRead. SQL lowering does not call the new state comparison.',
+      },
+      {
+        version: '2,2 2 29',
+        hash: '68ba7cd102e9b18fe1a55aa4e444b47d1e21565b1656831fc6d1e87635baed32',
+        unchanged:
+          'the shared operand screen changed under evaluation 68. The SQL lowering and its supported set operands are unchanged',
       },
     ],
   },
@@ -5973,6 +5993,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e7a4907f3413c9f2df4633723028b81bcea1acef756eb8413d1babb071320504',
         unchanged:
           'The build entry also exports sameRead. The write checks still use the same declarations and readers.',
+      },
+      {
+        version: '3',
+        hash: 'd5a8ff9f814f3e2993f806d8a6bbb26c982392222a645e8466c18d1a09b0a9ca',
+        unchanged:
+          'the evaluation dependency now refuses unordered positions. The pass still checks the same writes against the same places',
       },
     ],
   },

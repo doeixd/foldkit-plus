@@ -8,7 +8,7 @@ export default [
     edits: [
       {
         file: '../src/ops/residualize.ts',
-        find: "literalOf(unheld(value, reads, 'literal'), path)",
+        find: 'literalOf(value, path)',
         replace: "Node.Lit({ value: unheld(value, reads, 'literal') })",
       },
     ],

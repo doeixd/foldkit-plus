@@ -1,5 +1,6 @@
 /** How every reader sees text, held values (`Option`, `Set`, `HeldList`) and the values built from them: lone surrogates, NUL characters, canonical set form, and NaN. */
 import { Option } from 'effect'
+import { orderRefusal } from './logicalDomain.js'
 import { equalMethod, isEffectOption } from './effectValue.js'
 import {
   HeldListId,
@@ -13,6 +14,7 @@ import {
 import {
   claimsList,
   isPart,
+  UNORDERED_MEMBER,
   isTable,
   listAt,
   listRows,
@@ -20,7 +22,7 @@ import {
   LIST_NOT_MADE_HERE,
   PARTIAL_LIST,
 } from './loweredTable.js'
-import { canonicalizeSet, isOrdered, MEMBERS_APART, UNORDERED_MEMBER } from './nodeOrder.js'
+import { canonicalizeSet, isOrdered, MEMBERS_APART } from './nodeOrder.js'
 import { effectOption } from './loweredOption.js'
 import { mappedOption } from './unheld.js'
 import { heldAt } from './heldRead.js'
@@ -330,6 +332,8 @@ const refusedParts = (
         })
     }
   }
+  const order = orderRefusal(at, value)
+  if (order) return order
   if (isPart(value)) return new Refusal({ reason: 'unsupported', at, detail: PARTIAL_LIST })
   if (claimsList(value)) {
     return new Refusal({ reason: 'unsupported', at, detail: LIST_NOT_MADE_HERE })

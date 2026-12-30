@@ -6,6 +6,7 @@
 import { coreOp, screensNaN } from './coreOp.js'
 import * as Node from '../node.js'
 import { isList, listAt } from '../loweredTable.js'
+import { orderRefusal } from '../logicalDomain.js'
 
 /**
  * The refusal of a number that names no position: NaN or an infinity
@@ -34,7 +35,7 @@ const elementOf = (
 ): unknown => {
   if (!isList(list)) return Node.illTyped('arr.at', 'an array', list)
   if (typeof index !== 'number') return Node.illTyped('arr.at', 'an integer index', index)
-  return enter(listAt(list, index))
+  return orderRefusal('arr.at', list) ?? enter(listAt(list, index))
 }
 
 /**

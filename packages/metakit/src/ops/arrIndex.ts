@@ -32,6 +32,7 @@ import {
 type Items = ReadonlyArray<unknown> | null
 import { membersDroppingChecks } from '../absenceShape.js'
 import { atOp, badIndex } from './arrAt.js'
+import { orderRefusal } from '../logicalDomain.js'
 import { madeBeside } from './madeBeside.js'
 import { refuseElement, refuseRowsApart } from './partRead.js'
 import { coreOp, screensNaN } from './coreOp.js'
@@ -51,6 +52,8 @@ const evaluateWith = (args: ReadonlyArray<unknown>): unknown => {
   const at = index + 0
   if (isPart(list))
     return new Node.Refusal({ reason: 'unsupported', at: 'arr.with', detail: PARTIAL_LIST })
+  const unordered = orderRefusal('arr.with', list)
+  if (unordered) return unordered
   const length = list.length
   if (at < 0 || at >= length) {
     return new Node.Refusal({

@@ -15,11 +15,14 @@ import {
   isEffectTimeZone,
 } from './effectValue.js'
 import { optionOf } from './loweredOption.js'
-import { listRows } from './loweredTable.js'
+import type { OwnShape } from './plainOption.js'
+import { listRows, noteUnordered, unorderedList } from './loweredTable.js'
 import {
   asText,
   codeAt,
   dateTime,
+  dataOf,
+  includes,
   type Facts,
   hasOwn,
   isArray,
@@ -28,6 +31,8 @@ import {
   max,
   min,
   ownNames,
+  marks,
+  type Marks,
   ownSymbols,
   sort,
   toBigInt,
@@ -121,10 +126,6 @@ const placed = (value: unknown): Placed => {
   }
   return UNORDERED
 }
-
-/** What an equality says of a set that holds a value with no order, which has no canonical list. */
-export const UNORDERED_MEMBER =
-  'a set that holds a value with no order (a Redacted, a pattern, a class instance)'
 
 /** Whether `value`, looked at no deeper, is of a kind that has an order. */
 export const isOrdered = (value: unknown): boolean => placed(value) !== UNORDERED
@@ -283,6 +284,28 @@ const apartWithin = (a: unknown, b: unknown, parent: Comparison | undefined): bo
 export const MEMBERS_APART =
   'a set that holds one value twice, each with other data under a symbol, as related rows are (Relation.withRows)'
 
+// Sorting may never compare a singleton, or reach a later field once an
+// earlier one decides the order. Inspect the members of the read, not the
+// caller's properties again. Symbols count only when declared as fields.
+const lacksOrder = (value: unknown, seen: Marks, shape?: OwnShape): boolean => {
+  if (value === null || typeof value !== 'object' || seen.has(value)) return false
+  seen.add(value)
+  if (unorderedList(value)) return true
+  const item = placed(value)
+  if (item === UNORDERED) return true
+  const record = item.held
+  if (typeof record !== 'object') return false
+  const keys = shape === undefined ? ownNames(record) : shape.ownKeys(record)
+  const declared = shape?.fields?.declared?.get(record)
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!
+    if (typeof key === 'symbol' && (!declared || !includes(declared, key))) continue
+    const part = shape === undefined ? dataOf(record, key) : shape.descriptor(record, key)?.value
+    if (lacksOrder(part, seen, shape)) return true
+  }
+  return false
+}
+
 /** The members of a set of numbers or of text, sorted and each held once. */
 export const scalarSet = <T extends number | string>(items: ReadonlyArray<T>): ReadonlyArray<T> =>
   canonicalizeSet(items, () => undefined)
@@ -299,6 +322,7 @@ export const canonicalizeSet = <T>(
   items: ArrayLike<T>,
   apart: () => void,
   fields?: FieldOrder,
+  shape?: OwnShape,
 ): ReadonlyArray<T> => {
   const compare =
     fields === undefined
@@ -314,6 +338,18 @@ export const canonicalizeSet = <T>(
     } else if (removed > 0) sorted[at - removed] = sorted[at]!
   }
   sorted.length -= removed
+  let seen: Marks | undefined
+  for (let at = 0; at < sorted.length; at++) {
+    const member = sorted[at]
+    if (
+      typeof member === 'object' &&
+      member !== null &&
+      lacksOrder(member, (seen ??= marks()), shape)
+    ) {
+      noteUnordered(sorted)
+      break
+    }
+  }
   return sorted
 }
 

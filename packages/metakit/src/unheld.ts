@@ -7,7 +7,7 @@ import { Option } from 'effect'
 import type { Copying } from './copyWalk.js'
 import { isEffectOption } from './effectValue.js'
 import { effectOption } from './loweredOption.js'
-import { isPart, tableRows } from './loweredTable.js'
+import { isPart, noteUnordered, tableRows, unorderedList } from './loweredTable.js'
 import { madeAs } from './made.js'
 import type { OptionRead } from './plainOption.js'
 import { descriptorOf, isArray, listOf, ownKeys, setFromRows, setItems } from './platform.js'
@@ -45,11 +45,26 @@ export const holdsSomeOfNothing = (value: unknown, walk?: Copying): boolean => {
 /** Whether a literal can hold `value`: its own `Option` is opened, so not one that is the answer of a read. */
 export const fitsLiteral = (value: unknown): boolean => effectOption(value) === undefined
 
+/** A literal loses the order check of a set. A residual array also loses the
+ * read of its elements, which may still hold sets in their stored form. */
+export const unheldLiteral = (
+  value: unknown,
+  walk: Copying,
+  use: 'known' | 'residual' = 'known',
+): Option.Option<unknown> => {
+  let fits = true
+  const plain = unheld(value, walk, 'literal', kind => {
+    if (kind === 'unordered' || (use === 'residual' && isArray(value))) fits = false
+  })
+  return fits ? Option.some(plain) : Option.none()
+}
+
 /** Project whole tables to rows, preserving containers, related rows and partial tables. */
 export const unheld = (
   value: unknown,
   walk?: Copying,
   mode: 'read' | 'literal' = 'read',
+  onSet?: (kind: 'unordered' | 'held') => void,
 ): unknown => {
   if (typeof value !== 'object' || value === null) return value
   const copies = new Map<object, unknown>()
@@ -62,6 +77,10 @@ export const unheld = (
     return result
   }
   const project = (part: object): unknown => {
+    if (onSet && unorderedList(part)) {
+      onSet('unordered')
+      return part
+    }
     const rows = tableRows(part)
     if (rows !== undefined) return visit(rows)
     // Only data is projected. A definition's private identity would be lost on a copy.
@@ -71,6 +90,7 @@ export const unheld = (
     if (option !== undefined) return option
     const proto: unknown = Object.getPrototypeOf(source)
     if (proto === Set.prototype) {
+      onSet?.('held')
       const items = setItems(part)
       let changed = false
       for (let at = 0; at < items.length; at++) {
@@ -99,6 +119,7 @@ export const unheld = (
       }
       Object.defineProperty(out, key, field)
     }
+    if (changed && isArray(out) && unorderedList(part)) noteUnordered(out)
     // Literal construction reads every field again, so give it what was read here even when no table changed.
     return changed || mode === 'literal' ? out : part
   }

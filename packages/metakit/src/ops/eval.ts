@@ -34,7 +34,7 @@ import { comparingFields } from '../plainOption.js'
 import { comparesWhole, comparisonOf } from '../readOnce.js'
 import { listCall } from '../listEdit.js'
 import { at } from './rows.js'
-import { isList, readFields } from '../loweredTable.js'
+import { isList, readFields, unorderedList } from '../loweredTable.js'
 import type { Position } from '../readWhole.js'
 import { type AsGuides, enteredAs } from './enteredAs.js'
 import { isReading } from '../placeReading.js'
@@ -274,7 +274,7 @@ const appendedTo = (
   const [list, ...item] = values
   const made = itemsMade(list)
   const items = made ?? (Array.isArray(list) && isUnopened(item[0]) ? list : undefined)
-  if (items === undefined || item.length !== 1)
+  if (items === undefined || item.length !== 1 || unorderedList(items))
     return applyHeld(op, values.map(openedWhole), args, reads)
   // The items before it were taken by an append of their own.
   return madeOf(undefined, [...items, item[0]], parts =>

@@ -28,7 +28,7 @@ export default [
     edits: [
       {
         file: '../src/ops/residualize.ts',
-        find: "literalOf(unheld(value, reads, 'literal'), path)",
+        find: 'literalOf(value, path)',
         replace: 'literalOf(null, path)',
       },
     ],

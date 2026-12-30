@@ -26,7 +26,7 @@
  * so a hostile caller or proxy cannot hijack or trigger getters.
  */
 import { type LogicalIngressOptions, logicalReader } from './logicalWalk.js'
-import { isTable } from './loweredTable.js'
+import { isTable, unorderedList, UNORDERED_MEMBER } from './loweredTable.js'
 import { illTyped, isRefusal, Refusal } from './nodeOps.js'
 import { descriptorOf, hasOwn, isFiniteNumber, ownNames } from './platform.js'
 import { SAME_TEXT } from './termText.js'
@@ -62,12 +62,20 @@ const expected = {
 export const literalGives = (held: unknown): unknown =>
   isTable(held) ? toLogicalValue(held, 'lit', { allowNonFinite: true }) : held
 
+/** Only a use that needs an order asks this of a list. */
+export const orderRefusal = (at: string, list: unknown): Refusal | undefined =>
+  unorderedList(list)
+    ? new Refusal({ reason: 'unsupported', at, detail: UNORDERED_MEMBER })
+    : undefined
+
 /** A scalar is its own map key once normalized. Each operation decides what a null key means. */
 export const valueKey = (
   raw: unknown,
   at: string,
   part: keyof typeof expected,
 ): KeyPart | Refusal => {
+  const unordered = orderRefusal(at, raw)
+  if (unordered) return unordered
   const key = scalarKey(raw, screened)
   if (typeof raw === 'number' && !isFiniteNumber(raw))
     return new Refusal({ reason: 'non-finite', at, detail: `${part} is ${raw}` })

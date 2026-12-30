@@ -12,7 +12,8 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import { read as mirrorRead, same as mirrorSame } from '../src/loweredBase.js'
 import { equalityRefusal } from '../src/loweredScreen.js'
 import { sets } from '../src/loweredSets.js'
-import { canonicalizeSet, compareCanonical, UNORDERED_MEMBER } from '../src/nodeOrder.js'
+import { UNORDERED_MEMBER } from '../src/loweredTable.js'
+import { canonicalizeSet, compareCanonical } from '../src/nodeOrder.js'
 import { readValue, refusedForEquality, same, textIdentity } from '../src/nodeText.js'
 
 const decimal = BigDecimal.fromStringUnsafe

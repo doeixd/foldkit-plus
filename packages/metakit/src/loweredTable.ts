@@ -19,6 +19,7 @@ import {
   dataOf,
   descriptorOf,
   scratch,
+  marks,
   facts,
   hasOwn,
   includes,
@@ -31,6 +32,15 @@ import {
   splicedOf,
 } from './platform.js'
 import { SAME_TEXT, wellFormed } from './portable.js'
+
+// Only lists made by the set reader and its private comparison copies have this fact.
+// A stored list subsequently read as an array has its own order.
+const unordered = /* @__PURE__ */ marks()
+export const noteUnordered: (list: ReadonlyArray<unknown>) => void = unordered.add
+export const unorderedList = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && unordered.has(value)
+export const UNORDERED_MEMBER =
+  'a set that holds a value with no order (a Redacted, a pattern, a class instance)'
 
 export const TableId: unique symbol = /* @__PURE__ */ Symbol.for('@doeixd/metakit/KeyedTable') // global, at load: a table made by one copy of the package is read by another only through this shared key
 

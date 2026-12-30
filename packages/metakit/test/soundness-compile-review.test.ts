@@ -1720,11 +1720,11 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
     })
   })
 
-  describe('F6: loweredOps.record narrowing predicate and lowered-structured@5 contract', () => {
-    it('declares metakit/lowered-structured@5 on jsTarget and validates record field specs safely', () => {
+  describe('F6: loweredOps.record narrowing predicate and lowered-structured@6 contract', () => {
+    it('declares metakit/lowered-structured@6 on jsTarget and validates record field specs safely', () => {
       expect(jsTarget.runtime).toContainEqual({
         entry: '@doeixd/metakit/lowered/structured',
-        contract: 'metakit/lowered-structured@5',
+        contract: 'metakit/lowered-structured@6',
       })
 
       const built = Lowered.record(['__proto__', 'keep'], { a: 1 }, null) as Record<string, unknown>

@@ -395,12 +395,12 @@ export default [
     tests,
   },
   {
-    name: 'F6: compileJsPipeline retains lowered-structured@3 instead of @4',
+    name: 'F6: compileJsPipeline retains lowered-structured@5 instead of @6',
     edits: [
       {
         file: compileJsPipeline,
-        find: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@5' },",
-        replace: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@3' },",
+        find: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@6' },",
+        replace: "    { entry: structuredRuntime, contract: 'metakit/lowered-structured@5' },",
       },
     ],
     tests,

@@ -4,9 +4,9 @@
  * may hold one (`compileSets.ts`), so no other page carries the order.
  */
 import { isPlain, isSetObject, type SetsRead } from './loweredBase.js'
-import { listRows } from './loweredTable.js'
+import { listRows, UNORDERED_MEMBER } from './loweredTable.js'
 import { Refusal } from './loweredRefusal.js'
-import { canonicalizeSet, isOrdered, MEMBERS_APART, UNORDERED_MEMBER } from './nodeOrder.js'
+import { canonicalizeSet, isOrdered, MEMBERS_APART } from './nodeOrder.js'
 import { hasOwn, map, marks, type Marks, ownNames, ownSymbols, put, setItems } from './platform.js'
 import { wellFormed } from './portable.js'
 import { SAME_TEXT } from './termText.js'

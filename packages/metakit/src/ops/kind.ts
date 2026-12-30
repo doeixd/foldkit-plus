@@ -143,8 +143,8 @@ const holdsAdmittedElements = (node: Node.Node): boolean =>
       )
 
 /**
- * `arr.at` refuses only an index that is not a safe integer and a list that
- * is no list; past the end it is null. So a read of a list that holds no
+ * A literal array or a declared array has an order. Past the end `arr.at`
+ * gives null. So a read of such a list that holds no
  * refusable element, at a safe integer, cannot be refused: a tuple's position
  * at a literal index (`For` over a tuple) among them.
  */

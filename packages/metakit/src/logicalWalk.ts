@@ -27,6 +27,7 @@ import {
 } from './logicalGuide.js'
 import {
   claimsList,
+  unorderedList,
   isPart,
   PARTIAL_LIST,
   isTable,
@@ -173,7 +174,7 @@ export const logicalReader = <R>(
       apart = true
     }
     const keys = shape.fields?.declared
-    const list = canonicalizeSet(members, refuse, keys && orderFields(keys, refuse))
+    const list = canonicalizeSet(members, refuse, keys && orderFields(keys, refuse), shape)
     return apart ? unsupported(at, MEMBERS_APART) : list
   }
 
@@ -216,7 +217,10 @@ export const logicalReader = <R>(
     const entry = guide === undefined ? undefined : entryOf(guide)
     const length = layout === undefined ? undefined : () => layout.length
     // An instance is read as the record of its fields.
-    let changed = views.has(value) || (!list && proto !== null && proto !== objectProto)
+    let changed =
+      views.has(value) ||
+      (list && unorderedList(value)) ||
+      (!list && proto !== null && proto !== objectProto)
     let symbols = false
     for (let k = 0; k < keys.length; k++) {
       const key = keys[k]!

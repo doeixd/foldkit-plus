@@ -163,8 +163,8 @@ export default [
   one(
     'view: a caller view escapes in a returned value',
     'logicalWalk.ts',
-    'let changed = views.has(value) ||',
-    'let changed =',
+    'views.has(value) ||',
+    'false ||',
   ),
   one(
     "rejection: the pair reader asks the caller's own policy",

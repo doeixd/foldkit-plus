@@ -18,6 +18,7 @@ import {
   readApart,
 } from './logicalGuide.js'
 import { EITHER_OPTION } from './logicalWalk.js'
+import { unorderedList } from './loweredTable.js'
 import { effectOption } from './loweredOption.js'
 import { canonicalizeSet, MEMBERS_APART } from './nodeOrder.js'
 import {
@@ -53,7 +54,9 @@ const inOrder = (list: object): object | string => {
     apart = true
   })
   if (apart) return MEMBERS_APART
-  return members.length === list.length && every(members, (each, at) => each === list[at])
+  return !unorderedList(members) &&
+    members.length === list.length &&
+    every(members, (each, at) => each === list[at])
     ? list
     : members
 }

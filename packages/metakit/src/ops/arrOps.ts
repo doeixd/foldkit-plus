@@ -25,6 +25,7 @@ import { readHeld, refusedForEquality, refusedForSet } from '../nodeText.js'
 import { editTable, isHeldList, rowsOf } from '../pathStore.js'
 import { listOf } from '../platform.js'
 import { isOp } from './eq.js'
+import { orderRefusal } from '../logicalDomain.js'
 import { wellFormed } from './str.js'
 
 /** The number of rows of a list, an array's or a held list's, or the refusal of any other value. */
@@ -136,6 +137,8 @@ export const appendOp: Node.Op<'arr.append'> = /* @__PURE__ */ coreOp({
     if (!isList(list)) return Node.illTyped('arr.append', 'an array', list)
     if (isPart(list))
       return new Node.Refusal({ reason: 'unsupported', at: 'arr.append', detail: PARTIAL_LIST })
+    const unordered = orderRefusal('arr.append', list)
+    if (unordered) return unordered
     let element = rest[0]
     if (rest.length !== 1) {
       const [given, ...values] = rest
@@ -297,6 +300,8 @@ export const moveOp: Node.Op<'arr.move'> = /* @__PURE__ */ coreOp({
     if (!isList(held)) return Node.illTyped('arr.move', 'an array', held)
     if (isPart(held))
       return new Node.Refusal({ reason: 'unsupported', at: 'arr.move', detail: PARTIAL_LIST })
+    const unordered = orderRefusal('arr.move', held)
+    if (unordered) return unordered
     if (selector === undefined) return Node.illTyped('arr.move', 'a string key field', keyField)
     if (keyValue === null) return held
     if (typeof toIndex !== 'number' || !Number.isInteger(toIndex)) {

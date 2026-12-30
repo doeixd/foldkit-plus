@@ -9,7 +9,7 @@ import { runRowField } from '../readRowField.js'
 import { bodyAt } from './tupleBody.js'
 import { takesOne } from '../pathRead.js'
 import { isPart } from '../loweredTable.js'
-import { valueKey } from '../logicalDomain.js'
+import { orderRefusal, valueKey } from '../logicalDomain.js'
 import { Option } from 'effect'
 import type { Authentic } from '../made.js'
 import * as Node from '../node.js'
@@ -42,11 +42,17 @@ export const elementsOf = (rows: Node.Rows, source: unknown, inPart = false): El
   const unwrapped = openedInTerm(source)
   if (unwrapped === null || unwrapped === undefined) return Elements.Value({ value: null })
   return Node.RowsOver.$match(rows.over, {
-    List: () =>
-      Option.match(rowsOf(unwrapped), {
+    List: () => {
+      const id = rows.fold.id
+      if (id === 'find' || id === 'keep' || id === 'patch') {
+        const unordered = orderRefusal(at(rows), unwrapped)
+        if (unordered) return Elements.Value({ value: unordered })
+      }
+      return Option.match(rowsOf(unwrapped), {
         onNone: () => Elements.Value({ value: Node.illTyped(at(rows), 'a list', unwrapped) }),
         onSome: elements => Elements.Held({ elements, whole: !isPart(unwrapped) }),
-      }),
+      })
+    },
     Related: related => {
       if (!isRecord(unwrapped)) {
         return Elements.Value({ value: Node.illTyped(at(rows), 'a row', unwrapped) })

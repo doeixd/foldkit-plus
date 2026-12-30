@@ -2,7 +2,7 @@
 import type { KeyedTable } from './keyedTable.js'
 import { ownKey, selectorReader } from './keyRow.js'
 import { read, refusalOf } from './loweredBase.js'
-import { requireWhole, ill, pageEdit, Refusal } from './loweredRefusal.js'
+import { requireWhole, requireOrder, ill, pageEdit, Refusal } from './loweredRefusal.js'
 import { isTable, listRows, moveOrder, readerOf, termWrite } from './loweredTable.js'
 import { append as appendList, is } from './loweredOps.js'
 import { replaceAt, rekeyed as rebuildRows } from './loweredEdit.js'
@@ -98,6 +98,7 @@ export const move = (
     ? { table: source, reader: undefined }
     : tableFor(source, selectorId(shape))
   const list = input.table
+  requireOrder(list, 'arr.move')
   if (raw === null) return list
   if (typeof at !== 'number') {
     throw ill('arr.move', 'an integer index', at)
@@ -134,6 +135,7 @@ export const setAt = (source: unknown, id: string, index: unknown, row: unknown)
   }
   if (source === null || index === null) return null
   const list = listFor(source, id)
+  requireOrder(list, 'arr.with')
   if (typeof index !== 'number') throw ill('arr.with', 'an integer index', index)
   const at = index + 0
   if (at < 0 || at >= list.length) {

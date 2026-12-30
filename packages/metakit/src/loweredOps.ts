@@ -10,7 +10,7 @@ import {
   candidateMatch,
   isList,
 } from './loweredTable.js'
-import { requireWhole, pageEdit, ill, Refusal, unordered } from './loweredRefusal.js'
+import { requireWhole, requireOrder, pageEdit, ill, Refusal, unordered } from './loweredRefusal.js'
 import { MAX, same, type SetsRead } from './loweredBase.js'
 import { equalityRefusal, nulRefusal, screened, screenEquality } from './loweredScreen.js'
 import { indexWhere } from './listItems.js'
@@ -273,6 +273,7 @@ export const append = (list: unknown, ...rest: ReadonlyArray<unknown>): unknown 
   if (list === null) return null
   if (!isList(list)) throw ill('arr.append', 'an array', list)
   requireWhole(list, 'arr.append')
+  requireOrder(list, 'arr.append')
   const row = elementOf(rest)
   if (!isTable(list)) return termAppend(list, row)
   const reader = readerOf(list)!

@@ -55,7 +55,7 @@ import {
   type Receipt,
 } from './factSource.js'
 import { madeFrom } from '../passes/origin.js'
-import { fitsLiteral, holdsSomeOfNothing, unheld } from '../unheld.js'
+import { fitsLiteral, holdsSomeOfNothing, unheld, unheldLiteral } from '../unheld.js'
 import { openedWhole } from '../termValue.js'
 import { hasAbsorbingLit, madeOfLiterals, makesShort, passesOn } from './foldedCalls.js'
 import { partialFoldCannotRefuse } from './kind.js'
@@ -121,8 +121,11 @@ const runSpecialize = (
   // (or a child's rebuild, which `madeFrom` leaves with its own record).
   const handed = new Set<Node.Node>()
   /** The literal of `value`, which `from` gives; `from` itself where no literal holds it. */
-  const literalOf = (value: unknown, from: Node.Node): Node.Node =>
-    fitsLiteral(value) ? Node.Lit({ value }) : from
+  const literalOf = (value: unknown, from: Node.Node): Node.Node => {
+    if (!fitsLiteral(value)) return from
+    const plain = unheldLiteral(value, reads, 'residual')
+    return Option.isSome(plain) ? Node.Lit({ value: plain.value }) : from
+  }
   let envLoses: boolean | undefined
   /** Whether a literal of what `at` gives could not say which way a part of it held nothing. */
   const losesHeld = (at: Node.Node): boolean =>
@@ -178,8 +181,7 @@ const runSpecialize = (
             : lit,
       Path: path =>
         Option.match(lookupRead(env, path, reads), {
-          onSome: value =>
-            waits && holdsRow(value) ? path : literalOf(unheld(value, reads, 'literal'), path),
+          onSome: value => (waits && holdsRow(value) ? path : literalOf(value, path)),
           onNone: () => {
             const settled = settlePathWithFacts(path, activeFacts, sink)
             if (Option.isSome(settled)) return Node.Lit({ value: settled.value })
@@ -256,9 +258,10 @@ const runSpecialize = (
             ),
           )
           if (Option.isSome(known)) {
-            return Node.Lit({
-              value: applyForeign(op, known.value, foreign, frameOf(foreign, reads)),
-            })
+            return literalOf(
+              applyForeign(op, known.value, foreign, frameOf(foreign, reads)),
+              current,
+            )
           }
           const claimNotes: Array<{
             readonly reason: 'unverified-claim' | 'no-schema' | 'may-refuse'
@@ -466,7 +469,7 @@ const runSpecialize = (
           )
         ) {
           const value = runOpaque(opaque, env, foreign, reads)
-          if (!waits || !holdsRow(value)) return Node.Lit({ value })
+          if (!waits || !holdsRow(value)) return literalOf(value, opaque)
         }
         recordLeftAlone(
           trace,

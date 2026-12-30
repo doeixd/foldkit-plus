@@ -22,8 +22,8 @@ export default [
   change(
     'a held list stays a held list in a literal',
     'readLiteral.ts',
-    "unheld(read, reads, 'literal')",
-    'read',
+    'unheldLiteral(read, reads)',
+    'Option.some(read)',
   ),
   change(
     'a parameter fixed by Fn.partial is a literal, with its Options opened',

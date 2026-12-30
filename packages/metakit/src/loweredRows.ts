@@ -16,7 +16,15 @@ import {
 } from './keyedTable.js'
 import { replaceAt } from './loweredEdit.js'
 import { ABSENT, refusalOf } from './loweredBase.js'
-import { rowsToHold, requireWhole, pageEdit, ill, isRefusal, Refusal } from './loweredRefusal.js'
+import {
+  rowsToHold,
+  requireWhole,
+  requireOrder,
+  pageEdit,
+  ill,
+  isRefusal,
+  Refusal,
+} from './loweredRefusal.js'
 import type { EffectOptions } from './loweredCopy.js'
 import {
   type HoldAt,
@@ -121,6 +129,7 @@ export const find = (
   value?: (row: unknown) => unknown,
 ): unknown => {
   if (elements === null) return null
+  requireOrder(elements, 'rows.find')
   for (let i = 0; i < elements.length; i++) {
     const row = elements[i]
     if (passes(where, row)) {
@@ -137,6 +146,7 @@ export const keep = (
   where: (row: unknown) => unknown,
 ): ReadonlyArray<unknown> | null => {
   if (elements === null) return null
+  requireOrder(elements, 'rows.keep')
   const kept: Array<unknown> = []
   for (let i = 0; i < elements.length; i++) {
     const row = elements[i]
@@ -196,6 +206,7 @@ export const patch = (
   kept?: (row: unknown) => void,
 ): ReadonlyArray<unknown> | null => {
   if (elements === null) return null
+  requireOrder(elements, 'rows.patch')
   let changed = false
   const out: Array<unknown> = []
   for (let i = 0; i < elements.length; i++) {

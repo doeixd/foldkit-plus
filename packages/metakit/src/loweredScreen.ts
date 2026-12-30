@@ -12,7 +12,14 @@ import {
   unordered,
   unportable,
 } from './loweredRefusal.js'
-import { claimsList, isPart, listRows, PARTIAL_LIST } from './loweredTable.js'
+import {
+  unorderedList,
+  UNORDERED_MEMBER,
+  claimsList,
+  isPart,
+  listRows,
+  PARTIAL_LIST,
+} from './loweredTable.js'
 import type { EffectOptions } from './loweredCopy.js'
 import { effectOption, opened, optionOf } from './loweredOption.js'
 import type { HeldRead } from './nodeTree.js'
@@ -146,6 +153,7 @@ export const setRefusal = (at: string, value: unknown): Refusal | undefined =>
 
 const refusedParts = (at: string, value: object, within: Within): Refusal | undefined => {
   within.seen.add(value)
+  if (unorderedList(value)) return new Refusal('unsupported', at, UNORDERED_MEMBER)
   if (isPart(value)) return new Refusal('unsupported', at, PARTIAL_LIST)
   if (claimsList(value)) return listNotMadeHere(at)
   // A read opens each Option its Schema declares, so one still here has no meaning to compare.
