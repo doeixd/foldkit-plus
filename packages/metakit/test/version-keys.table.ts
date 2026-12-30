@@ -869,6 +869,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '70',
         hash: '833b4f0794ae7128de2c89c85220d38ec215d2032b8fc9df7f4eedf439dba4df',
       },
+      {
+        version: '70',
+        hash: 'a5a069d4330a94852044956e1aafa309a244ad91b9da2578d7a9e30a56dce79c',
+        unchanged:
+          'Conditional edits still require an append and the same stored path in the other arm. An append already satisfies preservesKey, so skipping that check changes no result.',
+      },
     ],
   },
   {
@@ -7034,6 +7040,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ef98e04bc3690857ee55141493ec80a0eb5fc1dd6ce084b51c1d3053bab53772',
         unchanged:
           'A conditional append now reads stored rows in either arm order. The term, write way and hold plan that enter the executable hash are unchanged.',
+      },
+      {
+        version: '8 2',
+        hash: '5a1a033f14861ecf77d7b5a35423f7feba088635265cff8e67e5779e2127ac0b',
+        unchanged:
+          'Only the guards in listCall changed. The transition hash still reads the same terms, write ways and hold plans.',
       },
     ],
   },

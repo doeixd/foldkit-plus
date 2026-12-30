@@ -45,19 +45,17 @@ export const listCall = (node: Node.Node): Node.Call | undefined => {
     call = node.otherwise
     unchanged = node.then
     if (node.then._tag === 'Call') {
-      call = node.then
+      call = unchanged
       unchanged = node.otherwise
     }
   }
-  if (call._tag !== 'Call' || isForeign(call.op)) return undefined
-  const id = call.op.id
-  if (!preservesKey(id)) return undefined
-  if (call.args.length < 2 || (unchanged !== undefined && id !== 'arr.append')) return undefined
+  if (call._tag !== 'Call' || isForeign(call.op) || call.args.length < 2) return undefined
+  if (unchanged ? call.op.id !== 'arr.append' : !preservesKey(call.op.id)) return undefined
   const source = call.args[0]!
   if (source._tag !== 'Path' || (source.bound === undefined && source.segments[0] !== 'state'))
     return undefined
   if (
-    unchanged !== undefined &&
+    unchanged &&
     unchanged !== source &&
     (unchanged._tag !== 'Path' ||
       unchanged.bound !== source.bound ||
