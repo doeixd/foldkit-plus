@@ -119,6 +119,9 @@ const call = (
   return Result.flatMap(Result.all(operands), args => {
     const answered = op.nulls === 'strict' ? strict(op, args) : answerOf(op.evaluate(args))
     if (op.id === 'rec.make') return Result.map(answered, record => constructed(record, args[0]))
+    // A record append carries the same field list after the destination list.
+    if (op.id === 'arr.append' && Result.isSuccess(answered) && isList(answered.success))
+      constructed(answered.success.at(-1), args[1])
     const [list] = node.args
     const [held, index] = args
     if (op.id !== 'arr.at' || list === undefined || !isList(held) || typeof index !== 'number')

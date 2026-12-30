@@ -254,9 +254,9 @@ type Origin = { readonly stored: object } | { readonly omitted: ReadonlySet<unkn
 const readFrom = new WeakMap<object, Origin>()
 
 export const constructed = (value: unknown, fields: unknown): unknown => {
-  if (!isRecord(value) || !Array.isArray(fields)) return value
-  const omitted = fields.at(-1)
-  if (Array.isArray(omitted)) readFrom.set(value, { omitted: new Set<unknown>(omitted) })
+  if (!isRecord(value) || !isList(fields)) return value
+  const omitted = fields.filter(isList).flat()
+  if (omitted.length > 0) readFrom.set(value, { omitted: new Set(omitted) })
   return value
 }
 
