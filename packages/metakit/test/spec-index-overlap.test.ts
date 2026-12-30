@@ -84,28 +84,67 @@ it('reports the field whose check threw first even when the input reverses its k
   })
 })
 
-it('locates a throwing index parameter without running it through a boolean guard', () => {
-  const fault = new Error('cannot select key')
-  const key = Schema.String.check(
-    Schema.makeFilter(name => {
-      if (name === 'bad') throw fault
-      return name !== 'ignored'
-    }),
+const keyFault = new Error('cannot select key')
+const valueFault = new Error('cannot check value')
+const key = Schema.String.check(
+  Schema.makeFilter(name => {
+    if (name === 'bad') throw keyFault
+    return name !== 'ignored'
+  }),
+)
+const throwingValue = Schema.Int.check(
+  Schema.makeFilter(() => {
+    throw valueFault
+  }),
+)
+
+it.each([
+  {
+    bag: Schema.Record(key, throwingValue),
+    given: { ignored: 1, good: 2, bad: 3 },
+    at: 'bad',
+    fault: keyFault,
+  },
+  {
+    bag: Schema.Record(key, throwingValue),
+    given: { ignored: 1, good: 2 },
+    at: 'good',
+    fault: valueFault,
+  },
+  { bag: Schema.Record(Schema.Number, throwingValue), given: { 3: 1 }, at: '3', fault: valueFault },
+  {
+    bag: Schema.StructWithRest(Schema.Struct({}), [
+      Schema.Record(Schema.String, throwingValue),
+      Schema.Record(key, Schema.Int),
+    ]),
+    given: { good: 1, bad: 2 },
+    at: 'good',
+    fault: valueFault,
+  },
+])(
+  'selects all keys before checking values within each signature ($at)',
+  ({ bag, given, at, fault }) => {
+    const input = Schema.Struct({ bag })
+    const check = Transition.contract({ state: record, input }).implement({ apply: () => [] })
+    expect(specStep(check, { n: 1 }, { bag: given }, {})).toMatchObject({
+      failure: {
+        _tag: 'Unreadable',
+        stage: 'Input',
+        at: [
+          { _tag: 'Field', name: 'bag' },
+          { _tag: 'Key', key: at },
+        ],
+        thrown: fault,
+      },
+    })
+  },
+)
+
+it('uses the same numeric index for placement and whole checks', () => {
+  const bag = Schema.Record(Schema.Number, Schema.Option(Schema.Int))
+  expect(holdWritten([bag.ast], { 3: 1, ignored: 2 })).toStrictEqual(
+    Result.succeed(Option.some({ 3: Option.some(1) })),
   )
-  const input = Schema.Struct({ bag: Schema.Record(key, Schema.Int) })
-  const check = Transition.contract({ state: record, input }).implement({ apply: () => [] })
-  const given = { bag: { ignored: 1, good: 2, bad: 3 } }
-  expect(specStep(check, { n: 1 }, given, {})).toMatchObject({
-    failure: {
-      _tag: 'Unreadable',
-      stage: 'Input',
-      at: [
-        { _tag: 'Field', name: 'bag' },
-        { _tag: 'Key', key: 'bad' },
-      ],
-      thrown: fault,
-    },
-  })
 })
 
 const write = Transition.contract({ state: record, input: record }).implement({

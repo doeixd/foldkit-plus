@@ -7,8 +7,18 @@ const edit = (name: string, find: string, replace: string, file = './spec/held.t
 export default [
   edit(
     'forget the key when the index parameter throws',
-    'else if (Cause.hasDies(selected.cause)) yield [name, name, index.parameter]',
-    '',
+    'if (Result.isFailure(selected)) yield [name]',
+    'if (Result.isFailure(selected)) continue',
+  ),
+  edit(
+    'check each value before finishing key selection',
+    'else if (selected.success) keys.push(name)',
+    'else if (selected.success) yield [name, value[name], index.type]',
+  ),
+  edit(
+    'treat a numeric property name as a bare string',
+    'const selected = parse(keys, { [name]: true })',
+    'if (SchemaAST.isNumber(parameter)) return Result.succeed(false)\n  const selected = parse(keys, { [name]: true })',
   ),
   edit(
     'locate a thrown check in input key order',

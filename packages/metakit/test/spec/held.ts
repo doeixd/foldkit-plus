@@ -94,11 +94,26 @@ const sharedFields = (members: Schemas): Schemas => {
   return structs.length > 1 && Option.isNone(tagOf(structs)) ? structs : []
 }
 
+// A numeric index matches a property name through Effect's record parser, not a number parser.
+const selectKey = (parameter: SchemaAST.AST, name: PropertyKey) => {
+  const keys = new SchemaAST.Objects(
+    [],
+    [new SchemaAST.IndexSignature(parameter, SchemaAST.unknown)],
+  )
+  const selected = parse(keys, { [name]: true })
+  if (Exit.isSuccess(selected))
+    return Result.succeed(isRecord(selected.value) && Object.hasOwn(selected.value, name))
+  const defect = Cause.findDefect(selected.cause)
+  return Result.isSuccess(defect) ? Result.fail(defect.success) : Result.succeed(false)
+}
+
 export const placeUnder = (place: Place, name: PropertyKey): Place =>
   [...structsOf(place), ...structsOf(insidesOf(place))].flatMap<Choice>(struct => {
     const declarations = [
       ...Option.toArray(fieldOf(struct, name)),
-      ...struct.indexSignatures.filter(each => admits(each.parameter, name)).map(each => each.type),
+      ...struct.indexSignatures
+        .filter(each => Result.getOrThrowWith(selectKey(each.parameter, name), fault => fault))
+        .map(each => each.type),
     ]
     return declarations.length > 1 ? [declarations] : declarations
   })
@@ -439,17 +454,20 @@ const partsOf = (
 function* checksInOrder(
   member: SchemaAST.AST,
   value: unknown,
-): Generator<readonly [PropertyKey, unknown, SchemaAST.AST]> {
+): Generator<readonly [PropertyKey] | readonly [PropertyKey, unknown, SchemaAST.AST]> {
   if (SchemaAST.isObjects(member) && isRecord(value)) {
     for (const { name, type } of member.propertySignatures) {
       if (Object.hasOwn(value, name)) yield [name, value[name], type]
     }
     for (const index of member.indexSignatures) {
+      // Each signature selects all its keys before checking even the first value.
+      const keys: Array<PropertyKey> = []
       for (const name of fields(value)) {
-        const selected = parse(index.parameter, name)
-        if (Exit.isSuccess(selected)) yield [name, value[name], index.type]
-        else if (Cause.hasDies(selected.cause)) yield [name, name, index.parameter]
+        const selected = selectKey(index.parameter, name)
+        if (Result.isFailure(selected)) yield [name]
+        else if (selected.success) keys.push(name)
       }
+      for (const name of keys) yield [name, value[name], index.type]
     }
     return
   }
@@ -465,6 +483,7 @@ export const thrownAt = (ast: SchemaAST.AST, value: unknown): ReadonlyArray<Segm
     if (Exit.isSuccess(checked)) return []
     if (!Cause.hasDies(checked.cause)) continue
     for (const [key, child, part] of checksInOrder(member, value)) {
+      if (part === undefined) return [segmentIn(member, key)]
       const result = parse(part, child)
       if (Exit.isFailure(result) && Cause.hasDies(result.cause))
         return [segmentIn(member, key), ...thrownAt(part, child)]

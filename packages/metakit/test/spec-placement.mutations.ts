@@ -70,5 +70,9 @@ export default [
     'if (count > kept)',
     'if (kept < 0)',
   ),
-  edit('apply a nonmatching record signature', 'admits(each.parameter, name)', 'true'),
+  edit(
+    'apply a nonmatching record signature',
+    'Result.getOrThrowWith(selectKey(each.parameter, name), fault => fault)',
+    'true',
+  ),
 ]
