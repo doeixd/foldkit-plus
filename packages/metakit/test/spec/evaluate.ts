@@ -137,6 +137,7 @@ const foldRows = (rows: Node.Rows, schema: Schema.Top, env: unknown, ask: Ask): 
     throw new NotSpecified(`the fold ${fold.id}`)
   const { list } = over
   return Result.flatMap(ask(list, true), held => {
+    if (held === null) return Result.succeed(null)
     if (!isList(held)) throw new NotSpecified(`${fold.id} over a non-array`)
     let answer: Evaluated = Result.succeed(fold.id === 'any' ? false : null)
     for (const [index, row] of held.entries()) {
@@ -197,15 +198,16 @@ export const evaluate = (
       }),
     Match: ({ on, cases, otherwise }) =>
       Result.flatMap(ask(on), (subject): Evaluated => {
-        const fallback = Option.map(otherwise, each => ask(each))
-        if (subject === null) return Option.getOrElse(fallback, () => Result.succeed(null))
-        if (typeof subject === 'string' && subject.includes('\u0000'))
-          return Result.fail(Refused.named('unportable', 'match'))
-        const taken = cases.find(
-          ([label]) => typeof subject === 'string' && formedText(label) === formedText(subject),
-        )
-        if (taken !== undefined) return ask(taken[1])
-        return Option.getOrElse(fallback, () => Result.fail(Refused.named('unmatched', 'match')))
+        if (typeof subject === 'string') {
+          if (subject.includes('\u0000')) return Result.fail(Refused.named('unportable', 'match'))
+          const text = formedText(subject)
+          const taken = cases.find(([label]) => formedText(label) === text)
+          if (taken !== undefined) return ask(taken[1])
+        }
+        if (Option.isSome(otherwise)) return ask(otherwise.value)
+        return subject === null
+          ? Result.succeed(null)
+          : Result.fail(Refused.named('unmatched', 'match'))
       }),
     Opaque: ({ name }) => {
       throw new NotSpecified(`the opaque term ${name}`)

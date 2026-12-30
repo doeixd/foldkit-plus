@@ -355,7 +355,7 @@ export const readAt = (
   if (name === undefined && Option.isSome(here)) return readWhole(here.value, held)
   return Result.flatMap(opened(here, held), value =>
     name === undefined
-      ? normalize(value === 0 ? 0 : value)
+      ? converted(value)
       : readAt(
           Option.map(here, each => placeUnder(each, name)),
           Option.getOrNull(ownOf(value, name)),
@@ -476,22 +476,21 @@ const declaredOnly = (ast: SchemaAST.AST, value: unknown): unknown => {
   return unlessSame(value, Object.fromEntries(entries))
 }
 
-/** The stored value `value` was read from, where `ast` admits it and it holds nothing `ast` does not declare. */
-const passedOn = (ast: SchemaAST.AST, value: unknown): object | undefined => {
+/** Project the stored parts where possible so repairing a number preserves an absent sibling. */
+const passedOn = (ast: SchemaAST.AST, value: unknown): unknown => {
   const from = isObject(value) ? readFrom.get(value) : undefined
-  return from !== undefined &&
-    admits(ast, from) &&
-    declaredOnly(ast, from) === from &&
-    Result.getOrUndefined(normalize(from)) === from
-    ? from
-    : undefined
+  const source =
+    from !== undefined && admits(ast, from) && Result.getOrUndefined(normalize(from)) === from
+      ? from
+      : value
+  return declaredOnly(ast, source)
 }
 
 /** The value, held by the first of `place`'s members that admits it so. */
 const heldBy = (place: Place, value: unknown): Option.Option<unknown> =>
   Option.fromUndefinedOr(
     place
-      .map(ast => ({ ast, stored: passedOn(ast, value) ?? declaredOnly(ast, value) }))
+      .map(ast => ({ ast, stored: passedOn(ast, value) }))
       .find(({ ast, stored }) => admits(ast, stored)),
   ).pipe(Option.map(({ stored }) => stored))
 
@@ -501,12 +500,16 @@ const heldBy = (place: Place, value: unknown): Option.Option<unknown> =>
  * the place holds. A value no member admits is stored for the check of the
  * whole state to refuse.
  */
-const holdValue = (place: Place, value: unknown, held: Stored): unknown => {
-  if (value === null || value === undefined) return value
+const holdValue = (place: Place, given: unknown, held: Stored): unknown => {
+  if (given === null || given === undefined) return given
+  const value = given === 0 && !isOpen(place) ? 0 : given
   const inside = insidesOf(place)
   // A part of a value already held in its place's form.
-  if (inside.length > 0 && Option.isOption(value))
-    return Option.map(value, each => holdValue(inside, each, Option.none()))
+  if (inside.length > 0 && Option.isOption(value)) {
+    if (Option.isNone(value)) return value
+    const part = holdValue(inside, value.value, Option.none())
+    return Object.is(part, value.value) ? value : Option.some(part)
+  }
   const beside = besideOptions(place)
   const some = heldBy(inside, value)
   const bare = heldBy(beside, value)
