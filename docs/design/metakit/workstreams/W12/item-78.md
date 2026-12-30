@@ -2,7 +2,17 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 78". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-21).** Built, parts (b)'s step, (c) and (d): `test/spec/`, `test/spec-step.test.ts`, the seam map's column (`15aa6eea8`, `ac0f38c0c`). `#926` and `#927` are fixed (`149b2425e`, `12201f0b7`). Left: `spec-step.test.ts` still lists `optionAtExact` and `nestedSurrogate`, where the reference departs from `semantics.md` (row 296, plan §7 step 3).
+**Status (2026-12-30).** The specification step and its seam column landed in `15aa6eea8` and `ac0f38c0c`. Neither `optionAtExact` nor `nestedSurrogate` remains on an exception list. The CI and nightly scopes of `spec-step.test.ts` passed locally at `d5c0cf662`. [Step 3 G](../W0.md#step-3-g-exit-list-2026-12-30) remains open.
+
+**Independent review, 2026-12-30.** Three Codex readers compared `test/spec/evaluate.ts`, `held.ts` and `step.ts` with `semantics.md` without consulting the runtime implementations. Gemini Neon reviewed the fixes. The specification now asks only the selected Match branch, returns null for supported folds of a null list, converts plain records at the end of a Schema-free path and repairs declared negative zero on a self-copy without materializing absent siblings.
+
+The nightly run at `dc412ed1c` found 44 disagreements in the step sweep and four in the sweep of supplied values, emits, variants and carried Schemas. The examples disagreed on whether a self-copy changed state. The same sweeps at `d5c0cf662` passed 1,280,895 and 30,086 comparisons respectively, without exclusions. All 70 tests passed. The separate term sweeps still exclude inputs outside their domains.
+
+**Open specification work.** The sweep cannot establish agreement on cases it does not generate. The following are findings about the independent specification. Check each against a fixture before drawing conclusions about the runtime.
+
+- `step.ts` reads the fields of a declared emit as ordinary values. It needs fresh placement and a check of the complete record before writes (section 6). Check explicit null against an omitted field, a held undefined and a declared Option.
+- `held.ts` needs nested absence placement, union selection that retains keys, agreement between whole and selected union reads, index signatures checked by key and a check of which keys can travel between different Schemas. Include filtered absence forms and symbol fields.
+- Check canonical set reads and clarify whether `null.isNull` inspects an entire value or only its presence before changing that operand's read.
 
 **Background (2026-12-21).** What the first run found the document wrong or silent on is corrected there: change is decided by identity (§6, step 7), text in a term is well formed (§1), and a read that carries no Schema opens an `Option` at every level (§5). Still not said by the document, and listed here: the reason and place of a refused `Option` read; the place of a non-boolean guard's `ill-typed`; what a write stores for a value two union members admit where nothing is held. This part ran ahead of row 296's order, which briefs it after that row's step 11; only its steps 1 and 2 are built, so the specification is read again against `semantics.md` after step 11. The column's cell is *own copy* in six rows (row 294, corrected). Not done: the other family's design review of row 294 and its review of `test/spec/`. Decided in [row 294](../../decisions/294.md) A to C and H ([report](../../probes/fable-soundness-trust-2026-12-19.md)); a design review of the row before part (b)'s code.
 
