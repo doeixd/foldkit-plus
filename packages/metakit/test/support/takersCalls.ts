@@ -30,7 +30,7 @@ import { evalNode } from '../../src/ops/eval.js'
 import { placeGuideDataOf } from '../../src/placeGuideData.js'
 import { openedFor } from '../../src/openedFor.js'
 import { givenTo, openedWhole } from '../../src/termValue.js'
-import { readBy, readWhole } from '../../src/readBySchema.js'
+import { readBy, readWhole, sameRead } from '../../src/readBySchema.js'
 import { portableCheck } from '../../src/valueCheck.js'
 import * as Machine from '../../src/machine.js'
 import * as Interpreter from '../../src/interpreter.js'
@@ -419,6 +419,10 @@ export const calls: Readonly<Record<string, Call>> = {
   '/build#openedFor': lie => openedFor(readBy(State.ast, lie(state())), State.ast),
   '/build#readBy': lie => openedWhole(readBy(State.ast, lie(state()))),
   '/build#readWhole': lie => readWhole(State.ast, lie(state())),
+  '/build#sameRead': lie => {
+    const held = lie(row())
+    return sameRead(Row.ast, held, held)
+  },
   '/lowered#movedFields': lie => Lowered.movedFields(lie(row()), rowGuide),
   '/lowered#movedWhole': lie => Lowered.movedWhole(lie(state()), stateGuide),
   '/lowered#heldAgain': lie => Lowered.heldAgain(lie(state()), stateGuide),

@@ -8,6 +8,12 @@ const once = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   once(
+    'sameRead: observe the same row anew for the second operand',
+    'readBySchema.ts',
+    'const b = operand(right)',
+    'const b = readWhole(ast, right)',
+  ),
+  once(
     'termOf: hand the caller’s literal on, to be read at each place it is written',
     'ops/core.ts',
     '  isExpr(input) ? input : wrap(toNode(input))',
