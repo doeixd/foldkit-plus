@@ -142,7 +142,10 @@ describe('H2: a value that holds itself is not walked forever', () => {
     ['a Map', map],
     ['a class instance', box],
   ] as const)('residualize reads %s that holds itself', (_name, m) => {
-    expectAgrees($.m.node, { m }, { m, k: 1 })
+    // A raw read passes through the opaque value. Only the equality below can refuse it.
+    const { want, got } = both($.m.node, { m }, { m, k: 1 })
+    expect(want).toBe(m)
+    expect(got).toBe(m)
     expectAgrees(Eq.is($.m, $.m).node, { m }, { m, k: 1 })
   })
 

@@ -4,7 +4,7 @@
  * of values. A test that reads it imports `lyingValue.ts` first.
  */
 import type { Call } from './lyingValue.js'
-import { Effect, Option, Result, Schema } from 'effect'
+import { Duration, Effect, Option, Result, Schema } from 'effect'
 import * as Address from '../../src/address.js'
 import * as Aggregate from '../../src/aggregates.js'
 import * as Artifact from '../../src/artifact.js'
@@ -492,6 +492,12 @@ export const calls: Readonly<Record<string, Call>> = {
   '/sql#migrationUpdate': lie => Sql.migrationUpdate('t', given, lie(supply())),
   '/sql#migrationPreflight': lie => Sql.migrationPreflight('t', given, lie(supply())),
   '/sql#migrationPreflightPartial': lie => Sql.migrationPreflightPartial('t', given, lie(supply())),
+  '/lowered#sets.isOrdered': lie => {
+    // The order of a plain record needs no field read. A Duration reads its plain payload.
+    const duration = Duration.millis(3)
+    Object.defineProperty(duration, 'value', { value: lie(duration.value) })
+    return Lowered.sets.isOrdered(duration)
+  },
   '/lowered#copied': lie => Lowered.copied(owners, lie(row())),
   '/lowered#written': lie => Lowered.written(owners, undefined, lie(row()), []),
   '/lowered#writtenRoot': lie => Lowered.writtenRoot(check, undefined, lie(row()), []),

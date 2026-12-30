@@ -54,6 +54,17 @@ export default [
     tests,
   },
   {
+    name: 'H2: turn an unresolved cyclic path into absence',
+    edits: [
+      {
+        file: '../src/ops/residualize.ts',
+        find: 'const settled = settlePathWithFacts(path, activeFacts, sink)',
+        replace: 'const settled = Option.some(null)',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'H2: isWhole walks into a value it is already inside',
     edits: [
       {

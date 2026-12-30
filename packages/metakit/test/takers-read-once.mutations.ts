@@ -8,6 +8,12 @@ const once = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   once(
+    'set order: decide whether a duration has an order by a second reading',
+    'nodeOrder.ts',
+    "typeof millis === 'number' && millis % 1 === 0",
+    "typeof millis === 'number' && millis % 1 === 0 && held?.millis === millis",
+  ),
+  once(
     'sameRead: observe the same row anew for the second operand',
     'readBySchema.ts',
     'const b = operand(right)',
