@@ -34,7 +34,14 @@ The nightly run at `dc412ed1c` found 44 disagreements in the step sweep and four
 
 **Public index checks.** A filter that throws on the key `bad` of an input record can give `Unreadable` at the root for a scalar value or at the enclosing record for an object. Replacing the record can propagate the defect during field selection. The independent step locates the input failure at the key. Whole validation and selection have different callers, and the stage of a selection failure still needs a decision.
 
-**Still to check.** A throwing index parameter during selection, a fresh non-null value admitted by both wrapped and bare declarations, incompatible forms for a shared key and competing placement failures need decisions.
+**Second independent review, 2026-12-30.** Gemini Neon identified cases outside the nightly sweep. Focused tests now check the following rules.
+
+- A whole read refuses keys that collide after text repair, including dictionaries inside rows. Repairing a projected record preserves a sibling `Some(null)`.
+- List positions refer to the ordered members after opening an Option around a set. An unordered set nested in a record or array still prevents equality, even against null. With a null or empty candidate list, `eq.among` makes no comparison.
+- The tag held before a step selects the storage form of a shared field. A shared parent does not make another variant's child writable.
+- An `Unknown` or `Any` index adds no alternative storage form to a named Option. The test checks both a whole read and a direct transition. This does not settle overlaps of two constrained declarations.
+
+**Still to check.** [Row 327](../../decisions/327.md) covers supplied fields and incompatible forms, [row 328](../../decisions/328.md) throwing index selection and [row 329](../../decisions/329.md) fresh placement and competing failures. Review nested sets and symbol keys, non-plain values through input copying, forged marks and conditional list edits before closing the comparison.
 
 **Open specification work.** A failed placement at emit still needs a documented reason and place. A completed record that fails its declared check refuses as `ill-typed` at `emit`. The sweep cannot establish agreement on cases it does not generate.
 
