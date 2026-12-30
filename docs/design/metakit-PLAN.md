@@ -162,7 +162,7 @@ Before adding an operator, a node kind, an export or an entry point, write down:
 
 **2026-12-27.** Step 3 F now covers undeclared `Option` values selected from lists and tuples. The specification exercises those rows in evaluation and checks how each position is read ([row 296](./metakit/decisions/296.md), [W0](./metakit/workstreams/W0.md)). The [main CI workflow](https://github.com/doeixd/foldkit-plus/actions/runs/52212655454) passed for these rows.
 
-**2026-12-29. Step 3 F remains open.** The [exit list](./metakit/workstreams/W0.md#step-3-f-exit-list-2026-12-29) tracks the required evidence. [Main CI](https://github.com/doeixd/foldkit-plus/actions/runs/52636910795) passed 34 jobs with one skipped at `7cc6b9bad`, including the production builds and performance budgets.
+**2026-12-29. Step 3 F remains open.** The [exit list](./metakit/workstreams/W0.md#step-3-f-exit-list-2026-12-29) tracks the required evidence. [Main CI](https://github.com/doeixd/foldkit-plus/actions/runs/52641321874) passed 34 jobs with one skipped at `b29eed489`, including the production builds and performance budgets.
 
 **Declared emits (#985).** A declared record now uses its own Schema for placement in the step, compiled page, proof and replay. Ordinary records keep their logical values. [Row 325](./metakit/decisions/325.md) records the portable refusal and the identity change. The switch in `1b5b126cb` and its follow-ups passed at `3c0ee82fe`.
 
@@ -170,7 +170,7 @@ Before adding an operator, a node kind, an export or an entry point, write down:
 
 **Row copying (#986).** Kept retracts the contribution it holds for a key. Incoming `RowChange` and emitted `RowDelta` are separate. The compiled copier now reuses guides for fixed tuple suffixes unless a short tuple overlaps the prefix (`8d6b6edd1`). [W0](./metakit/workstreams/W0.md) records the measurements and the limits of the timing comparison.
 
-**Mutation backlog.** [All six shards at `7cc6b9bad`](https://github.com/doeixd/foldkit-plus/actions/runs/52636910805) passed. `item3` and `pairs-conformance` are complete. Only `shapes` remains in MetaKit. The other two outstanding specs are `publishedBuild` and Guard `torture-rules`. [W1](./metakit/workstreams/W1.md) records the reports. [Row 307](./metakit/decisions/307.md) records measured page sizes.
+**Mutation backlog.** [All six shards at `b29eed489`](https://github.com/doeixd/foldkit-plus/actions/runs/52641321915) passed. The last historical MetaKit spec, `shapes`, is complete. `publishedBuild` also passed. Only `torture-rules` in Guard still needs a report. [W1](./metakit/workstreams/W1.md) records the reports. [Row 307](./metakit/decisions/307.md) records measured page sizes.
 
 The soundness work left before W10, in order. **A step starts when the one before has met its done-when on a green CI run, with one exception: row 296's A and B may start once every test but the page-size ones is green in CI on one commit.** The gate is there so that nothing is built on wrong answers, and a page's size is not one. C to G wait until the page ceilings are met too, with only the measured adjustments in rows 302 H and 307, and until the design that gives a path node its reader has landed, since they edit the same files. One lane at a time holds the files a meaning lives in: `ops/`, the read and write plans, `lowered*`, `compile*`, the `prove/` and SQL lowerings, the kernel's equality and the step's stages.
 
