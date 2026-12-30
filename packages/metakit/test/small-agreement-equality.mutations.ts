@@ -7,6 +7,29 @@ const tests = ['packages/metakit/test/small-agreement-equality.test.ts']
 
 export default [
   {
+    name: 'equality laws: refuse even portable records as unportable',
+    edits: [
+      {
+        file: '../src/ops/eq.ts',
+        find: "Node.refusedForEquality('eq.is', args) ??",
+        replace:
+          "(args[0]?.tags ? Node.unportable('eq.is') : Node.refusedForEquality('eq.is', args)) ??",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'equality laws: compare records despite a NUL in their tags',
+    edits: [
+      {
+        file: '../src/ops/eq.ts',
+        find: "Node.refusedForEquality('eq.is', args) ??",
+        replace: "(args[0]?.tags ? undefined : Node.refusedForEquality('eq.is', args)) ??",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'equality laws: accept a plain Some or None in place of an Option',
     edits: [
       {

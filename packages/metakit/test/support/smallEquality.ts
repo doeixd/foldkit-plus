@@ -333,19 +333,16 @@ export const prepareReaders = async <S extends Schema.Top>(
 interface State {
   readonly label: string
   /** The state as `Held` declares it: the list held. */
-  readonly held: Env
+  readonly held: typeof Held.Type
   /** The same state under `Plain`: the list as rows. */
   readonly plain: Env
 }
-
-const isEnv = (value: unknown): value is Env => isPlainObject(value)
 
 /** Every state of `Held` up to `size` that it admits, the list held and as rows. */
 export const states = (size: number): ReadonlyArray<State> =>
   enumerateForSchema(Held, { size })
     .map(each => each.value)
-    .filter(isEnv)
-    .filter(value => Schema.is(Held)(value))
+    .filter(Schema.is(Held))
     .map((value, at) => {
       const rows = rowsOf(value['lines'])
       const plain = { ...value, lines: Option.getOrElse(rows, () => []) }
@@ -1074,50 +1071,28 @@ const partsOfValue = async (result: Tally, all: ReadonlyArray<State>): Promise<v
         continue
       }
       const rebuilt = Object.fromEntries(fields.map((field, at) => [field, parts[at]]))
-      const equalPlan = planByName(await eqPlansFor(rebuilt), name)
-      if (Result.isFailure(equalPlan.eval)) {
-        bump(result.declines, reader)
-      } else {
-        const equal = equalPlan.eval.success(state.held)
-        // States whose tags contain NUL legitimately refuse `eq.is` as `unportable`; every other refusal is a finding.
-        if (Node.isRefusal(equal) && equal.reason === 'unportable') bump(result.declines, reader)
-        else
-          compare(
-            result,
-            found(
-              reader,
-              `eq.is(p, the record of its parts' reads)`,
-              state.label,
-              value(true),
-              value(equal),
-            ),
-          )
-      }
-
-      const some = Option.isSome(
-        Reflect.get(state.held['p'] as object, 'a') as Option.Option<number>,
-      )
-      if (some) {
-        const other = { ...rebuilt, a: { _tag: 'Some', value: parts[1] } }
-        const unequalPlan = planByName(await eqPlansFor(other), name)
-        if (Result.isFailure(unequalPlan.eval)) {
+      // Derive portability from storage so a reader that drops a NUL cannot change the oracle.
+      const hasNul = [...state.held.p.tags].some(tag => tag.includes('\0'))
+      const comparisons = [
+        { literal: rebuilt, equal: true, label: "eq.is(p, the record of its parts' reads)" },
+      ]
+      if (Option.isSome(state.held.p.a))
+        comparisons.push({
+          literal: { ...rebuilt, a: { _tag: 'Some', value: state.held.p.a.value } },
+          equal: false,
+          label: 'eq.is(p, a record whose a is a plain Some)',
+        })
+      for (const { literal, equal, label } of comparisons) {
+        const plan = planByName(await eqPlansFor(literal), name)
+        if (Result.isFailure(plan.eval)) {
           bump(result.declines, reader)
-        } else {
-          const unequal = unequalPlan.eval.success(state.held)
-          if (Node.isRefusal(unequal) && unequal.reason === 'unportable')
-            bump(result.declines, reader)
-          else
-            compare(
-              result,
-              found(
-                reader,
-                `eq.is(p, a record whose a is a plain Some)`,
-                state.label,
-                value(false),
-                value(unequal),
-              ),
-            )
+          continue
         }
+        const want = hasNul ? Node.unportable('eq.is') : equal
+        compare(
+          result,
+          found(reader, label, state.label, value(want), value(plan.eval.success(state.held))),
+        )
       }
 
       // rec.get(read(p), field) agrees with read(p.field)

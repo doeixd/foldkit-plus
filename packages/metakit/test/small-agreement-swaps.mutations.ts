@@ -7,6 +7,17 @@ const tests = ['packages/metakit/test/small-agreement-swaps.test.ts']
 
 export default [
   {
+    name: 'swap law: only the reference sees the refusal samples',
+    edits: [
+      {
+        file: './support/swapLaw.ts',
+        find: 'if (!term.sampled && !sampleRefusal) continue',
+        replace: 'if (!term.sampled) continue',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'swap law: a page hands a stored set on',
     edits: [
       {

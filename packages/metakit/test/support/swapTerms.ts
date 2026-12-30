@@ -12,6 +12,7 @@ import { show } from './holdLaw.js'
 
 /** A term of at least two operators over `x`, named by them. */
 export interface SwapTerm {
+  readonly first: string
   readonly label: string
   /** The term over the place, or over another that holds the same. */
   readonly over: (x: Node.Node) => Node.Node
@@ -177,6 +178,7 @@ export const swapTerms = (
       }
       return [
         {
+          first: first.id,
           label: labelOf(step, first.label),
           over: (at: Node.Node) => filled(step, first.over(at)),
           sampled,

@@ -93,22 +93,29 @@ const swapInTerms = async (
   const state = stateOf(place)
   const x = Path.forSchema(state).x.node
   const terms = swapTerms(x, place.values)
+  const firsts = new Set<string>()
+  const refusals = new Set<string>()
   for (const term of terms) {
     const node = term.over(x)
     const label = `${place.name}: ${term.label}`
     result.steps++
+    let sampleRefusal = false
     for (const [a, b] of pairs) {
       result.runs++
-      hold(
-        result,
-        'term: reference',
-        label,
-        [a, b],
-        value(answerOf(node, { x: a })),
-        value(answerOf(node, { x: b })),
-      )
+      const left = answerOf(node, { x: a })
+      // A later pair can refuse where the first gave a value. Sample each reason at each operation.
+      if (Node.isRefusal(left)) {
+        const key = JSON.stringify([left.at, left.reason])
+        // Some readers cannot prepare the first expression to expose a refusal. Vary its input too.
+        if (!refusals.has(key) || !firsts.has(term.first)) {
+          firsts.add(term.first)
+          refusals.add(key)
+          sampleRefusal = true
+        }
+      }
+      hold(result, 'term: reference', label, [a, b], value(left), value(answerOf(node, { x: b })))
     }
-    if (!term.sampled) continue
+    if (!term.sampled && !sampleRefusal) continue
     for (const { name, eval: made } of await prepareReaders(state, paths =>
       term.over(pathAt(paths, ['x']).node),
     )) {
@@ -118,7 +125,22 @@ const swapInTerms = async (
         continue
       }
       const ask = (stored: unknown) => answered(() => value(made.success({ x: stored })))
-      for (const [a, b] of pairs) hold(result, `term: ${name}`, label, [a, b], ask(a), ask(b))
+      const reader = `term: ${name}`
+      for (const [a, b] of pairs) {
+        const answer = ask(a)
+        hold(result, reader, label, [a, b], answer, ask(b))
+        // Transition readers can refuse the state before reaching the term.
+        if (
+          sampleRefusal &&
+          answer.kind === 'value' &&
+          Node.isRefusal(answer.value) &&
+          answer.value.at !== 'step'
+        ) {
+          const gave = result.gave.get(reader) ?? new Map<string, number>()
+          bump(gave, `refused ${answer.value.reason}`)
+          result.gave.set(reader, gave)
+        }
+      }
     }
     for (const [a, b] of pairs)
       hold(
