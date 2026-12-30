@@ -8,8 +8,8 @@ const edit = (name: string, find: string, replace: string, file = './spec/held.t
 export default [
   edit(
     'score a missing key as supplied',
-    'Object.keys(stored.success).filter(name => !source.omitted?.has(name)).length',
-    'Object.keys(stored.success).length',
+    'fields(stored.success).filter(name => !source.omitted?.has(name)).length',
+    'fields(stored.success).length',
   ),
   edit(
     'give the rest an old row by index',

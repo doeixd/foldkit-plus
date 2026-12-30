@@ -20,6 +20,7 @@ import { Equal, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
 import { evaluate, NotSpecified, Refused, type Evaluated } from './evaluate.js'
 import {
   fieldOf,
+  fields,
   holdWritten,
   isRecord,
   copyOf,
@@ -203,7 +204,9 @@ const put = (
         }))
   return Result.map(left, stored => {
     if (isSameStored(now, stored)) return held
-    const others = Object.entries(held).filter(([key]) => key !== name)
+    const others = fields(held)
+      .filter(key => key !== name)
+      .map(key => [key, held[key]])
     return Object.fromEntries([
       ...others,
       ...Option.toArray(Option.map(stored, value => [name, value] as const)),

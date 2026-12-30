@@ -55,11 +55,14 @@ const isOpen = (place: Place): boolean =>
 export const structsOf = (place: Place): ReadonlyArray<SchemaAST.Objects> =>
   membersOf(place).filter(SchemaAST.isObjects)
 
-export const fieldOf = (struct: SchemaAST.Objects, name: string): Option.Option<SchemaAST.AST> =>
+export const fieldOf = (
+  struct: SchemaAST.Objects,
+  name: PropertyKey,
+): Option.Option<SchemaAST.AST> =>
   Option.fromUndefinedOr(struct.propertySignatures.find(each => each.name === name)?.type)
 
 /** The place `name` is under `place`: a declared field, else a record's entry. */
-export const placeUnder = (place: Place, name: string): Place =>
+export const placeUnder = (place: Place, name: PropertyKey): Place =>
   [...structsOf(place), ...structsOf(insidesOf(place))].flatMap(struct =>
     Option.match(fieldOf(struct, name), {
       onNone: () =>
@@ -77,7 +80,7 @@ export type Segment =
 export const segmentIn = (container: SchemaAST.AST, key: PropertyKey): Segment => {
   if (SchemaAST.isArrays(container)) return { _tag: 'Index', index: Number(key) }
   const name = String(key)
-  return SchemaAST.isObjects(container) && Option.isSome(fieldOf(container, name))
+  return SchemaAST.isObjects(container) && Option.isSome(fieldOf(container, key))
     ? { _tag: 'Field', name }
     : { _tag: 'Key', key: name }
 }
@@ -113,6 +116,11 @@ const opened = (place: Option.Option<Place>, held: unknown): Read => {
 
 export const formedText = (text: string): string => text.replace(/\p{Surrogate}/gu, '\uFFFD')
 
+export const fields = (value: object) =>
+  Reflect.ownKeys(value).filter(name => Object.prototype.propertyIsEnumerable.call(value, name))
+
+const formedKey = (key: PropertyKey) => (typeof key === 'string' ? formedText(key) : key)
+
 /** `value` with its text well formed. */
 const normalize = (value: unknown): Read => {
   if (typeof value === 'string') return Result.succeed(formedText(value))
@@ -124,13 +132,13 @@ const normalize = (value: unknown): Read => {
   if (Array.isArray(value))
     return Result.map(Result.all(value.map(normalize)), parts => unlessSame(value, parts))
   if (!isRecord(value)) return Result.succeed(value)
-  const entries: Array<[string, unknown]> = []
-  const seen = new Set<string>()
-  for (const [key, each] of Object.entries(value)) {
-    const name = formedText(key)
+  const entries: Array<[PropertyKey, unknown]> = []
+  const seen = new Set<PropertyKey>()
+  for (const key of fields(value)) {
+    const name = formedKey(key)
     if (seen.has(name)) return Result.fail('colliding keys')
     seen.add(name)
-    const part = normalize(each)
+    const part = normalize(value[key])
     if (Result.isFailure(part)) return part
     entries.push([name, part.success])
   }
@@ -276,38 +284,40 @@ const wholeOf = (declared: Place, value: unknown): Read => {
   }
   if (!isRecord(value)) return undescribed(value)
   const structs = members.filter(SchemaAST.isObjects)
-  const keys = Object.keys(value)
+  const keys = fields(value)
   // The member that declares all it holds, where one does.
   const struct =
     structs.find(each => keys.every(name => placeUnder([each], name).length > 0)) ?? structs[0]
   if (struct === undefined) return undescribed(value)
   const names = [
-    ...struct.propertySignatures.flatMap(({ name }) => (typeof name === 'string' ? [name] : [])),
+    ...struct.propertySignatures.map(({ name }) => name),
     ...keys.filter(name => Option.isNone(fieldOf(struct, name))),
   ]
-  return Result.all(
-    Object.fromEntries(
-      names.flatMap(name => {
-        const under = placeUnder([struct], name)
-        return under.length === 0
-          ? []
-          : [[formedText(name), readPart(under, Option.getOrNull(ownOf(value, name)))] as const]
-      }),
-    ),
-  )
+  // Result.all treats a record with a Symbol.iterator field as an iterable.
+  const entries: Array<[PropertyKey, unknown]> = []
+  for (const name of names) {
+    const under = placeUnder([struct], name)
+    if (under.length === 0) continue
+    const part = readPart(under, Option.getOrNull(ownOf(value, name)))
+    if (Result.isFailure(part)) return part
+    entries.push([formedKey(name), part.success])
+  }
+  return Result.succeed(Object.fromEntries(entries))
 }
 
 /** `built`, or `from` itself where it was built from `from` and no part differs by identity. */
 export const unlessSame = (from: object, built: object): object => {
-  const before = Object.entries(from)
-  const after = Object.entries(built)
+  const before = fields(from)
+  const after = fields(built)
   const isSame =
     before.length === after.length &&
-    before.every(([key, part], at) => key === after[at]?.[0] && Object.is(part, after[at]?.[1]))
+    before.every(
+      (key, at) => key === after[at] && Object.is(Reflect.get(from, key), Reflect.get(built, key)),
+    )
   return isSame ? from : built
 }
 
-export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+export const isRecord = (value: unknown): value is Readonly<Record<PropertyKey, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value) && !Option.isOption(value)
 
 /**
@@ -329,7 +339,7 @@ export const outOfForm = (
   }
   const member = members.find(each => admits(each, held))
   if (member === undefined) return Option.none()
-  const parts: ReadonlyArray<readonly [string | number, unknown, Place]> = Array.isArray(held)
+  const parts: ReadonlyArray<readonly [PropertyKey, unknown, Place]> = Array.isArray(held)
     ? SchemaAST.isArrays(member)
       ? held.map((each: unknown, at) => {
           const element = elementAt(member, at, held.length)
@@ -337,9 +347,7 @@ export const outOfForm = (
         })
       : []
     : isRecord(held)
-      ? Object.entries(held).map(
-          ([name, each]) => [name, each, placeUnder([member], name)] as const,
-        )
+      ? fields(held).map(name => [name, held[name], placeUnder([member], name)] as const)
       : []
   return Option.firstSomeOf(
     parts.map(([key, each, place]) =>
@@ -351,7 +359,7 @@ export const outOfForm = (
 }
 
 /** What `name` holds in `held`: nothing where the key is left out, or where `held` has no keys. */
-export const ownOf = (held: unknown, name: string): Option.Option<unknown> =>
+export const ownOf = (held: unknown, name: PropertyKey): Option.Option<unknown> =>
   isRecord(held) && Object.hasOwn(held, name) ? Option.some(held[name]) : Option.none()
 
 /**
@@ -472,7 +480,7 @@ const holdNull = (place: Place, held: Before): Placement<Stored> => {
   return chosen === undefined ? Result.fail('no absence') : Result.succeed(chosen.stored)
 }
 
-const previous = (before: Before, key: string): Before =>
+const previous = (before: Before, key: PropertyKey): Before =>
   before !== 'fresh' && Option.isSome(before) && isRecord(before.value)
     ? ownOf(before.value, key)
     : 'fresh'
@@ -514,10 +522,11 @@ const declaredOnly = (
     return Result.succeed(unlessSame(value, items))
   }
   if (!SchemaAST.isObjects(ast) || !isRecord(value)) return Result.succeed(value)
-  const entries: Array<[string, unknown]> = []
-  for (const [name, each] of Object.entries(value)) {
+  const entries: Array<[PropertyKey, unknown]> = []
+  for (const name of fields(value)) {
     const under = placeUnder([ast], name)
     if (under.length === 0) continue
+    const each = value[name]
     if (
       form === 'given' &&
       (each === undefined || omitted?.has(name)) &&
@@ -569,7 +578,7 @@ const holdValue = (place: Place, given: unknown, held: Before, form: Form): Plac
       // Only a choice needs admission here. A sole member is checked after placement, never on the raw input.
       if (inside.length + beside.length > 1 && !admits(ast, stored.success)) continue
       const count = isRecord(stored.success)
-        ? Object.keys(stored.success).filter(name => !source.omitted?.has(name)).length
+        ? fields(stored.success).filter(name => !source.omitted?.has(name)).length
         : 0
       if (count > kept) {
         best = Option.some(stored.success)
@@ -611,7 +620,7 @@ export const copyOf = (value: unknown): unknown => {
   if (Option.isOption(value)) return Option.map(value, copyOf)
   if (Array.isArray(value)) return value.map(copyOf)
   return isRecord(value)
-    ? Object.fromEntries(Object.entries(value).map(([key, each]) => [key, copyOf(each)]))
+    ? Object.fromEntries(fields(value).map(key => [key, copyOf(value[key])]))
     : value
 }
 

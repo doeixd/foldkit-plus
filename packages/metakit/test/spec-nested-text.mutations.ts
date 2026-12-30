@@ -11,7 +11,7 @@ export default [
     'Result.flatMap(opened(here, held), value =>\n    name === undefined\n      ? converted(',
     'Result.flatMap(Result.flatMap(opened(here, held), normalize), value =>\n    name === undefined\n      ? converted(',
   ),
-  edit('leave keys raw', 'const name = formedText(key)', 'const name = key'),
+  edit('leave keys raw', 'const name = formedKey(key)', 'const name = key'),
   edit('split valid surrogate pairs', String.raw`\p{Surrogate}/gu`, String.raw`[\ud800-\udfff]/g`),
   edit(
     'skip nested Option payloads',
