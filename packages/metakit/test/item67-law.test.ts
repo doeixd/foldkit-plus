@@ -10,7 +10,14 @@
  * phase that fixes one fails here until its entry is removed).
  */
 import { describe, expect, it } from 'vitest'
-import { disagreementsOf, isKnown, type Disagreement, type Known } from './support/holdLaw.js'
+import {
+  agrees,
+  value,
+  disagreementsOf,
+  isKnown,
+  type Disagreement,
+  type Known,
+} from './support/holdLaw.js'
 import {
   families,
   lawBoundary,
@@ -20,6 +27,13 @@ import {
   type RoundTripBreak,
 } from './support/holdLawCases.js'
 import { boundary, shapeCounts } from './support/shapes.js'
+
+it('requires identity for opaque pass-through answers outside logical equality', () => {
+  const input = new Map([['a', 1]])
+  expect(agrees(value(input), value(input))).toBe(true)
+  expect(agrees(value(input), value(new Map(input)))).toBe(false)
+  expect(agrees(value(input), value(null))).toBe(false)
+})
 
 const seed = 20261218
 const draws = 120

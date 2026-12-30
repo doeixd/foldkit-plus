@@ -9,6 +9,17 @@ const tests = ['packages/metakit/test/item67-law.test.ts']
 
 export default [
   {
+    name: 'accept unrelated opaque answers when logical equality refuses',
+    edits: [
+      {
+        file: './support/holdLaw.ts',
+        find: 'return Object.is(want.value, got.value)',
+        replace: 'return true',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the differential law distinguishes a whole list from its rows',
     edits: [
       {

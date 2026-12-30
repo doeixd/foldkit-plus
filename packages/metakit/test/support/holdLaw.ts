@@ -49,7 +49,15 @@ export const agrees = (want: Outcome, got: Outcome): boolean => {
   if (want.kind === 'refused' || got.kind === 'refused') {
     return want.kind === 'refused' && got.kind === 'refused' && want.reason === got.reason
   }
-  return sameAnswer(want.value, got.value)
+  // A pass-through term may return an opaque object outside logical equality.
+  // Only returning the very same object witnesses agreement in that case.
+  try {
+    return sameAnswer(want.value, got.value)
+  } catch (error) {
+    if (Node.isRefusal(error) && error.reason === 'unsupported')
+      return Object.is(want.value, got.value)
+    throw error
+  }
 }
 
 /**
