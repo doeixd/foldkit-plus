@@ -31,9 +31,18 @@ export const parse = (ast: SchemaAST.AST, value: unknown) =>
     errors: 'all',
   })(value)
 
+// Unknown and Any constrain no storage form in an intersection. Keep the declarations
+// themselves for optionality and validation, and keep open alternatives in a union.
+const formsOf = (choice: Choice): Schemas => {
+  const all = together(choice)
+  if (all.length < 2) return all
+  const specific = all.filter(ast => !SchemaAST.isUnknown(ast) && !SchemaAST.isAny(ast))
+  return specific.length ? specific : all
+}
+
 /** Every member of the unions `place` is made of, on the type side. */
 const membersOf = (place: Place): Schemas =>
-  place.flatMap(together).flatMap(ast => {
+  place.flatMap(formsOf).flatMap(ast => {
     const type = SchemaAST.toType(ast)
     return SchemaAST.isUnion(type) ? membersOf(type.types) : [type]
   })

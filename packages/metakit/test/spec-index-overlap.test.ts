@@ -39,6 +39,26 @@ it.each([
   )
 })
 
+it.each([Schema.Unknown, Schema.Any])(
+  'an unconstrained index adds no storage alternative to a named Option %#',
+  open => {
+    const row = Schema.StructWithRest(Schema.Struct({ a: Schema.Option(Schema.Int) }), [
+      Schema.Record(Schema.String, open),
+    ])
+    const start = { a: Option.some(2) }
+    const change = Transition.make({
+      state: row,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.a, 1)],
+    })
+    const expected = { a: Option.some(1) }
+    expect(readWhole([row.ast], start)).toStrictEqual(Result.succeed({ a: 2 }))
+    expect(holdWritten([row.ast], { a: 1 })).toStrictEqual(Result.succeed(Option.some(expected)))
+    expect(Result.getOrThrow(specStep(change, start, {}, {})).state).toStrictEqual(expected)
+    expect(Result.getOrThrow(Transition.step(change, start, {})).state).toStrictEqual(expected)
+  },
+)
+
 it('keeps the alternatives of separate union members distinct', () => {
   const row = Schema.Union([Schema.Struct({ pin: Schema.Null }), Schema.Struct({ pin: either })])
   expect(holdWritten(placeUnder([row.ast], 'pin'), null)).toStrictEqual(

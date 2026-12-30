@@ -6,6 +6,11 @@ const edit = (name: string, find: string, replace: string, file = './spec/held.t
 
 export default [
   edit(
+    'add an open storage alternative to a named field',
+    'return specific.length ? specific : all',
+    'return all',
+  ),
+  edit(
     'forget the key when the index parameter throws',
     'if (Result.isFailure(selected)) yield [name]',
     'if (Result.isFailure(selected)) continue',
