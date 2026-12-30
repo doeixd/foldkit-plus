@@ -6,6 +6,11 @@ const edit = (name: string, find: string, replace: string, file = './spec/held.t
 
 export default [
   edit(
+    'forget the key when the index parameter throws',
+    'else if (Cause.hasDies(selected.cause)) yield [name, name, index.parameter]',
+    '',
+  ),
+  edit(
     'locate a thrown check in input key order',
     'if (SchemaAST.isObjects(member) && isRecord(value))',
     'if (false)',

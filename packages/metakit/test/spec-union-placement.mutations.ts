@@ -6,11 +6,17 @@ const edit = (name: string, find: string, replace: string) => ({
 
 export default [
   edit(
-    'read only the first member when keys span members',
-    'complete === undefined ? structs : [struct]',
-    '[struct]',
+    'read only keys declared in admitted members',
+    'admitted.length > 0 ? admitted : placeUnder(shared, name)',
+    'admitted',
   ),
-  edit('discard keys outside the largest member', 'records.length > 1 &&', 'false &&'),
+  edit('discard keys outside the largest member', 'records.length > 0 &&', 'false &&'),
+  edit(
+    'require admission of every sibling to retain a key',
+    '[...partial, ...records, best.value]',
+    '[...records, best.value]',
+  ),
+  edit('carry keys through a change of variant', 'Option.isNone(tagOf(structs))', 'true'),
   edit('keep excess keys from the source', 'stored: visibleStorage(value, read)', 'stored: value'),
   edit('lose the source projection under a list', 'part(each, read[index])', 'each'),
   edit(

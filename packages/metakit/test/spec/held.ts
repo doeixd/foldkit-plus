@@ -69,11 +69,30 @@ const isOpen = (place: Place): boolean =>
 export const structsOf = (place: Place): ReadonlyArray<SchemaAST.Objects> =>
   membersOf(place).filter(SchemaAST.isObjects)
 
-export const fieldOf = (
-  struct: SchemaAST.Objects,
-  name: PropertyKey,
-): Option.Option<SchemaAST.AST> =>
+const fieldOf = (struct: SchemaAST.Objects, name: PropertyKey): Option.Option<SchemaAST.AST> =>
   Option.fromUndefinedOr(struct.propertySignatures.find(each => each.name === name)?.type)
+
+export const literalOf = (struct: SchemaAST.Objects, name: string): Option.Option<unknown> =>
+  Option.flatMap(fieldOf(struct, name), type =>
+    SchemaAST.isLiteral(type) ? Option.some(type.literal) : Option.none(),
+  )
+
+/** The field that tells `structs` apart: one each declares as a literal of its own, `_tag` where several would do. */
+export const tagOf = (structs: ReadonlyArray<SchemaAST.Objects>): Option.Option<string> => {
+  const names = (structs[0]?.propertySignatures ?? [])
+    .map(each => String(each.name))
+    .filter(name => {
+      const literals = structs.flatMap(each => Option.toArray(literalOf(each, name)))
+      return literals.length === structs.length && new Set(literals).size === structs.length
+    })
+  return Option.fromUndefinedOr(names.find(name => name === '_tag') ?? names[0])
+}
+
+/** Only an untagged union can supply a key from outside the member that admits the record. */
+const sharedFields = (members: Schemas): Schemas => {
+  const structs = members.filter(SchemaAST.isObjects)
+  return structs.length > 1 && Option.isNone(tagOf(structs)) ? structs : []
+}
 
 export const placeUnder = (place: Place, name: PropertyKey): Place =>
   [...structsOf(place), ...structsOf(insidesOf(place))].flatMap<Choice>(struct => {
@@ -340,6 +359,7 @@ const wholeOf = (declared: Schemas, value: unknown): Read => {
   const complete = structs.find(each => keys.every(name => placeUnder([each], name).length > 0))
   const struct = complete ?? structs[0]
   if (struct === undefined) return undescribed(value)
+  const shared = complete === undefined ? sharedFields(declared) : []
   const names = [
     ...struct.propertySignatures.map(({ name }) => name),
     ...keys.filter(name => Option.isNone(fieldOf(struct, name))),
@@ -347,7 +367,8 @@ const wholeOf = (declared: Schemas, value: unknown): Read => {
   // Result.all treats a record with a Symbol.iterator field as an iterable.
   const entries: Array<[PropertyKey, unknown]> = []
   for (const name of names) {
-    const under = placeUnder(complete === undefined ? structs : [struct], name)
+    const admitted = placeUnder(complete === undefined ? structs : [struct], name)
+    const under = admitted.length > 0 ? admitted : placeUnder(shared, name)
     if (under.length === 0) continue
     const part = readPart(under, Option.getOrNull(ownOf(value, name)))
     if (Result.isFailure(part)) return part
@@ -425,7 +446,9 @@ function* checksInOrder(
     }
     for (const index of member.indexSignatures) {
       for (const name of fields(value)) {
-        if (admits(index.parameter, name)) yield [name, value[name], index.type]
+        const selected = parse(index.parameter, name)
+        if (Exit.isSuccess(selected)) yield [name, value[name], index.type]
+        else if (Cause.hasDies(selected.cause)) yield [name, name, index.parameter]
       }
     }
     return
@@ -699,6 +722,8 @@ const holdValue = (place: Place, given: unknown, held: Before, form: Form): Plac
     let best: Stored = Option.none()
     let kept = -1
     const records: Array<Readonly<Record<PropertyKey, unknown>>> = []
+    const shared = sharedFields(members)
+    const partial: Array<Readonly<Record<PropertyKey, unknown>>> = []
     let refused = Option.none<PlacementFailure>()
     for (const ast of members) {
       const source: Source =
@@ -714,7 +739,10 @@ const holdValue = (place: Place, given: unknown, held: Before, form: Form): Plac
         continue
       }
       // Only a choice needs admission here. A sole member is checked after placement, never on the raw input.
-      if (inside.length + beside.length > 1 && !admits(ast, stored.success)) continue
+      if (inside.length + beside.length > 1 && !admits(ast, stored.success)) {
+        if (SchemaAST.isObjects(ast) && isRecord(stored.success)) partial.push(stored.success)
+        continue
+      }
       if (SchemaAST.isObjects(ast) && isRecord(stored.success)) records.push(stored.success)
       const count = isRecord(stored.success)
         ? fields(stored.success).filter(name => !source.omitted?.has(name)).length
@@ -724,10 +752,16 @@ const holdValue = (place: Place, given: unknown, held: Before, form: Form): Plac
         kept = count
       }
     }
-    // In an untagged union the supplied keys can span several admitted members.
-    if (records.length > 1 && Option.isSome(best) && isRecord(best.value) && isRecord(value)) {
+    // Admission decides the member, but a missing sibling does not erase a supplied key.
+    if (
+      records.length > 0 &&
+      shared.length > 0 &&
+      Option.isSome(best) &&
+      isRecord(best.value) &&
+      isRecord(value)
+    ) {
       const parts = new Map<PropertyKey, unknown>()
-      for (const record of [...records, best.value]) {
+      for (const record of [...partial, ...records, best.value]) {
         for (const key of fields(record)) parts.set(key, record[key])
       }
       if (!records.some(record => fields(record).length === parts.size)) {

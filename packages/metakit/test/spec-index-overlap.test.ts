@@ -84,6 +84,30 @@ it('reports the field whose check threw first even when the input reverses its k
   })
 })
 
+it('locates a throwing index parameter without running it through a boolean guard', () => {
+  const fault = new Error('cannot select key')
+  const key = Schema.String.check(
+    Schema.makeFilter(name => {
+      if (name === 'bad') throw fault
+      return name !== 'ignored'
+    }),
+  )
+  const input = Schema.Struct({ bag: Schema.Record(key, Schema.Int) })
+  const check = Transition.contract({ state: record, input }).implement({ apply: () => [] })
+  const given = { bag: { ignored: 1, good: 2, bad: 3 } }
+  expect(specStep(check, { n: 1 }, given, {})).toMatchObject({
+    failure: {
+      _tag: 'Unreadable',
+      stage: 'Input',
+      at: [
+        { _tag: 'Field', name: 'bag' },
+        { _tag: 'Key', key: 'bad' },
+      ],
+      thrown: fault,
+    },
+  })
+})
+
 const write = Transition.contract({ state: record, input: record }).implement({
   apply: ({ state }) => [Transition.set(state.n, null)],
 })

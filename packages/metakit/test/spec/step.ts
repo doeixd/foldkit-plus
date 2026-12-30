@@ -19,18 +19,19 @@ import type { Node, TransitionDef } from '@doeixd/metakit'
 import { Cause, Equal, Exit, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
 import { evaluate, evaluateWrite, NotSpecified, Refused, type Evaluated } from './evaluate.js'
 import {
-  fieldOf,
   fields,
   holdWritten,
   isRecord,
   copyOf,
   isSameStored,
+  literalOf,
   outOfForm,
   ownOf,
   parse,
   placeUnder,
   segmentIn,
   structsOf,
+  tagOf,
   thrownAt,
   type Place,
   type Segment,
@@ -155,22 +156,6 @@ interface Write {
 
 const ambiguous = (target: Target) =>
   Refused.unstated(`${JSON.stringify(target)} needs an explicit None or Some instead of null`)
-
-const literalOf = (struct: SchemaAST.Objects, name: string): Option.Option<unknown> =>
-  Option.flatMap(fieldOf(struct, name), type =>
-    SchemaAST.isLiteral(type) ? Option.some(type.literal) : Option.none(),
-  )
-
-/** The field that tells `structs` apart: one each declares as a literal of its own, `_tag` where several would do. */
-const tagOf = (structs: ReadonlyArray<SchemaAST.Objects>): Option.Option<string> => {
-  const names = (structs[0]?.propertySignatures ?? [])
-    .map(each => String(each.name))
-    .filter(name => {
-      const literals = structs.flatMap(each => Option.toArray(literalOf(each, name)))
-      return literals.length === structs.length && new Set(literals).size === structs.length
-    })
-  return Option.fromUndefinedOr(names.find(name => name === '_tag') ?? names[0])
-}
 
 /**
  * Whether the variant the state holds before the step takes a write to
