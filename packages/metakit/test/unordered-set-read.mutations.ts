@@ -1,7 +1,10 @@
 const edit = (name: string, file: string, find: string, replace: string) => ({
   name,
   edits: [{ file: `../src/${file}.ts`, find, replace }],
-  tests: ['packages/metakit/test/unordered-set-read.test.ts'],
+  tests: [
+    'packages/metakit/test/unordered-set-read.test.ts',
+    'packages/metakit/test/set-no-order.test.ts',
+  ],
 })
 
 export default [
