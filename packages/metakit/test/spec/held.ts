@@ -179,17 +179,29 @@ const normalize = (value: unknown): Read => {
   if (Array.isArray(value))
     return Result.map(Result.all(value.map(normalize)), parts => unlessSame(value, parts))
   if (!isRecord(value)) return Result.succeed(value)
+  return Result.map(
+    readFields(fields(value), key => normalize(value[key])),
+    built => unlessSame(value, built),
+  )
+}
+
+// Build entries explicitly because Result.all treats a record with Symbol.iterator as an iterable.
+const readFields = (
+  names: ReadonlyArray<PropertyKey>,
+  at: (key: PropertyKey) => Read | undefined,
+): Result.Result<object, Result.Result.Failure<Read>> => {
   const entries: Array<[PropertyKey, unknown]> = []
   const seen = new Set<PropertyKey>()
-  for (const key of fields(value)) {
+  for (const key of names) {
+    const part = at(key)
+    if (part === undefined) continue
+    if (Result.isFailure(part)) return Result.fail(part.failure)
     const name = formedKey(key)
     if (seen.has(name)) return Result.fail('colliding keys')
     seen.add(name)
-    const part = normalize(value[key])
-    if (Result.isFailure(part)) return part
     entries.push([name, part.success])
   }
-  return Result.succeed(unlessSame(value, Object.fromEntries(entries)))
+  return Result.succeed(Object.fromEntries(entries))
 }
 
 /** The mark the document says a keyed list carries. */
@@ -379,17 +391,11 @@ const wholeOf = (declared: Schemas, value: unknown): Read => {
     ...struct.propertySignatures.map(({ name }) => name),
     ...keys.filter(name => Option.isNone(fieldOf(struct, name))),
   ]
-  // Result.all treats a record with a Symbol.iterator field as an iterable.
-  const entries: Array<[PropertyKey, unknown]> = []
-  for (const name of names) {
+  return readFields(names, name => {
     const admitted = placeUnder(complete === undefined ? structs : [struct], name)
     const under = admitted.length > 0 ? admitted : placeUnder(shared, name)
-    if (under.length === 0) continue
-    const part = readPart(under, Option.getOrNull(ownOf(value, name)))
-    if (Result.isFailure(part)) return part
-    entries.push([formedKey(name), part.success])
-  }
-  return Result.succeed(Object.fromEntries(entries))
+    return under.length === 0 ? undefined : readPart(under, Option.getOrNull(ownOf(value, name)))
+  })
 }
 
 /** `built`, or `from` itself where it was built from `from` and no part differs by identity. */
@@ -534,19 +540,17 @@ export const listAt = (
 ): Read => {
   const [name, ...rest] = segments
   const here = described > 0 ? place : Option.none()
-  if (name === undefined && held instanceof Set) return readAt(here, held, [])
-  return Result.flatMap(opened(here, held), value =>
-    name === undefined
-      ? Array.isArray(value)
-        ? Result.succeed(value)
-        : normalize(value === 0 ? 0 : value)
-      : listAt(
-          Option.map(here, each => placeUnder(each, name)),
-          Option.getOrNull(ownOf(value, name)),
-          rest,
-          described - 1,
-        ),
-  )
+  return Result.flatMap(opened(here, held), value => {
+    if (name !== undefined)
+      return listAt(
+        Option.map(here, each => placeUnder(each, name)),
+        Option.getOrNull(ownOf(value, name)),
+        rest,
+        described - 1,
+      )
+    if (value instanceof Set) return readAt(here, held, [])
+    return Array.isArray(value) ? Result.succeed(value) : normalize(value === 0 ? 0 : value)
+  })
 }
 
 /** One stored row of the list at `segments` of `place`, read. */
@@ -736,6 +740,9 @@ const holdValue = (place: Place, given: unknown, held: Before, form: Form): Plac
   const bareMembers = besideOptions(place)
   const beside = bareMembers.filter(ast => !SchemaAST.isNull(ast) && !SchemaAST.isUndefined(ast))
   const origin = isObject(value) ? readFrom.get(value) : undefined
+  // Repair the projected storage itself. The logical read has already opened Some(null).
+  const original = origin !== undefined && 'stored' in origin ? origin.stored : undefined
+  const carried = original === undefined ? undefined : Result.getOrUndefined(normalize(original))
   /** Prefer a member that keeps more of the keys. A refusal in a different member cannot veto it. */
   const heldBy = (members: Schemas, before: Before): Placement<Stored> => {
     let best: Stored = Option.none()
@@ -746,11 +753,8 @@ const holdValue = (place: Place, given: unknown, held: Before, form: Form): Plac
     let refused = Option.none<PlacementFailure>()
     for (const ast of members) {
       const source: Source =
-        origin !== undefined &&
-        'stored' in origin &&
-        admits(ast, origin.stored) &&
-        Result.getOrUndefined(normalize(origin.stored)) === origin.stored
-          ? { value: origin.stored, form: 'stored' }
+        original !== undefined && carried !== undefined && admits(ast, original)
+          ? { value: carried, form: 'stored' }
           : { value, form, ...(origin !== undefined && 'omitted' in origin ? origin : {}) }
       const stored = declaredOnly(ast, source, before)
       if (Result.isFailure(stored)) {
@@ -784,11 +788,12 @@ const holdValue = (place: Place, given: unknown, held: Before, form: Form): Plac
         for (const key of fields(record)) parts.set(key, record[key])
       }
       if (!records.some(record => fields(record).length === parts.size)) {
-        const original = origin !== undefined && 'stored' in origin ? origin.stored : value
         const entries = fields(value)
           .filter(key => parts.has(key))
           .map(key => [key, parts.get(key)])
-        return Result.succeed(Option.some(unlessSame(original, Object.fromEntries(entries))))
+        return Result.succeed(
+          Option.some(unlessSame(original ?? value, Object.fromEntries(entries))),
+        )
       }
     }
     return Option.isSome(refused) && Option.isNone(best)

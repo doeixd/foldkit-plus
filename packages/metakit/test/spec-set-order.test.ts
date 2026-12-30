@@ -118,6 +118,23 @@ it('opens schema-free Options before comparing and counting members', () => {
   expect(Result.getOrThrow(converted(held))).toStrictEqual([null, 1, 2])
   expect(Result.getOrThrow(listAt(Option.none(), held, []))).toStrictEqual([null, 1, 2])
 })
+it('counts positions after opening the Option around a set', () => {
+  const schema = Schema.Struct({ xs: Schema.Option(Sets.of(Schema.Int)) })
+  const { xs } = Path.forSchema(schema)
+  const env = { xs: Option.some(new Set([2, 1])) }
+  const count = Node.Call({ op: coreOps['arr.count'], args: [xs.node] })
+  const first = Node.Call({ op: coreOps['arr.at'], args: [xs.node, Node.Lit({ value: 0 })] })
+  for (const [node, expected] of [
+    [count, 2],
+    [first, 1],
+  ] as const) {
+    expect(evaluate(node, schema, env)).toEqual(Result.succeed(expected))
+    expect(Expr.evalResult(Expr.fromNode<typeof schema.Type, unknown>(node), env)).toEqual(
+      Result.succeed(expected),
+    )
+  }
+})
+
 it('orders a declared set after reading its members', () => {
   const schema = Schema.Struct({
     xs: Sets.of(Schema.Struct({ index: Schema.Int, n: Schema.optionalKey(Schema.Int) })),

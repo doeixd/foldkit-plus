@@ -6,6 +6,12 @@ const edit = (name: string, find: string, replace: string, file = './spec/setOrd
 
 export default [
   edit(
+    'test for a set before opening its Option',
+    'if (value instanceof Set) return readAt(here, held, [])',
+    'if (held instanceof Set) return readAt(here, held, [])',
+    './spec/held.ts',
+  ),
+  edit(
     'drop declared symbol keys from set order',
     'Object.getOwnPropertySymbols(value).map(name => keyOf(Reflect.get(value, name)))',
     '[]',
@@ -36,7 +42,7 @@ export default [
   ),
   edit(
     'read positions before set conversion',
-    'if (name === undefined && held instanceof Set) return readAt(here, held, [])',
+    'if (value instanceof Set) return readAt(here, held, [])',
     '',
     './spec/held.ts',
   ),

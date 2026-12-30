@@ -1,6 +1,6 @@
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Path, Transition } from '../src/index.js'
+import { Expr, Path, Transition } from '../src/index.js'
 import { evaluate, Refused } from './spec/evaluate.js'
 import { specStep } from './spec/step.js'
 
@@ -21,6 +21,16 @@ it.each([
   ['a record inside a nested Some', { row: Option.some(collision) }],
 ] as const)('the specification refuses colliding keys in %s', (_, value) => {
   expect(read(value)).toEqual(Result.fail(refused))
+})
+
+it('refuses a collision in a declared dictionary even inside a row', () => {
+  const schema = Schema.Struct({ rows: Schema.Array(Schema.Record(Schema.String, Schema.Int)) })
+  const { rows } = Path.forSchema(schema)
+  const env = { rows: [collision] }
+  expect(evaluate(rows.node, schema, env)).toEqual(Result.fail(refused))
+  expect(Expr.evalResult(rows, env)).toMatchObject({
+    failure: { reason: 'unsupported', at: 'path' },
+  })
 })
 
 it('repairs lone halves in keys and values without disturbing pairs or special keys', () => {

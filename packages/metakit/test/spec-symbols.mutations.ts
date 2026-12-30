@@ -43,8 +43,8 @@ export default [
   ),
   edit(
     'retain the raw text under a symbol',
-    'const part = normalize(value[key])',
-    'const part = typeof key === "symbol" ? Result.succeed(value[key]) : normalize(value[key])',
+    'key => normalize(value[key])',
+    'key => typeof key === "symbol" ? Result.succeed(value[key]) : normalize(value[key])',
   ),
   edit(
     'reuse a record whose symbol field changed',
