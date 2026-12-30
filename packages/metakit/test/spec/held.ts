@@ -62,7 +62,8 @@ export const fieldOf = (struct: SchemaAST.Objects, name: string): Option.Option<
 export const placeUnder = (place: Place, name: string): Place =>
   [...structsOf(place), ...structsOf(insidesOf(place))].flatMap(struct =>
     Option.match(fieldOf(struct, name), {
-      onNone: () => struct.indexSignatures.map(each => each.type),
+      onNone: () =>
+        struct.indexSignatures.filter(each => admits(each.parameter, name)).map(each => each.type),
       onSome: type => [type],
     }),
   )
@@ -201,20 +202,20 @@ export const readWhole = (place: Place, held: unknown): Read =>
     // After opening a Some, its payload might fit a different, unwrapped member too.
     const declared = besideOptions(Option.isOption(held) ? insidesOf(place) : place)
     return Result.map(wholeOf(declared, value), read => {
-      if (isObject(read) && isObject(value)) readFrom.set(read, value)
+      if (isObject(read) && isObject(value)) readFrom.set(read, { stored: value })
       return read
     })
   })
 
+/** A plain record beside an Option can look exactly like the Option on a page. */
+const ambiguous = (place: Place, held: unknown): boolean =>
+  isObject(held) &&
+  insidesOf(place).length > 0 &&
+  besideOptions(place).some(ast => looksHeld([ast]))
+
 /** A part of a whole: an `Option` is held as one where the Schema says nothing, and refused where it declares something else. */
 const readPart = (place: Place, held: unknown): Read => {
-  // Beside an `Option`, a record of the same shape could be either, so the place is refused by name.
-  if (
-    isObject(held) &&
-    insidesOf(place).length > 0 &&
-    besideOptions(place).some(ast => looksHeld([ast]))
-  )
-    return Result.fail('no such value')
+  if (ambiguous(place, held)) return Result.fail('no such value')
   if (isOpen(place) && insidesOf(place).length === 0 && Option.isOption(held)) return asHeld(held)
   return readWhole(place, held)
 }
@@ -235,8 +236,16 @@ export const isList = (value: unknown): value is ReadonlyArray<unknown> => Array
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
 
-/** The stored value each whole read was made from, which a write that only passes it on stores again. */
-const readFrom = new WeakMap<object, object>()
+/** A logical record can come from storage, or a constructor that opened omitted keys to null. */
+type Origin = { readonly stored: object } | { readonly omitted: ReadonlySet<unknown> }
+const readFrom = new WeakMap<object, Origin>()
+
+export const constructed = (value: unknown, fields: unknown): unknown => {
+  if (!isRecord(value) || !Array.isArray(fields)) return value
+  const omitted = fields.at(-1)
+  if (Array.isArray(omitted)) readFrom.set(value, { omitted: new Set<unknown>(omitted) })
+  return value
+}
 
 const wholeOf = (declared: Place, value: unknown): Read => {
   if (value === null) return Result.succeed(null)
@@ -408,6 +417,7 @@ export const rowOf = (
       return at === undefined ? [] : [at]
     })
   if (elements.length === 0) return converted(row)
+  if (ambiguous(elements, row)) return Result.fail('no such value')
   return shallow ? opened(Option.some(elements), row) : readWhole(elements, row)
 }
 
@@ -415,13 +425,16 @@ export const rowOf = (
 
 /** What a write leaves at a place: a value, or the key left out (`Option.none()`). */
 export type Stored = Option.Option<unknown>
+type Before = Stored | 'fresh'
+type Placement<A> = Result.Result<A, 'no absence'>
 
 /**
  * What a write of `null` stores: the form the place holds, where its Schema
  * admits that form, else the first it admits of a none, a `null`, the key left
  * out and a held `undefined`. Fails where the place holds no absence.
  */
-const holdNull = (place: Place, held: Stored): Result.Result<Stored, 'no absence'> => {
+const holdNull = (place: Place, held: Before): Placement<Stored> => {
+  const members = membersOf(place)
   const isNone = (value: unknown) => Option.isOption(value) && Option.isNone(value)
   const forms: ReadonlyArray<{
     readonly stored: Stored
@@ -431,22 +444,22 @@ const holdNull = (place: Place, held: Stored): Result.Result<Stored, 'no absence
     {
       stored: Option.some(Option.none()),
       admitted: insidesOf(place).length > 0,
-      isHeld: Option.exists(held, isNone),
+      isHeld: held !== 'fresh' && Option.exists(held, isNone),
     },
     {
       stored: Option.some(null),
-      admitted: place.some(ast => admits(ast, null)),
-      isHeld: Option.exists(held, value => value === null),
+      admitted: members.some(SchemaAST.isNull) || place.some(ast => admits(ast, null)),
+      isHeld: held !== 'fresh' && Option.exists(held, value => value === null),
     },
     {
       stored: Option.none(),
       admitted: place.some(SchemaAST.isOptional),
-      isHeld: Option.isNone(held),
+      isHeld: held !== 'fresh' && Option.isNone(held),
     },
     {
       stored: Option.some(undefined),
-      admitted: place.some(ast => admits(ast, undefined)),
-      isHeld: Option.exists(held, value => value === undefined),
+      admitted: members.some(SchemaAST.isUndefined) || place.some(ast => admits(ast, undefined)),
+      isHeld: held !== 'fresh' && Option.exists(held, value => value === undefined),
     },
   ]
   const admitted = forms.filter(form => form.admitted)
@@ -454,73 +467,126 @@ const holdNull = (place: Place, held: Stored): Result.Result<Stored, 'no absence
   return chosen === undefined ? Result.fail('no absence') : Result.succeed(chosen.stored)
 }
 
-/** `value` with only the fields `ast` declares, at every depth: an undeclared key is never stored. */
-const declaredOnly = (ast: SchemaAST.AST, value: unknown): unknown => {
-  if (SchemaAST.isArrays(ast) && Array.isArray(value))
-    return unlessSame(
-      value,
-      value.map((each: unknown, at) => {
-        const element = elementAt(ast, at, value.length)
-        return element === undefined ? each : holdValue([element], each, Option.none())
-      }),
-    )
-  if (!SchemaAST.isObjects(ast) || !isRecord(value)) return value
-  const entries = Object.entries(value).flatMap(([name, each]) => {
-    const type = Option.orElse(fieldOf(ast, name), () =>
-      Option.fromUndefinedOr(ast.indexSignatures[0]?.type),
-    )
-    return Option.toArray(
-      Option.map(type, found => [name, holdValue([found], each, Option.none())] as const),
-    )
-  })
-  return unlessSame(value, Object.fromEntries(entries))
+const previous = (before: Before, key: string): Before =>
+  before !== 'fresh' && Option.isSome(before) && isRecord(before.value)
+    ? ownOf(before.value, key)
+    : 'fresh'
+
+type Form = 'stored' | 'given'
+interface Source {
+  readonly value: unknown
+  readonly form: Form
+  readonly omitted?: ReadonlySet<unknown>
 }
 
-/** Project the stored parts where possible so repairing a number preserves an absent sibling. */
-const passedOn = (ast: SchemaAST.AST, value: unknown): unknown => {
-  const from = isObject(value) ? readFrom.get(value) : undefined
-  const source =
-    from !== undefined && admits(ast, from) && Result.getOrUndefined(normalize(from)) === from
-      ? from
-      : value
-  return declaredOnly(ast, source)
+/** Only a fixed tuple prefix has a predecessor by index. */
+const declaredOnly = (
+  ast: SchemaAST.AST,
+  { value, form, omitted }: Source,
+  before: Before,
+): Placement<unknown> => {
+  if (SchemaAST.isArrays(ast) && Array.isArray(value)) {
+    const items: Array<unknown> = []
+    for (const [at, each] of value.entries()) {
+      const element = elementAt(ast, at, value.length)
+      if (element === undefined) {
+        items.push(each)
+        continue
+      }
+      const old =
+        at < ast.elements.length &&
+        before !== 'fresh' &&
+        Option.isSome(before) &&
+        Array.isArray(before.value) &&
+        Object.hasOwn(before.value, at)
+          ? Option.some(before.value[at])
+          : 'fresh'
+      const item = holdWritten([element], each, old, form)
+      if (Result.isFailure(item)) return Result.fail(item.failure)
+      if (Option.isNone(item.success)) return Result.fail('no absence')
+      items.push(item.success.value)
+    }
+    return Result.succeed(unlessSame(value, items))
+  }
+  if (!SchemaAST.isObjects(ast) || !isRecord(value)) return Result.succeed(value)
+  const entries: Array<[string, unknown]> = []
+  for (const [name, each] of Object.entries(value)) {
+    const under = placeUnder([ast], name)
+    if (under.length === 0) continue
+    if (
+      form === 'given' &&
+      (each === undefined || omitted?.has(name)) &&
+      under.some(SchemaAST.isOptional)
+    )
+      continue
+    const field = holdWritten(under, each, previous(before, name), form)
+    if (Result.isFailure(field)) return Result.fail(field.failure)
+    if (Option.isSome(field.success)) entries.push([name, field.success.value])
+  }
+  return Result.succeed(unlessSame(value, Object.fromEntries(entries)))
 }
 
-/** The value, held by the first of `place`'s members that admits it so. */
-const heldBy = (place: Place, value: unknown): Option.Option<unknown> =>
-  Option.fromUndefinedOr(
-    place
-      .map(ast => ({ ast, stored: passedOn(ast, value) }))
-      .find(({ ast, stored }) => admits(ast, stored)),
-  ).pipe(Option.map(({ stored }) => stored))
-
-/**
- * What a write of a value stores: inside an `Option` where only that admits
- * it, as it is where only another member does, and where both do in the form
- * the place holds. A value no member admits is stored for the check of the
- * whole state to refuse.
- */
-const holdValue = (place: Place, given: unknown, held: Stored): unknown => {
-  if (given === null || given === undefined) return given
+/** Where both the wrapped and bare form fit, keep the form of the place. */
+const holdValue = (place: Place, given: unknown, held: Before, form: Form): Placement<unknown> => {
+  if (given === undefined || given === null) return Result.succeed(given)
   const value = given === 0 && !isOpen(place) ? 0 : given
   const inside = insidesOf(place)
-  // A part of a value already held in its place's form.
+  const before =
+    held !== 'fresh' && Option.isSome(held) && Option.isOption(held.value) ? held.value : 'fresh'
   if (inside.length > 0 && Option.isOption(value)) {
-    if (Option.isNone(value)) return value
-    const part = holdValue(inside, value.value, Option.none())
-    return Object.is(part, value.value) ? value : Option.some(part)
+    // A stored Some(null) is not a request to choose a new absence.
+    if (Option.isNone(value) || value.value === null) return Result.succeed(value)
+    return Result.map(holdValue(inside, value.value, before, form), part =>
+      Object.is(part, value.value) ? value : Option.some(part),
+    )
   }
-  const beside = besideOptions(place)
-  const some = heldBy(inside, value)
-  const bare = heldBy(beside, value)
+  const bareMembers = besideOptions(place)
+  const beside = bareMembers.filter(ast => !SchemaAST.isNull(ast) && !SchemaAST.isUndefined(ast))
+  const origin = isObject(value) ? readFrom.get(value) : undefined
+  /** Prefer a member that keeps more of the keys. A refusal in a different member cannot veto it. */
+  const heldBy = (members: Place, before: Before): Placement<Stored> => {
+    let best: Stored = Option.none()
+    let kept = -1
+    let refused = false
+    for (const ast of members) {
+      const source: Source =
+        origin !== undefined &&
+        'stored' in origin &&
+        admits(ast, origin.stored) &&
+        Result.getOrUndefined(normalize(origin.stored)) === origin.stored
+          ? { value: origin.stored, form: 'stored' }
+          : { value, form, ...(origin !== undefined && 'omitted' in origin ? origin : {}) }
+      const stored = declaredOnly(ast, source, before)
+      if (Result.isFailure(stored)) {
+        refused = true
+        continue
+      }
+      // Only a choice needs admission here. A sole member is checked after placement, never on the raw input.
+      if (inside.length + beside.length > 1 && !admits(ast, stored.success)) continue
+      const count = isRecord(stored.success)
+        ? Object.keys(stored.success).filter(name => !source.omitted?.has(name)).length
+        : 0
+      if (count > kept) {
+        best = Option.some(stored.success)
+        kept = count
+      }
+    }
+    return refused && Option.isNone(best) ? Result.fail('no absence') : Result.succeed(best)
+  }
+
+  const wrapped = heldBy(inside, before)
+  const plain = heldBy(beside, held)
+  const some = Result.getOrElse(wrapped, () => Option.none())
+  const bare = Result.getOrElse(plain, () => Option.none())
   if (Option.isSome(some) && Option.isSome(bare)) {
-    if (Option.isNone(held))
+    if (held === 'fresh' || Option.isNone(held))
       throw new DocumentSilent('a value two members admit, written where the place holds nothing')
-    return Option.isOption(held.value) ? Option.some(some.value) : bare.value
+    return Result.succeed(Option.isOption(held.value) ? some : bare.value)
   }
-  if (Option.isSome(some)) return Option.some(some.value)
-  if (Option.isSome(bare)) return bare.value
-  return beside.length === 0 ? Option.some(value) : value
+  if (Option.isSome(some)) return Result.succeed(some)
+  if (Option.isSome(bare)) return Result.succeed(bare.value)
+  if (Result.isFailure(wrapped) || Result.isFailure(plain)) return Result.fail('no absence')
+  return Result.succeed(bareMembers.length === 0 && inside.length > 0 ? Option.some(value) : value)
 }
 
 /** Whether two stored values are one: by identity, an `Option` by what it holds. */
@@ -548,8 +614,9 @@ export const copyOf = (value: unknown): unknown => {
 export const holdWritten = (
   place: Place,
   value: unknown,
-  held: Stored,
-): Result.Result<Stored, 'no absence'> =>
-  value === null
+  held: Before = 'fresh',
+  form: Form = 'given',
+): Placement<Stored> =>
+  value === null && form === 'given'
     ? holdNull(place, held)
-    : Result.succeed(Option.some(holdValue(place, value, held)))
+    : Result.map(holdValue(place, value, held, form), Option.some)

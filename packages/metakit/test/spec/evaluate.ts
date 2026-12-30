@@ -11,7 +11,16 @@
  */
 import type { Node } from '@doeixd/metakit'
 import { Match, Option, Predicate, Result, Schema } from 'effect'
-import { converted, formedText, isList, listAt, type Read, readAt, rowOf } from './held.js'
+import {
+  constructed,
+  converted,
+  formedText,
+  isList,
+  listAt,
+  type Read,
+  readAt,
+  rowOf,
+} from './held.js'
 
 /**
  * A refusal as the document names one: its reason, and the operator (or `if`
@@ -109,6 +118,7 @@ const call = (
   if (op.id === 'null.coalesce') return coalesce(operands)
   return Result.flatMap(Result.all(operands), args => {
     const answered = op.nulls === 'strict' ? strict(op, args) : answerOf(op.evaluate(args))
+    if (op.id === 'rec.make') return Result.map(answered, record => constructed(record, args[0]))
     const [list] = node.args
     const [held, index] = args
     if (op.id !== 'arr.at' || list === undefined || !isList(held) || typeof index !== 'number')

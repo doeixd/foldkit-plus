@@ -13,8 +13,8 @@ export default [
   ),
   edit(
     'a self-copy discards stored parts before repairing a number',
-    'return declaredOnly(ast, source)',
-    'return declaredOnly(ast, value)',
+    'const stored = declaredOnly(ast, source, before)',
+    'const stored = declaredOnly(ast, { value, form }, before)',
   ),
   edit(
     'a self-copy rebuilds an unchanged Some',

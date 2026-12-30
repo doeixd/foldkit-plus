@@ -167,14 +167,12 @@ const variantTakes = (place: Place, before: unknown, { target, value }: Write): 
   const tag = structs.length > 1 ? tagOf(structs) : Option.none()
   const held = Option.flatMap(tag, each => ownOf(before, each))
   if (rest.length === 0 && Option.contains(tag, name)) return Option.contains(held, value)
-  const lacksField = structs.some(
-    each => Option.isNone(fieldOf(each, name)) && each.indexSignatures.length === 0,
-  )
+  const lacksField = structs.some(each => placeUnder([each], name).length === 0)
   if (structs.length > 1 && lacksField) {
     const member = structs.find(each =>
       Option.exists(tag, field => Equal.equals(literalOf(each, field), held)),
     )
-    if (member === undefined || Option.isNone(fieldOf(member, name))) return false
+    if (member === undefined || placeUnder([member], name).length === 0) return false
   }
   return variantTakes(placeUnder(place, name), Option.getOrUndefined(ownOf(before, name)), {
     target: rest,
@@ -284,12 +282,27 @@ export const specStep = <State, Input, Emit, Supplied>(
     target,
     value: collect(ask(value.node)),
   }))
-  const emitted = transition.emits.flatMap(({ tag, fields, when }) => {
-    const fires = Option.match(when, { onNone: () => true, onSome: node => collect(ask(node)) })
-    if (fires !== true) return []
-    const values = fields.map(([name, node]) => [name, collect(ask(node))] as const)
-    return [{ _tag: tag, ...Object.fromEntries(values) }]
-  })
+  const emitted = transition.emits.flatMap(
+    ({ tag, fields, when, destination }): ReadonlyArray<unknown> => {
+      const fires = Option.match(when, { onNone: () => true, onSome: node => collect(ask(node)) })
+      if (fires !== true) return []
+      const count = refusals.length
+      const values = fields.map(([name, node]) => [name, collect(ask(node))] as const)
+      if (refusals.length !== count) return []
+      const record = { _tag: tag, ...Object.fromEntries(values) }
+      if (destination === undefined) return [record]
+      const { schema } = destination
+      const placed = holdWritten([schema.ast], record)
+      if (Result.isSuccess(placed) && Option.isSome(placed.success)) {
+        const stored = placed.success.value
+        if (Option.isNone(failsAt(schema, stored))) return [stored]
+        refusals.push(Refused.named('ill-typed', 'emit'))
+      } else {
+        refusals.push(Refused.unstated('a declared emit failed placement'))
+      }
+      return []
+    },
+  )
 
   // 4. The first refusal decides, and no write is applied.
   const [first] = refusals
