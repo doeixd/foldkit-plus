@@ -26,7 +26,15 @@ The nightly run at `dc412ed1c` found 44 disagreements in the step sweep and four
 
 **List edits.** A direct or conditional append to its own list preserves the untouched prefix in storage. The new row and a copy to a different destination read as terms. The independent step found that placing the append first in a conditional changed the old text. The shared edit check and specialization now accept either order when the other arm reads the same source.
 
-**Still to check.** A throwing index parameter during selection, a fresh non-null value admitted by both wrapped and bare declarations, and competing placement failures need further work. The tests for untagged unions cover compatible admitted members. They do not settle conflicting forms or keys unique to a rejected member.
+**2026-12-30, index parameters and untagged records.** At `9956a668d` the specification reports the key and original defect when an index parameter throws during input validation. This is distinct from selecting a field during placement. Of 112 focused tests all passed, and all eight targeted mutations were caught.
+
+**Open disagreement.** The [42-case probe](../../probes/union-supplied-2026-12-30.md) reproduced 22 disagreements with the proposed outcomes. At `f32a95681` the public path of `{ id: Int } | { x: Option(Int), y: Int }` reads `{ id: 1, x: Some(2) }` as `{ id: 1 }`. Writing `{ id: 1, x: 2 }` with `Path.set` also drops `x`, in either member order. The specification keeps it under §1 of [the semantics](../../../../../packages/metakit/docs/semantics.md), which says any untagged member may declare a key. [Decision 2](../../../metakit-equality-congruence-DESIGN.md) selects only admitting members. The member declaring `x` requires `y`. Resolve this across native and portable reads, writes and `covers` before closing G. The new tests exercise the specification alone on this case. They also check that a discriminating literal excludes other variants' keys.
+
+**Selection order at `5cd174698`.** Each index signature selects all its keys before checking any of their values. A later key that throws can therefore precede an earlier value that throws. The independent step uses Effect's record parser for numeric keys as well. All 107 focused tests passed and all four targeted mutations were caught.
+
+**Public index checks.** A filter that throws on the key `bad` of an input record can give `Unreadable` at the root for a scalar value or at the enclosing record for an object. Replacing the record can propagate the defect during field selection. The independent step locates the input failure at the key. Whole validation and selection have different callers, and the stage of a selection failure still needs a decision.
+
+**Still to check.** A throwing index parameter during selection, a fresh non-null value admitted by both wrapped and bare declarations, incompatible forms for a shared key and competing placement failures need decisions.
 
 **Open specification work.** A failed placement at emit still needs a documented reason and place. A completed record that fails its declared check refuses as `ill-typed` at `emit`. The sweep cannot establish agreement on cases it does not generate.
 
