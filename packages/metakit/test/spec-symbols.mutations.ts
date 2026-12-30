@@ -23,7 +23,7 @@ export default [
   ),
   edit(
     'lose symbols when copying the input',
-    'fields(value).map(key => [key, copyOf',
+    'Reflect.ownKeys(value).map(key => [key, copyOf',
     'Object.keys(value).map(key => [key, copyOf',
   ),
   edit(

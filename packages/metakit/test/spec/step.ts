@@ -11,9 +11,8 @@
  * two differ, one of them or the document is wrong; the reference is never
  * the reason to change this.
  *
- * It covers plain data. How a value is read once, and what a copy refuses to
- * rebuild (a getter, a proxy, a class instance), is another row of the seam
- * map. There is no cache and nothing is worked out ahead.
+ * It covers acyclic plain data and selected atomic values. Refusals for
+ * getters, proxies and class instances belong to the copy seam.
  */
 import type { Node, TransitionDef } from '@doeixd/metakit'
 import { Cause, Equal, Exit, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
@@ -22,7 +21,7 @@ import {
   fields,
   holdWritten,
   isRecord,
-  copyOf,
+  snapshot,
   isSameStored,
   literalOf,
   outOfForm,
@@ -264,21 +263,23 @@ export const specStep = <State, Input, Emit, Supplied>(
   const suppliedSchema = schemaOr(transition.suppliedSchema)
   const owners: ReadonlyArray<Owner> = [{ schema: bound, at: [] }, ...transition.carried]
 
-  // Each is read once, into a copy, so nothing read from the input is the value the state holds.
-  const [state, input, supplied] = [copyOf(given), copyOf(givenInput), copyOf(givenSupplied)]
+  const copyOf = snapshot()
 
   // 1. The input, the supplied values and the state are values of their Schemas.
-  for (const [stage, declaration, value] of [
-    ['Input', inputSchema, input],
-    ['Supplied', suppliedSchema, supplied],
+  for (const [stage, declaration, source] of [
+    ['Input', inputSchema, givenInput],
+    ['Supplied', suppliedSchema, givenSupplied],
   ] as const) {
-    const failure = failsAt(declaration, value)
+    const failure = failsAt(declaration, copyOf(source))
     if (Option.isNone(failure)) continue
     const { at, thrown } = failure.value
     if (Option.isSome(thrown))
       return refuse({ _tag: 'Unreadable', stage, at, thrown: thrown.value })
     return refuse({ _tag: stage })
   }
+  const input = copyOf(givenInput)
+  const supplied = copyOf(givenSupplied)
+  const state = copyOf(given)
   const start = firstFailure(owners, state)
   if (Option.isSome(start)) {
     const { at, thrown } = start.value

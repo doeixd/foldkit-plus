@@ -2,7 +2,7 @@ import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Transition } from '@doeixd/metakit'
 import { specStep } from './spec/step.js'
-import { copyOf, holdWritten, outOfForm, readWhole } from './spec/held.js'
+import { snapshot, holdWritten, outOfForm, readWhole } from './spec/held.js'
 
 const a = Symbol('slot')
 const b = Symbol('slot')
@@ -15,7 +15,7 @@ it('reads declared symbols by identity, including an absent field and a non-call
     [Symbol.iterator]: Schema.Int,
   })
   const input = { [a]: Option.some('\ud800'), [extra]: 4, [Symbol.iterator]: 9 }
-  const result = Result.getOrThrow(readWhole([place.ast], copyOf(input)))
+  const result = Result.getOrThrow(readWhole([place.ast], snapshot()(input)))
   expect(Object.getOwnPropertyDescriptor(result, Symbol.iterator)?.value).toBe(9)
   expect(Object.getOwnPropertyDescriptor(result, a)?.value).toBe('\ufffd')
   expect(Object.getOwnPropertyDescriptor(result, b)?.value).toBeNull()

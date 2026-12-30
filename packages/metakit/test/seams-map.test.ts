@@ -1246,6 +1246,7 @@ describe('the seam map', () => {
       'held.ts',
       'setOrder.ts',
       'step.ts',
+      'values.ts',
     ])
     const imported = [...specTexts].flatMap(([file, text]) =>
       kernelImports(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)).map(

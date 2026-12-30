@@ -9,6 +9,8 @@
  * operands is not specified again here: the descriptor a `Call` holds carries
  * it, and SQLite, Postgres and the solver hold it independently.
  */
+import { NotSpecified } from './values.js'
+export { NotSpecified } from './values.js'
 import { containsUnordered, lacksOrder } from './setOrder.js'
 import type { Node } from '@doeixd/metakit'
 import { Equal, Match, Option, Predicate, Result, Schema } from 'effect'
@@ -42,11 +44,6 @@ export const Refused = {
 
 /** A value or null, or a refusal. */
 export type Evaluated = Result.Result<unknown, Refused>
-
-/** A node the specification leaves to other checks: other folds, a custom operation, host code. */
-export class NotSpecified extends Error {
-  override readonly name = 'NotSpecified'
-}
 
 /** An operator's answer: it returns a refusal as an error value of its own class. */
 const answerOf = (answer: unknown): Evaluated =>

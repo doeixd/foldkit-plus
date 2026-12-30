@@ -43,7 +43,7 @@ export default [
     edits: [
       {
         file: './spec/held.ts',
-        find: 'Option.isOption(held) ? insidesOf(place) : place',
+        find: 'isOption(held) ? insidesOf(place) : place',
         replace: '[...place, ...insidesOf(place)]',
       },
     ],

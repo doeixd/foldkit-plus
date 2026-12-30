@@ -1,4 +1,5 @@
 /** Independent sort keys for ordered set members, from semantics.md §1. */
+import { isOption, isDecimal, isDuration, isTime, isZone } from './values.js'
 import { BigDecimal, DateTime, Duration, Option } from 'effect'
 
 type Key = number | bigint | BigDecimal.BigDecimal | Duration.Duration | Key[]
@@ -33,15 +34,15 @@ const keyOf = (value: unknown): Key[] => {
   if (typeof value === 'string') return [3, points(value)]
   if (Array.isArray(value)) return [4, value.map(keyOf)]
   if (value instanceof Date) return [6, value.getTime()]
-  if (Option.isOption(value)) return Option.isNone(value) ? [7] : [7, keyOf(value.value)]
+  if (isOption(value)) return Option.isNone(value) ? [7] : [7, keyOf(value.value)]
   if (typeof value === 'bigint') return [8, value]
-  if (DateTime.isDateTime(value))
+  if (isTime(value))
     return DateTime.isUtc(value)
       ? [9, value.epochMilliseconds]
       : [12, value.epochMilliseconds, keyOf(value.zone)]
-  if (Duration.isDuration(value)) return [10, value]
-  if (BigDecimal.isBigDecimal(value)) return [11, value]
-  if (DateTime.isTimeZone(value))
+  if (isDuration(value)) return [10, value]
+  if (isDecimal(value)) return [11, value]
+  if (isZone(value))
     return DateTime.isTimeZoneOffset(value) ? [13, 0, value.offset] : [13, 1, points(value.id)]
   if (
     typeof value === 'object' &&

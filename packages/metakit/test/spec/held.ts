@@ -7,7 +7,8 @@
  * alone and imports nothing of MetaKit: Effect's Schema answers every question
  * about a Schema.
  */
-import { Cause, Exit, Option, Result, Schema, SchemaAST } from 'effect'
+import { isAtomic, isDecimal, isOption, isTime, NotSpecified } from './values.js'
+import { BigDecimal, DateTime, Cause, Exit, Option, Result, Schema, SchemaAST } from 'effect'
 import { orderedMembers } from './setOrder.js'
 
 type Schemas = ReadonlyArray<SchemaAST.AST>
@@ -157,13 +158,13 @@ const elementAt = ({ elements, rest }: SchemaAST.Arrays, index: number, length: 
  */
 const opened = (place: Option.Option<Place>, held: unknown): Read => {
   if (held === undefined || held === null) return Result.succeed(null)
-  if (Option.isOption(held)) {
+  if (isOption(held)) {
     if (Option.exists(place, each => insidesOf(each).length === 0))
       return Result.fail('undeclared Option')
     if (Option.isNone(held)) return Result.succeed(null)
     if (Option.isNone(place)) return opened(place, held.value)
     const inside = insidesOf(place.value)
-    return Option.isOption(held.value) && insidesOf(inside).length === 0 && !isOpen(inside)
+    return isOption(held.value) && insidesOf(inside).length === 0 && !isOpen(inside)
       ? Result.fail('undeclared Option')
       : Result.succeed(held.value ?? null)
   }
@@ -180,7 +181,7 @@ const formedKey = (key: PropertyKey) => (typeof key === 'string' ? formedText(ke
 /** `value` with its text well formed. */
 const normalize = (value: unknown): Read => {
   if (typeof value === 'string') return Result.succeed(formedText(value))
-  if (Option.isOption(value)) {
+  if (isOption(value)) {
     if (Option.isNone(value)) return Result.succeed(value)
     const held = value.value
     return Result.map(normalize(held), part => (Object.is(part, held) ? value : Option.some(part)))
@@ -228,8 +229,8 @@ export const converted = (value: unknown): Read => {
   if (value === undefined || value === null) return Result.succeed(null)
   if (typeof value === 'string') return Result.succeed(formedText(value))
   if (typeof value === 'number') return Result.succeed(value === 0 ? 0 : value)
-  if (typeof value === 'boolean') return Result.succeed(value)
-  if (Option.isOption(value))
+  if (typeof value === 'boolean' || isAtomic(value)) return Result.succeed(value)
+  if (isOption(value))
     return Option.match(value, { onNone: () => Result.succeed(null), onSome: converted })
   if (value instanceof Set) return Result.map(Result.all([...value].map(converted)), orderedMembers)
   if (Array.isArray(value)) return Result.all(value.map(converted))
@@ -251,7 +252,7 @@ export const converted = (value: unknown): Read => {
  */
 const asHeld = (value: unknown): Read => {
   if (value === undefined || value === null) return Result.succeed(value)
-  if (Option.isOption(value))
+  if (isOption(value))
     return Option.match(value, {
       onNone: () => Result.succeed(value),
       onSome: each => Result.map(asHeld(each), Option.some),
@@ -278,7 +279,7 @@ const asHeld = (value: unknown): Read => {
 export const readWhole = (place: Place, held: unknown): Read =>
   Result.flatMap(opened(Option.some(place), held), value => {
     // After opening a Some, its payload might fit a different, unwrapped member too.
-    const declared = besideOptions(Option.isOption(held) ? insidesOf(place) : place)
+    const declared = besideOptions(isOption(held) ? insidesOf(place) : place)
     return Result.map(wholeOf(declared, value), read => {
       if (isObject(read) && isObject(value))
         readFrom.set(read, { stored: visibleStorage(value, read) })
@@ -298,7 +299,7 @@ const readPart = (place: Place, held: unknown): Read => {
   if (
     isOpen(place) &&
     insidesOf(place).length === 0 &&
-    (held === undefined || held instanceof Set || Option.isOption(held))
+    (held === undefined || held instanceof Set || isOption(held))
   )
     return asHeld(held)
   return readWhole(place, held)
@@ -313,7 +314,7 @@ const looksHeld = (place: Place): boolean =>
 
 /** Whether plain data holds an `Option` at any depth. */
 const holdsOption = (value: unknown): boolean =>
-  Option.isOption(value) ||
+  isOption(value) ||
   (isRecord(value) ? Object.values(value) : isList(value) ? value : []).some(holdsOption)
 
 export const isList = (value: unknown): value is ReadonlyArray<unknown> => Array.isArray(value)
@@ -344,7 +345,7 @@ const visibleStorage = (stored: object, read: object): object => {
     if (!isObject(logical)) return original
     const origin = readFrom.get(logical)
     if (origin === undefined || !('stored' in origin)) return original
-    if (!Option.isOption(original) || Option.isNone(original)) return origin.stored
+    if (!isOption(original) || Option.isNone(original)) return origin.stored
     return original.value === origin.stored ? original : Option.some(origin.stored)
   }
   if (isList(stored) && isList(read))
@@ -420,7 +421,11 @@ export const unlessSame = (from: object, built: object): object => {
 }
 
 export const isRecord = (value: unknown): value is Readonly<Record<PropertyKey, unknown>> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) && !Option.isOption(value)
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  !isOption(value) &&
+  !isAtomic(value)
 
 /**
  * Where `held`, which `ast` admits, is not in its declared form: an `Option`
@@ -432,7 +437,7 @@ export const outOfForm = (
   held: unknown,
 ): Option.Option<ReadonlyArray<Segment>> => {
   const members = membersOf([ast])
-  if (Option.isOption(held)) {
+  if (isOption(held)) {
     const isDeclared = members.some(
       each =>
         Option.isSome(insideOption(each)) || (!SchemaAST.isObjects(each) && admits(each, held)),
@@ -578,7 +583,12 @@ export const rowOf = (
       const at = elementAt(member, index, length)
       return at === undefined ? [] : [at]
     })
-  if (elements.length === 0) return converted(row)
+  if (elements.length === 0) {
+    if (!isOpen(list)) return converted(row)
+    // No Schema declares the row itself. Open its storage, then keep the open
+    // list's treatment of nested parts (§1). Array(Unknown) has a declared row.
+    return Result.flatMap(opened(Option.none(), row), value => readWhole(list, value))
+  }
   if (ambiguous(elements, row)) return Result.fail('no such value')
   return shallow ? opened(Option.some(elements), row) : readWhole(elements, row)
 }
@@ -595,10 +605,10 @@ type Admission = 'yes' | 'no' | 'throws'
 
 const acceptsAbsence = (ast: SchemaAST.AST, value: unknown): Admission => {
   const members = membersOf([ast])
-  const spelled = Option.isOption(value)
+  const spelled = isOption(value)
     ? insidesOf([ast]).length > 0
     : members.some(value === null ? SchemaAST.isNull : SchemaAST.isUndefined)
-  if (Option.isOption(value) && !spelled) return 'no'
+  if (isOption(value) && !spelled) return 'no'
   const parsed = parse(ast, value)
   if (Exit.isSuccess(parsed)) return 'yes'
   if (Cause.hasDies(parsed.cause)) return 'throws'
@@ -631,7 +641,7 @@ const holdNull = (place: Place, held: Before): Placement<Stored> => {
     )
   )
     return Result.fail('ambiguous absence')
-  const isNone = (value: unknown) => Option.isOption(value) && Option.isNone(value)
+  const isNone = (value: unknown) => isOption(value) && Option.isNone(value)
   const forms: ReadonlyArray<{
     readonly stored: Stored
     readonly admitted: Admission
@@ -738,8 +748,8 @@ const holdValue = (place: Place, given: unknown, held: Before, form: Form): Plac
   const value = given === 0 && !isOpen(place) ? 0 : given
   const inside = insidesOf(place)
   const before =
-    held !== 'fresh' && Option.isSome(held) && Option.isOption(held.value) ? held.value : 'fresh'
-  if (inside.length > 0 && Option.isOption(value)) {
+    held !== 'fresh' && Option.isSome(held) && isOption(held.value) ? held.value : 'fresh'
+  if (inside.length > 0 && isOption(value)) {
     // A stored Some(null) is not a request to choose a new absence.
     if (Option.isNone(value) || value.value === null) return Result.succeed(value)
     return Result.map(holdValue(inside, value.value, before, form), part =>
@@ -817,7 +827,7 @@ const holdValue = (place: Place, given: unknown, held: Before, form: Form): Plac
   if (Option.isSome(some) && Option.isSome(bare)) {
     if (held === 'fresh' || Option.isNone(held))
       throw new DocumentSilent('a value two members admit, written where the place holds nothing')
-    return Result.succeed(Option.isOption(held.value) ? some : bare.value)
+    return Result.succeed(isOption(held.value) ? some : bare.value)
   }
   if (Option.isSome(some)) return Result.succeed(some)
   if (Option.isSome(bare)) return Result.succeed(bare.value)
@@ -832,20 +842,85 @@ export const isSameStored = (held: Stored, stored: Stored): boolean =>
     onNone: () => Option.isNone(stored),
     onSome: before =>
       Option.exists(stored, after =>
-        Option.isOption(before) && Option.isOption(after)
+        isOption(before) && isOption(after)
           ? isSameStored(before, after)
           : Object.is(before, after),
       ),
   })
 
-/** Copy the stored form without reading any of its parts as terms. */
-export const copyOf = (value: unknown): unknown => {
-  if (Option.isOption(value)) return Option.map(value, copyOf)
-  if (Array.isArray(value)) return value.map(copyOf)
-  if (value instanceof Set) return new Set([...value].map(copyOf))
-  return isRecord(value)
-    ? Object.fromEntries(fields(value).map(key => [key, copyOf(value[key])]))
-    : value
+// A step shares copies between roots. A repeated reference to an unfinished
+// value is a cycle, outside the acyclic inputs this comparison covers.
+export const snapshot = () => {
+  const active = Symbol()
+  const copies = new WeakMap<object, unknown>()
+  const copyOf = (value: unknown): unknown => {
+    if (typeof value === 'function') throw new NotSpecified('function in step input')
+    if (!isObject(value)) return value
+    if (copies.has(value)) {
+      const prior = copies.get(value)
+      if (prior === active) throw new NotSpecified('cyclic step input')
+      return prior
+    }
+    copies.set(value, active)
+    const copy = rebuild(value)
+    copies.set(value, copy)
+    return copy
+  }
+  const rebuild = (value: object): unknown => {
+    if (isOption(value)) return Option.map(value, copyOf)
+    if (Array.isArray(value)) {
+      if (Reflect.ownKeys(value).length !== value.length + 1)
+        throw new NotSpecified('non-dense step array')
+      return Array.from({ length: value.length }, (_, index) => copyOf(ownData(value, index)))
+    }
+    // The supported built-ins carry only intrinsic state. In particular a custom
+    // iterator on a set must never run as part of the comparison.
+    if (value instanceof Date || value instanceof Set) {
+      if (
+        Reflect.ownKeys(value).length > 0 ||
+        (value instanceof Date && Object.getPrototypeOf(value) !== Date.prototype) ||
+        (value instanceof Set && Object.getPrototypeOf(value) !== Set.prototype)
+      )
+        throw new NotSpecified('extended date or set')
+    }
+    if (value instanceof Set) return new Set([...value].map(copyOf))
+    if (value instanceof Date) return new Date(Date.prototype.getTime.call(value))
+    if (value instanceof RegExp) {
+      if (
+        Object.getPrototypeOf(value) !== RegExp.prototype ||
+        Reflect.ownKeys(value).some(key => key !== 'lastIndex')
+      )
+        throw new NotSpecified('extended pattern')
+      return new RegExp(value.source, value.flags)
+    }
+    if (isDecimal(value)) {
+      const coefficient = ownData(value, 'value')
+      const scale = ownData(value, 'scale')
+      if (typeof coefficient !== 'bigint' || typeof scale !== 'number')
+        throw new NotSpecified('malformed decimal')
+      const amount = BigDecimal.make(coefficient, scale)
+      // Effect memoizes normalization. Populate that cache before freezing the copy.
+      BigDecimal.normalize(amount)
+      return Object.freeze(amount)
+    }
+    if (isTime(value) && DateTime.isUtc(value)) {
+      const millis = ownData(value, 'epochMilliseconds')
+      if (typeof millis !== 'number') throw new NotSpecified('malformed instant')
+      return DateTime.makeUnsafe(millis)
+    }
+    const proto = Object.getPrototypeOf(value)
+    if (proto !== Object.prototype && proto !== null)
+      throw new NotSpecified('unsupported step value')
+    return Object.fromEntries(Reflect.ownKeys(value).map(key => [key, copyOf(ownData(value, key))]))
+  }
+  return copyOf
+}
+
+const ownData = (value: object, key: PropertyKey): unknown => {
+  const entry = Object.getOwnPropertyDescriptor(value, key)
+  if (!entry?.enumerable || !('value' in entry))
+    throw new NotSpecified('step property without a stored value')
+  return entry.value
 }
 
 /** What writing `value` stores at `place`, which holds `held` now; fails for a null no absence of the place takes. */

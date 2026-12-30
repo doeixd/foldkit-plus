@@ -24,6 +24,56 @@ it('orders declared symbol fields after named fields', () => {
 
 const model = Schema.Struct({ values: Schema.Unknown })
 const { values } = Path.forSchema(model)
+it('orders and merges inner sets only where the Schema reads them as lists', () => {
+  const schema = Schema.Struct({
+    open: Schema.Unknown,
+    rows: Schema.Unknown,
+    declared: Sets.of(Sets.of(Schema.Int)),
+  })
+  const { open, rows, declared } = Path.forSchema(schema)
+  const members = [new Set([2]), new Set([3, 1]), new Set([1, 3])]
+  const nested = new Set(members)
+  const env = { open: nested, rows: [nested], declared: nested }
+  const first = (node: Node.Node) =>
+    Node.Call({ op: coreOps['arr.at'], args: [node, Node.Lit({ value: 0 })] })
+  const count = (node: Node.Node) => Node.Call({ op: coreOps['arr.count'], args: [node] })
+  const same = (node: Node.Node) => Node.Call({ op: coreOps['eq.is'], args: [node, node] })
+  for (const [node, expected] of [
+    [open.node, Result.succeed(members)],
+    [first(rows.node), Result.succeed(members)],
+    [declared.node, Result.succeed([[1, 3], [2]])],
+    [count(open.node), Result.succeed(3)],
+    [count(declared.node), Result.succeed(2)],
+    [first(open.node), { failure: { reason: 'unsupported', at: 'arr.at' } }],
+    [first(declared.node), Result.succeed([1, 3])],
+    [same(open.node), { failure: { reason: 'unsupported', at: 'eq.is' } }],
+    [same(declared.node), Result.succeed(true)],
+  ] as const) {
+    expect(evaluate(node, schema, env)).toMatchObject(expected)
+    expect(Expr.evalResult(Expr.fromNode<typeof schema.Type, unknown>(node), env)).toMatchObject(
+      expected,
+    )
+  }
+})
+
+it('opens an untyped row without opening its nested parts', () => {
+  const schema = Schema.Struct({ free: Schema.Unknown, typed: Schema.Array(Schema.Unknown) })
+  const { free, typed } = Path.forSchema(schema)
+  const member = { n: Option.some(3), set: new Set([2, 1]) }
+  const rows = [Option.some(Option.some(member))]
+  const env = { free: rows, typed: rows }
+  for (const [path, expected] of [
+    [free, Result.succeed(member)],
+    [typed, { failure: { reason: 'unsupported', at: 'path' } }],
+  ] as const) {
+    const node = Node.Call({ op: coreOps['arr.at'], args: [path.node, Node.Lit({ value: 0 })] })
+    expect(evaluate(node, schema, env)).toMatchObject(expected)
+    expect(Expr.evalResult(Expr.fromNode<typeof schema.Type, unknown>(node), env)).toMatchObject(
+      expected,
+    )
+  }
+})
+
 it('an unordered set can be copied and counted but has no first member', () => {
   const env = { values: new Set([/a/]) }
   expect(Result.getOrThrow(evaluate(values.node, model, env))).toStrictEqual([/a/])
