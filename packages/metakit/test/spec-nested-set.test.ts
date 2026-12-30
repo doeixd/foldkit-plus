@@ -1,13 +1,30 @@
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Path } from '@doeixd/metakit'
+import { Path, Transition } from '@doeixd/metakit'
 import { evaluate } from './spec/evaluate.js'
+import { specStep } from './spec/step.js'
 
 const state = Schema.Struct({
   row: Schema.Struct({ part: Schema.Unknown }),
   parts: Schema.Array(Schema.Unknown),
 })
 const { row, parts } = Path.forSchema(state)
+
+it('changing a sibling copies the stored set and its mutable members', () => {
+  const model = Schema.Struct({ row: Schema.Struct({ part: Schema.Unknown }), n: Schema.Int })
+  const change = Transition.contract({ state: model, input: Schema.Struct({}) }).implement({
+    apply: ({ state }) => [Transition.set(state.n, 2)],
+  })
+  const member = { id: 1 }
+  const part = new Set([member, { id: 2 }])
+  const after = Result.getOrThrow(specStep(change, { row: { part }, n: 1 }, {}, {})).state
+  if (!Schema.is(model)(after)) throw new Error('step returned a state outside its Schema')
+  expect(after.n).toBe(2)
+  expect(after.row.part).toBeInstanceOf(Set)
+  expect(after.row.part).not.toBe(part)
+  member.id = 3
+  expect(after.row.part).toStrictEqual(new Set([{ id: 1 }, { id: 2 }]))
+})
 
 it('an open field keeps a set and its Options while repairing their text', () => {
   const part = new Set([Option.some('\ud800'), Option.none()])

@@ -38,8 +38,8 @@ export default [
   ),
   edit(
     'drop null when the declaration spells it but its filter refuses it',
-    'members.some(SchemaAST.isNull) || place.some(ast => admits(ast, null))',
-    'place.some(ast => admits(ast, null))',
+    "return spelled ? 'yes' : 'no'",
+    "return 'no'",
   ),
   edit(
     'emit a logical record even when declared',

@@ -16,7 +16,7 @@
  * map. There is no cache and nothing is worked out ahead.
  */
 import type { Node, TransitionDef } from '@doeixd/metakit'
-import { Equal, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
+import { Cause, Equal, Exit, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
 import { evaluate, NotSpecified, Refused, type Evaluated } from './evaluate.js'
 import {
   fieldOf,
@@ -27,9 +27,11 @@ import {
   isSameStored,
   outOfForm,
   ownOf,
+  parse,
   placeUnder,
   segmentIn,
   structsOf,
+  thrownAt,
   type Place,
   type Segment,
   type Stored,
@@ -47,6 +49,12 @@ export type SpecWhy =
   | { readonly _tag: 'Input' }
   | { readonly _tag: 'Supplied' }
   | { readonly _tag: 'State'; readonly at: ReadonlyArray<Segment> }
+  | {
+      readonly _tag: 'Unreadable'
+      readonly stage: 'Input' | 'Supplied' | 'State' | 'Written'
+      readonly at: ReadonlyArray<Segment>
+      readonly thrown: unknown
+    }
   | { readonly _tag: 'Guard'; readonly answer: false | null }
   | { readonly _tag: 'GuardRefused'; readonly refusal: Refused }
   | { readonly _tag: 'Evaluation'; readonly refusal: Refused }
@@ -94,17 +102,21 @@ const failingPlace = (issue: SchemaIssue.Issue): ReadonlyArray<Segment> => {
   )
 }
 
-/** The place `value` fails `schema` at, where it does: by Effect's parse, else by the declared form of what it took. */
-const failsAt = (schema: Schema.Top, value: unknown): Option.Option<ReadonlyArray<Segment>> =>
-  Result.match(
-    Schema.decodeUnknownResult(Schema.make<Schema.Codec<unknown>>(SchemaAST.toType(schema.ast)), {
-      errors: 'all',
-    })(value),
-    {
-      onSuccess: () => outOfForm(schema.ast, value),
-      onFailure: ({ issue }) => Option.some(failingPlace(issue)),
-    },
-  )
+interface FailedCheck {
+  readonly at: ReadonlyArray<Segment>
+  readonly thrown: Option.Option<unknown>
+}
+
+const failsAt = (schema: Schema.Top, value: unknown): Option.Option<FailedCheck> => {
+  const checked = parse(schema.ast, value)
+  const rejected = (at: ReadonlyArray<Segment>) => ({ at, thrown: Option.none() })
+  if (Exit.isSuccess(checked)) return Option.map(outOfForm(schema.ast, value), rejected)
+  const defect = Cause.findDefect(checked.cause)
+  if (Result.isSuccess(defect))
+    return Option.some({ at: thrownAt(schema.ast, value), thrown: Option.some(defect.success) })
+  const error = Option.getOrThrow(Cause.findErrorOption(checked.cause))
+  return Option.some(rejected(failingPlace(error.issue)))
+}
 
 // --- The Schemas a step keeps ---
 
@@ -117,21 +129,22 @@ interface Owner {
 const firstFailure = (
   owners: ReadonlyArray<Owner>,
   state: unknown,
-): Option.Option<{ readonly owner: Owner; readonly at: ReadonlyArray<Segment> }> =>
-  Option.firstSomeOf(
-    owners.map(owner => {
-      const held = owner.at.reduce<Stored>(
-        (value, name) => Option.flatMap(value, each => ownOf(each, name)),
-        Option.some(state),
-      )
-      if (owner.at.length > 0 && !Option.exists(held, each => each !== null && each !== undefined))
-        return Option.none()
-      return Option.map(failsAt(owner.schema, Option.getOrUndefined(held)), at => ({
-        owner,
-        at: [...fieldsOf(owner.at), ...at],
-      }))
-    }),
-  )
+): Option.Option<FailedCheck & { readonly owner: Owner }> => {
+  for (const owner of owners) {
+    const held = owner.at.reduce<Stored>(
+      (value, name) => Option.flatMap(value, each => ownOf(each, name)),
+      Option.some(state),
+    )
+    if (owner.at.length > 0 && !Option.exists(held, each => each !== null && each !== undefined))
+      continue
+    const failure = failsAt(owner.schema, Option.getOrUndefined(held))
+    if (Option.isSome(failure)) {
+      const { at, thrown } = failure.value
+      return Option.some({ owner, thrown, at: [...fieldsOf(owner.at), ...at] })
+    }
+  }
+  return Option.none()
+}
 
 // --- Writes ---
 
@@ -257,10 +270,24 @@ export const specStep = <State, Input, Emit, Supplied>(
   const [state, input, supplied] = [copyOf(given), copyOf(givenInput), copyOf(givenSupplied)]
 
   // 1. The input, the supplied values and the state are values of their Schemas.
-  if (Option.isSome(failsAt(inputSchema, input))) return refuse({ _tag: 'Input' })
-  if (Option.isSome(failsAt(suppliedSchema, supplied))) return refuse({ _tag: 'Supplied' })
+  for (const [stage, declaration, value] of [
+    ['Input', inputSchema, input],
+    ['Supplied', suppliedSchema, supplied],
+  ] as const) {
+    const failure = failsAt(declaration, value)
+    if (Option.isNone(failure)) continue
+    const { at, thrown } = failure.value
+    if (Option.isSome(thrown))
+      return refuse({ _tag: 'Unreadable', stage, at, thrown: thrown.value })
+    return refuse({ _tag: stage })
+  }
   const start = firstFailure(owners, state)
-  if (Option.isSome(start)) return refuse({ _tag: 'State', at: start.value.at })
+  if (Option.isSome(start)) {
+    const { at, thrown } = start.value
+    if (Option.isSome(thrown))
+      return refuse({ _tag: 'Unreadable', stage: 'State', at, thrown: thrown.value })
+    return refuse({ _tag: 'State', at })
+  }
 
   // Every expression reads the state before the step.
   const schema = Schema.Struct({ state: bound, input: inputSchema, supplied: suppliedSchema })
@@ -327,7 +354,9 @@ export const specStep = <State, Input, Emit, Supplied>(
   // 6. What the writes left is a value of every Schema the step keeps.
   const failure = firstFailure(owners, after)
   if (Option.isSome(failure)) {
-    const { at, owner } = failure.value
+    const { at, owner, thrown } = failure.value
+    if (Option.isSome(thrown))
+      return refuse({ _tag: 'Unreadable', stage: 'Written', at, thrown: thrown.value })
     return refuse({ _tag: 'Invalid', at, origin: originOf(writes, at, owner) })
   }
   return Result.succeed({ state: after, emitted, isUnchanged: false })
