@@ -31,7 +31,6 @@ import {
   segmentIn,
   structsOf,
   tagOf,
-  thrownAt,
   type Place,
   type Segment,
   type Stored,
@@ -115,8 +114,7 @@ const failsAt = (schema: Schema.Top, value: unknown): Option.Option<FailedCheck>
   const rejected = (at: ReadonlyArray<Segment>) => ({ at, thrown: Option.none() })
   if (Exit.isSuccess(checked)) return Option.map(outOfForm(schema.ast, value), rejected)
   const defect = Cause.findDefect(checked.cause)
-  if (Result.isSuccess(defect))
-    return Option.some({ at: thrownAt(schema.ast, value), thrown: Option.some(defect.success) })
+  if (Result.isSuccess(defect)) return Option.some({ at: [], thrown: Option.some(defect.success) })
   const error = Option.getOrThrow(Cause.findErrorOption(checked.cause))
   return Option.some(rejected(failingPlace(error.issue)))
 }

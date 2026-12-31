@@ -11,14 +11,16 @@ export default [
     'return all',
   ),
   edit(
-    'forget the key when the index parameter throws',
-    'if (Result.isFailure(selected)) yield [name]',
-    'if (Result.isFailure(selected)) continue',
+    'repeat a failing check to diagnose its defect',
+    'const checked = parse(schema.ast, value)',
+    'const checked = parse(schema.ast, value)\n  if (Exit.isFailure(checked)) parse(schema.ast, value)',
+    './spec/step.ts',
   ),
   edit(
-    'check each value before finishing key selection',
-    'else if (selected.success) keys.push(name)',
-    'else if (selected.success) yield [name, value[name], index.type]',
+    'replace the original defect with another error carrying the same message',
+    'thrown: Option.some(defect.success)',
+    'thrown: Option.some(defect.success instanceof Error ? new Error(defect.success.message) : defect.success)',
+    './spec/step.ts',
   ),
   edit(
     'treat a numeric property name as a bare string',
@@ -26,9 +28,10 @@ export default [
     'if (SchemaAST.isNumber(parameter)) return Result.succeed(false)\n  const selected = parse(keys, { [name]: true })',
   ),
   edit(
-    'locate a thrown check in input key order',
-    'if (SchemaAST.isObjects(member) && isRecord(value))',
-    'if (false)',
+    'forget the prefix of a carried check',
+    'at: [...fieldsOf(owner.at), ...at]',
+    'at',
+    './spec/step.ts',
   ),
   edit(
     'require a declared absence for an unmatched direct write',
@@ -66,9 +69,9 @@ export default [
     "if (Cause.hasDies(parsed.cause)) return 'no'",
   ),
   edit(
-    'report all filter defects at the root',
-    'at: thrownAt(schema.ast, value)',
-    'at: []',
+    'invent a field below the owning Schema for a thrown filter',
+    'at: [], thrown: Option.some(defect.success)',
+    "at: fieldsOf(['n']), thrown: Option.some(defect.success)",
     './spec/step.ts',
   ),
 ]

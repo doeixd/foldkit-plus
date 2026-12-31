@@ -17,11 +17,6 @@ type Choice = SchemaAST.AST | Schemas
 export type Place = ReadonlyArray<Choice>
 const together = (choice: Choice): Schemas => (SchemaAST.isAST(choice) ? [choice] : choice)
 
-/** A question `semantics.md` does not answer, met by a run: thrown, so the document is fixed and not guessed at. */
-export class DocumentSilent extends Error {
-  override readonly name = 'DocumentSilent'
-}
-
 /** Whether Effect's parser takes `value` as one of `ast`'s, on the type side. */
 export const admits = (ast: SchemaAST.AST, value: unknown): boolean =>
   Schema.is(Schema.make<Schema.Codec<unknown>>(SchemaAST.toType(ast)))(value)
@@ -497,49 +492,6 @@ const partsOf = (
       ? fields(held).map(name => [name, held[name], placeUnder([member], name)] as const)
       : []
 
-/** Effect parses named fields in declaration order before visiting index signatures. */
-function* checksInOrder(
-  member: SchemaAST.AST,
-  value: unknown,
-): Generator<readonly [PropertyKey] | readonly [PropertyKey, unknown, SchemaAST.AST]> {
-  if (SchemaAST.isObjects(member) && isRecord(value)) {
-    for (const { name, type } of member.propertySignatures) {
-      if (Object.hasOwn(value, name)) yield [name, value[name], type]
-    }
-    for (const index of member.indexSignatures) {
-      // Each signature selects all its keys before checking even the first value.
-      const keys: Array<PropertyKey> = []
-      for (const name of fields(value)) {
-        const selected = selectKey(index.parameter, name)
-        if (Result.isFailure(selected)) yield [name]
-        else if (selected.success) keys.push(name)
-      }
-      for (const name of keys) yield [name, value[name], index.type]
-    }
-    return
-  }
-  for (const [key, child, place] of partsOf(member, value)) {
-    for (const part of place.flatMap(together)) yield [key, child, part]
-  }
-}
-
-/** A defect carries no Schema pointer. Pure checks let us ask which child threw. */
-export const thrownAt = (ast: SchemaAST.AST, value: unknown): ReadonlyArray<Segment> => {
-  for (const member of membersOf([ast])) {
-    const checked = parse(member, value)
-    if (Exit.isSuccess(checked)) return []
-    if (!Cause.hasDies(checked.cause)) continue
-    for (const [key, child, part] of checksInOrder(member, value)) {
-      if (part === undefined) return [segmentIn(member, key)]
-      const result = parse(part, child)
-      if (Exit.isFailure(result) && Cause.hasDies(result.cause))
-        return [segmentIn(member, key), ...thrownAt(part, child)]
-    }
-    break
-  }
-  return []
-}
-
 /** What `name` holds in `held`: nothing where the key is left out, or where `held` has no keys. */
 export const ownOf = (held: unknown, name: PropertyKey): Option.Option<unknown> =>
   isRecord(held) && Object.hasOwn(held, name) ? Option.some(held[name]) : Option.none()
@@ -853,8 +805,7 @@ const holdValue = (place: Place, given: unknown, held: Before, form: Form): Plac
   const some = Result.getOrElse(wrapped, () => Option.none())
   const bare = Result.getOrElse(plain, () => Option.none())
   if (Option.isSome(some) && Option.isSome(bare)) {
-    if (held === 'fresh' || Option.isNone(held))
-      throw new DocumentSilent('a value two members admit, written where the place holds nothing')
+    if (held === 'fresh' || Option.isNone(held)) return Result.succeed(bare.value)
     return Result.succeed(isOption(held.value) ? some : bare.value)
   }
   if (Option.isSome(some)) return Result.succeed(some)

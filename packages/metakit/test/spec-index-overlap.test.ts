@@ -1,4 +1,4 @@
-import { Transition } from '@doeixd/metakit'
+import { Path, Transition } from '@doeixd/metakit'
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { holdWritten, placeUnder, readWhole } from './spec/held.js'
@@ -66,9 +66,10 @@ it('keeps the alternatives of separate union members distinct', () => {
   )
 })
 
+const filterFault = new Error('filter cannot decide')
 const checked = Schema.NullOr(Schema.Int).check(
   Schema.makeFilter(value => {
-    if (value === null) throw new Error('filter cannot decide')
+    if (value === null) throw filterFault
     return true
   }),
 )
@@ -85,23 +86,39 @@ it('ranks a throwing check behind omission and held undefined', () => {
 
 const record = Schema.Struct({ n: checked })
 
-it('reports the field whose check threw first even when the input reverses its keys', () => {
-  const throwing = (name: string) =>
+const defect = (
+  spec: ReturnType<typeof specStep>,
+  native: Result.Result<unknown, Transition.Refused>,
+  stage: string,
+  fault: Error,
+  at: ReadonlyArray<{ _tag: 'Field'; name: string }> = [],
+) => {
+  const why = { _tag: 'Unreadable', stage, at }
+  expect(native).toMatchObject({
+    failure: { why: { ...why, kind: `a value whose check threw (${fault})` } },
+  })
+  const failure = Result.getOrThrow(Result.flip(spec))
+  expect(failure).toMatchObject(why)
+  if (failure._tag !== 'Unreadable') throw new Error('expected an unreadable value')
+  expect(failure.thrown).toBe(fault)
+}
+
+it('keeps the first filter defect in Schema order without replaying the check', () => {
+  const calls: Error[] = []
+  const first = new Error('z')
+  const throwing = (fault: Error) =>
     Schema.Int.check(
       Schema.makeFilter(() => {
-        throw new Error(name)
+        calls.push(fault)
+        throw fault
       }),
     )
-  const input = Schema.Struct({ z: throwing('z'), a: throwing('a') })
+  const input = Schema.Struct({ z: throwing(first), a: throwing(new Error('a')) })
   const check = Transition.contract({ state: record, input }).implement({ apply: () => [] })
-  expect(specStep(check, { n: 1 }, { a: 1, z: 1 }, {})).toMatchObject({
-    failure: {
-      _tag: 'Unreadable',
-      stage: 'Input',
-      at: [{ _tag: 'Field', name: 'z' }],
-      thrown: new Error('z'),
-    },
-  })
+  const given = { a: 1, z: 1 }
+  const spec = specStep(check, { n: 1 }, given, {})
+  expect(calls).toEqual([first])
+  defect(spec, Transition.step(check, { n: 1 }, given), 'Input', first)
 })
 
 const keyFault = new Error('cannot select key')
@@ -122,41 +139,41 @@ it.each([
   {
     bag: Schema.Record(key, throwingValue),
     given: { ignored: 1, good: 2, bad: 3 },
-    at: 'bad',
+    label: 'later key before earlier value',
     fault: keyFault,
   },
   {
     bag: Schema.Record(key, throwingValue),
     given: { ignored: 1, good: 2 },
-    at: 'good',
+    label: 'selected value after ignored key',
     fault: valueFault,
   },
-  { bag: Schema.Record(Schema.Number, throwingValue), given: { 3: 1 }, at: '3', fault: valueFault },
+  {
+    bag: Schema.Record(Schema.Number, throwingValue),
+    given: { 3: 1 },
+    label: 'numeric index',
+    fault: valueFault,
+  },
   {
     bag: Schema.StructWithRest(Schema.Struct({}), [
       Schema.Record(Schema.String, throwingValue),
       Schema.Record(key, Schema.Int),
     ]),
     given: { good: 1, bad: 2 },
-    at: 'good',
+    label: 'earlier signature before later key',
     fault: valueFault,
   },
 ])(
-  'selects all keys before checking values within each signature ($at)',
-  ({ bag, given, at, fault }) => {
+  'selects all keys before checking values within each signature ($label)',
+  ({ bag, given, fault }) => {
     const input = Schema.Struct({ bag })
     const check = Transition.contract({ state: record, input }).implement({ apply: () => [] })
-    expect(specStep(check, { n: 1 }, { bag: given }, {})).toMatchObject({
-      failure: {
-        _tag: 'Unreadable',
-        stage: 'Input',
-        at: [
-          { _tag: 'Field', name: 'bag' },
-          { _tag: 'Key', key: at },
-        ],
-        thrown: fault,
-      },
-    })
+    defect(
+      specStep(check, { n: 1 }, { bag: given }, {}),
+      Transition.step(check, { n: 1 }, { bag: given }),
+      'Input',
+      fault,
+    )
   },
 )
 
@@ -170,18 +187,41 @@ it('uses the same numeric index for placement and whole checks', () => {
 const write = Transition.contract({ state: record, input: record }).implement({
   apply: ({ state }) => [Transition.set(state.n, null)],
 })
+const outer = Schema.Struct({ child: Schema.Struct({ n: Schema.NullOr(Schema.Int) }) })
+const lifted = Transition.lift(Path.from(outer).child, write)
+
+it('reports a supplied defect at its root before checking the state', () => {
+  const change = Transition.make({
+    state: record,
+    input: Schema.Struct({}),
+    supplied: record.fields,
+    apply: () => [],
+  })
+  const bad = { n: null }
+  defect(
+    specStep(change, bad, {}, bad),
+    Transition.step(change, bad, {}, bad),
+    'Supplied',
+    filterFault,
+  )
+})
 
 it.each([
   { stage: 'Input', state: { n: null }, input: { n: null } },
   { stage: 'State', state: { n: null }, input: { n: 1 } },
   { stage: 'Written', state: { n: 1 }, input: { n: 1 } },
 ])('a required value whose filter throws refuses at $stage', ({ stage, state, input }) => {
-  expect(specStep(write, state, input, {})).toMatchObject({
-    failure: {
-      _tag: 'Unreadable',
-      stage,
-      at: [{ _tag: 'Field', name: 'n' }],
-      thrown: new Error('filter cannot decide'),
-    },
-  })
+  defect(
+    specStep(write, state, input, {}),
+    Transition.step(write, state, input),
+    stage,
+    filterFault,
+  )
+  defect(
+    specStep(lifted, { child: state }, input, {}),
+    Transition.step(lifted, { child: state }, input),
+    stage,
+    filterFault,
+    stage === 'Input' ? [] : [{ _tag: 'Field', name: 'child' }],
+  )
 })
