@@ -283,11 +283,11 @@ describe('a value passed on', () => {
   it('projects shared input at each source place before a destination can drop keys', () => {
     const base = Struct({ n: Schema.Option(NullOr(Int)) })
     const row = Schema.Union([base, Struct({ x: Schema.Option(Int), y: Int })])
-    const { ast } = Struct({ base, row })
+    const { ast } = Struct({ base: Schema.Option(base), row })
     const held = { n: some(null), x: some(-0), extra: 1 }
-    const value = { base: held, row: held }
+    const value = { base: some(held), row: held }
     const expected = {
-      base: { n: some(null) },
+      base: some({ n: some(null) }),
       row: { n: some(null), x: some(0) },
     }
     const native = readBy(ast, value)
