@@ -51,13 +51,9 @@ it.each([
     },
   })
   const values = { ...given, flag }
-  const before = {
-    rows: [{ text: first.text, n: first.n }, old, { text: last.text, n: last.n }],
-    copy: [],
-  }
-  const appended = flag ? before.rows : [...before.rows, replaced]
+  const appended = flag ? start.rows : [...start.rows, replaced]
   const replacedRows = projected(flag ? old : replaced)
-  const expected = { ...before, rows: append ? appended : replacedRows }
-  expect(Result.getOrThrow(Transition.step(edit, before, values)).state).toStrictEqual(expected)
-  expect(Result.getOrThrow(specStep(edit, before, values, {})).state).toStrictEqual(expected)
+  const expected = { ...start, rows: append ? appended : replacedRows }
+  expect(Result.getOrThrow(Transition.step(edit, start, values)).state).toStrictEqual(expected)
+  expect(Result.getOrThrow(specStep(edit, start, values, {})).state).toStrictEqual(expected)
 })

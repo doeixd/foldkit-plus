@@ -31,7 +31,7 @@ import type {
   WriteEquation,
 } from './transitionShape.js'
 import type { WholeFailure } from './wholeCheck.js'
-import { beforeWrite, holdWrite } from './writeHoldRun.js'
+import { holdWrite } from './writeHoldRun.js'
 import { insideOptionProblem, missingParentProblem, variantProblem } from './writeStepChecks.js'
 import { type CheckingStage, StepOrder, WriteOrder } from './writeStepOrder.js'
 import type { Authentic } from './made.js'
@@ -396,8 +396,7 @@ const writeOne = <State>(
       case 'Hold':
         if (value !== Absent) {
           const plan = write.holds ?? write.optionHold
-          const before = beforeWrite(node, value, beforeOf(readAt(target, current)), plan)
-          value = holdWrite(value, before, current, plan)
+          value = holdWrite(value, beforeOf(readAt(target, current)), current, plan, node)
           if (isRefusal(value)) {
             return Result.fail(new Refused({ why: holdRefusal(value, current, target) }))
           }

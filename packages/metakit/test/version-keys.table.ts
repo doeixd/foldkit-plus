@@ -875,6 +875,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Conditional edits still require an append and the same stored path in the other arm. An append already satisfies preservesKey, so skipping that check changes no result.',
       },
+      {
+        version: '71',
+        hash: 'f02ba072694d025a44297e8a844e60f4672f2b9f4e881b6f7b2920dcd96265f8',
+      },
     ],
   },
   {
@@ -2477,6 +2481,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation 70 separates proofs that replay a conditional append with its stored rows intact. The solver encoding is unchanged.',
       },
+      {
+        version: '+prove@37 1',
+        hash: '8b40a01488503dfeb2f7981b273f1f73ca6e4c38b18a8a935a0518e9818920b9',
+        unchanged:
+          'Only page placement in loweredHold changed here. The solver encodings and checker are unchanged. Evaluation 71 separates proofs that depend on the new evaluation.',
+      },
     ],
   },
   {
@@ -3452,6 +3462,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,17,2,13,2 metakit/lowered@38 metakit/lowered-structured@7 11',
         hash: 'f4bb128bddbe160c57c273c1187f59b3ca750b5ee6d1f7909ac4900c6910b2aa',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@39 metakit/lowered-structured@7 11',
+        hash: 'f0cb6309648bf04d026ded26f4bb2aa1e15fc801c2f863a8783243765bcfc16c',
       },
     ],
   },
@@ -7046,6 +7060,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5a1a033f14861ecf77d7b5a35423f7feba088635265cff8e67e5779e2127ac0b',
         unchanged:
           'Only the guards in listCall changed. The transition hash still reads the same terms, write ways and hold plans.',
+      },
+      {
+        version: '8 2',
+        hash: 'd2c6c42f3caee2031f825c6f36df5be309ddea1e4f60280bbf020c3c15a453e1',
+        unchanged:
+          'The row identity check moved into placeBefore. It changes neither the hold plan descriptor nor the transition or contract bytes. Evaluation 71 and the page runtime key cover execution.',
       },
     ],
   },

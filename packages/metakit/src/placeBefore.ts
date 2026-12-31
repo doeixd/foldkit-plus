@@ -10,6 +10,7 @@ import {
   dataOf,
   descriptorOf,
   hasOwn,
+  isArray,
   joined,
   marks,
   ownKeys,
@@ -120,6 +121,18 @@ export const elementsBefore = (
     return held.has(element) ? heldBefore(element) : NothingStood
   }
 }
+
+/** Compare with the actual destination before a patch substitutes its own result. */
+export const unchangedList = (value: unknown, previous: unknown): boolean =>
+  value === previous && isArray(value)
+
+/** A patch held against itself supplies no evidence about which rows it left alone. */
+export const untouchedRow = (
+  rows: ReadonlyArray<unknown>,
+  earlier: ReadonlyArray<unknown> | undefined,
+  item: unknown,
+  stood: Before,
+): boolean => rows !== earlier && stood !== NothingStood && same(valueBefore(stood), item)
 
 /** Why a `null` is not stored at an `Option` of a value that may itself be absent: it reads as null whichever was held. */
 export const unsaidDetail =

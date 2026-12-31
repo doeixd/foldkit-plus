@@ -20,6 +20,8 @@ import {
   type Before,
   type HoldPhase,
   elementsBefore,
+  untouchedRow,
+  unchangedList,
   fieldBefore,
   heldBefore,
   NothingStood,
@@ -322,6 +324,7 @@ const holdAt = (
             : prevArr !== undefined && i < prevArr.length
               ? heldBefore(prevArr[i])
               : NothingStood
+        if (untouchedRow(rows, prevArr, rows[i], elementBefore)) continue
         const kept = positioned(holdAt(phase, keyed, effect, rows[i], slot, elementBefore, state))
         if (objectIs(kept, rows[i])) continue
         next ??= listOf(rows)
@@ -470,6 +473,7 @@ export const holdWith = (
         : state === undefined
           ? NothingStood
           : heldBefore(state)
+  if (target !== undefined && !own && unchangedList(value, valueBefore(before))) return value
   try {
     return holdAt(phase, keyed, effect, value, plan, before, state)
   } catch (error) {

@@ -314,6 +314,7 @@ const editOf = (
       : undefined
   const names = read?.ok === true ? Array.from(read.fields) : []
   const leaves = read?.ok === true ? leavesOf(names, args.slice(2)) : undefined
+  // A new row can alias a stored one. Project it before identity can mark it as untouched.
   const places = (): ReadonlyArray<unknown> => {
     const { elementPlace, fieldPlace } = askPlaceReaders()
     const row = elementPlace(args[0]!, typeof index === 'number' ? index : undefined)
@@ -325,9 +326,11 @@ const editOf = (
                 names.slice(0, given.length - 1),
                 names.slice(given.length - 1).filter(name => !left.has(name)),
               )
-            : givenTo(value, fieldPlace(row, read.fields[at - 1]!), undefined),
+            : givenTo(value, fieldPlace(row, read.fields[at - 1]!), undefined, true),
         )
-      : given.map((value, at) => (at === given.length - 1 ? givenTo(value, row, undefined) : value))
+      : given.map((value, at) =>
+          at === given.length - 1 ? givenTo(value, row, undefined, true) : value,
+        )
   }
   // Only what a path read by a Schema gives, and a field given nothing, is stored by the place it goes to.
   const values = leaves !== undefined || given.some(isUnopened) ? places() : given

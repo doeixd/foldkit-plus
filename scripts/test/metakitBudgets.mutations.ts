@@ -246,9 +246,9 @@ export default [
     edits: [
       {
         file: '../../packages/metakit/src/transitionStep.ts',
-        find: "import { beforeWrite, holdWrite } from './writeHoldRun.js'",
+        find: "import { holdWrite } from './writeHoldRun.js'",
         replace:
-          "import { beforeWrite, holdWrite } from './writeHoldRun.js'\nimport { compileHoldPlan as eagerHold } from './writeHoldsOf.js'\nconsole.log(eagerHold)",
+          "import { holdWrite } from './writeHoldRun.js'\nimport { compileHoldPlan as eagerHold } from './writeHoldsOf.js'\nconsole.log(eagerHold)",
       },
     ],
     tests,

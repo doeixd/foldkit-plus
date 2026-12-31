@@ -21,7 +21,8 @@ const stored = { id: 1, text: '\ud801' }
 const other = { id: 3, text: '\ud803' }
 const fresh = { id: 2, text: '\ud802' }
 const read = { id: 2, text: '\ufffd' }
-const row = { name: 'r', items: [stored], other: [other] }
+const untouched = { ...stored, extra: 1 }
+const row = { name: 'r', items: [untouched], other: [other] }
 const state = { rows: Keyed.make(Rows, [row]) }
 const page = { rows: Lowered.keyed('name', [row]) }
 
@@ -52,8 +53,8 @@ const parent = Machine.make({
 })
 
 it.each([
-  ['change', true, [stored]],
-  ['change', false, [stored, read]],
+  ['change', true, [untouched]],
+  ['change', false, [untouched, read]],
   ['copy', false, [{ id: 3, text: '\ufffd' }, read]],
 ] as const)(
   'Machine.each keeps only the rows the child leaves in place (%s, skip=%s)',

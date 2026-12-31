@@ -51,7 +51,7 @@ import { placeEmit } from './placeEmit.js'
 import { Refused, Why } from './transitionStep.js'
 import { beforeOf } from './absenceWrite.js'
 import { fieldBefore } from './placeBefore.js'
-import { beforeWrite, holdWrite } from './writeHoldRun.js'
+import { holdWrite } from './writeHoldRun.js'
 import { containsKeyedOrSet } from './writeHolds.js'
 import {
   EACH_GUARD_KEY,
@@ -341,12 +341,7 @@ const writeRowFields = (
         ? Absent
         : preHeld.has(field)
           ? preHeld.get(field)
-          : holdWrite(
-              value,
-              beforeWrite(node, value, fieldBefore(element, field), hold),
-              element,
-              hold,
-            )
+          : holdWrite(value, fieldBefore(element, field), element, hold, node)
     if (Node.isRefusal(kept)) return kept
     next = putField(element, next, field, kept)
   }
@@ -503,8 +498,7 @@ const writeStepRefusal = (
           const written = entries.get(field)
           if (written !== undefined && written[0] !== Absent) {
             const [value, node] = written
-            const before = beforeWrite(node, value, fieldBefore(element, field), hold)
-            const kept = holdWrite(value, before, element, hold)
+            const kept = holdWrite(value, fieldBefore(element, field), element, hold, node)
             if (Node.isRefusal(kept)) return kept
             preHeld.set(field, kept)
           }
@@ -512,8 +506,7 @@ const writeStepRefusal = (
           const raw = rhsValues[step.index]
           if (raw !== Absent) {
             const stood = beforeOf(readAt(target, element))
-            const before = beforeWrite(packed[step.index]!, raw, stood, hold)
-            const kept = holdWrite(raw, before, element, hold)
+            const kept = holdWrite(raw, stood, element, hold, packed[step.index]!)
             if (Node.isRefusal(kept)) return kept
           }
         }

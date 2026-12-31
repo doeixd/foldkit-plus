@@ -20,7 +20,7 @@ import {
   setItems,
   setProto,
 } from './platform.js'
-import { type Before, heldBefore, KeyLeftOut, valueBefore } from './placeBefore.js'
+import { type Before, heldBefore, KeyLeftOut, unchangedList, valueBefore } from './placeBefore.js'
 import { Absent } from './absent.js'
 import { givenTo } from './termValue.js'
 import type { Node } from './nodeTree.js'
@@ -85,10 +85,13 @@ export const beforeWrite = (
 /** Preserve the storage form known by the Schema, or by the previous value on a schema-less write; a null no key stands for leaves none. */
 export const holdWrite = (
   given: unknown,
-  before: Before,
+  prior: Before,
   state: unknown,
   plan: WriteHolds | undefined,
+  node?: Node,
 ): unknown => {
+  if (node !== undefined && unchangedList(given, valueBefore(prior))) return given
+  const before = node === undefined ? prior : beforeWrite(node, given, prior, plan)
   const value = givenTo(given, plan === undefined ? Option.none() : plan.place, valueBefore(before))
   if (isRefusal(value)) return value
   const kept =

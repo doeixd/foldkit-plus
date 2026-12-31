@@ -6,6 +6,24 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    'reuse an aliased input row without projecting it',
+    'ops/eval.ts',
+    'givenTo(value, row, undefined, true)',
+    'givenTo(value, row, undefined)',
+  ),
+  edit(
+    'project the unchanged branch like an ordinary copy',
+    'placeBefore.ts',
+    'value === previous && isArray(value)',
+    'false',
+  ),
+  edit(
+    'place untouched rows again on the page',
+    'loweredHold.ts',
+    'if (untouchedRow(rows, prevArr, rows[i], elementBefore)) continue',
+    '',
+  ),
+  edit(
     'only recognize an append in the else arm',
     'listEdit.ts',
     "if (node.then._tag === 'Call')",

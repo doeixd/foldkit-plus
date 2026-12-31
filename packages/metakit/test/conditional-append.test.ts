@@ -7,7 +7,7 @@ import { specializingFront } from '../src/passes/specialize.js'
 const Row = Schema.Struct({ text: Schema.String })
 const Rows = Schema.Array(Row)
 const State = Schema.Struct({ nested: Schema.Struct({ rows: Rows }), copy: Rows, self: Rows })
-const stored = { text: '\ud800' }
+const stored = { text: '\ud800', extra: 1 }
 const read = { text: '\ufffd' }
 const item = { text: 'new\udfff' }
 const added = { text: 'new\ufffd' }
@@ -47,4 +47,19 @@ it.each([
     if (!next.ok) throw next.why
     expect(next.state).toStrictEqual(expected)
   }
+})
+
+it('projects a fresh append even when the input aliases a stored row', () => {
+  const edit = Transition.make({
+    state: State,
+    input: Row,
+    apply: ({ state, input }) => [Transition.append(state.self, input)],
+  })
+  const shared = { text: 'plain', extra: 1 }
+  const start = { ...state, self: [shared] }
+  const expected = [shared, { text: 'plain' }]
+  expect(Result.getOrThrow(Transition.step(edit, start, shared)).state.self).toStrictEqual(expected)
+  const next = Compile.transition(edit)(start, shared)
+  if (!next.ok) throw next.why
+  expect(next.state.self).toStrictEqual(expected)
 })

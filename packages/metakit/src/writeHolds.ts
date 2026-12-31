@@ -30,6 +30,7 @@ import {
   type Before,
   type HoldPhase,
   elementsBefore,
+  untouchedRow,
   fieldBefore,
   heldBefore,
   NothingStood,
@@ -518,9 +519,6 @@ const applyArrayPlan = (
   const previous = readable(valueBefore(before))
   const earlier = isArray(previous) ? previous : undefined
   const stood = elementsBefore(earlier)
-  // A patch is held against itself, so there nothing says which rows it left.
-  const untouched = (item: unknown, stoodThere: Before): boolean =>
-    earlier !== rows && stoodThere !== NothingStood && Object.is(valueBefore(stoodThere), item)
   return eachHeld(rows, (item, at) => {
     // A tuple's position is a place of its own; an element past them stood where the list held it.
     const positional = at < elements.length
@@ -531,7 +529,7 @@ const applyArrayPlan = (
       : earlier !== undefined && at < earlier.length
         ? heldBefore(earlier[at])
         : NothingStood
-    return untouched(item, itemBefore)
+    return untouchedRow(rows, earlier, item, itemBefore)
       ? item
       : applyHoldPlan(item, slot.value, itemBefore, state, phase)
   })

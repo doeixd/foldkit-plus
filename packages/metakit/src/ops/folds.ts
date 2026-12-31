@@ -29,7 +29,7 @@ import {
 } from '../pathStore.js'
 import { elementAstOfList } from '../listElement.js'
 import { nodeListAst } from '../nodeListAst.js'
-import { fieldBefore } from '../placeBefore.js'
+import { fieldBefore, unchangedList, valueBefore } from '../placeBefore.js'
 import { givenTo } from '../termValue.js'
 import { fieldPlace } from '../placeParts.js'
 import { beforeWrite, givesStored, finishHold } from '../writeHoldRun.js'
@@ -308,7 +308,9 @@ const writeFields = (
     let stored: unknown
     if (Option.isSome(fieldPlan)) {
       const { writeHolds } = fieldPlan.value
-      const before = beforeWrite(node, value, fieldBefore(element, field), writeHolds)
+      const prior = fieldBefore(element, field)
+      if (unchangedList(value, valueBefore(prior))) continue
+      const before = beforeWrite(node, value, prior, writeHolds)
       const kept = finishHold(
         applyHoldPlan(value, writeHolds.held, before, element, 'term'),
         before,
