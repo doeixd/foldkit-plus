@@ -17,6 +17,22 @@ const read = '../src/termText.ts'
 
 export default [
   {
+    name: 'the step sweep confuses a declared record with its logical fields',
+    edits: [{ file: './spec/step.ts', find: 'return [stored]', replace: 'return [record]' }],
+    tests,
+  },
+  {
+    name: 'the step sweep loses the place of a failed emit check',
+    edits: [
+      {
+        file: './spec/step.ts',
+        find: "Refused.named('ill-typed', 'emit')",
+        replace: "Refused.named('ill-typed', 'write')",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the spec reads every field to test the presence of a row',
     edits: [
       {

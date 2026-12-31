@@ -114,6 +114,31 @@ const emitting = timedStep(
   { state: takes(Count), input: takes(Amount) },
 )
 
+// The first emit can fail its record check before the next field overflows.
+// Both read the original count, even when the write changes it.
+const declared = plainStep(
+  'a := v, emit v when a >= 0, then emit 2v + 1, both with the old a in Some',
+  Transition.contract({ state: Count, input: Amount })
+    .emits(
+      Schema.TaggedStruct('Sent', {
+        n: Schema.Int.check(Schema.isGreaterThan(0)),
+        prior: Schema.Option(Schema.Int),
+      }),
+    )
+    .implement({
+      apply: $ => [Transition.set($.state.a, $.input.v)],
+      emits: $ => [
+        Transition.emit(
+          'Sent',
+          { n: $.input.v, prior: $.state.a },
+          { when: Ord.gte($.state.a, 0) },
+        ),
+        Transition.emit('Sent', { n: Num.add(Num.mul($.input.v, 2), 1), prior: $.state.a }),
+      ],
+    }),
+  { state: takes(Count), input: takes(Amount) },
+)
+
 /** The write and each part of the emit refuse at an operator of their own, so which came first is seen. */
 const refusing = timedStep(
   'a := a + v, emit Off { d: v - now } when -now * v < 0',
@@ -271,6 +296,7 @@ const twoWrites = [
 
 export const stageSteps: ReadonlyArray<StageStep> = [
   emitting,
+  declared,
   refusing,
   illTyped,
   ...keeping,
