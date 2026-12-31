@@ -879,7 +879,12 @@ export const isSameStored = (held: Stored, stored: Stored): boolean =>
 // Only the snapshot's own operations can produce this failure. A trap may
 // throw anything, including an error that looks like one of our own.
 class CopyProblem {
-  constructor(readonly thrown: Option.Option<unknown>) {}
+  constructor(
+    readonly reason:
+      | Option.Option<unknown>
+      | 'an array whose length cannot be read'
+      | 'an array whose own keys disagree with its index descriptors',
+  ) {}
 }
 
 const observe = <A>(read: () => A): A => {
@@ -932,9 +937,14 @@ export const snapshot = () => {
     path.push(part)
     throw new CopyProblem(Option.none())
   }
+  const inconsistentAt = (index: number): never => {
+    path.push(index)
+    throw new CopyProblem('an array whose own keys disagree with its index descriptors')
+  }
   const child = (value: object, key: PropertyKey): unknown => {
     // A failed descriptor trap belongs to the container. An accessor belongs to its key.
     const entry = observe(() => Object.getOwnPropertyDescriptor(value, key))
+    if (entry === undefined && typeof key === 'number') return inconsistentAt(key)
     path.push(key)
     if (!entry?.enumerable || !Object.hasOwn(entry, 'value')) throw new CopyProblem(Option.none())
     const copied = copyOf(entry.value)
@@ -952,7 +962,7 @@ export const snapshot = () => {
         Object.is(length, -0) ||
         length > 0xffff_ffff
       )
-        throw new NotSpecified('impossible array length')
+        throw new CopyProblem('an array whose length cannot be read')
       const keys = observe(() => Reflect.ownKeys(value))
       const positions = new Set<number>()
       for (const key of keys) {
@@ -968,7 +978,7 @@ export const snapshot = () => {
       for (let index = 0; index < length; index++) {
         if (!positions.has(index)) {
           if (observe(() => Object.getOwnPropertyDescriptor(value, index)) !== undefined)
-            throw new NotSpecified('undisclosed array index')
+            return inconsistentAt(index)
           return invalidAt(index)
         }
         result[index] = child(value, index)
@@ -1030,7 +1040,12 @@ export const snapshot = () => {
       return Result.succeed(copyOf(value))
     } catch (problem) {
       if (!(problem instanceof CopyProblem)) throw problem
-      return Result.fail({ at: copyPath(schema, path), thrown: problem.thrown })
+      const at = copyPath(schema, path)
+      return Result.fail(
+        typeof problem.reason === 'string'
+          ? { at, kind: problem.reason }
+          : { at, thrown: problem.reason },
+      )
     }
   }
 }

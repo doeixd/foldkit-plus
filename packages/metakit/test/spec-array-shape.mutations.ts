@@ -5,6 +5,22 @@ const edit = (name: string, find: string, replace: string) => ({
 })
 
 export default [
+  edit('take negative zero for a valid length', 'Object.is(length, -0) ||', 'false ||'),
+  edit(
+    'take an undisclosed descriptor for a hole',
+    'return inconsistentAt(index)',
+    'return invalidAt(index)',
+  ),
+  edit(
+    'take a missing descriptor for an ordinary invalid element',
+    "if (entry === undefined && typeof key === 'number') return inconsistentAt(key)",
+    '',
+  ),
+  edit(
+    'let the undisclosed descriptor trap escape',
+    'observe(() => Object.getOwnPropertyDescriptor(value, index))',
+    'Object.getOwnPropertyDescriptor(value, index)',
+  ),
   edit(
     'reverse the stored positions',
     'result[index] = child(value, index)',

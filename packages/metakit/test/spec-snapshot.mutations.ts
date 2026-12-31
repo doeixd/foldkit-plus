@@ -24,7 +24,11 @@ export default [
     'path.push(key)',
     "if (entry && 'value' in entry) path.push(key)",
   ),
-  edit('report every failed read at the root', 'at: copyPath(schema, path)', 'at: []'),
+  edit(
+    'report every failed read at the root',
+    'const at = copyPath(schema, path)',
+    'const at = []',
+  ),
   edit(
     'report the wrong root of a failed read',
     "return refuse({ _tag: 'Unreadable', stage, at, thrown: thrown.value })",

@@ -27,6 +27,80 @@ for (const [kind, part] of [
     apply: ({ state }) => [Transition.set(state.n, 1)],
   })
 
+  const unreadable = (
+    traps: ProxyHandler<number[]>,
+    issue: { kind: string } | { thrown: symbol },
+    tail: ReadonlyArray<ReturnType<typeof index>> = [],
+  ) => {
+    const bad = { part: new Proxy([1, 2], traps), n: 0 }
+    for (const [stage, state, input, supplied] of [
+      ['Input', good, bad, good],
+      ['Supplied', good, good, bad],
+      ['State', bad, good, good],
+    ] as const) {
+      const why = { _tag: 'Unreadable', stage, at: [{ _tag: 'Field', name: 'part' }, ...tail] }
+      const kind = 'kind' in issue ? issue.kind : 'a value whose reading throws'
+      expect(Transition.step(change, state, input, supplied)).toMatchObject({
+        failure: { why: { ...why, kind } },
+      })
+      expect(specStep(change, state, input, supplied)).toMatchObject({
+        failure: { ...why, ...issue },
+      })
+    }
+  }
+
+  it.each([-1, -0, NaN, 1.5, 0x1_0000_0000])(
+    `${kind} array refuses length %s before asking for keys`,
+    length => {
+      unreadable(
+        {
+          getOwnPropertyDescriptor(owner, key) {
+            const slot = Reflect.getOwnPropertyDescriptor(owner, key)
+            return key === 'length' ? { ...slot, value: length } : slot
+          },
+          ownKeys() {
+            throw new Error('asked for keys after an impossible length')
+          },
+        },
+        { kind: 'an array whose length cannot be read' },
+      )
+    },
+  )
+
+  it.each(['key', 'descriptor'])(`${kind} array omits an index %s`, missing => {
+    unreadable(
+      {
+        ownKeys: owner => (missing === 'key' ? ['length', '0'] : Reflect.ownKeys(owner)),
+        getOwnPropertyDescriptor: (owner, key) =>
+          missing === 'descriptor' && key === '1'
+            ? undefined
+            : Reflect.getOwnPropertyDescriptor(owner, key),
+      },
+      { kind: 'an array whose own keys disagree with its index descriptors' },
+      [index(1)],
+    )
+  })
+
+  it.each(['length', 'ownKeys', 'listed index', 'unlisted index'])(
+    `${kind} array names its container when reading %s throws`,
+    trap => {
+      const cause = Symbol('unreadable array')
+      unreadable(
+        {
+          ownKeys(owner) {
+            if (trap === 'ownKeys') throw cause
+            return trap === 'unlisted index' ? ['length', '0'] : Reflect.ownKeys(owner)
+          },
+          getOwnPropertyDescriptor(owner, key) {
+            if (key === (trap === 'length' ? 'length' : '1')) throw cause
+            return Reflect.getOwnPropertyDescriptor(owner, key)
+          },
+        },
+        { thrown: cause },
+      )
+    },
+  )
+
   it(`copies a dense ${kind} array even if its keys are out of order`, () => {
     const start = { n: 0, part: new Proxy([1, 2], { ownKeys: () => ['1', 'length', '0'] }) }
     for (const step of [Transition.step, specStep] as const) {

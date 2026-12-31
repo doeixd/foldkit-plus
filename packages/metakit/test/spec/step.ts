@@ -49,12 +49,11 @@ export type SpecWhy =
   | { readonly _tag: 'Input' }
   | { readonly _tag: 'Supplied' }
   | { readonly _tag: 'State'; readonly at: ReadonlyArray<Segment> }
-  | {
+  | ({
       readonly _tag: 'Unreadable'
       readonly stage: 'Input' | 'Supplied' | 'State' | 'Written'
       readonly at: ReadonlyArray<Segment>
-      readonly thrown: unknown
-    }
+    } & ({ readonly thrown: unknown } | { readonly kind: string; readonly thrown?: never }))
   | { readonly _tag: 'Guard'; readonly answer: false | null }
   | { readonly _tag: 'GuardRefused'; readonly refusal: Refused }
   | { readonly _tag: 'Evaluation'; readonly refusal: Refused }
@@ -276,8 +275,10 @@ export const specStep = <State, Input, Emit, Supplied>(
   ): Stage<unknown> => {
     const copied = copyOf(schema, source)
     let failure: FailedCheck
-    if (Result.isFailure(copied)) failure = copied.failure
-    else {
+    if (Result.isFailure(copied)) {
+      if ('kind' in copied.failure) return refuse({ _tag: 'Unreadable', stage, ...copied.failure })
+      failure = copied.failure
+    } else {
       const check =
         stage === 'State' ? firstFailure(owners, copied.success) : failsAt(schema, copied.success)
       if (Option.isNone(check)) return Result.succeed(copied.success)
