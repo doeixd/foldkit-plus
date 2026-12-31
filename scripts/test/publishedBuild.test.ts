@@ -349,7 +349,10 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['heldKind', ['heldKindOf', 'representationId']],
   ['heldPlace', ['heldPlace']],
   ['heldText', ['HOLDERS', 'withTextRead']],
-  ['indexSignatures', ['indexKeys', 'isPlainStringIndex', 'settledAt', 'signaturesOf']],
+  [
+    'indexSignatures',
+    ['indexKeys', 'isPlainStringIndex', 'settledAt', 'signaturesOf', 'signaturesForCopy'],
+  ],
   ['keySelection', ['keyedDeclarations']],
   ['listElement', ['elementAstOfList', 'itemPlace', 'positionOf']],
   ['listItems', ['sameItems']],

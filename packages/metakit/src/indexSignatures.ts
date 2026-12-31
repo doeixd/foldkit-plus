@@ -104,6 +104,20 @@ export const signaturesOf = (
 ): ReadonlyArray<SchemaAST.IndexSignature> =>
   filter(ast.indexSignatures, index => under(index, key))
 
+// Copying precedes validation. A selector Effect may never reach cannot
+// decide the error or authorize reconstruction. Other signatures still can.
+export const signaturesForCopy = (
+  ast: SchemaAST.Objects,
+  key: PropertyKey,
+): ReadonlyArray<SchemaAST.IndexSignature> =>
+  filter(ast.indexSignatures, index => {
+    try {
+      return under(index, key)
+    } catch {
+      return false
+    }
+  })
+
 /** What a record's Schema declares at a key: a field, or an index signature the key falls under. */
 export type Declared = SchemaAST.PropertySignature | SchemaAST.IndexSignature
 

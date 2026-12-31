@@ -4,8 +4,6 @@
  * record keys and keyed rows the oracle's walk reads by Effect's own choice.
  */
 import { Option, SchemaAST, type SchemaIssue } from 'effect'
-import { signaturesOf } from './indexSignatures.js'
-import { keyedListOf } from './pathSchema.js'
 import { isHeldList } from './pathStore.js'
 import { append, find, isArray, max } from './platform.js'
 import { positionOf } from './stateCopy.js'
@@ -43,15 +41,9 @@ export const positionAst = (
 const indexOf = (key: PropertyKey): number | undefined =>
   typeof key === 'number' ? key : positionOf(key)
 
-/** The first index signature of `ast` a key falls under, where one does. */
-const indexSignatureOf = (
-  ast: SchemaAST.Objects,
-  key: PropertyKey,
-): Option.Option<SchemaAST.IndexSignature> => Option.fromUndefinedOr(signaturesOf(ast, key)[0])
-
 interface Step {
   readonly segment: Segment
-  readonly ast: SchemaAST.AST
+  readonly ast?: SchemaAST.AST
   readonly value: unknown
 }
 
@@ -61,19 +53,18 @@ interface Step {
  * from a member that did not match (Effect wraps it in `AnyOf`), so it is the union's.
  */
 const stepInto = (ast: SchemaAST.AST, value: unknown, key: PropertyKey): Option.Option<Step> => {
-  if (SchemaAST.isDeclaration(ast)) {
-    return Option.flatMap(keyedListOf(ast), ({ field, list }) => {
-      const index = indexOf(key)
-      if (!isHeldList(value) || index === undefined) return Option.none()
-      // held list's method: a `Keyed`'s, frozen, since the check reads its copy, which is one
-      return Option.flatMap(value.at(index), row =>
-        Option.map(positionAst(list, index, value.size), rowAst => ({
-          segment: Segment.Key({ key: keyOfRow(row, field) }),
-          ast: rowAst,
-          value: row,
-        })),
-      )
-    })
+  const index = indexOf(key)
+  // A keyed declaration parses its rows as an array. Its issue carries that
+  // array's AST, while the held copy still knows the key of each row.
+  if (SchemaAST.isArrays(ast) && index !== undefined && isHeldList(value)) {
+    // held list's method: a `Keyed`'s, frozen, since the check reads its copy, which is one
+    return Option.flatMap(value.at(index), row =>
+      Option.map(positionAst(ast, index, value.size), rowAst => ({
+        segment: Segment.Key({ key: keyOfRow(row, value.keyField) }),
+        ast: rowAst,
+        value: row,
+      })),
+    )
   }
   const child =
     typeof value === 'object' && value !== null
@@ -88,13 +79,11 @@ const stepInto = (ast: SchemaAST.AST, value: unknown, key: PropertyKey): Option.
         value: child,
       })
     }
-    return Option.map(indexSignatureOf(ast, key), signature => ({
-      segment: Segment.Key({ key }),
-      ast: signature.type,
-      value: child,
-    }))
+    if (ast.indexSignatures.length === 0) return Option.none()
+    // Effect already selected this key. Only a nested issue can say which
+    // overlapping signature failed. Replaying a later selector may throw.
+    return Option.some({ segment: Segment.Key({ key }), value: child })
   }
-  const index = indexOf(key)
   if (SchemaAST.isArrays(ast) && isArray(value) && index !== undefined) {
     return Option.map(positionAst(ast, index, value.length), position => ({
       segment: Segment.Index({ index }),
@@ -167,21 +156,23 @@ export const storedPathOf = (
   first: SchemaIssue.Issue,
 ): ReadonlyArray<Segment> => {
   const at: Array<Segment> = []
-  let ast = unwrap(root)
+  let ast: SchemaAST.AST | undefined = unwrap(root)
   let value = rootValue
   let issue = first
   for (;;) {
     switch (issue._tag) {
       case 'Composite':
+        ast = issue.ast
         issue = leastOf(issue.issues)
         continue
       case 'Pointer': {
         const path = issue.path
         for (let each = 0; each < path.length; each++) {
+          if (ast === undefined) return at
           const step = stepInto(ast, value, path[each]!)
           if (Option.isNone(step)) return at
           append(at, step.value.segment)
-          ast = unwrap(step.value.ast)
+          ast = step.value.ast === undefined ? undefined : unwrap(step.value.ast)
           value = step.value.value
         }
         issue = issue.issue

@@ -6,6 +6,18 @@ const edit = (name: string, find: string, replace: string, file = './spec/held.t
 
 export default [
   edit(
+    'a selector defect authorizes class reconstruction',
+    'return under(index, key)\n    } catch {\n      return false',
+    'return under(index, key)\n    } catch {\n      return true',
+    '../src/indexSignatures.ts',
+  ),
+  edit(
+    'a speculative signature decides admission while copying',
+    "import { signaturesForCopy } from './indexSignatures.js'",
+    "import { signaturesOf as signaturesForCopy } from './indexSignatures.js'",
+    '../src/stateCopyFields.ts',
+  ),
+  edit(
     'add an open storage alternative to a named field',
     'return specific.length ? specific : all',
     'return all',

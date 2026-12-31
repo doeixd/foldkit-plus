@@ -5,7 +5,7 @@
  * class (`stateCopyClass.ts`) both read by it.
  */
 import type { SchemaAST } from 'effect'
-import { signaturesOf } from './indexSignatures.js'
+import { signaturesForCopy } from './indexSignatures.js'
 import { memoized } from './memoized.js'
 import { inherited } from './loweredRules.js'
 import { directShape } from './plainOption.js'
@@ -23,6 +23,8 @@ interface Field {
 /** Only declared names can be cached. Index signatures admit unbounded caller keys. */
 export const fieldsAt = /* @__PURE__ */ memoized((nodes: Nodes) => {
   const structs = structsOf(nodes)
+  // A speculative selector failure must not change the guide for a later copy.
+  const fixed = every(structs, node => node.indexSignatures.length === 0)
   const answers = table<PropertyKey, Field>()
   return (key: PropertyKey): Field => {
     const found = answers.get(key)
@@ -37,7 +39,7 @@ export const fieldsAt = /* @__PURE__ */ memoized((nodes: Nodes) => {
         add(types, property.type)
         declared = true
       }
-      const signatures = signaturesOf(structs[each]!, key)
+      const signatures = signaturesForCopy(structs[each]!, key)
       for (let at = 0; at < signatures.length; at++) add(types, signatures[at]!.type)
     }
     if (types.length === 0) return { guide: NONE, segment: Segment.Key({ key }) }
@@ -46,7 +48,7 @@ export const fieldsAt = /* @__PURE__ */ memoized((nodes: Nodes) => {
       segment:
         declared && typeof key !== 'number' ? Segment.Field({ name: key }) : Segment.Key({ key }),
     }
-    if (declared) answers.set(key, field)
+    if (declared && fixed) answers.set(key, field)
     return field
   }
 })

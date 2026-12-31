@@ -905,6 +905,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '76',
         hash: '25b564fb43413624dea7eedc5aa4ca6d20fc276cabeb0794ef7112e393884774',
       },
+      {
+        version: '77',
+        hash: 'ad92f831b26c76c02b01cd111052cac45eaf9045204489f26d8493887a2cf567',
+      },
     ],
   },
   {

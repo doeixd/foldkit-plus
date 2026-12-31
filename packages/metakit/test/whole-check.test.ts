@@ -312,7 +312,38 @@ describe('an issue path, as a stored path', () => {
   const List = Arr.keyed(Row, row => row.id)
   const symbol = Symbol('id')
 
+  it('keeps the earlier issue when a later index selector throws', () => {
+    const key = Schema.String.check(
+      Schema.makeFilter(name => {
+        if (name === 'bad') throw new Error('later selector')
+        return true
+      }),
+    )
+    const record = Schema.StructWithRest(Schema.Struct({}), [
+      Schema.Record(Schema.String, Int),
+      Schema.Record(key, Int),
+    ])
+    expect(invalidAt(record, { bad: 'wrong' })).toEqual([Segment.Key({ key: 'bad' })])
+  })
+
+  it('follows the failing signature through a key also accepted by another signature', () => {
+    const record = Schema.StructWithRest(Schema.Struct({}), [
+      Schema.Record(Schema.String, Schema.Unknown),
+      Schema.Record(Schema.String, Row),
+    ])
+    expect(invalidAt(record, { bad: { id: 1, qty: 0 } })).toEqual([
+      Segment.Key({ key: 'bad' }),
+      field('qty'),
+    ])
+  })
+
   it.each([
+    [
+      'a keyed row inside an index signature',
+      Schema.Record(Schema.String, List),
+      { rows: Keyed.make(List, [{ id: 99, qty: 0 }]) },
+      [Segment.Key({ key: 'rows' }), Segment.Key({ key: 99 }), field('qty')],
+    ],
     [
       'a keyed row by its key',
       Schema.Struct({ rows: List }),

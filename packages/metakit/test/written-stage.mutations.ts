@@ -134,6 +134,34 @@ export default [
     tests: oracle,
   },
   {
+    name: 'issue localization replays every selector after a record value failed',
+    edits: [
+      {
+        file: '../src/wholeCheckPath.ts',
+        find: "import { positionOf } from './stateCopy.js'",
+        replace:
+          "import { positionOf } from './stateCopy.js'\nimport { signaturesOf } from './indexSignatures.js'",
+      },
+      {
+        file: '../src/wholeCheckPath.ts',
+        find: 'if (ast.indexSignatures.length === 0) return Option.none()',
+        replace: 'if (signaturesOf(ast, key).length === 0) return Option.none()',
+      },
+    ],
+    tests: oracle,
+  },
+  {
+    name: 'a nested record issue loses the signature that failed',
+    edits: [
+      {
+        file: '../src/wholeCheckPath.ts',
+        find: 'ast = issue.ast',
+        replace: 'if (ast === undefined) return at',
+      },
+    ],
+    tests: oracle,
+  },
+  {
     name: 'walk an issue path through a union that matched no member',
     edits: [
       {
@@ -161,7 +189,7 @@ export default [
     edits: [
       {
         file: '../src/wholeCheckPath.ts',
-        find: 'segment: Segment.Key({ key: keyOfRow(row, field) }),',
+        find: 'segment: Segment.Key({ key: keyOfRow(row, value.keyField) }),',
         replace: 'segment: Segment.Index({ index }),',
       },
     ],
