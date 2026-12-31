@@ -6,22 +6,20 @@ type Key = number | bigint | BigDecimal.BigDecimal | Duration.Duration | Key[] |
 
 const compare = (a: Key, b: Key): number => {
   if (a instanceof Map && b instanceof Map) {
-    // A struct projects in declaration order. A symbol index can project the
-    // same fields in different orders, so only equality is settled there.
+    // §1 gives no priority among symbol fields. Only answer when every
+    // permutation of the same identities would give the same direction.
     if (a.size !== b.size) throw new NotSpecified('order of different symbol keys')
-    const names = b.keys()
-    let aligned = true
+    let direction = 0
     for (const [name, left] of a) {
       const right = b.get(name)
       if (right === undefined) throw new NotSpecified('order of different symbol keys')
-      if (names.next().value !== name) aligned = false
-      const difference = compare(left, right)
-      if (difference !== 0) {
-        if (!aligned) throw new NotSpecified('order of differently arranged symbol keys')
-        return difference
-      }
+      const next = Math.sign(compare(left, right))
+      if (next === 0) continue
+      if (direction !== 0 && direction !== next)
+        throw new NotSpecified('priority of conflicting symbol fields')
+      direction = next
     }
-    return 0
+    return direction
   }
   if (Array.isArray(a) && Array.isArray(b)) {
     for (const [at, left] of a.entries()) {

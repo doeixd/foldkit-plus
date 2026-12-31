@@ -16,5 +16,15 @@ export default [
     'if (right === undefined) return 0',
   ),
   edit('ignore an extra symbol', 'a.size !== b.size', 'false'),
-  edit('choose one of two conflicting symbol orders', 'if (!aligned)', 'if (false)'),
+  edit('decide by the first differing symbol', 'direction = next', 'return next'),
+  edit(
+    'compare magnitudes instead of directions',
+    'Math.sign(compare(left, right))',
+    'compare(left, right)',
+  ),
+  edit(
+    'let a tie erase a direction',
+    'if (next === 0) continue',
+    'if (next === 0) { direction = 0; continue }',
+  ),
 ]
