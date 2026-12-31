@@ -99,6 +99,51 @@ it('checks earlier roots before trying to copy an unsupported later root', () =>
   expect(() => specStep(change, cycle, { n: 1 }, {})).toThrow(NotSpecified)
 })
 
+const shape = Schema.Struct({ part: Schema.Unknown })
+const check = Transition.make({
+  state: shape,
+  input: shape,
+  supplied: shape.fields,
+  apply: () => [],
+})
+
+it.each([
+  ['Date', () => new Date(3)],
+  ['Set', () => new Set([3])],
+] as const)('refuses own properties of a %s at the first extra key', (_, make) => {
+  let reads = 0
+  const good = { part: 1 }
+  for (const [key, part] of [
+    ['z', Object.assign(make(), { z: 1, a: 2 })],
+    ['extra', Object.defineProperty(make(), 'extra', { value: 1 })],
+    [
+      Symbol.iterator,
+      Object.defineProperty(make(), Symbol.iterator, {
+        enumerable: true,
+        get() {
+          reads++
+          return 1
+        },
+      }),
+    ],
+  ] as const) {
+    const bad = { part }
+    const at = [
+      { _tag: 'Field', name: 'part' },
+      { _tag: 'Key', key },
+    ]
+    for (const [state, input, supplied, why] of [
+      [bad, good, good, { _tag: 'State', at }],
+      [good, bad, good, { _tag: 'Input' }],
+      [good, good, bad, { _tag: 'Supplied' }],
+    ] as const) {
+      expect(Transition.step(check, state, input, supplied)).toMatchObject({ failure: { why } })
+      expect(specStep(check, state, input, supplied)).toMatchObject({ failure: why })
+    }
+  }
+  expect(reads).toBe(0)
+})
+
 it('does not invoke accessors when copying records, collections or atomic values', () => {
   const change = Transition.make({
     state: Schema.Struct({ n: Schema.Int, part: Schema.Unknown }),
@@ -117,14 +162,12 @@ it('does not invoke accessors when copying records, collections or atomic values
     Object.defineProperty({}, 'n', accessor),
     Object.defineProperty({}, 'n', { get: accessor.get }),
     Object.defineProperty([], '0', accessor),
+    Object.defineProperty([], 'extra', accessor),
   ]) {
     expect(specStep(change, { n: 1, part }, {}, {})).toMatchObject({ failure: { _tag: 'State' } })
   }
   for (const part of [
-    Object.defineProperty([], 'extra', accessor),
     Object.defineProperty(/x/, 'flags', accessor),
-    Object.defineProperty(new Set([1]), Symbol.iterator, accessor),
-    Object.defineProperty(new Date(), 'extra', accessor),
     Object.defineProperty(BigDecimal.make(1n, 0), 'value', accessor),
     Object.defineProperty(DateTime.makeUnsafe(1), 'epochMilliseconds', accessor),
     Object.defineProperty(DateTime.makeUnsafe(1), '_tag', accessor),

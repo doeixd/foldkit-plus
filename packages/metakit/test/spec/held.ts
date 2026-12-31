@@ -132,7 +132,7 @@ export const placeUnder = (place: Place, name: PropertyKey): Place =>
 export type Segment =
   | { readonly _tag: 'Field'; readonly name: string }
   | { readonly _tag: 'Index'; readonly index: number }
-  | { readonly _tag: 'Key'; readonly key: string }
+  | { readonly _tag: 'Key'; readonly key: string | symbol }
 
 export const segmentIn = (container: SchemaAST.AST, key: PropertyKey): Segment => {
   if (SchemaAST.isArrays(container)) return { _tag: 'Index', index: Number(key) }
@@ -905,7 +905,7 @@ const copyPath = (schema: Schema.Top, keys: ReadonlyArray<PropertyKey>): Segment
     const structs = members.filter(SchemaAST.isObjects)
     place = structs.flatMap(struct => Option.toArray(fieldOf(struct, key)))
     const owner = structs.find(struct => Option.isSome(fieldOf(struct, key)))
-    return owner === undefined ? { _tag: 'Key', key: String(key) } : segmentIn(owner, key)
+    return owner === undefined ? { _tag: 'Key', key } : segmentIn(owner, key)
   })
 }
 
@@ -928,6 +928,10 @@ export const snapshot = () => {
     copies.set(value, copy)
     return copy
   }
+  const invalidAt = (part: PropertyKey): never => {
+    path.push(part)
+    throw new CopyProblem(Option.none())
+  }
   const child = (value: object, key: PropertyKey): unknown => {
     // A failed descriptor trap belongs to the container. An accessor belongs to its key.
     const entry = observe(() => Object.getOwnPropertyDescriptor(value, key))
@@ -940,23 +944,33 @@ export const snapshot = () => {
   const rebuild = (value: object): unknown => {
     const proto = observe(() => Object.getPrototypeOf(value))
     if (observe(() => Array.isArray(value))) {
+      const length: unknown = observe(() => Object.getOwnPropertyDescriptor(value, 'length')?.value)
+      if (
+        typeof length !== 'number' ||
+        !Number.isInteger(length) ||
+        length < 0 ||
+        Object.is(length, -0) ||
+        length > 0xffff_ffff
+      )
+        throw new NotSpecified('impossible array length')
       const keys = observe(() => Reflect.ownKeys(value))
-      const result: unknown[] = []
+      const positions = new Set<number>()
       for (const key of keys) {
-        if (key === 'length') {
-          const length = observe(() => Object.getOwnPropertyDescriptor(value, key))
-          if (length?.value !== keys.length - 1) throw new NotSpecified('non-dense step array')
-          continue
-        }
-        if (typeof key !== 'string') throw new NotSpecified('symbol on step array')
+        if (key === 'length') continue
+        if (typeof key !== 'string') return invalidAt(key)
         const index = Number(key)
-        if (
-          !Number.isInteger(index) ||
-          index < 0 ||
-          index >= keys.length - 1 ||
-          String(index) !== key
-        )
-          throw new NotSpecified('extra array property')
+        if (!Number.isInteger(index) || index < 0 || index >= length || String(index) !== key)
+          return invalidAt(key)
+        positions.add(index)
+      }
+      // Read only the disclosed prefix, even for a long sparse array or reordered keys.
+      const result: unknown[] = []
+      for (let index = 0; index < length; index++) {
+        if (!positions.has(index)) {
+          if (observe(() => Object.getOwnPropertyDescriptor(value, index)) !== undefined)
+            throw new NotSpecified('undisclosed array index')
+          return invalidAt(index)
+        }
         result[index] = child(value, index)
       }
       return Object.freeze(result)
@@ -979,7 +993,7 @@ export const snapshot = () => {
           return new RegExp(source, flags)
         })
       }
-      if (keys.length > 0) throw new NotSpecified('extended date or set')
+      if (keys.length > 0) return invalidAt(keys[0]!)
       if (proto === Date.prototype)
         return observe(() => new Date(Date.prototype.getTime.call(value)))
       const members = observe(() => Set.prototype.values.call(value))

@@ -6,6 +6,11 @@ const edit = (name: string, find: string, replace: string, file = './spec/held.t
 
 export default [
   edit(
+    'drop own properties of a date or set',
+    'if (keys.length > 0) return invalidAt(keys[0]!)',
+    'if (false) return invalidAt(keys[0]!)',
+  ),
+  edit(
     'read the instant tag before inspecting its descriptor',
     "DateTime.isDateTime, '_tag',",
     'DateTime.isDateTime,',

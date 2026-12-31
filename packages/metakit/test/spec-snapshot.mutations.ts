@@ -11,8 +11,8 @@ export default [
   ),
   edit(
     'read array length through the proxy',
-    'length?.value !== keys.length - 1',
-    "Reflect.get(value, 'length') !== keys.length - 1",
+    "Object.getOwnPropertyDescriptor(value, 'length')?.value",
+    "Reflect.get(value, 'length')",
   ),
   edit(
     'forget the cause of a thrown read',

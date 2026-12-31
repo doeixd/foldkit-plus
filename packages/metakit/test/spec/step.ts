@@ -11,11 +11,11 @@
  * two differ, one of them or the document is wrong; the reference is never
  * the reason to change this.
  *
- * It covers acyclic plain data and selected atomic values. Class instances
- * and exotic proxies remain outside this comparison.
+ * It covers acyclic plain data, selected atomic values and their snapshot
+ * traps. Generic class reconstruction remains outside this comparison.
  */
 import type { Node, TransitionDef } from '@doeixd/metakit'
-import { Cause, Equal, Exit, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
+import { Cause, Equal, Exit, Match, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
 import { evaluate, evaluateWrite, NotSpecified, Refused, type Evaluated } from './evaluate.js'
 import {
   fields,
@@ -79,7 +79,11 @@ const fieldsOf = (target: Target): ReadonlyArray<Segment> =>
 const comesBefore = (left: Segment, right: Segment): boolean => {
   if (left._tag === 'Index' && right._tag === 'Index') return left.index < right.index
   const text = (each: Segment) =>
-    each._tag === 'Index' ? '' : each._tag === 'Field' ? each.name : each.key
+    Match.valueTags(each, {
+      Index: () => '',
+      Field: part => part.name,
+      Key: part => String(part.key),
+    })
   return text(left) < text(right)
 }
 
