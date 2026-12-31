@@ -126,7 +126,7 @@ export type HoldPlan = Data.TaggedEnum<{
     readonly rest: Option.Option<HoldPlan>
   }
   Fields: {
-    readonly fields: ReadonlyArray<readonly [string, HoldPlan]>
+    readonly fields: ReadonlyArray<readonly [string | symbol, HoldPlan]>
     /** The plans of the keys outside `known`, by the index signatures each falls under. */
     readonly rest: RestPlans
     readonly known: DeclaredKeys
@@ -195,24 +195,31 @@ export interface RestPlans {
   readonly at: (key: string | symbol) => Option.Option<HoldPlan> | Node.Refusal | undefined
 }
 
+/** Search the native plan, including fields with no portable description. Recursive links point back to a plan already visited. */
+export const someHold = (plan: HoldPlan, matches: (part: HoldPlan) => boolean): boolean => {
+  const visit = (part: HoldPlan): boolean =>
+    matches(part) ||
+    HoldPlan.$match(part, {
+      Keyed: ({ row }) => Option.exists(row, visit),
+      Set: ({ element }) => Option.exists(element, visit),
+      Absence: ({ inner }) => Option.exists(inner, visit),
+      Option: ({ inner }) => Option.exists(inner, visit),
+      Array: ({ elements, rest }) =>
+        elements.some(el => Option.exists(el, visit)) || Option.exists(rest, visit),
+      Fields: ({ fields, rest }) =>
+        fields.some(([, inner]) => visit(inner)) ||
+        rest.signatures.some(({ plan }) => Option.exists(plan, visit)),
+      Variants: ({ members }) => members.some(([, inner]) => visit(inner)),
+      ByVariant: ({ members }) => members.some(([, inner]) => visit(inner)),
+      Recur: () => false,
+      Union: ({ members }) => members.some(visit),
+    })
+  return visit(plan)
+}
+
 /** Whether `plan` contains any `Keyed` list or declared `Sets.of` anywhere inside it. */
 export const containsKeyedOrSet = (plan: HoldPlan): boolean =>
-  HoldPlan.$match(plan, {
-    Keyed: () => true,
-    Set: () => true,
-    Absence: ({ inner }) => Option.exists(inner, containsKeyedOrSet),
-    Option: ({ inner }) => Option.exists(inner, containsKeyedOrSet),
-    Array: ({ elements, rest }) =>
-      elements.some(el => Option.exists(el, containsKeyedOrSet)) ||
-      Option.exists(rest, containsKeyedOrSet),
-    Fields: ({ fields, rest }) =>
-      fields.some(([, inner]) => containsKeyedOrSet(inner)) ||
-      rest.signatures.some(({ plan }) => Option.exists(plan, containsKeyedOrSet)),
-    Variants: ({ members }) => members.some(([, inner]) => containsKeyedOrSet(inner)),
-    ByVariant: ({ members }) => members.some(([, inner]) => containsKeyedOrSet(inner)),
-    Recur: () => false,
-    Union: ({ members }) => members.some(containsKeyedOrSet),
-  })
+  someHold(plan, part => HoldPlan.$is('Keyed')(part) || HoldPlan.$is('Set')(part))
 
 const mapPlanEntry =
   <B>(transform: (plan: HoldPlan) => B) =>
@@ -547,7 +554,7 @@ const applyArrayPlan = (
 
 const applyFieldsPlan = (
   value: unknown,
-  fields: ReadonlyArray<readonly [string, HoldPlan]>,
+  fields: ReadonlyArray<readonly [string | symbol, HoldPlan]>,
   rest: RestPlans,
   known: DeclaredKeys,
   closed: boolean,
@@ -863,7 +870,7 @@ const describeRest = (
 /**
  * Serialize `plan` to its canonical JSON-portable descriptor. `live` is given,
  * in order, what the plan holds that the descriptor does not: a structured
- * keyed list's codec, a union's `beside` tests and a struct's symbol keys. Each
+ * keyed list's codec, a union's `beside` tests and a struct's symbol fields. Each
  * such place gives an entry whether or not it holds one, so the entries of two
  * plans of one descriptor are of the same places.
  */
@@ -903,10 +910,10 @@ export const describeHoldPlan = (plan: HoldPlan, live: Array<unknown> = []): Hol
       rest: maybe(rest),
     }),
     Fields: ({ fields, rest, known, closed }): HoldPlanDescriptor => {
-      live.push(known.symbols)
       // Executable hashes describe fields in declaration order. Only the
       // execution plan uses the order of competing failures.
       const byName = new Map(fields)
+      live.push(known.symbols.length === 0 ? undefined : new SymbolFields(known, byName))
       return {
         _tag: 'Fields',
         fields: known.names.flatMap(name => {
@@ -940,10 +947,39 @@ export const describeHoldPlan = (plan: HoldPlan, live: Array<unknown> = []): Hol
   })
 }
 
-/** Whether two live entries of `describeHoldPlan` are the same: the same object, or symbol keys that name the same ones. */
-const sameRef = (a: unknown, b: unknown): boolean =>
-  a === b ||
-  (isArray(a) && isArray(b) && a.length === b.length && a.every(each => b.includes(each)))
+/** Symbols have no canonical order. Match their child plans by identity, including unconverted keys. */
+class SymbolFields {
+  readonly #known: DeclaredKeys
+  constructor(
+    known: DeclaredKeys,
+    readonly plans: ReadonlyMap<string | symbol, HoldPlan>,
+  ) {
+    this.#known = known
+  }
+  static is(value: unknown): value is SymbolFields {
+    return typeof value === 'object' && value !== null && #known in value
+  }
+  get known() {
+    return this.#known
+  }
+}
+
+const sameRef = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true
+  if (!SymbolFields.is(a) || !SymbolFields.is(b)) return false
+  if (a.known.symbols.length !== b.known.symbols.length) return false
+  return a.known.symbols.every(key => {
+    if (!b.known.has(key)) return false
+    const left = a.plans.get(key)
+    const right = b.plans.get(key)
+    return (
+      left === right ||
+      (left !== undefined &&
+        right !== undefined &&
+        Option.isSome(agreedHoldPlan([Option.some(left), Option.some(right)])))
+    )
+  })
+}
 
 /**
  * The single `HoldPlan` all entries agree on structurally (via canonical

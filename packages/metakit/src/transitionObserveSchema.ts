@@ -29,10 +29,10 @@ export { isPlainRecord }
  * Visit only fields that survive JSON. A relation slot is a symbol even when
  * it is hidden. Inspect a descriptor once, without invoking an accessor.
  */
-export const visitWireFields = (
+export const visitWireFields = <A>(
   value: object,
-  visit: (key: string, part: unknown) => string | undefined,
-): string | undefined => {
+  visit: (key: string, part: unknown) => A | undefined,
+): A | string | undefined => {
   const keys = ownKeys(value)
   const length: unknown = isArray(value) ? descriptorOf(value, 'length')?.value : undefined
   let items = 0

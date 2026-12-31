@@ -554,7 +554,11 @@ describe('H1 & H2: observedPlanOf preserves every HoldPlan field (onlyIfOption, 
           expect(obs.fields.length, `${at}: Fields.fields count`).toBe(fields.length)
           for (let i = 0; i < fields.length; i++) {
             expect(obs.fields[i]![0], `${at}: Fields.fields[${i}].name`).toBe(fields[i]![0])
-            checkPlanCorrespondence(fields[i]![1], obs.fields[i]![1], `${at}.${fields[i]![0]}`)
+            checkPlanCorrespondence(
+              fields[i]![1],
+              obs.fields[i]![1],
+              `${at}.${String(fields[i]![0])}`,
+            )
           }
           const every = planOfEvery(rest)
           expect(rest.signatures.length > 0, `${at}: a plan for each signature`).toBe(

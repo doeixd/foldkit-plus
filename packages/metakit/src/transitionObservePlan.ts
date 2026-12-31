@@ -87,6 +87,7 @@ const sealed = <R>(plan: Plan<R>): Plan<R> => {
 /** Project both readers from the same plan. Only the choice at a key requires a live Schema. */
 const project = <R extends SignaturePlans>(
   indexed: (rest: RestPlans, signatures: ReadonlyArray<Signature<R>>) => R,
+  refuseSymbol?: () => never,
 ) => {
   // state: derived observed-replay plans cached per Schema AST so repeated calls walk each Schema once.
   const planCache = new WeakMap<SchemaAST.AST, Plan<R> | null>()
@@ -160,8 +161,11 @@ const project = <R extends SignaturePlans>(
           : { _tag: 'Tuple', elements: tupleElements, from: elements.length, rest: restPlan }
       },
       Fields: ({ fields, rest, known }): Plan<R> | undefined => {
+        if (known.symbols.length > 0) refuseSymbol?.()
         const outFields: Array<readonly [string, Plan<R>]> = []
         for (const [name, inner] of fields) {
+          // An observed write cannot contain a symbol. Unwritten siblings stay in live state.
+          if (typeof name !== 'string') continue
           const sub = fromHoldPlan(inner)
           if (sub !== undefined) outFields.push([name, sub])
         }
@@ -218,6 +222,9 @@ export const observedPlanOf: (schema: Schema.Top) => ObservedPlan | undefined = 
     throw new Error(
       `[metakit] observedPlanOf: a record needs its Schema to choose a form by key (${names.join(', ')}). Use applyObserved with the Schema.`,
     )
+  },
+  () => {
+    throw new Error('[metakit] observedPlanOf: a symbol key cannot be sent on the wire.')
   },
 ).of
 

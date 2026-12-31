@@ -8,6 +8,48 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
+    'ignore named symbol plans',
+    'writeHoldsShape.ts',
+    'for (const name of [...known.names, ...known.symbols]) {\n    const inner =',
+    'for (const name of known.names) {\n    const inner =',
+  ),
+  mutation(
+    'drop symbol plans when combining two declarations',
+    'writeHoldsShape.ts',
+    'for (const name of [...known.names, ...known.symbols]) {\n    const a = left.get(name)',
+    'for (const name of known.names) {\n    const a = left.get(name)',
+  ),
+  mutation(
+    'visit a named symbol before an indexed text key',
+    'storedOrder.ts',
+    "return typeof b === 'symbol' ||",
+    "return typeof b !== 'symbol' &&",
+  ),
+  mutation(
+    'compare symbol keys without their child plans',
+    'writeHolds.ts',
+    'const right = b.plans.get(key)',
+    'const right = left',
+  ),
+  mutation(
+    'compare symbol children by plan identity',
+    'writeHolds.ts',
+    'Option.isSome(agreedHoldPlan([Option.some(left), Option.some(right)]))',
+    'false',
+  ),
+  mutation(
+    'publish an observed plan without its symbol keys',
+    'transitionObservePlan.ts',
+    'if (known.symbols.length > 0) refuseSymbol?.()',
+    '',
+  ),
+  mutation(
+    'print symbol projections when no conversion is needed',
+    'passes/heldPrinted.ts',
+    "if (known.symbols.length > 0) return refuse('a write to a record with a symbol key')",
+    '',
+  ),
+  mutation(
     'visit indexed keys in insertion order',
     'storedOrder.ts',
     'if (keys !== undefined) sort(keys, compare)',

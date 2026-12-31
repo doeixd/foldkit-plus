@@ -152,7 +152,9 @@ export const guideReader = (reads: ChoiceReads, of?: 'again' | 'stillHeld') => {
           }
         case 'Record': {
           const { admits: check } = entry
+          const names = map(entry.fields, field => field[0])
           const read: GuideEntry = {
+            closedNames: check === undefined && entry.rest.length === 0 ? names : undefined,
             child: key => {
               // A record that declares a symbol has no guide as data (`SYMBOLS`).
               if (typeof key === 'symbol') return undefined
@@ -160,7 +162,7 @@ export const guideReader = (reads: ChoiceReads, of?: 'again' | 'stillHeld') => {
               return ref === undefined ? undefined : ref === OVERLAPS ? OVERLAP : at(ref)
             },
             finish: onlyDeclared(
-              map(entry.fields, field => field[0]),
+              names,
               key => typeof key === 'string' && keyRef(entry, key) !== undefined,
             ),
           }

@@ -167,7 +167,7 @@ const breaks = (plan: HoldPlan, value: unknown, state: unknown): Option.Option<s
         : Option.none(),
     Fields: ({ fields, rest, known }) => {
       if (value === null || typeof value !== 'object') return Option.none()
-      const record = value as Readonly<Record<string, unknown>>
+      const record = value as Readonly<Record<PropertyKey, unknown>>
       const named = fields.map(([name, inner]) =>
         Object.hasOwn(record, name) ? breaks(inner, record[name], state) : Option.none(),
       )

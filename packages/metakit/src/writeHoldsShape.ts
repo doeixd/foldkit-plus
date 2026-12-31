@@ -137,8 +137,8 @@ const heldSettled = (one: HoldPlan, other: HoldPlan): Option.Option<HoldPlan> =>
   ])
   const left = new Map(one.fields)
   const right = new Map(other.fields)
-  const fields: Array<readonly [string, HoldPlan]> = []
-  for (const name of known.names) {
+  const fields: Array<readonly [string | symbol, HoldPlan]> = []
+  for (const name of [...known.names, ...known.symbols]) {
     const a = left.get(name)
     const b = right.get(name)
     if (a !== undefined && b !== undefined) {
@@ -255,7 +255,7 @@ const heldToAll = (
 /** The plan of `key` in `member`: its value is held to every declaration the key falls under. */
 export const planOfKey = (
   member: SchemaAST.Objects,
-  key: string,
+  key: string | symbol,
   planOf: PlanField,
   at: Intersection = 'key',
 ): Option.Option<HoldPlan> => {
@@ -354,10 +354,10 @@ export const fieldsPlanOf = (
   planOf: PlanField,
   closes: boolean,
 ): Option.Option<HoldPlan> => {
-  const fields: Array<readonly [string, HoldPlan]> = []
+  const fields: Array<readonly [string | symbol, HoldPlan]> = []
   const known = declaredKeys(structs.flatMap(s => s.propertySignatures.map(prop => prop.name)))
   const single = structs.length === 1 ? structs[0] : undefined
-  for (const name of known.names) {
+  for (const name of [...known.names, ...known.symbols]) {
     const inner =
       single !== undefined
         ? planOfKey(single, name, planOf)

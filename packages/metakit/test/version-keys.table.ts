@@ -913,6 +913,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '78',
         hash: '61d8edf9c5c5f0d2560b3870977198fc71a2d29290ce6112dc539db5f0c5ae0b',
       },
+      {
+        version: '79',
+        hash: '62ddd5fe350f5ff1a85559a6ea2ade624e11f244e16f57e581c007462bdaa08f',
+      },
     ],
   },
   {
@@ -2545,6 +2549,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only the import of the stored key order moved in the check reader. Solver obligations are unchanged. Evaluation 78 retires proofs before the placement change.',
       },
+      {
+        version: '+prove@37 1',
+        hash: 'e3c39b4ce5bf8809c00e17dcd3acb9d3680bd8f37af8ebaf056d537032eaa81f',
+        unchanged:
+          'Live field traversal changes neither the solver rules nor the obligations. Evaluation 79 retires earlier proofs.',
+      },
     ],
   },
   {
@@ -3548,6 +3558,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,17,2,13,2 metakit/lowered@42 metakit/lowered-structured@7 11',
         hash: '1c5d130bb4f6d1abfb6b934b421eac5fa2cb8c3d52a7b9888c95eb89677cd2bb',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@43 metakit/lowered-structured@7 11',
+        hash: '3616e95ff93932e52f0f6a1e4cd81f77f720b9c23db2234ecadd166c3e805f01',
       },
     ],
   },
@@ -6643,6 +6657,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The encoder now refuses fields a wire value would lose. The observed write tags, payloads and interpretation of previously encoded fields are unchanged.',
       },
+      {
+        version: 'metakit-history@3 metakit/history@1 1',
+        hash: '4f1ec3e33810f910ec990cbdfa4c798def10cfefe53bcb32fed0854e07408fd6',
+        unchanged:
+          'The observed domain now uses the same descriptor walk as encoding. Encoded history fields and decoding are unchanged.',
+      },
     ],
   },
   {
@@ -6794,6 +6814,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd0742c967133daaa3ae1a843961d1a426c7d8d58ca18aa12522adae5a07d1e24',
         unchanged:
           'The shared write check rejects unrepresentable live fields before encoding. Every encoded journal still uses the same fields, tags and decoding.',
+      },
+      {
+        version: "'metakit-journal@4' metakit-journal@4 1",
+        hash: '1d76e2d6b6b9590b4ed764c599e4cfa8919704d09af959a6ac380c0a069e9d1e',
+        unchanged:
+          'The observer rejects lossy fields before encoding. Journal tags, payloads and replay of encoded writes are unchanged.',
       },
     ],
   },
@@ -7184,6 +7210,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '6f414ce6bb59a4c4c14529408e3f492f4ed172e35f3571ae219a567d0cb5e5be',
         unchanged:
           'Execution visits fields in stored-place order. describeHoldPlan still emits named plans in declaration order, preserving the recorded transition descriptor and contract bytes.',
+      },
+      {
+        version: '8 2',
+        hash: '1af6cf7f5b483b71c59cfda112b34faf8b8b7d1661a34950cfa15c86f8886d25',
+        unchanged:
+          'Recorded holds with symbol fields now refuse before hashing. The portable descriptor and all representable payloads keep their bytes.',
       },
     ],
   },

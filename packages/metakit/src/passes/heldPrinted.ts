@@ -145,11 +145,12 @@ export const printableHoldPlan = (
       }
     },
     Fields: ({ fields, rest, known, closed }): Lowered.PrintedPlan => {
+      if (known.symbols.length > 0) return refuse('a write to a record with a symbol key')
       const expanded = expandAst(asts)
-      const printedFields = fields.map(
-        ([field, inner]) =>
-          [field, printableHoldPlan(inner, refuse, stepAst(refuse, asts, field))] as const,
-      )
+      const printedFields = fields.map(([field, inner]) => {
+        if (typeof field !== 'string') return refuse('a write to a record with a symbol key')
+        return [field, printableHoldPlan(inner, refuse, stepAst(refuse, asts, field))] as const
+      })
       const every = planOfEvery(rest)
       if (rest.signatures.length > 0 && Option.isNone(every)) {
         return refuse('a write to a record whose keys choose the form a value is held in')

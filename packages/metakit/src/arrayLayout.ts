@@ -57,3 +57,14 @@ export const arrayLayout = (
   }
   return { size, length, keys, extra, end }
 }
+
+/** A union can only rank a complete list. A sparse length is never a loop bound. */
+export const denseLayout = (
+  value: ReadonlyArray<unknown>,
+  shape: OwnShape,
+): ArrayLayout | undefined => {
+  const layout = arrayLayout(value, shape)
+  return layout !== undefined && layout.end === layout.length && layout.extra === undefined
+    ? layout
+    : undefined
+}

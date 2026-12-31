@@ -258,6 +258,17 @@ export default [
     tests: observed,
   },
   {
+    name: 'wire traversal silently skips symbol fields',
+    edits: [
+      {
+        file: '../src/transitionObserveSchema.ts',
+        find: "if (typeof key === 'symbol') return 'a symbol key cannot be sent on the wire'",
+        replace: "if (typeof key === 'symbol') continue",
+      },
+    ],
+    tests: observed,
+  },
+  {
     name: 'a bigint is taken as a JSON value',
     edits: [
       {

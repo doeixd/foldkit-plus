@@ -6,6 +6,7 @@
  * (`placeGuideRead.ts`), and imports nothing of Effect. What takes a value is
  * each maker's to say: Effect's checks in the process, a check as data on a page.
  */
+import { denseLayout } from './arrayLayout.js'
 import { setMembers } from './effectValue.js'
 import { type Alternative, type GuideEntry, type GuideRef, readApart } from './logicalGuide.js'
 import { EITHER_OPTION, type LogicalIngressOptions } from './logicalWalk.js'
@@ -77,25 +78,14 @@ const better = (one: Description, other: Description): Description =>
   joined(other.as > one.as ? other.as : one.as, one, other)
 
 /** The least any part is described: what holds nothing is described fully. */
-const least = <A>(
-  parts: ArrayLike<A>,
-  of: (part: A, index: number) => Description,
-): Description => {
+const least = (length: number, of: (index: number) => Description): Description => {
   let all = DESCRIBED[FULLY]
-  for (let index = 0; index < parts.length; index++) {
-    const one = of(parts[index]!, index)
+  for (let index = 0; index < length; index++) {
+    const one = of(index)
     all = joined(one.as < all.as ? one.as : all.as, all, one)
   }
   return all
 }
-
-/** The rows of a list, as an array or as the table a keyed one is held in. */
-const listed = (value: object): ReadonlyArray<unknown> | undefined =>
-  isArray(value) ? value : isTable(value) ? tableRows(value) : undefined
-
-/** What stands at a place that holds the members of a set, held as one or as the list it was read as. */
-const membersOf = (entry: GuideEntry, value: object): ArrayLike<unknown> | undefined =>
-  entry.finish === undefined ? setMembers(value) : isArray(value) ? value : undefined
 
 const reads = facts<GuideEntry, object>() // state: the question what a value reads as by each entry, apart from how well it describes it; it dies with the entry
 const readsBy = (entry: GuideEntry): object => {
@@ -189,18 +179,31 @@ export const chooserOf =
           held.read === 'none' ? DESCRIBED[FULLY] : describes(option, held.held, once, shape)
         return effectOption(value, shape) === undefined ? { ...inside, plain: true } : inside
       }
-      if (child !== undefined && each !== undefined) {
-        const items = listed(value)
+      if (each !== undefined) {
+        const list = isArray(value)
+        let items: ArrayLike<unknown> | undefined
+        if (child === undefined && entry.finish === undefined) items = setMembers(value)
+        else if (list) items = value
+        else if (child !== undefined && isTable(value)) items = tableRows(value)
         if (items === undefined) return DESCRIBED[NOT]
-        return least(items, (item, index) => {
-          const at = child(`${index}`, () => items.length)
+        // Only a supplied list can lie about its length.
+        const length = list ? denseLayout(value, shape)?.length : items.length
+        if (length === undefined) return DESCRIBED[NOT]
+        const how = least(length, index => {
+          const item = shape.descriptor(items, index)?.value
+          const at = child === undefined ? each : child(`${index}`, () => length)
           return at === undefined ? DESCRIBED[NOT] : describes(at, item, once, shape)
         })
+        return child === undefined && entry.finish !== undefined && length > 1
+          ? { ...how, ordered: true }
+          : how
       }
       if (child !== undefined) {
         // A set or a list has no fields, whatever a check of the fields says of it.
         if (entry.admits === undefined && !isPlainObject(value)) return DESCRIBED[NOT]
-        return least(shape.ownKeys(value), name => {
+        const keys = shape.ownKeys(value)
+        return least(keys.length, index => {
+          const name = keys[index]!
           // A relation's rows are no field of the record.
           if (typeof name === 'symbol' && isRelationSlot(name)) return DESCRIBED[FULLY]
           const at = child(name)
@@ -208,12 +211,6 @@ export const chooserOf =
             ? DESCRIBED[LOSES]
             : describes(at, shape.descriptor(value, name)?.value, once, shape)
         })
-      }
-      if (each !== undefined) {
-        const members = membersOf(entry, value)
-        if (members === undefined) return DESCRIBED[NOT]
-        const how = least(members, item => describes(each, item, once, shape))
-        return entry.finish !== undefined && members.length > 1 ? { ...how, ordered: true } : how
       }
       return DESCRIBED[entry.loses === true ? LOSES : entry.whole === true ? OPEN : FULLY]
     }

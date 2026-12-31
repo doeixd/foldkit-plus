@@ -15,7 +15,14 @@ import { memoized } from './memoized.js'
 import { rememberList } from './directHeld.js'
 import { Option, SchemaAST } from 'effect'
 import { toLogicalValue } from './logicalDomain.js'
-import type { Alternative, Guide, GuideEntry, Guided, GuideRef } from './logicalGuide.js'
+import {
+  GUIDE_DEPTH,
+  type Alternative,
+  type Guide,
+  type GuideEntry,
+  type Guided,
+  type GuideRef,
+} from './logicalGuide.js'
 import { effectOption } from './loweredOption.js'
 import { positionOf } from './listElement.js'
 import { memberName } from './memberName.js'
@@ -36,8 +43,6 @@ import { takesHeld } from './wholeWalk.js'
 
 type Entry = { -readonly [K in keyof GuideEntry]: GuideEntry[K] }
 
-/** How deep a guide goes: a Schema whose Suspends give a new Schema each time has no last entry. */
-const DEPTH = 200
 const ENDLESS = 'a Schema that never ends, deeper than a term reads one'
 
 /** A record's fields, and the guide of what each key holds. */
@@ -83,7 +88,7 @@ const guideOf = (root: SchemaAST.AST): Guided => {
   const refOf = (ast: SchemaAST.AST): GuideRef => {
     const written = known.get(ast)
     if (written !== undefined) return written
-    if (depth >= DEPTH) return refusing(ENDLESS)
+    if (depth >= GUIDE_DEPTH) return refusing(ENDLESS)
     depth++
     const ref = refOfNew(ast)
     depth--
@@ -238,8 +243,14 @@ const guideOf = (root: SchemaAST.AST): Guided => {
   const describeRecord = (entry: Entry, record: SchemaAST.Objects): void => {
     const declared = declaredBy(record)
     entry.child = key => declared.refAt(key)
+    if (
+      record.indexSignatures.length === 0 &&
+      declared.symbols.length === 0 &&
+      entry.admits === undefined
+    )
+      entry.closedNames = declared.names
     entry.finish = onlyDeclared(
-      concat<string | symbol>(declared.names, declared.symbols),
+      entry.closedNames ?? concat<string | symbol>(declared.names, declared.symbols),
       key => declared.declares(key) || declared.refAt(key) !== undefined,
     )
   }

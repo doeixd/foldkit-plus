@@ -16,18 +16,19 @@ const compare = (a: PropertyKey, b: PropertyKey): number => {
   return precedes(b, a) ? 1 : 0
 }
 
-type Field<P> = readonly [string, P]
+type Field<K extends string | symbol, P> = readonly [K, P]
 
 /** Sort the plan once, after the Schema has selected its fields. */
-export const orderFields = <P>(fields: Array<Field<P>>): ReadonlyArray<Field<P>> =>
-  sort(fields, (a, b) => compare(a[0], b[0]))
+export const orderFields = <K extends string | symbol, P>(
+  fields: Array<Field<K, P>>,
+): ReadonlyArray<Field<K, P>> => sort(fields, (a, b) => compare(a[0], b[0]))
 
 /** Merge supplied index keys with the ordered plan. Select an index only at
  * its turn: a later selector can itself fail. Never sort the stored record. */
-export const visitFields = <P, K extends PropertyKey, R>(
+export const visitFields = <F extends string | symbol, P, K extends PropertyKey, R>(
   record: object,
-  fields: ReadonlyArray<Field<P>>,
-  place: (name: string, plan: P) => R,
+  fields: ReadonlyArray<Field<F, P>>,
+  place: (name: F, plan: P) => R,
   keys: Array<K> | undefined,
   indexed: (key: K) => R,
 ): R | undefined => {

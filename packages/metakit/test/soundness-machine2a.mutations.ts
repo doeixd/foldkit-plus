@@ -63,8 +63,8 @@ export default [
   mutation(
     'H6: containsKeyedOrSet ignores Fields rest plan',
     'writeHolds.ts',
-    '    Fields: ({ fields, rest }) =>\n      fields.some(([, inner]) => containsKeyedOrSet(inner)) ||\n      rest.signatures.some(({ plan }) => Option.exists(plan, containsKeyedOrSet)),',
-    '    Fields: ({ fields }) => fields.some(([, inner]) => containsKeyedOrSet(inner)),',
+    '      Fields: ({ fields, rest }) =>\n        fields.some(([, inner]) => visit(inner)) ||\n        rest.signatures.some(({ plan }) => Option.exists(plan, visit)),',
+    '      Fields: ({ fields }) => fields.some(([, inner]) => visit(inner)),',
   ),
 
   // H10: Machine.each append/insert/move with Expr.opaque

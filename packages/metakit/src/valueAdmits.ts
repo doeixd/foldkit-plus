@@ -3,6 +3,7 @@
  * has the Schema and on a page alike: it imports nothing of Effect, and is told
  * how its caller reads an `Option`, which a page may hold as plain data.
  */
+import { denseLayout } from './arrayLayout.js'
 import { holds, listPlaces, obeys } from './loweredRules.js'
 import { isHeldList } from './loweredTable.js'
 import type { OptionRead, OwnShape } from './plainOption.js'
@@ -78,7 +79,9 @@ export const admitsBy = <Test extends TestOf>(
     shape?: OwnShape,
   ): boolean => {
     const { elements, rest } = check
-    const length = value.length
+    const list = shape === undefined ? value : denseLayout(value, shape)
+    if (list === undefined) return false
+    const { length } = list
     if (rest.length === 0 && length > elements.length) return false
     const places = listPlaces(elements, rest, length)
     for (let index = 0; index < places.end; index++) {
@@ -96,7 +99,8 @@ export const admitsBy = <Test extends TestOf>(
       )
         return false
     }
-    return every(check.rules, rule => obeys(rule, value))
+    // Length rules must see the same list size as the position checks.
+    return every(check.rules, rule => obeys(rule, list))
   }
 
   const admitsData = ({ of, keys, all }: TestAsData, value: unknown, shape?: OwnShape): boolean => {

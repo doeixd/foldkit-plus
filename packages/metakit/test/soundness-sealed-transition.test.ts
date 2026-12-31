@@ -27,6 +27,8 @@ import { $is } from '../src/node.js'
 import { NothingStood } from '../src/placeBefore.js'
 import { placementOf } from '../src/machineTypes.js'
 import { sameWriteHoldsOpt } from '../src/sameDuties.js'
+import { carriedPlaces } from '../src/migrationCarried.js'
+import { transitionExecutable } from '../src/transitionHash.js'
 import { noted } from '../src/transitionMade.js'
 import { HoldPlan, makeWriteHolds, type WriteHolds } from '../src/writeHolds.js'
 import { compileHoldPlan, writePlanOf } from '../src/writeHoldsOf.js'
@@ -401,6 +403,43 @@ const places: Readonly<Record<string, Schema.Top>> = {
   'tuple, turned': Schema.Tuple([Schema.Number, Schema.Option(Schema.Number)]),
   set: Schema.Struct({ s: Sets.of(Schema.Number) }),
 }
+
+describe('a nested symbol field with more than one form of absence', () => {
+  const schema = Schema.Struct({ [symA]: Schema.optionalKey(Schema.NullOr(Schema.Int)) })
+
+  it('keeps a migration carry mark for the record holding it', () => {
+    const source = Path.from(Schema.Struct({ previous: schema })).previous
+    const { places } = Option.getOrThrow(carriedPlaces(source.node, schema.ast))
+    expect(places.map(place => place.segments)).toEqual([['previous']])
+  })
+
+  it('refuses an executable hash even when only a recorded hold names the key', async () => {
+    const step = Transition.make({
+      state: Row,
+      input: Given,
+      apply: ({ state, input }) => [Transition.set(state.n, input.v)],
+    })
+    const written = await Effect.runPromise(
+      Artifact.encodeLoadable(step, { profile: Language.safeIntK3 }),
+    )
+    const loaded = Result.getOrThrow(Interpreter.load(written, []))
+    const { writeHolds } = Option.getOrThrow(writePlanOf(schema.ast, []))
+    const result = await Effect.runPromise(
+      Effect.result(
+        transitionExecutable({
+          ...loaded,
+          writes: loaded.writes.map(write => ({ ...write, holds: writeHolds })),
+        }),
+      ),
+    )
+    expect(Result.getFailure(result)).toMatchObject(
+      Option.some({
+        _tag: 'Unhashable',
+        detail: 'recorded write at writes[0] holds a symbol key with no portable form',
+      }),
+    )
+  })
+})
 
 /** `plan` as a definition hydrates it, with no test of a union. */
 const hydrated = (plan: HoldPlan): HoldPlan =>

@@ -6,6 +6,42 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
+    'only equal guide references can describe matching nested records',
+    'unionProjection',
+    '!agrees(guide, found, ref)',
+    'true',
+  ),
+  mutation(
+    'one record may add an absent key to the other',
+    'unionProjection',
+    'names === undefined || names.length !== y.closedNames?.length',
+    'names === undefined',
+  ),
+  mutation(
+    'matching names are enough regardless of the storage under them',
+    'unionProjection',
+    ' || !same(one, other, depth + 1)',
+    '',
+  ),
+  mutation(
+    'a repeated recursive pair conflicts with itself',
+    'unionProjection',
+    'if (asked.has(key)) return true',
+    'if (asked.has(key)) return false',
+  ),
+  mutation(
+    'only named keys describe a native dictionary',
+    'placeGuide',
+    'record.indexSignatures.length === 0 &&',
+    '',
+  ),
+  mutation(
+    'only named keys describe a portable dictionary',
+    'placeGuideRead',
+    'check === undefined && entry.rest.length === 0',
+    'check === undefined',
+  ),
+  mutation(
     'the admitting member alone decides the read',
     'placeChoice',
     '!tagged && first.how.as === LOSES',

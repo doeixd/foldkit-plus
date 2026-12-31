@@ -19,7 +19,7 @@ import { ownTransition } from './transitionMade.js'
 import type { EmitSpec, Keeps, TransitionWrite } from './transitionShape.js'
 import { wayOf, type Way } from './transitionWay.js'
 import { portableCheck, type Check } from './valueCheck.js'
-import { describeHoldPlan, type WriteHolds } from './writeHolds.js'
+import { describeHoldPlan, HoldPlan, someHold, type WriteHolds } from './writeHolds.js'
 import { writeCheck } from './writtenCheck.js'
 
 /** One expression of a transition, labelled as a report names it (`when`, `write:count`, `emit:Tag:field`). */
@@ -270,6 +270,19 @@ const checkedOf = (transition: TransitionExecutableTerms): Effect.Effect<Checked
       }),
     })
     if (Option.isNone(rec.state)) return { ...base, recorded }
+    for (const [index, write] of transition.writes.entries()) {
+      const hold = write.holds ?? write.optionHold
+      if (
+        hold !== undefined &&
+        someHold(hold.held, part => HoldPlan.$is('Fields')(part) && part.known.symbols.length > 0)
+      )
+        return yield* Effect.fail(
+          new Unhashable({
+            reason: 'unidentified',
+            detail: `recorded write at writes[${index}] holds a symbol key with no portable form`,
+          }),
+        )
+    }
     const writes: Hashable = transition.writes.map(({ variant, holds, optionHold }) => ({
       variant: variant === undefined ? null : variantPayload(variant),
       hold: holdPayload(holds ?? optionHold),

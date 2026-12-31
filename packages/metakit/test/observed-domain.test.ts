@@ -59,6 +59,23 @@ describe('an observed step refuses what the wire cannot carry', () => {
     )
   })
 
+  it('refuses a symbol field at the containing record, even inside an array', () => {
+    const slot = Symbol('private')
+    const Rows = Schema.Struct({ rows: Schema.Array(Schema.Struct({ [slot]: Schema.Int })) })
+    const Replace = Transition.make({
+      state: Rows,
+      input: Rows,
+      apply: ({ state, input }) => [Transition.set(state.rows, input.rows)],
+    })
+    const before = { rows: [{ [slot]: 1 }] }
+    const after = { rows: [{ [slot]: 2 }] }
+    expect(Result.getOrThrow(Transition.step(Replace, before, after)).state).toEqual(after)
+    expect(unobservableAt(Machine.stepObserved(Replace, before, after))).toEqual([
+      field('rows'),
+      Path.Segment.Index({ index: 0 }),
+    ])
+  })
+
   it('takes JSON values under Unknown', () => {
     const blob = { a: [1, 'x', null, true, { b: -0 }], c: Number.NaN }
     const stepped = Result.getOrThrow(Machine.stepObserved(SetBlob, start, { blob }))

@@ -15,7 +15,8 @@ import { asOp } from './ops/valueAs.js'
 import { recordFields } from './recordFields.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import { collapsedIn } from './collapsedWithin.js'
-import { agreedHoldPlan, describeHoldPlan } from './writeHolds.js'
+import { absenceKinds } from './absenceWrite.js'
+import { agreedHoldPlan, HoldPlan, someHold } from './writeHolds.js'
 import type { WriteHolds } from './writeHoldRun.js'
 import { writePlanOf, type CompiledHold } from './writeHoldsOf.js'
 import { insideOf } from './writeHoldsShape.js'
@@ -59,13 +60,13 @@ const sourceOf = (node: Node.Node): Option.Option<Carried['segments']> => {
     : Option.none()
 }
 
-/** Whether a place of `described` admits two forms of absence: with one, a write has no form to choose. */
-const choosesForm = (described: unknown): boolean => {
-  if (Array.isArray(described)) return described.some(choosesForm)
-  if (typeof described !== 'object' || described === null) return false
-  const { forms } = described as { readonly forms?: unknown }
-  return (Array.isArray(forms) && forms.length > 1) || Object.values(described).some(choosesForm)
-}
+/** With only one form of absence a write has no choice to preserve. */
+const choosesForm = (plan: HoldPlan): boolean =>
+  someHold(
+    plan,
+    part =>
+      HoldPlan.$is('Absence')(part) && absenceKinds.filter(kind => part.forms[kind]).length > 1,
+  )
 
 /** The carried places of `term`, whose value goes to a place of `target`; none where it carries nothing whose form could change. */
 export const carriedPlaces = (
@@ -117,7 +118,7 @@ export const carriedPlaces = (
       if (
         Option.isNone(plan) ||
         // A place that holds nothing in two ways chooses between them too, though it writes a null one way.
-        (!choosesForm(describeHoldPlan(plan.value.plan)) && Option.isNone(collapsedIn(ast)))
+        (!choosesForm(plan.value.plan) && Option.isNone(collapsedIn(ast)))
       ) {
         return Option.none()
       }

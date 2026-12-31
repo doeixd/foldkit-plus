@@ -9,7 +9,7 @@ export interface DeclaredKeys {
   readonly has: (key: PropertyKey) => boolean
   /** Those with a portable form, for a printed or wire plan: a symbol has none, and `Compile` refuses a Schema that declares one. */
   readonly names: ReadonlyArray<string>
-  /** The rest, which only a comparison of two plans in one program reads. */
+  /** Native placement and comparison use these keys by identity. */
   readonly symbols: ReadonlyArray<symbol>
 }
 

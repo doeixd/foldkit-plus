@@ -107,14 +107,26 @@ export default [
   each(
     'two plans of other symbol keys are the same',
     'writeHolds',
-    '      live.push(known.symbols)\n',
+    '      live.push(known.symbols.length === 0 ? undefined : new SymbolFields(known, byName))\n',
     '',
   ),
   each(
     'symbol keys are the same in one order alone',
     'writeHolds',
-    'a.every(each => b.includes(each))',
-    'a.every((each, at) => each === b[at])',
+    'a.known.symbols.every(key => {\n    if (!b.known.has(key))',
+    'a.known.symbols.every((key, at) => {\n    if (b.known.symbols[at] !== key)',
+  ),
+  each(
+    'a migration ignores multiple forms under symbol keys',
+    'migrationCarried',
+    '!choosesForm(plan.value.plan)',
+    'true',
+  ),
+  each(
+    'a recorded symbol hold hashes as an empty record',
+    'transitionHash',
+    'part.known.symbols.length > 0',
+    'false',
   ),
   each(
     'a plan with no test of a union is any with one',

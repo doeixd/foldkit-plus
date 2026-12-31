@@ -19,7 +19,7 @@ import {
   rowPlanOf,
   stepPlan,
 } from './transitionObservePlan.js'
-import { isPlainRecord } from './transitionObserveSchema.js'
+import { isPlainRecord, visitWireFields } from './transitionObserveSchema.js'
 
 /** `plan`, or the member of a union plan, that holds a value of `tag`'s form. */
 export const holding = <Tag extends 'Keyed' | 'KeyedStructured' | 'Set'>(
@@ -104,19 +104,15 @@ export const outsideWire = (
     }
     return Option.none()
   }
-  if (Array.isArray(value)) {
-    for (const [index, element] of value.entries()) {
-      const found = outsideWire(element, stepPlan(resolved, value, String(index), bySignature))
-      if (Option.isSome(found)) return below(Segment.Index({ index }), found)
-    }
-    return Option.none()
-  }
-  if (isPlainRecord(value)) {
-    for (const key of Object.keys(value)) {
-      const found = outsideWire(value[key], stepPlan(resolved, value, key, bySignature))
-      if (Option.isSome(found)) return below(Segment.Key({ key }), found)
-    }
-    return Option.none()
+  const list = Array.isArray(value)
+  if (list || isPlainRecord(value)) {
+    const issue = visitWireFields(value, (key, part) => {
+      const found = outsideWire(part, stepPlan(resolved, value, key, bySignature))
+      if (Option.isNone(found)) return undefined
+      const segment = list ? Segment.Index({ index: Number(key) }) : Segment.Key({ key })
+      return [segment, ...found.value]
+    })
+    return typeof issue === 'string' ? outside : Option.fromUndefinedOr(issue)
   }
   return outside
 }

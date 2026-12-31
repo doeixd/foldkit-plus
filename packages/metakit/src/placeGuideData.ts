@@ -6,7 +6,13 @@
  */
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { checkOf, dataCheckOf, keyCheckOf } from './checkOf.js'
-import { isPlace, type PlacedBy, type PlaceEntry, type PlaceRef } from './logicalGuide.js'
+import {
+  GUIDE_DEPTH,
+  isPlace,
+  type PlacedBy,
+  type PlaceEntry,
+  type PlaceRef,
+} from './logicalGuide.js'
 import { memberName } from './memberName.js'
 import { optionAmbiguity } from './optionAmbiguity.js'
 import { resolvePlace } from './pathSchema.js'
@@ -22,8 +28,6 @@ import { type Check, type CheckOf, portableCheck } from './valueCheck.js'
 /** A test a guide in this process asks. */
 type TestFn = (value: unknown) => boolean
 
-/** How deep a guide goes, as `placeGuide.ts` bounds it. */
-const DEPTH = 200
 const ENDLESS = 'a Schema that never ends, deeper than a term reads one'
 
 const SYMBOLS = 'a record that declares a symbol as a key, which no data names; key it by text'
@@ -56,7 +60,7 @@ const guides = <Test>(asks: Asks<Test>) => {
     const refOf = (ast: SchemaAST.AST): PlaceRef => {
       const written = known.get(ast)
       if (written !== undefined) return written
-      if (depth >= DEPTH) return put({ _tag: 'Refused', detail: ENDLESS })
+      if (depth >= GUIDE_DEPTH) return put({ _tag: 'Refused', detail: ENDLESS })
       depth++
       const ref = refOfNew(ast)
       depth--

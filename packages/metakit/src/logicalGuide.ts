@@ -19,6 +19,9 @@ import type { CheckOf } from './valueCheck.js'
  */
 export type GuideRef = number | 'undecided' | null
 
+/** A suspension can keep manufacturing fresh Schema nodes. */
+export const GUIDE_DEPTH = 200
+
 /** One place of a Schema. A place that holds itself refers back to its own entry. */
 export interface GuideEntry {
   /** Set where the place declares an Option: what the Option holds. */
@@ -42,6 +45,8 @@ export interface GuideEntry {
    * What `owner` holds at `key`, in place of the fields above; undefined for a key it does not declare.
    */
   readonly child?: (key: string | symbol, length?: () => number) => GuideRef | undefined
+  /** The complete domain of child on a closed record, as used by finish. */
+  readonly closedNames?: ReadonlyArray<string> | undefined
   /** The alternative a value is, or why it is none; asked of what the read sees through `shape`. */
   readonly choose?: (value: object, shape: OwnShape) => number | string | null
   /** The members a choice is made among, by the one rule every reader chooses by (`placeChoice.ts`). */

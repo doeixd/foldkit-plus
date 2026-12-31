@@ -22,6 +22,8 @@ import { stepAst } from '../src/passes/heldAsts.js'
 import { describeHoldPlan } from '../src/writeHolds.js'
 import { writePlanOf } from '../src/writeHoldsOf.js'
 import { KeyLeftOut, NothingStood } from '../src/placeBefore.js'
+import { sameWriteHoldsOpt } from '../src/sameDuties.js'
+import { holdWritten } from './spec/held.js'
 
 const under = <const P extends string, V extends Schema.Top>(prefix: P, value: V) =>
   Schema.Record(Schema.TemplateLiteral([prefix, Schema.String]), value)
@@ -41,6 +43,79 @@ const stored = (schema: Schema.Top, target: ReadonlyArray<string>, value: unknow
     onNone: () => value,
     onSome: ({ writeHolds }) => writeHolds.hold(value, NothingStood),
   })
+
+const print = (schema: Schema.Top) =>
+  printableHoldPlan(
+    Option.getOrThrow(writePlanOf(schema.ast, [])).plan,
+    reason => {
+      throw new Error(reason)
+    },
+    [schema.ast],
+  )
+
+describe('a named symbol field', () => {
+  const slot = Symbol('slot')
+  const other = Symbol('slot')
+  const nullable = Schema.Option(Schema.NullOr(Schema.Int))
+
+  it('holds each supplied value by identity and leaves an optional key out', () => {
+    const schema = Schema.Struct({ [slot]: IntOption, [other]: Schema.optionalKey(Schema.Int) })
+    const given = { [other]: null, [slot]: 4 }
+    const expected = { [slot]: Option.some(4) }
+    expect(holdWritten([schema.ast], given)).toStrictEqual(Result.succeed(Option.some(expected)))
+    expect(stored(schema, [], given)).toStrictEqual(expected)
+  })
+
+  it.each([
+    ['no absence', Schema.Int, 'write'],
+    ['ambiguous absence', nullable, 'write of null'],
+  ] as const)('refuses a null with %s at its own site', (reason, field, at) => {
+    const schema = Schema.Struct({ [slot]: field })
+    const given = { [slot]: null }
+    expect(holdWritten([schema.ast], given)).toStrictEqual(Result.fail(reason))
+    expect(stored(schema, [], given)).toMatchObject({ reason: 'ill-typed', at })
+  })
+
+  it('visits a matched text index before a named symbol', () => {
+    const schema = Schema.StructWithRest(Schema.Struct({ [slot]: Schema.Int }), [
+      under('z_', nullable),
+    ])
+    const given = { [slot]: null, z_last: null }
+    expect(holdWritten([schema.ast], given)).toStrictEqual(Result.fail('ambiguous absence'))
+    expect(stored(schema, [], given)).toMatchObject({ reason: 'ill-typed', at: 'write of null' })
+  })
+
+  it('combines symbol declarations across a field and an index signature', () => {
+    const schema = Schema.StructWithRest(
+      Schema.Struct({ row: Schema.Struct({ [slot]: IntOption }) }),
+      [Schema.Record(Schema.String, Schema.Struct({ [other]: IntOption }))],
+    )
+    const given = { row: { [slot]: 1, [other]: 2 } }
+    expect(stored(schema, [], given)).toStrictEqual({
+      row: { [slot]: Option.some(1), [other]: Option.some(2) },
+    })
+  })
+
+  it('compares each child plan under its symbol independently of declaration order', () => {
+    const holds = (schema: Schema.Top) => Option.getOrThrow(writePlanOf(schema.ast, [])).writeHolds
+    const original = holds(Schema.Struct({ [slot]: IntOption, [other]: Schema.Int }))
+    const reversed = holds(
+      Schema.Struct({ [other]: Schema.Int, [slot]: Schema.Option(Schema.Int) }),
+    )
+    const swapped = holds(Schema.Struct({ [slot]: Schema.Int, [other]: IntOption }))
+    expect(sameWriteHoldsOpt(original, reversed)).toBe(true)
+    expect(sameWriteHoldsOpt(original, swapped)).toBe(false)
+  })
+
+  it.each([
+    ['converted', IntOption],
+    ['unchanged', Schema.NullOr(Schema.Int)],
+  ] as const)('refuses to publish a plan for %s symbol fields', (_, field) => {
+    const schema = Schema.Struct({ text: IntOption, [slot]: field })
+    expect(() => observedPlanOf(schema)).toThrow('a symbol key')
+    expect(() => print(schema)).toThrow('a symbol key')
+  })
+})
 
 describe('a record whose keys choose the form', () => {
   it.each([
@@ -180,14 +255,6 @@ describe('a record whose keys choose the form', () => {
     const { state } = Result.getOrThrow(Transition.step(Put, { held: {} }, given))
     expect(state).toStrictEqual(given)
     expect(() => Compile.transition(Put)).toThrow(LowerUnsupportedError)
-    const print = (schema: Schema.Top) =>
-      printableHoldPlan(
-        Option.getOrThrow(writePlanOf(schema.ast, [])).plan,
-        reason => {
-          throw new Error(reason)
-        },
-        [schema.ast],
-      )
     expect(() => print(Held)).toThrow('keys choose')
   })
 

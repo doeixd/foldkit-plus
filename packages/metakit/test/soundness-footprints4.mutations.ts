@@ -59,25 +59,25 @@ export default [
   edit(
     'H3: containsKeyedOrSet ignores Fields rest (Schema.Record and index signatures)',
     '../src/writeHolds.ts',
-    '    Fields: ({ fields, rest }) =>\n      fields.some(([, inner]) => containsKeyedOrSet(inner)) ||\n      rest.signatures.some(({ plan }) => Option.exists(plan, containsKeyedOrSet)),',
-    '    Fields: ({ fields }) => fields.some(([, inner]) => containsKeyedOrSet(inner)),',
+    '      Fields: ({ fields, rest }) =>\n        fields.some(([, inner]) => visit(inner)) ||\n        rest.signatures.some(({ plan }) => Option.exists(plan, visit)),',
+    '      Fields: ({ fields }) => fields.some(([, inner]) => visit(inner)),',
   ),
   edit(
     'H3: containsKeyedOrSet ignores Option inner keyed holds',
     '../src/writeHolds.ts',
-    '    Option: ({ inner }) => Option.exists(inner, containsKeyedOrSet),',
+    '    Option: ({ inner }) => Option.exists(inner, visit),',
     '    Option: () => false,',
   ),
   edit(
     'H3: containsKeyedOrSet ignores Array/Tuple keyed holds',
     '../src/writeHolds.ts',
-    '    Array: ({ elements, rest }) =>\n      elements.some(el => Option.exists(el, containsKeyedOrSet)) ||\n      Option.exists(rest, containsKeyedOrSet),',
+    '      Array: ({ elements, rest }) =>\n        elements.some(el => Option.exists(el, visit)) || Option.exists(rest, visit),',
     '    Array: () => false,',
   ),
   edit(
     'H3: containsKeyedOrSet ignores Variants keyed holds',
     '../src/writeHolds.ts',
-    '    Variants: ({ members }) => members.some(([, inner]) => containsKeyedOrSet(inner)),',
+    '    Variants: ({ members }) => members.some(([, inner]) => visit(inner)),',
     '    Variants: () => false,',
   ),
   edit(

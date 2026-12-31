@@ -191,3 +191,93 @@ it('projects a nested supplemental field without its undeclared keys', () => {
   const next = Path.set(path, { row: { id: 0 } }, given)
   expect(next.row).toStrictEqual({ id: 1, x: { v: Option.some(2) } })
 })
+
+const left = Struct({ x: Struct({ v: Schema.Option(Int), n: Int }), y: Int })
+const right = Struct({ x: Struct({ n: Int, v: Schema.Option(Int) }), z: Int })
+
+const nullable = Struct({ v: Schema.optionalKey(Schema.NullOr(Int)) })
+const optional = Struct({ v: Schema.optionalKey(Schema.Option(Int)) })
+
+it.each([
+  ['a different key', Struct({ w: Schema.optionalKey(Int) })],
+  ['a different way of storing absence', optional],
+  ['an additional key', Struct({ ...nullable.fields, w: Schema.optionalKey(Int) })],
+] as const)('refuses an empty nested value with %s', (_, other) => {
+  const first = Struct({ x: nullable, y: Int })
+  const second = Struct({ x: other, z: Int })
+  for (const row of [Union([identified, first, second]), Union([second, first, identified])]) {
+    const path = Path.from(Struct({ row })).row
+    const empty = { id: 1, x: {} }
+    expect(() => Path.get(path, { row: empty })).toThrow(/union/)
+    expect(Compile.expr(path)({ row: empty })).toMatchObject({ ok: false })
+    expect(() => Path.set(path, { row: { id: 0 } }, empty)).toThrow(/union/)
+  }
+})
+
+it('does not infer agreement from the empty list of named keys of two dictionaries', () => {
+  const first = Struct({ x: Schema.Record(Schema.String, Int), y: Int })
+  const second = Struct({ x: Schema.Record(Schema.String, Schema.Option(Int)), z: Int })
+  const row = Union([identified, first, second])
+  const path = Path.from(Struct({ row })).row
+  const value = { row: { id: 1, x: {} } }
+  expect(() => Path.get(path, value)).toThrow(/union/)
+  expect(Compile.expr(path)(value)).toMatchObject({ ok: false })
+})
+
+it('checks every nested value after remembering that the conversions agree', () => {
+  const first = Struct({ x: Struct({ v: Int }), y: Int })
+  const second = Struct({ x: Struct({ v: Schema.Literal(2) }), z: Int })
+  const path = Path.from(Struct({ row: Union([identified, first, second]) })).row
+  const read = Compile.expr(path)
+  const ok = { id: 1, x: { v: 2 } }
+  const bad = { id: 1, x: { v: 3 } }
+  expect(Path.get(path, { row: ok })).toStrictEqual(Option.some(ok))
+  expect(read({ row: ok })).toMatchObject({ ok: true, value: ok })
+  expect(() => Path.get(path, { row: bad })).toThrow(/union/)
+  expect(read({ row: bad })).toMatchObject({ ok: false })
+  expect(() => Path.set(path, { row: ok }, bad)).toThrow(/union/)
+})
+
+it('compares recursive declarations through their shared cycle', () => {
+  interface Chain {
+    readonly next: Chain | null
+    readonly v: Option.Option<number>
+  }
+  const chain = () => {
+    const record: Schema.Codec<Chain> = Struct({
+      next: Schema.NullOr(Schema.suspend((): Schema.Codec<Chain> => record)),
+      v: Schema.Option(Int),
+    })
+    return record
+  }
+  const row = Union([identified, Struct({ x: chain(), y: Int }), Struct({ x: chain(), z: Int })])
+  const path = Path.from(Struct({ row })).row
+  const x = { next: { next: null, v: Option.none() }, v: Option.some(2) }
+  expect(Path.get(path, { row: { id: 1, x } })).toStrictEqual(
+    Option.some({ id: 1, x: { next: { next: null, v: null }, v: 2 } }),
+  )
+})
+
+it.each([Union([identified, left, right]), Union([right, left, identified])])(
+  'agrees on separately declared records in order %#',
+  async row => {
+    const state = Struct({ row })
+    const path = Path.from(state).row
+    const before = { row: { id: 0 } }
+    const value = { id: 1, x: { v: 2, n: 3 } }
+    const held = { id: 1, x: { v: Option.some(2), n: 3 } }
+    const page = { id: 1, x: { v: plain.x, n: 3 } }
+    expect(Path.get(path, { row: held })).toStrictEqual(Option.some(value))
+    expect(Compile.expr(path)({ row: page })).toMatchObject({ ok: true, value })
+    expect(Path.set(path, before, value).row).toStrictEqual(held)
+    const step = Transition.make({
+      state,
+      input: Struct({}),
+      apply: ({ state }) => [Transition.set(state.row, value)],
+    })
+    expect(Result.getOrThrow(Transition.step(step, before, {})).state.row).toStrictEqual(held)
+    const run = Compile.transition(step)
+    expect(run(before, {})).toMatchObject({ ok: true, state: { row: held } })
+    expect((await printed(run))(before, {})).toMatchObject({ ok: true, state: { row: page } })
+  },
+)
