@@ -62,19 +62,20 @@ it('takes the prior absence from the stored key after a reorder and closing nest
 })
 
 it('does not invoke a later key accessor before refusing an earlier field', () => {
-  const Row = Schema.Struct({ note: Schema.String, loc: Loc })
+  // loc is declared and supplied first. Placement must still refuse body first.
+  const Row = Schema.Struct({ loc: Loc, body: Schema.String })
   const Rows = Arr.keyed(
     Row,
     Key.by(r => r.loc),
   )
-  const prior = Keyed.make(Rows, [{ note: 'old', loc: { id: 1 } }])
+  const prior = Keyed.make(Rows, [{ loc: { id: 1 }, body: 'old' }])
   const plan = Option.getOrThrow(writePlanOf(Rows.ast, [])).writeHolds
   const loc = {
     get id() {
       throw Error('read out of order')
     },
   }
-  expect(plan.hold([{ note: null, loc }], heldBefore(prior))).toMatchObject({
+  expect(plan.hold([{ loc, body: null }], heldBefore(prior))).toMatchObject({
     at: 'write',
     reason: 'ill-typed',
   })
