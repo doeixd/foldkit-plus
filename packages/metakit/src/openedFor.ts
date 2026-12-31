@@ -13,7 +13,7 @@ export const openedFor = (value: unknown, ast?: SchemaAST.AST): unknown =>
   ast === undefined
     ? openedWhole(value)
     : Option.getOrElse(storedOf(value, ast), () =>
-        givenTo(value, Option.some(ast), undefined, true),
+        givenTo(value, Option.some(ast), undefined, 'reader'),
       )
 
 /**

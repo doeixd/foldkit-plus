@@ -34,7 +34,7 @@ export default [
   change(
     'a row that is passed on is stored as a term reads it',
     'ops/eval',
-    'given.some(isUnopened) ? places() : given',
-    'given.map(openedWhole)',
+    'if (leaves !== undefined || given.some(isUnopened)) {',
+    'if (leaves === undefined) given.forEach((value, i) => { given[i] = openedWhole(value) }); else {',
   ),
 ]

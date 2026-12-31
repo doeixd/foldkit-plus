@@ -372,6 +372,6 @@ export const resolveSource = (source: unknown, combination: ForCombination): Res
   }
   if (Array.isArray(source)) return resolveTable(source, Option.none(), combination)
   throw new Error(
-    `[metakit] For.${combination}: expected a constant array, a fixed Schema.Tuple path, or an unmodified For.table, For.range or For.fields from this copy of MetaKit`,
+    `[metakit] For.${combination}: expected a constant array, a fixed Schema.Tuple path, or an unmodified For.table, For.range or For.fields made by this copy of MetaKit`,
   )
 }

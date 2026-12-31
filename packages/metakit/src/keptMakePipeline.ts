@@ -68,8 +68,10 @@ const refuseInto = (op: CollectionOpTop, next: CollectionOpTop | FoldSpecTop | u
   const into = mappedInto(op, next)
   if (into === undefined) return
   const term = Match.value(op).pipe(
-    Match.tag('Map', ({ transform }) => transform),
-    Match.tag('Distinct', ({ project }) => project),
+    Match.tags({
+      Map: ({ transform }) => transform,
+      Distinct: ({ project }) => project,
+    }),
     Match.orElse(() => undefined),
   )
   if (term !== undefined) refuseMadeApart(inputAst(into), term.node, undefined, 'Kept.pipe')
@@ -362,16 +364,22 @@ export const fromExpr = <Env, Out>(
       >)
     : undefined
 
+  const predicate = whereTerm === undefined ? {} : { where: whereTerm }
+  const requiredValue = () => {
+    if (valueTerm === undefined)
+      throw new Error(`[metakit] Kept.fromExpr: ${current.fold.id} needs a value`)
+    return valueTerm
+  }
   let fold: FoldSpec<unknown, unknown>
   switch (current.fold.id) {
     case 'sum': {
-      if (valueTerm === undefined) throw new Error('[metakit] Kept.fromExpr: sum needs a value')
+      const value = requiredValue()
       fold = {
         [KeptTypeId]: keptRecord,
         _tag: 'Sum',
-        value: valueTerm,
-        ...(whereTerm === undefined ? {} : { where: whereTerm }),
-        integerOnly: isIntegerNode(valueTerm.node),
+        value,
+        ...predicate,
+        integerOnly: isIntegerNode(value.node),
       }
       break
     }
@@ -379,49 +387,48 @@ export const fromExpr = <Env, Out>(
       fold = {
         [KeptTypeId]: keptRecord,
         _tag: 'Count',
-        ...(whereTerm === undefined ? {} : { where: whereTerm }),
+        ...predicate,
       }
       break
     case 'countDistinct': {
-      if (valueTerm === undefined)
-        throw new Error('[metakit] Kept.fromExpr: countDistinct needs a value')
+      const value = requiredValue()
       fold = {
         [KeptTypeId]: keptRecord,
         _tag: 'CountDistinct',
-        value: valueTerm as RowTerm<unknown, string | number | boolean | null>,
-        ...(whereTerm === undefined ? {} : { where: whereTerm }),
+        value: value as RowTerm<unknown, string | number | boolean | null>,
+        ...predicate,
       }
       break
     }
     case 'the': {
-      if (valueTerm === undefined) throw new Error('[metakit] Kept.fromExpr: the needs a value')
+      const value = requiredValue()
       fold = {
         [KeptTypeId]: keptRecord,
         _tag: 'The',
-        value: valueTerm as RowTerm<unknown, unknown>,
-        ...(whereTerm === undefined ? {} : { where: whereTerm }),
+        value: value as RowTerm<unknown, unknown>,
+        ...predicate,
       }
       break
     }
     case 'min': {
-      if (valueTerm === undefined) throw new Error('[metakit] Kept.fromExpr: min needs a value')
+      const value = requiredValue()
       fold = {
         [KeptTypeId]: keptRecord,
         _tag: 'Min',
-        value: valueTerm,
+        value,
         nullable: true,
-        ...(whereTerm === undefined ? {} : { where: whereTerm }),
+        ...predicate,
       }
       break
     }
     case 'max': {
-      if (valueTerm === undefined) throw new Error('[metakit] Kept.fromExpr: max needs a value')
+      const value = requiredValue()
       fold = {
         [KeptTypeId]: keptRecord,
         _tag: 'Max',
-        value: valueTerm,
+        value,
         nullable: true,
-        ...(whereTerm === undefined ? {} : { where: whereTerm }),
+        ...predicate,
       }
       break
     }
@@ -442,7 +449,7 @@ export const fromExpr = <Env, Out>(
       fold = madeReduce({
         op: current.op,
         value: valueTerm as RowTerm<unknown, unknown>,
-        ...(whereTerm === undefined ? {} : { where: whereTerm }),
+        ...predicate,
         implementations: given.implementations ?? EMPTY_FOREIGN,
         rewritePolicy: given.rewritePolicy,
       })

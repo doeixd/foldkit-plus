@@ -885,6 +885,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The same children are checked for opaque terms. The shared member walk keeps identity and the first refusal. Tied set members compare every nested attachment with the existing comparator.',
       },
+      {
+        version: '72',
+        hash: '35d661235bae7dae7d5048ba81e4ac70a5412c4273f62fce7ab72f9997183d89',
+      },
     ],
   },
   {
@@ -2498,6 +2502,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3f1d6221f98d6816adec7692645aa7d2a53b30acb81ebcedfaa62538870f85d7',
         unchanged:
           'An empty path checks the same literal, branches and matches as the former literal check. The list traversal and field placement refactors do not alter solver rules or encodings.',
+      },
+      {
+        version: '+prove@37 1',
+        hash: '4471efa90e6da21e35f8ebfdda9205c0c2b5d8b5bcde33745e74cd929f0133ea',
+        unchanged:
+          'Division, remainder and day arithmetic share the same safe integer checks. Kept checks the same stage terms and extracts the same folds. Neither change alters the solver rules.',
       },
     ],
   },
@@ -4627,6 +4637,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd98cedc3313872861c52e5ed29a6b7139bd44fc7cfe54ae5c3f51eef5c6665e9',
         unchanged:
           'The list body check moved to the shared array constructor code. The accepted bodies and their SQL are unchanged.',
+      },
+      {
+        version: '2,2 2 29',
+        hash: '3ba0b5c6a6f47e50b8587bc0be0a255af1d17809df2ba14241de33af9b13deb5',
+        unchanged:
+          'Division, remainder and day arithmetic share the safe integer operand check. The divisor and result bounds, hence the refusal conditions, are unchanged.',
       },
     ],
   },
@@ -7390,6 +7406,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '267d009d488a329b367b31ff7b06b7de1634eeb3361fcee64171daba16ffc820',
         unchanged:
           'A reduce fold MetaKit did not make has no hash now, where it had one of what it said of itself. A pipeline whose next stage would store what a term made is refused as it is built. Every other pipeline hashes as it did.',
+      },
+      {
+        version: '2',
+        hash: '8305adcbe4ef31ea55753beba208cef53ef18acb895c5d96ef4cd5e885b1675d',
+        unchanged:
+          'Map and Distinct still check the same output terms. Sharing predicate construction and required-value checks preserves the extracted folds and their hashes.',
       },
     ],
   },

@@ -8,8 +8,8 @@ export default [
   edit(
     'reuse an aliased input row without projecting it',
     'ops/eval.ts',
-    'givenTo(given[at], row, undefined, true)',
-    'givenTo(given[at], row, undefined)',
+    "givenTo(given[last], row, undefined, 'row')",
+    'givenTo(given[last], row, undefined)',
   ),
   edit(
     'project the unchanged branch like an ordinary copy',

@@ -271,13 +271,13 @@ const appendedTo = (
   args: ReadonlyArray<Node.Node>,
   reads: Copying,
 ): unknown => {
-  const [list, ...item] = values
+  const [list, item] = values
   const made = itemsMade(list)
-  const items = made ?? (Array.isArray(list) && isUnopened(item[0]) ? list : undefined)
-  if (items === undefined || item.length !== 1 || unorderedList(items))
+  const items = made ?? (Array.isArray(list) && isUnopened(item) ? list : undefined)
+  if (items === undefined || values.length !== 2 || unorderedList(items))
     return applyHeld(op, values.map(openedWhole), args, reads)
   // The items before it were taken by an append of their own.
-  return madeOf(undefined, [...items, item[0]], parts =>
+  return madeOf(undefined, [...items, item], parts =>
     applyCallOp(op, [parts.slice(0, -1), parts.at(-1)], args, reads),
   )
 }
@@ -307,36 +307,30 @@ const editOf = (
   args: ReadonlyArray<Node.Node>,
   reads: Copying,
 ): unknown => {
+  const last = given.length - 1
   const index = op.id === 'arr.with' ? given[0] : undefined
-  const read =
-    op.id === 'arr.append' && given.length > 1
-      ? readFields(given[0], op.id, given.length - 1)
-      : undefined
+  const read = op.id === 'arr.append' && last > 0 ? readFields(given[0], op.id, last) : undefined
   const names = read?.ok ? Array.from(read.fields) : undefined
   const leaves = names && leavesOf(names, args.slice(2))
   // A new row can alias a stored one. Project it before identity can mark it as untouched.
-  const places = (): ReadonlyArray<unknown> => {
+  if (leaves !== undefined || given.some(isUnopened)) {
     const { elementPlace, fieldPlace } = askPlaceReaders()
     const row = elementPlace(args[0]!, typeof index === 'number' ? index : undefined)
     if (!names) {
-      const at = given.length - 1
-      if (at >= 0) given[at] = givenTo(given[at], row, undefined, true)
-      return given
+      given[last] = givenTo(given[last], row, undefined, 'row')
+    } else {
+      const left = new Set(leaves?.(row))
+      given[0] = fieldList(
+        names.slice(0, last),
+        names.slice(last).filter(name => !left.has(name)),
+      )
+      for (let at = 1; at < given.length; at++)
+        given[at] = givenTo(given[at], fieldPlace(row, names[at - 1]!), undefined)
     }
-    const left = new Set(leaves?.(row))
-    given[0] = fieldList(
-      names.slice(0, given.length - 1),
-      names.slice(given.length - 1).filter(name => !left.has(name)),
-    )
-    for (let at = 1; at < given.length; at++)
-      given[at] = givenTo(given[at], fieldPlace(row, names[at - 1]!), undefined, true)
-    return given
   }
-  // Only what a path read by a Schema gives, and a field given nothing, is stored by the place it goes to.
-  const values = leaves !== undefined || given.some(isUnopened) ? places() : given
   // The members of a set are a list only as they are read.
   const over = isReading(list) && Option.isNone(list.list()) ? openedWhole(list) : list
-  return applyHeld(op, [over, ...values], args, reads)
+  return applyHeld(op, [over, ...given], args, reads)
 }
 
 const evalRead = (

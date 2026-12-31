@@ -8,7 +8,7 @@ import { askPlaceReaders } from './keptSchemas.js'
 import { effectOption } from './loweredOption.js'
 import { isRefusal } from './nodeOps.js'
 import { type LeavesOut, ownField, without } from './ownFields.js'
-import { isReading, type Reading } from './placeReading.js'
+import { isReading, type Destination, type Reading } from './placeReading.js'
 import { directShape } from './plainOption.js'
 import { hasOwn, map, some } from './platform.js'
 import { isObject } from './stateCopyMarks.js'
@@ -39,8 +39,7 @@ class Made {
   }
 
   static {
-    isMade = (value: unknown): value is Made =>
-      typeof value === 'object' && value !== null && #make in value
+    isMade = (value: unknown): value is Made => isObject(value) && #make in value
   }
 
   whole(): unknown {
@@ -60,7 +59,11 @@ class Made {
     return ownField(this.whole(), name)
   }
 
-  given(place: Option.Option<SchemaAST.AST>, before: unknown, closed = false): unknown {
+  given(
+    place: Option.Option<SchemaAST.AST>,
+    before: unknown,
+    destination: Exclude<Destination, 'row'>,
+  ): unknown {
     const names = this.#names
     if (names === undefined) {
       const count = this.#parts.length
@@ -70,7 +73,7 @@ class Made {
             part,
             Option.flatMap(place, ast => askPlaceReaders().itemPlace(ast, count, index)),
             undefined,
-            closed,
+            destination,
           ),
         ),
       )
@@ -82,7 +85,7 @@ class Made {
         const name = names[index]!
         const field = Option.isNone(place) ? place : askPlaceReaders().fieldPlace(place, name)
         const own = isObject(held) ? directShape.descriptor(held, name) : undefined
-        return givenTo(part, field, own?.value, closed)
+        return givenTo(part, field, own?.value, destination)
       }),
     )
     return this.#leaves === undefined || !isObject(record) || isRefusal(record)
@@ -128,13 +131,14 @@ export const givenTo = (
   value: unknown,
   place: Option.Option<SchemaAST.AST>,
   before: unknown,
-  closed = false,
+  destination: Destination = 'place',
 ): unknown => {
-  if (isMade(value)) return value.given(place, before, closed)
+  if (isMade(value))
+    return value.given(place, before, destination === 'row' ? 'place' : destination)
   if (!isReading(value)) return value
   if (value.canReuse(before)) return before
   const inner = effectOption(before)
   if (inner?.read === 'some' && value.canReuse(inner.held)) return inner.held
-  const stands = Option.getOrUndefined(Option.flatMap(place, ast => value.forPlace(ast, closed)))
-  return stands === undefined ? value.whole() : stands
+  if (Option.isNone(place)) return value.whole()
+  return Option.getOrElse(value.forPlace(place.value, destination), () => value.whole())
 }

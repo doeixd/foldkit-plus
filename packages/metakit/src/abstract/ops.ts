@@ -25,7 +25,7 @@ import {
 } from './support.js'
 import { ZERO } from './zone.js'
 
-import type { AbstractOp } from './opsTypes.js'
+import type { AbstractOp, TermOp } from './opsTypes.js'
 import type { AbstractState } from './state.js'
 import {
   arithmetic,
@@ -50,6 +50,26 @@ import {
   search,
   unabsorbed,
 } from './opsDecide.js'
+
+const numberPair: NonNullable<TermOp['operandsFit']> = ([a, b], state) =>
+  isNumberNode(state, a!) && isNumberNode(state, b!)
+const integralPair: TermOp['integral'] = ([a, b]) => a === true && b === true
+
+const onSafePair =
+  (
+    check: (a: Interval.Interval, b: Interval.Interval) => boolean,
+  ): NonNullable<TermOp['unrefused']> =>
+  ([a, b], integers) =>
+    integralPair(integers) &&
+    Interval.within(a!, Interval.SAFE) &&
+    Interval.within(b!, Interval.SAFE) &&
+    check(a!, b!)
+
+const divRemOperands = {
+  operandsFit: numberPair,
+  integral: integralPair,
+  unrefused: onSafePair((_, b) => b.lo >= 1 || b.hi <= -1),
+} satisfies Pick<TermOp, 'operandsFit' | 'integral' | 'unrefused'>
 
 /** `num.div`/`num.rem` with `onZero !== 'refuse'` yields null on divisor 0 without refusing. */
 const divRemValued =
@@ -337,7 +357,7 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
   ),
   'num.mulScaled': {
     ...arithmetic('none', MulScaled.forward),
-    operandsFit: ([a, b], state) => isNumberNode(state, a!) && isNumberNode(state, b!),
+    operandsFit: numberPair,
     unrefused: MulScaled.unrefused,
   },
   'num.div': {
@@ -356,15 +376,8 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       const hi = Math.max(Math.ceil(a!.hi / b!.lo), Math.ceil(a!.hi / b!.hi))
       return Interval.between(lo, hi)
     }),
-    operandsFit: ([a, b], state) => isNumberNode(state, a!) && isNumberNode(state, b!),
-    integral: ([a, b]) => a === true && b === true,
+    ...divRemOperands,
     valued: divRemValued(divOp, 3),
-    unrefused: ([a, b], [aInt, bInt]) =>
-      aInt === true &&
-      bInt === true &&
-      Interval.within(a!, Interval.SAFE) &&
-      Interval.within(b!, Interval.SAFE) &&
-      (b!.lo >= 1 || b!.hi <= -1),
   },
   'num.rem': {
     ...arithmetic('none', ([a, b]) => {
@@ -376,29 +389,18 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       const hi = a!.hi <= 0 ? 0 : maxAbs - 1
       return Interval.between(lo, hi)
     }),
-    operandsFit: ([a, b], state) => isNumberNode(state, a!) && isNumberNode(state, b!),
-    integral: ([a, b]) => a === true && b === true,
+    ...divRemOperands,
     valued: divRemValued(remOp, 2),
-    unrefused: ([a, b], [aInt, bInt]) =>
-      aInt === true &&
-      bInt === true &&
-      Interval.within(a!, Interval.SAFE) &&
-      Interval.within(b!, Interval.SAFE) &&
-      (b!.lo >= 1 || b!.hi <= -1),
   },
   'time.addDays': {
     ...arithmetic(
       'add',
       monotone(Time.addDaysOp, ([a, b], toward) => Interval.directedAdd(a!, b!, toward)),
     ),
-    integral: ([a, b]) => a === true && b === true,
-    unrefused: ([a, b], [aInt, bInt]) =>
-      aInt === true &&
-      bInt === true &&
-      Interval.within(a!, Interval.SAFE) &&
-      Interval.within(b!, Interval.SAFE) &&
-      a!.lo + b!.lo >= -Number.MAX_SAFE_INTEGER &&
-      a!.hi + b!.hi <= Number.MAX_SAFE_INTEGER,
+    integral: integralPair,
+    unrefused: onSafePair(
+      (a, b) => a.lo + b.lo >= -Number.MAX_SAFE_INTEGER && a.hi + b.hi <= Number.MAX_SAFE_INTEGER,
+    ),
   },
   'time.addMonths': {
     ...arithmetic('none', ([d, n]) => {
@@ -433,14 +435,10 @@ export const abstractOps: Readonly<Record<Node.CoreOpId, AbstractOp>> = {
       'sub',
       monotone(Time.daysBetweenOp, ([a, b], toward) => Interval.directedAdd(a!, -b!, toward)),
     ),
-    integral: ([a, b]) => a === true && b === true,
-    unrefused: ([a, b], [aInt, bInt]) =>
-      aInt === true &&
-      bInt === true &&
-      Interval.within(a!, Interval.SAFE) &&
-      Interval.within(b!, Interval.SAFE) &&
-      a!.lo - b!.hi >= -Number.MAX_SAFE_INTEGER &&
-      a!.hi - b!.lo <= Number.MAX_SAFE_INTEGER,
+    integral: integralPair,
+    unrefused: onSafePair(
+      (a, b) => a.lo - b.hi >= -Number.MAX_SAFE_INTEGER && a.hi - b.lo <= Number.MAX_SAFE_INTEGER,
+    ),
   },
   'time.startOfMonth': {
     ...arithmetic('none', ([d]) => {

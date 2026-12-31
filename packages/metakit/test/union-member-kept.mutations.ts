@@ -14,8 +14,8 @@ export default [
   mutation(
     'a value that moves is stored as it was read',
     held,
-    'const stands = Option.getOrUndefined(Option.flatMap(place, ast => value.forPlace(ast, closed)))',
-    'const stands = undefined',
+    'return Option.getOrElse(value.forPlace(place.value, destination), () => value.whole())',
+    'return value.whole()',
     [union, review],
   ),
   mutation(

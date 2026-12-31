@@ -125,8 +125,8 @@ export default [
   of(
     'an operation whose argument declares nothing is given what a term reads',
     'placeReading.ts',
-    '(!closed || declaresNothing(inOption(place)))',
-    '!closed',
+    "(destination !== 'reader' || declaresNothing(target))",
+    "destination !== 'reader'",
     'what-leaves-a-term',
   ),
   of(

@@ -10,6 +10,12 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
+    'treat a fresh row as a reader without a hold plan',
+    'ops/eval',
+    "givenTo(given[last], row, undefined, 'row')",
+    "givenTo(given[last], row, undefined, 'reader')",
+  ),
+  mutation(
     'a record that leaves a part out stands beside one that takes it whole',
     'placeChoice',
     '({ how }: Taking) => how.as >= best',

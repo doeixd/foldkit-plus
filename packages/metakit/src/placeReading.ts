@@ -31,8 +31,14 @@ import { isObject, keptOfMade, readsAsHeld } from './stateCopyMarks.js'
 import { facts, hasOwn, isArray, protoOf, setProto } from './platform.js'
 import type { OwnShape } from './plainOption.js'
 
+/** A fresh row has a hold plan but can alias an untouched row. A reader has no plan. */
+export type Destination = 'place' | 'row' | 'reader'
+
 /** How much of what is stored its whole read gives: `part` where a key is declared by nothing. */
 type Gives = 'all' | 'part' | 'refused'
+
+const heldObject = (held: unknown): Option.Option<object> =>
+  isObject(held) && !isRefusal(held) ? Option.some(held) : Option.none()
 
 const givesBy = facts<object, (value: object, ask: () => Gives) => Gives>() // state: how much each guide's entry gives, of values that cannot change; it dies with the entry
 
@@ -70,8 +76,7 @@ class Reading {
   }
 
   static {
-    reading = (value: unknown): value is Reading =>
-      typeof value === 'object' && value !== null && #stored in value
+    reading = (value: unknown): value is Reading => isObject(value) && #stored in value
   }
 
   whole(): unknown {
@@ -196,7 +201,7 @@ class Reading {
     if (entry?.whole !== true && (child === undefined || child(key, this.#length) === undefined))
       return null
     const held = this.#shape.descriptor(this.#stored, key)
-    if (held === undefined || !held.enumerable) return null
+    if (!held?.enumerable) return null
     if (!hasOwn(held, 'value')) return unsupported('an accessor property, which no reader runs')
     return this.#inside(
       enter(held.value, childOf(this.#guide, key, this.#length), this.#shape),
@@ -230,21 +235,21 @@ class Reading {
    * What it reads, for the plan of a `place` to store: none where a term reads any part of
    * it as something else than is held, or the two places read it apart. What no Schema declares
    * the plan leaves out, as of every value written there. Where a member is chosen the plan
-   * may choose by less than the read did: nothing may be undeclared there, nor where `closed`,
-   * for a reader with no plan, if the place declares any.
+   * may choose by less than the read did. Project undeclared keys before that choice,
+   * before inserting a possible alias, and for a reader without a storage plan.
    */
-  forPlace(place: SchemaAST.AST, closed = false): Option.Option<object> {
+  forPlace(place: SchemaAST.AST, destination: Destination): Option.Option<object> {
     const mine = this.#place
     const stored = this.#stored
     const { readTextOf, inOption, choosesMember, movesAsHeld, declaresNothing } = askPlaceReaders()
     // A set goes as the list a term reads of it where nothing says that it is one.
     if (protoOf(stored) === setProto && declaresNothing(inOption(place))) return Option.none()
-    const { guide, at } = this.#whole
-    const again = readsAgainAs.get(guide)
-    if (
-      mine === undefined &&
-      (this.#held !== undefined || (again !== undefined && again(at, place)))
-    ) {
+    if (mine === undefined) {
+      const { guide, at } = this.#whole
+      if (this.#held === undefined) {
+        const again = readsAgainAs.get(guide)
+        if (again === undefined || !again(at, place)) return Option.none()
+      }
       const alike = this.#from === undefined || this.#from.#holdsAlike(place)
       const held = this.#held ?? this
       if (alike && held !== 'lost') return held.#narrowed()
@@ -257,18 +262,20 @@ class Reading {
             : this.whole()
       return isObject(given) ? Option.some(given) : Option.none()
     }
-    if (mine === undefined) return Option.none()
-    if (readTextOf(mine) !== readTextOf(inOption(place)))
-      return (!closed || declaresNothing(inOption(place))) && this.#holdsAlike(place)
+    const target = inOption(place)
+    if (readTextOf(mine) !== readTextOf(target))
+      return (destination !== 'reader' || declaresNothing(target)) && this.#holdsAlike(place)
         ? this.#narrowed()
         : Option.none()
     const entry = entryOf(this.#guide)
     // Where neither Schema says how a part is held, no plan holds it again: only its text is made well formed.
     if (entry?.whole === true && entry.of === mine) {
-      const held = withTextRead(stored, this.#shape)
-      return isObject(held) && !isRefusal(held) ? Option.some(held) : Option.none()
+      return heldObject(withTextRead(stored, this.#shape))
     }
-    if (this.#isAsHeld() && ((!closed && !choosesMember(mine)) || this.#gives() === 'all'))
+    if (
+      this.#isAsHeld() &&
+      ((destination === 'place' && !choosesMember(mine)) || this.#gives() === 'all')
+    )
       return Option.some(stored)
     // What a term reads does not say which way a part held nothing, or that a list no Schema describes
     // was a set. Of places that hold alike each part stays as it is held, but for text and zeros.
@@ -280,7 +287,7 @@ class Reading {
     if (this.#gives() === 'refused') return Option.none()
     const stored = this.#stored
     const held = withTextRead(stored, this.#shape, readNumber, this.#guide)
-    return isObject(held) && !isRefusal(held) ? Option.some(held) : Option.none()
+    return heldObject(held)
   }
 
   /** Whether its place holds each part a place of `place` declares as that one does. */
@@ -311,8 +318,7 @@ export const enter = (
   whole = guide,
 ): unknown => {
   const entry = entryOf(guide)
-  if (typeof stored !== 'object' || stored === null || entry === undefined)
-    return read(stored, guide, shape)
+  if (!isObject(stored) || entry === undefined) return read(stored, guide, shape)
   if (entry.choose !== undefined) {
     const at = entry.choose(stored, shape)
     return typeof at === 'string'

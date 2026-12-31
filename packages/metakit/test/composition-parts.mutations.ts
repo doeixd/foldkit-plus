@@ -41,8 +41,8 @@ export default [
     edits: [
       {
         file: '../src/placeReading.ts',
-        find: '(this.#held !== undefined || (again !== undefined && again(at, place)))',
-        replace: 'false',
+        find: 'if (mine === undefined) {',
+        replace: 'if (mine === undefined) { return Option.none()',
       },
     ],
     tests: ['packages/metakit/test/composition-parts.test.ts'],

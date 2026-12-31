@@ -95,8 +95,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: 'names.slice(given.length - 1).filter(name => !left.has(name))',
-        replace: 'names.slice(given.length - 1)',
+        find: 'names.slice(last).filter(name => !left.has(name))',
+        replace: 'names.slice(last)',
       },
     ],
     tests,
