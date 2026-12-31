@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 78". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-30).** The specification step and its seam column landed in `15aa6eea8` and `ac0f38c0c`. Neither `optionAtExact` nor `nestedSurrogate` remains on an exception list. Placement and row selection landed in `dca5d9977` and nested open values in `d48571f80`. [Step 3 G](../W0.md#step-3-g-exit-list-2026-12-30) remains open.
+**Status (2026-12-31).** The specification step and its seam column landed in `15aa6eea8` and `ac0f38c0c`. Neither `optionAtExact` nor `nestedSurrogate` remains on an exception list. Placement and row selection landed in `dca5d9977` and nested open values in `d48571f80`. [Step 3 G](../W0.md#step-3-g-exit-list-2026-12-30) remains open.
 
 **Independent review, 2026-12-30.** Three Codex readers compared `test/spec/evaluate.ts`, `held.ts` and `step.ts` with `semantics.md` without consulting the runtime implementations. Gemini Neon reviewed the fixes. The specification now asks only the selected Match branch, returns null for supported folds of a null list, converts plain records at the end of a Schema-free path and repairs declared negative zero on a self-copy without materializing absent siblings.
 
@@ -46,6 +46,10 @@ The nightly run at `dc412ed1c` found 44 disagreements in the step sweep and four
 The [snapshot tests](../../../../../packages/metakit/test/spec-atoms.test.ts) cover dates, regular expressions, decimals and UTC instants. A shared date in the input and state has one copy per step. The pattern loses its cursor and the decimal keeps its scale. A duration reads as an atom, but the native step refused a duration in state as unreadable. The comparison does not claim copying support for durations. Unsupported copies such as cyclic inputs stop the independent check with `NotSpecified`. This does not establish agreement on the public refusal or its place.
 
 **Nested sets.** A declared set of sets orders and merges its projected lists. Under `Unknown` the inner sets stay held. A list read of the outer set counts all three members in the [fixture](../../../../../packages/metakit/test/spec-set-order.test.ts), and selecting its first member refuses. Indexing an array at an open place reads the row without recursively converting its contents. The tests distinguish that case from a row explicitly declared as `Unknown`.
+
+**Cross-review, 2026-12-31.** The review of `41d7523c1` found two new ways caller code could interfere with the independent reader. A member could add another element while its set was being copied. The reader now takes membership before inspecting the members. A throwing list-mark descriptor could escape the path read. The reader now refuses the path and skips the completeness check on plain carriers. Both cases failed before the repairs.
+
+The declared emit draw also missed the case where both records pass. Its only positive integer overflowed the second field. Drawing 1 as well makes both records observable in order, with the old count wrapped in Some. Reversing them now fails the comparison.
 
 **Still to check.** [Row 327](../../decisions/327.md) covers supplied fields and incompatible forms, [row 328](../../decisions/328.md) throwing index selection and [row 329](../../decisions/329.md) fresh placement and competing failures. The following cases remain outside the verified comparison.
 
