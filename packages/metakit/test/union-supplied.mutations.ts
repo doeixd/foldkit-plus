@@ -44,7 +44,7 @@ export default [
   mutation(
     'an explicit null hides disagreeing admitting reads',
     'storeChoice',
-    'if (some(readAs, read => !same(read, readAs[0]))) return refuseApart()',
+    'if (disagree) return refuseApart()',
     '',
   ),
   mutation(

@@ -24,8 +24,8 @@ export default [
   mutation(
     'two records that read a value apart are not told apart',
     'storeChoice',
-    'if (near.length === 0 && some(readAs, read => !same(read, readAs[0]))) return refuseApart()',
-    '',
+    'const disagree = some(readAs, read => !same(read, readAs[0]))',
+    'const disagree = false',
   ),
   mutation(
     'a value held alike is made again of what a term reads',

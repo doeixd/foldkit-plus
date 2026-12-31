@@ -68,8 +68,8 @@ export default [
     edits: [
       {
         file: choice,
-        find: 'if (near.length === 0 && some(readAs, read => !same(read, readAs[0]))) return refuseApart()',
-        replace: '',
+        find: 'const disagree = some(readAs, read => !same(read, readAs[0]))',
+        replace: 'const disagree = false',
       },
     ],
     tests: moved,

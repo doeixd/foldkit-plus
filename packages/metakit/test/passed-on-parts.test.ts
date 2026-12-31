@@ -12,6 +12,10 @@ import { Rec, Sets, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Migration from '@doeixd/metakit/migration'
+import { LowerUnsupportedError } from '@doeixd/metakit/pass'
+import { withTextRead } from '../src/heldText.js'
+import { readGuideOf } from '../src/placeGuide.js'
+import { readNumber } from '../src/termText.js'
 
 const { Int, NullOr, Struct } = Schema
 const some = Option.some
@@ -174,7 +178,14 @@ const readers = (
     to: To,
     transform: ({ from }: any) => make(To, { b: from.a }),
   })
-  const page = (made: () => any) => Result.getOrUndefined(Result.try(made))
+  const page = (made: () => any) => {
+    try {
+      return made()
+    } catch (error) {
+      if (!(error instanceof LowerUnsupportedError)) throw error
+      return undefined
+    }
+  }
   const steps = page(() => Compile.transition(step))
   const migrates = page(() => Compile.migration(migration))
   const right = (answer: any) => (Result.isSuccess(answer) ? answer.success : answer.failure)
@@ -187,11 +198,22 @@ const readers = (
       const answer = right(Machine.stepObserved(step, { a: held, b: before }, {}))
       return answer.state?.b ?? answer.why?._tag
     },
-    migration: held => right(Migration.run(migration, { a: held } as never)).b ?? 'refused',
+    migration: held => {
+      const answer = right(Migration.run(migration, { a: held } as never))
+      return answer.b ?? answer.why?._tag
+    },
     'compiled step':
       steps &&
-      (held => (answer => answer.value ?? answer)(steps({ a: held, b: before }, {})).state?.b),
-    'compiled migration': migrates && (held => migrates({ a: held }).value?.b),
+      (held => {
+        const answer = steps({ a: held, b: before }, {})
+        return answer.ok ? answer.state.b : answer.why._tag
+      }),
+    'compiled migration':
+      migrates &&
+      (held => {
+        const answer = migrates({ a: held })
+        return answer.ok ? answer.value.b : answer.why._tag
+      }),
   }
 }
 
@@ -246,8 +268,8 @@ describe('a value passed on', () => {
     (...way) => {
       const Member = Schema.Union([
         Struct({ n: Schema.Option(NullOr(Int)), k: Schema.Number }),
-        // Takes every key, so the value with its undeclared key would be stored by this one.
-        Schema.Record(Schema.String, Schema.Option(NullOr(Int))),
+        // Both members name k and n, but neither declares x.
+        Schema.Record(Schema.String.check(Schema.isPattern(/^[kn]$/)), Schema.Option(NullOr(Int))),
       ])
       const stores = readers(below(way, Member), putBelow(way, { n: none, k: 1 }))
       const held = putBelow(way, { n: some(null), k: -0, x: 1 })
@@ -257,21 +279,61 @@ describe('a value passed on', () => {
     },
   )
 
-  it('leaves out a key that only another member declares', () => {
+  it('projects shared input at each source place before a destination can drop keys', () => {
+    const base = Struct({ n: Schema.Option(NullOr(Int)) })
+    const row = Schema.Union([base, Struct({ x: Schema.Option(Int), y: Int })])
+    const guide = readGuideOf(Struct({ base, row }).ast)
+    const held = { n: some(null), x: some(-0), extra: 1 }
+    expect(withTextRead({ base: held, row: held }, undefined, readNumber, guide)).toStrictEqual({
+      base: { n: some(null) },
+      row: { n: some(null), x: some(0) },
+    })
+  })
+
+  it.each(['named', 'indexed'])('keeps x in its declared form when %s', kind => {
+    const slot = Schema.Option(NullOr(Int))
+    const Member = Schema.Union([
+      Struct({ n: slot, k: Schema.Number }),
+      kind === 'named' ? Struct({ x: slot, y: Int }) : Schema.Record(Schema.String, slot),
+    ])
+    const stores = readers(Member, { n: none, k: 1 })
+    const row = { n: some(null), k: -0 }
+    for (const [name, store] of Object.entries(stores)) {
+      // This index has no portable member check. The observation plan
+      // cannot revive an Option at b.x through the index either.
+      if (kind === 'indexed' && name.startsWith('compiled')) {
+        expect(store, name).toBeUndefined()
+        continue
+      }
+      const expected =
+        kind === 'indexed' && name === 'observed step'
+          ? 'Unobservable'
+          : { n: some(null), k: 0, x: some(2) }
+      expect(form(store?.({ ...row, x: some(2) })), name).toBe(form(expected))
+      expect(store?.({ ...row, x: 2 }), name).toBe('Evaluation')
+    }
+  })
+
+  it('drops an undeclared key but refuses a null where another member requires an Option', () => {
     const Member = Schema.Union([Struct({ n: Schema.Option(Int) }), Struct({})])
-    // The first member does not take a null, so the second reads it, and declares no key.
-    for (const [name, store] of Object.entries(readers(Member, { n: some(1) })))
-      expect(form(store?.({ n: null })), name).toBe('{}')
+    for (const [name, store] of Object.entries(readers(Member, { n: some(1) }))) {
+      expect(form(store?.({ x: null })), name).toBe('{}')
+      expect(store?.({ n: null }), name).toBe('Evaluation')
+    }
   })
 
   it('is refused where what is left without its undeclared keys is read apart by two members', () => {
-    const Entries = Schema.Record(Schema.String, NullOr(Schema.Number))
+    const Entries = Schema.Record(
+      Schema.String.check(Schema.isPattern(/^y$/)),
+      NullOr(Schema.Number),
+    )
     const Member = Schema.Union([Entries, Struct({ y: Schema.optional(Schema.Number) })])
-    // Only the second member takes a text. Without it the value is {}, which both take: one reads no key, the other a null.
+    // Neither declares x. Of the remaining {}, one reads no key, the other a null.
     const stores = readers(Member, { y: 1 })
-    for (const name of ['step', 'observed step'])
+    for (const name of ['step', 'observed step', 'migration']) {
       expect(form(stores[name]?.({ x: 'a' })), name).toBe('"Evaluation"')
-    // Both take { y: 2 } too, and read it alike.
-    expect(form(stores['step']?.({ x: 'a', y: 2 }))).toBe('{y:2}')
+      // Both take { y: 2 } too, and read it alike.
+      expect(form(stores[name]?.({ x: 'a', y: 2 })), name).toBe('{y:2}')
+    }
   })
 })

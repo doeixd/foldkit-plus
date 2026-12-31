@@ -6,6 +6,24 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 })
 
 export default [
+  mutation(
+    'a native carry accepts any storage at a supplemental field',
+    'placeGuide',
+    'takesHeld(SchemaAST.toType(field.raw), value)',
+    'true',
+  ),
+  mutation(
+    'a page carries a supplemental field without checking its form',
+    'placeGuideRead',
+    '(field === undefined || admits(field.check, value, shape)) && !unasked',
+    '!unasked',
+  ),
+  mutation(
+    'a matched Option can be observed without a plan to restore it',
+    'transitionObserveDomain',
+    'if (!planMayBeOption(plan)) return outside',
+    '',
+  ),
   {
     name: 'a page orders a set carried unchanged under Unknown',
     edits: [

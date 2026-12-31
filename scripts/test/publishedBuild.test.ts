@@ -371,7 +371,16 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['placeIntersection', ['intersectDeclarations']],
   [
     'placeParts',
-    ['fieldPlace', 'fieldsOf', 'inOption', 'leavesOut', 'mayBeObject', 'partsOf', 'placeOfFields'],
+    [
+      'fieldPlace',
+      'fieldsOf',
+      'inOption',
+      'leavesOut',
+      'mayBeObject',
+      'partsOf',
+      'placeOfFields',
+      'tagOf',
+    ],
   ],
   ['placeReaders', ['withPlaceReaders']],
   ['placeReading', ['enter', 'isReading']],
@@ -395,7 +404,11 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['termValue', ['givenTo', 'isUnopened', 'itemsMade', 'madeOf', 'openedWhole']],
   ['typeAdmits', ['admitsType', 'takes', 'typeAdmits']],
   ['unheld', ['mappedOption', 'unheld']],
+  // Row 327. These readers project supplied fields only when a tag has not
+  // selected a member. Both operations run inside the shared place reader.
+  ['unionProjection', ['supplemental']],
   ['unopposed', ['unopposed']],
+  ['variantTags', ['literalTagOf', 'tagsOfStructs']],
   ['wholeCheckPath', ['keyOfRow', 'positionAst', 'precedes', 'unwrap']],
   ['wholeWalk', ['WholeFailure', 'invalid', 'passed', 'takesHeld', 'walkBy']],
 ])

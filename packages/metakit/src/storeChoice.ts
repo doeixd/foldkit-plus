@@ -90,6 +90,8 @@ export const storeChoice = (
    */
   const says = (read: unknown): unknown =>
     typeof read !== 'object' || read === null || isRefusal(read) ? read : meantOf(read)
+  const matchesRead = (read: unknown, intended: unknown): boolean =>
+    !isRefusal(read) && !isRefusal(intended) && isReadOf(read, intended, same)
   const kept = keptOfMade<boolean>()
   // One that takes any value is asked last: it says nothing of how a value is held.
   const inTurn: Array<number> = []
@@ -106,7 +108,7 @@ export const storeChoice = (
       const read = readOf(value)
       if (read === value && meant === value) return true
       const said = says(read)
-      if (isReadOf(said, meant, same)) return true
+      if (matchesRead(said, meant)) return true
       if (made.has(value)) previous = { meant, said }
       return false
     }
@@ -148,7 +150,8 @@ export const storeChoice = (
       append(readAs, read)
     }
     // Each leaves something else out: no one can say which the value was meant to be.
-    if (near.length === 0 && some(readAs, read => !same(read, readAs[0]))) return refuseApart()
+    const disagree = some(readAs, read => !same(read, readAs[0]))
+    if (near.length === 0 && disagree) return refuseApart()
     // Each closed plan kept only its own fields. A nonadmitting plan may
     // supply a conversion, never admission or a default for a missing key.
     if (isPlainObject(readable[0]) && isPlainObject(meant)) {
@@ -181,13 +184,15 @@ export const storeChoice = (
           put(expected, key, intended)
         }
         if (added) {
-          if (some(readAs, read => !same(read, readAs[0]))) return refuseApart()
+          if (disagree) return refuseApart()
           const read = says(readOf(projected))
           if (isRefusal(read)) return read
-          return (isReadOf(read, expected, same) || same(projected, expected)) &&
-            some(alternatives, by => by.admits(projected))
-            ? projected
-            : refuseApart()
+          if (!some(alternatives, by => by.admits(projected))) return refuseApart()
+          if (matchesRead(read, expected)) return projected
+          // A page may have supplied a stored plain Option. Only the original
+          // place can say what it meant. Never compare the stored records.
+          const supplied = previous === undefined ? says(readOf(value)) : previous.said
+          return matchesRead(read, supplied) ? projected : refuseApart()
         }
       }
     }
