@@ -223,18 +223,24 @@ const KEYED_TABLE = Symbol.for('@doeixd/metakit/KeyedTable')
 // Descriptors can disprove origin but only the maker can confirm it.
 const markedList = (value: unknown): Read | undefined => {
   if (!isObject(value)) return undefined
-  const table = Object.getOwnPropertyDescriptor(value, KEYED_TABLE)
-  const list = Object.getOwnPropertyDescriptor(value, HELD_LIST)
-  if (!table && !list) return undefined
-  if (table?.value !== true) return Result.fail('no such value')
-  if (list) {
-    const whole = Object.getOwnPropertyDescriptor(value, 'whole')
-    if (list.value !== true || whole?.value !== true) return Result.fail('no such value')
+  try {
+    const table = observe(() => Object.getOwnPropertyDescriptor(value, KEYED_TABLE))
+    const list = observe(() => Object.getOwnPropertyDescriptor(value, HELD_LIST))
+    if (!table && !list) return undefined
+    if (table?.value !== true) return Result.fail('no such value')
+    const proto = observe(() => Object.getPrototypeOf(value))
+    if (observe(() => Array.isArray(value) || proto === null || proto === Object.prototype))
+      return Result.fail('no such value')
+    if (list) {
+      if (list.value !== true) return Result.fail('no such value')
+      const whole = observe(() => Object.getOwnPropertyDescriptor(value, 'whole'))
+      if (whole?.value !== true) return Result.fail('no such value')
+    }
+    return Result.succeed(value)
+  } catch (cause) {
+    if (!(cause instanceof CopyProblem)) throw cause
+    return Result.fail('no such value')
   }
-  const proto = Object.getPrototypeOf(value)
-  return Array.isArray(value) || proto === null || proto === Object.prototype
-    ? Result.fail('no such value')
-    : Result.succeed(value)
 }
 
 /**
@@ -977,7 +983,8 @@ export const snapshot = () => {
       if (proto === Date.prototype)
         return observe(() => new Date(Date.prototype.getTime.call(value)))
       const members = observe(() => Set.prototype.values.call(value))
-      return new Set(Array.from(members, copyOf))
+      // A member's descriptor trap can add another member to a live iterator.
+      return new Set(Array.from(members).map(copyOf))
     }
     if (isOption(value)) return Option.map(value, copyOf)
     if (isDecimal(value)) {

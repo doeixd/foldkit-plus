@@ -6,6 +6,11 @@ const edit = (name: string, find: string, replace: string, file = './spec/held.t
 
 export default [
   edit(
+    'let a table descriptor trap escape a path read',
+    'observe(() => Object.getOwnPropertyDescriptor(value, KEYED_TABLE))',
+    'Object.getOwnPropertyDescriptor(value, KEYED_TABLE)',
+  ),
+  edit(
     'public evaluation trusts table copies with the original prototype',
     'if (claimsList(value, shape.descriptor)) return unsupported(at, LIST_NOT_MADE_HERE)',
     'if (claimsList(value, shape.descriptor)) return Object.isFrozen(value) ? value : unsupported(at, LIST_NOT_MADE_HERE)',
@@ -34,8 +39,8 @@ export default [
   ),
   edit(
     'give a page table the completeness requirement of a held list',
-    'if (list) {\n    const whole =',
-    "if (!list) return Result.fail('no such value')\n  if (list) {\n    const whole =",
+    'if (list) {\n      if (list.value',
+    "if (!list) return Result.fail('no such value')\n    if (list) {\n      if (list.value",
   ),
   edit(
     'refuse even a genuine whole list',

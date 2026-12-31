@@ -136,7 +136,12 @@ const declared = plainStep(
         Transition.emit('Sent', { n: Num.add(Num.mul($.input.v, 2), 1), prior: $.state.a }),
       ],
     }),
-  { state: takes(Count), input: takes(Amount) },
+  {
+    state: takes(Count),
+    // The only positive Int drawn at these sizes overflows 2v + 1. Also
+    // draw 1 so both emits can succeed, in order, before a changes.
+    input: takes(Schema.Struct({ v: Schema.Union([Schema.Int, Schema.Literal(1)]) })),
+  },
 )
 
 /** The write and each part of the emit refuse at an operator of their own, so which came first is seen. */

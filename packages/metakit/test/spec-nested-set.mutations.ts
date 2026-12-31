@@ -4,14 +4,17 @@ const edit = (name: string, find: string, replace: string) => ({
   tests: ['packages/metakit/test/spec-nested-set.test.ts'],
 })
 
+const snapshot = 'new Set(Array.from(members).map(copyOf))'
+
 export default [
-  edit('copy a stored set as a record', 'new Set(Array.from(members, copyOf))', '{}'),
-  edit('share a stored set with the caller', 'new Set(Array.from(members, copyOf))', 'value'),
   edit(
-    'share mutable set members with the caller',
+    'copy members while the set iterator is live',
+    snapshot,
     'new Set(Array.from(members, copyOf))',
-    'new Set(members)',
   ),
+  edit('copy a stored set as a record', snapshot, '{}'),
+  edit('share a stored set with the caller', snapshot, 'value'),
+  edit('share mutable set members with the caller', snapshot, 'new Set(members)'),
   edit('read an open set as a whole path', 'held instanceof Set || ', ''),
   edit(
     'open undefined inside an open part',

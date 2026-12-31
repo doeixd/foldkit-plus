@@ -6,8 +6,8 @@ const edit = (name: string, find: string, replace: string, file = './spec/held.t
 export default [
   edit(
     'read the prototype again',
-    'const proto = observe(() => Object.getPrototypeOf(value))',
-    'const proto = observe(() => Object.getPrototypeOf(value)); Object.getPrototypeOf(value)',
+    'const proto = observe(() => Object.getPrototypeOf(value))\n    if (observe(() => Array.isArray(value)))',
+    'const proto = observe(() => Object.getPrototypeOf(value)); Object.getPrototypeOf(value)\n    if (observe(() => Array.isArray(value)))',
   ),
   edit(
     'read array length through the proxy',

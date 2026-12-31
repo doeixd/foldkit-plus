@@ -51,6 +51,26 @@ it.each(['HeldList', 'KeyedTable'])('refuses a %s mark before reading a size or 
   refused(Object.assign([1], { [mark]: true }))
 })
 
+it('refuses a marked record without asking for completeness even if a descriptor trap throws', () => {
+  const table = Symbol.for('@doeixd/metakit/KeyedTable')
+  const list = Symbol.for('@doeixd/metakit/HeldList')
+  for (const trap of [table, list, 'whole']) {
+    let checks = 0
+    const marked = new Proxy(
+      { [table]: true, [list]: true },
+      {
+        getOwnPropertyDescriptor(target, key) {
+          if (key === 'whole') checks++
+          if (key === trap) throw new Error('trap')
+          return Reflect.getOwnPropertyDescriptor(target, key)
+        },
+      },
+    )
+    refused(marked)
+    expect(checks).toBe(0)
+  }
+})
+
 it('a known subset never supplies the whole list, even inside an open record', () => {
   refused(partial)
   refused({ nested: partial })

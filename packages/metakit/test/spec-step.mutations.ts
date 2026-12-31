@@ -17,6 +17,18 @@ const read = '../src/termText.ts'
 
 export default [
   {
+    name: 'reverse two successful declared emits',
+    edits: [
+      {
+        file: './spec/step.ts',
+        find: 'const [first] = refusals',
+        replace:
+          'if (transition.emits.every(entry => entry.destination !== undefined)) emitted.reverse()\n  const [first] = refusals',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the step sweep confuses a declared record with its logical fields',
     edits: [{ file: './spec/step.ts', find: 'return [stored]', replace: 'return [record]' }],
     tests,

@@ -10,6 +10,33 @@ const state = Schema.Struct({
 })
 const { row, parts } = Path.forSchema(state)
 
+it('takes set membership before a member can extend the set', () => {
+  const input = Schema.Struct({ part: Schema.Unknown }).check(
+    Schema.makeFilter(({ part }) => part instanceof Set && part.size === 1),
+  )
+  const change = Transition.make({ state: Schema.Struct({}), input, apply: () => [] })
+  const fresh = () => {
+    const part = new Set<{ n: number }>()
+    part.add(
+      new Proxy(
+        { n: 1 },
+        {
+          ownKeys(target) {
+            part.add({ n: 2 })
+            return Reflect.ownKeys(target)
+          },
+        },
+      ),
+    )
+    return { part }
+  }
+  const live = fresh()
+  const model = fresh()
+  expect(Result.isSuccess(Transition.step(change, {}, live))).toBe(true)
+  expect(Result.isSuccess(specStep(change, {}, model, {}))).toBe(true)
+  expect([live.part.size, model.part.size]).toEqual([2, 2])
+})
+
 it('changing a sibling copies the stored set and its mutable members', () => {
   const model = Schema.Struct({ row: Schema.Struct({ part: Schema.Unknown }), n: Schema.Int })
   const change = Transition.contract({ state: model, input: Schema.Struct({}) }).implement({
