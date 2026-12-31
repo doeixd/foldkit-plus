@@ -986,10 +986,17 @@ export const snapshot = () => {
       // A member's descriptor trap can add another member to a live iterator.
       return new Set(Array.from(members).map(copyOf))
     }
-    if (isOption(value)) return Option.map(value, copyOf)
-    if (isDecimal(value)) {
-      const coefficient = ownData(value, 'value')
-      const scale = ownData(value, 'scale')
+    // Effect's guards and the copy must see the same fields, even if a
+    // descriptor trap changes them. Keep accessors inert for the guards.
+    const descriptors = observe(() => Object.getOwnPropertyDescriptors(value))
+    const captured: object = Object.create(proto, descriptors)
+    if (isOption(captured))
+      return Option.isNone(captured)
+        ? Option.none()
+        : Option.some(copyOf(ownData(captured, 'value')))
+    if (isDecimal(captured)) {
+      const coefficient = ownData(captured, 'value')
+      const scale = ownData(captured, 'scale')
       if (typeof coefficient !== 'bigint' || typeof scale !== 'number')
         throw new NotSpecified('malformed decimal')
       const amount = BigDecimal.make(coefficient, scale)
@@ -997,8 +1004,8 @@ export const snapshot = () => {
       BigDecimal.normalize(amount)
       return Object.freeze(amount)
     }
-    if (isTime(value) && DateTime.isUtc(value)) {
-      const millis = ownData(value, 'epochMilliseconds')
+    if (isTime(captured) && DateTime.isUtc(captured)) {
+      const millis = ownData(captured, 'epochMilliseconds')
       if (typeof millis !== 'number') throw new NotSpecified('malformed instant')
       return DateTime.makeUnsafe(millis)
     }
