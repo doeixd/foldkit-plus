@@ -22,9 +22,10 @@ export const admits = (ast: SchemaAST.AST, value: unknown): boolean =>
   Schema.is(Schema.make<Schema.Codec<unknown>>(SchemaAST.toType(ast)))(value)
 
 /** The boolean adapter cannot tell a filter that threw from another defect. */
-export const parse = (ast: SchemaAST.AST, value: unknown) =>
+export const parse = (ast: SchemaAST.AST, value: unknown, disableChecks = false) =>
   Schema.decodeUnknownExit(Schema.make<Schema.Codec<unknown>>(SchemaAST.toType(ast)), {
     errors: 'all',
+    disableChecks,
   })(value)
 
 // Unknown and Any constrain no storage form in an intersection. Keep the declarations
@@ -731,6 +732,14 @@ const declaredOnly = (
   return Result.succeed(unlessSame(value, Object.fromEntries(entries)))
 }
 
+// A defect in a sibling filter does not erase an explicit stored absence. Only
+// use the unchecked shape to select storage. Whole validation uses the original Schema.
+const canCarry = (ast: SchemaAST.AST, original: unknown): boolean => {
+  const result = parse(ast, original)
+  if (Exit.isSuccess(result)) return true
+  return Cause.hasDies(result.cause) && Exit.isSuccess(parse(ast, original, true))
+}
+
 /** Where both the wrapped and bare form fit, keep the form of the place. */
 const holdValue = (place: Place, given: unknown, held: Before, form: Form): Placement<unknown> => {
   if (given === undefined || given === null) return Result.succeed(given)
@@ -762,7 +771,7 @@ const holdValue = (place: Place, given: unknown, held: Before, form: Form): Plac
     for (const ast of members) {
       // Reuse is optional. A failed probe cannot preempt placement or whole validation.
       const source: Source =
-        original !== undefined && carried !== undefined && Exit.isSuccess(parse(ast, original))
+        original !== undefined && carried !== undefined && canCarry(ast, original)
           ? { value: carried, form: 'stored' }
           : { value, form, ...(origin !== undefined && 'omitted' in origin ? origin : {}) }
       const stored = declaredOnly(ast, source, before)

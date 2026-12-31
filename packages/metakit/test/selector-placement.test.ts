@@ -17,6 +17,26 @@ const value = Schema.Int.check(
   }),
 )
 const nullable = Schema.NullOr(Schema.Int)
+
+it.each([Option.none(), Option.some(null), Option.some(4)])(
+  'preserves the carried form when a sibling check throws %#',
+  n => {
+    const field = Schema.Option(nullable)
+    const change = Transition.make({
+      state: Schema.Struct({ bag: Schema.Struct({ n: field, v: value }) }),
+      input: Schema.Struct({ bag: Schema.Struct({ n: field, v: Schema.Int }) }),
+      apply: ({ state, input }) => [Transition.set(state.bag, input.bag)],
+    })
+    const state = { bag: { n: Option.some(1), v: 1 } }
+    const given = { bag: { n, v: 2 } }
+    const why = { _tag: 'Unreadable', stage: 'Written', at: [] }
+    expect(Transition.step(change, state, given)).toMatchObject({ failure: { why } })
+    expect(specStep(change, state, given, {})).toMatchObject({
+      failure: { ...why, thrown: new Error('cannot check value') },
+    })
+  },
+)
+
 const to = Schema.Struct({ n: Schema.Option(nullable) })
 const input = Schema.Struct({ bag: Schema.Record(Schema.String, Schema.Int), z: nullable })
 const start = { bag: {}, to: { n: Option.some(1) } }

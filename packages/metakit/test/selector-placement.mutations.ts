@@ -6,6 +6,17 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   {
+    name: 'discard explicit storage on a sibling defect',
+    edits: [
+      {
+        file: './spec/held.ts',
+        find: 'return Cause.hasDies(result.cause) && Exit.isSuccess(parse(ast, original, true))',
+        replace: 'return false',
+      },
+    ],
+    tests: ['packages/metakit/test/selector-placement.test.ts'],
+  },
+  {
     name: 'the independent placement silently drops a selector defect',
     edits: [
       {
