@@ -6,9 +6,51 @@ const edit = (name: string, find: string, replace: string, file = './spec/held.t
 
 export default [
   edit(
-    'drop own properties of a date or set',
-    'if (keys.length > 0) return invalidAt(keys[0]!)',
-    'if (false) return invalidAt(keys[0]!)',
+    'compare pattern flags by property',
+    'regExpKey(a) === regExpKey(b)',
+    'a.flags === b.flags',
+    '../src/nodeText.ts',
+  ),
+  edit(
+    'read conformance flags by property',
+    'regExpKey(value)',
+    'value.flags',
+    '../src/conformanceValues.ts',
+  ),
+  edit(
+    'read temporal flags by property',
+    'regExpKey(v)',
+    'v.flags',
+    '../src/temporalExploreTypes.ts',
+  ),
+  edit(
+    'ask a pattern for its flag overrides',
+    'return [source, flags]',
+    "return [source, Reflect.get(RegExp.prototype, 'flags', value)]",
+    '../src/platform.ts',
+  ),
+  edit(
+    'confuse Unicode sets with Unicode mode',
+    "flag('v', 'unicodeSets')",
+    "flag('v', 'unicode')",
+    '../src/platform.ts',
+  ),
+  edit(
+    'accept a pattern with its own extra fields',
+    "const own = ownProperty(plain, value, key => key === 'lastIndex')",
+    'const own = undefined',
+    '../src/stateCopyBuiltins.ts',
+  ),
+  edit(
+    'drop own properties of a built-in value',
+    'if (key !== except) invalidAt(key)',
+    'if (false) invalidAt(key)',
+  ),
+  edit('discard extra pattern fields', "rejectExtras('lastIndex')", ''),
+  edit(
+    'omit Unicode sets mode',
+    'new RegExp(source, flags)',
+    "new RegExp(source, flags.replace('v', ''))",
   ),
   edit(
     'read the instant tag before inspecting its descriptor',
@@ -21,7 +63,7 @@ export default [
     "typeof value === 'boolean' || isAtomic(value)",
     "typeof value === 'boolean'",
   ),
-  edit('reuse the caller date', 'new Date(Date.prototype.getTime.call(value))', 'value'),
+  edit('reuse the caller date', 'new Date(millis)', 'value'),
   edit('carry the pattern cursor', 'new RegExp(source, flags)', 'value'),
   edit(
     'normalize away the stored scale',

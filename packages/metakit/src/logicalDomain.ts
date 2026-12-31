@@ -25,6 +25,7 @@
  * Every reflection call goes through `platform.ts`'s load-captured built-ins
  * so a hostile caller or proxy cannot hijack or trigger getters.
  */
+import { orderFields } from './nodeOrder.js'
 import { type LogicalIngressOptions, logicalReader } from './logicalWalk.js'
 import { isTable, unorderedList, UNORDERED_MEMBER } from './loweredTable.js'
 import { illTyped, isRefusal, Refusal } from './nodeOps.js'
@@ -86,6 +87,7 @@ export const valueKey = (
 const reader = /* @__PURE__ */ logicalReader(
   isRefusal,
   (reason, at, detail) => new Refusal({ reason, at, detail }),
+  orderFields,
 )
 
 /** `value` in the logical domain, or the refusal of what it holds outside it (`logicalWalk.ts`). */

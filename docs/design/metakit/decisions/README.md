@@ -337,3 +337,4 @@ The question and outcome columns are cut short; the file is the record.
 | [327](./327.md) | Which supplied fields survive an untagged union? | decided 2026-12-31. Preserve uniquely reversible supplied fields after admission. |
 | [328](./328.md) | Where is a throwing index check reported? | decided 2026-12-31. Report validation defects at the owning root and required selection failures at placement. |
 | [329](./329.md) | How does a fresh place choose a form and report competing failures? | decided 2026-12-31. Prefer bare on fresh non-null ties and visit placement in stored-place order. |
+| [330](./330.md) | What decides among symbol fields during set comparison and placement? | decided 2026-12-31. Compare by identity and require agreement when the fields have no priority. |

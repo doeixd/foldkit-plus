@@ -96,8 +96,14 @@ export default [
     edits: [
       {
         file: '../src/stateCopyBuiltins.ts',
-        find: 'const key = find(ownKeys(value), each => !allowed(each))',
-        replace: 'const key = ownKeys(value).find(each => !allowed(each))',
+        find: `  const keys = ownKeys(value)
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!
+    if (!allowed(key)) return new Stop<S>([side.keySegment(key)], undefined)
+  }
+  return undefined`,
+        replace: `  const key = ownKeys(value).find(each => !allowed(each))
+  return key === undefined ? undefined : new Stop<S>([side.keySegment(key)], undefined)`,
       },
     ],
     tests: cases,

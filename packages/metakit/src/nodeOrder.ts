@@ -15,7 +15,7 @@ import {
   isEffectTimeZone,
 } from './effectValue.js'
 import { effectOption } from './loweredOption.js'
-import type { OwnShape } from './plainOption.js'
+import type { ComparedFields, OwnShape } from './plainOption.js'
 import { listRows, noteUnordered, unorderedList } from './loweredTable.js'
 import {
   asText,
@@ -195,25 +195,17 @@ const compareWithin = (
 }
 
 /** Only Schema-guided reads can declare symbol fields. Portable pages have none. */
-export const orderFields = (
-  keys: Facts<object, ReadonlyArray<symbol>>,
-  apart: () => void,
-): FieldOrder => {
+export const orderFields = (keys: Facts<object, ComparedFields>, apart: () => void): FieldOrder => {
   const fields: FieldOrder = (a, b, within) => {
-    const left = keys.get(a) ?? []
-    const right = keys.get(b) ?? []
-    if (left.length !== right.length) return by(left.length, right.length)
-    // Symbols have identity, but distinct local symbols of one description
-    // have no canonical order. Never choose one by insertion order.
-    for (let at = 0; at < left.length; at++) {
-      const named = byCodePoint(asText(left[at]), asText(right[at]))
-      if (named !== 0) return named
-    }
+    const left = keys.get(a)?.names ?? []
+    const right = keys.get(b)
+    const count = right?.names.length ?? 0
+    if (left.length !== count) return by(left.length, count)
+    // Every priority among the same identities must give the same order.
     let order = 0
     for (let at = 0; at < left.length; at++) {
       const key = left[at]!
-      if (at > 0 && asText(key) !== asText(left[at - 1]) && order !== 0) return order
-      if (!hasOwn(b, key)) {
+      if (!right?.declares(key)) {
         apart()
         return NaN
       }
@@ -282,7 +274,7 @@ const lacksOrder = (value: unknown, seen: Marks, shape?: OwnShape): boolean => {
   const declared = shape?.fields?.declared?.get(record)
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i]!
-    if (typeof key === 'symbol' && (!declared || !includes(declared, key))) continue
+    if (typeof key === 'symbol' && !declared?.declares(key)) continue
     const part = shape === undefined ? dataOf(record, key) : shape.descriptor(record, key)?.value
     if (lacksOrder(part, seen, shape)) return true
   }

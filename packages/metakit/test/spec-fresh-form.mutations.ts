@@ -34,9 +34,36 @@ export default [
     'stored',
   ),
   edit(
+    'read a whole record in declaration order before placement',
+    'new Set([...keys, ...struct.propertySignatures.map(({ name }) => name)])',
+    'new Set([...struct.propertySignatures.map(({ name }) => name), ...keys])',
+  ),
+  edit(
+    'report the first native symbol failure',
+    "if (issue === undefined || typeof key !== 'symbol') return issue",
+    'return issue',
+    '../src/writeHolds.ts',
+  ),
+  edit(
+    'let an earlier native symbol choose the detail at a shared site',
+    'failure.detail !== issue.detail',
+    'false',
+    '../src/writeHolds.ts',
+  ),
+  edit(
     'settle conflicting symbol failures by insertion order',
-    "throw new NotSpecified('priority of competing symbol placements')",
+    "return Result.fail('competing placements')",
     'return Result.fail(failure.value)',
+  ),
+  edit(
+    'collapse matching symbol failures to a generic write',
+    'if (Option.isSome(failure) && failure.value !== field.failure)',
+    'if (Option.isSome(failure))',
+  ),
+  edit(
+    'visit symbol fields before the text keys',
+    'for (const name of [...text, ...symbols])',
+    'for (const name of [...symbols, ...text])',
   ),
   edit(
     'wrap a fresh value when either form fits',

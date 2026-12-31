@@ -32,7 +32,7 @@ export default [
   edit(
     'an unchanged row is held anew',
     'writeHolds.ts',
-    'return next ?? record\n',
-    'return next ?? { ...record }\n',
+    'return refused ?? failure ?? next ?? record\n',
+    'return refused ?? failure ?? next ?? { ...record }\n',
   ),
 ]

@@ -8,6 +8,7 @@ import { isEffectOption } from './effectValue.js'
 import { shapes } from './conformanceShapes.js'
 import { isHeldList, keyedListOf, optionInner } from './path.js'
 import { lengthsOf, numberShape } from './passes/shapeSchema.js'
+import { regExpKey } from './platform.js'
 
 /** Options for {@link valuesForSchema}. */
 export interface ValuesOptions {
@@ -53,7 +54,7 @@ export const valueKey = (value: unknown): string => {
   if (value instanceof Date) {
     return `date:${Number.isNaN(value.getTime()) ? 'NaN' : value.getTime()}`
   }
-  if (value instanceof RegExp) return `re:${value.source}/${value.flags}`
+  if (value instanceof RegExp) return `re:${regExpKey(value)}`
   if (value instanceof Set) {
     return `set:[${Array.from(value, valueKey).sort().join(',')}]`
   }

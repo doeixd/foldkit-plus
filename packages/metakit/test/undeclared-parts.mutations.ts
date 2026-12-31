@@ -15,7 +15,7 @@ export default [
   one(
     'a set silently orders two distinct symbols by one description',
     'nodeOrder.ts',
-    'if (!hasOwn(b, key)) {',
+    'if (!right?.declares(key)) {',
     'if (false) {',
   ),
   one(

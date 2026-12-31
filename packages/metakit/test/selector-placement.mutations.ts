@@ -36,7 +36,7 @@ export default [
   edit(
     'skip a field when choosing its placement refused',
     'writeHolds',
-    'if (Node.isRefusal(plan)) return plan',
+    'if (Node.isRefusal(plan)) return report(key, plan)',
     'if (Node.isRefusal(plan)) return',
   ),
 ]

@@ -40,8 +40,8 @@ export default [
     edits: [
       {
         file: '../src/absenceWrite.ts',
-        find: "    case 'refused':\n      return nullRefused(",
-        replace: "    case 'refused':\n      return null\n      return nullRefused(",
+        find: "    case 'refused':\n      return invalidWrite(",
+        replace: "    case 'refused':\n      return null\n      return invalidWrite(",
       },
     ],
     tests,

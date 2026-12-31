@@ -1,22 +1,34 @@
 /** Independent sort keys for ordered set members, from semantics.md §1. */
-import { isOption, isDecimal, isDuration, isTime, isZone, NotSpecified } from './values.js'
-import { BigDecimal, DateTime, Duration, Option } from 'effect'
+import { isOption, isDecimal, isDuration, isTime, isZone } from './values.js'
+import { BigDecimal, DateTime, Duration, Option, Result } from 'effect'
 
-type Key = number | bigint | BigDecimal.BigDecimal | Duration.Duration | Key[] | Map<symbol, Key>
+class Opaque {
+  constructor(readonly value: unknown) {}
+}
+
+type Key =
+  | number
+  | bigint
+  | BigDecimal.BigDecimal
+  | Duration.Duration
+  | Key[]
+  | Map<symbol, Key>
+  | Opaque
 
 const compare = (a: Key, b: Key): number => {
+  if (a instanceof Opaque && b instanceof Opaque) {
+    if (a.value === b.value) return 0
+    throw new Incomparable()
+  }
   if (a instanceof Map && b instanceof Map) {
-    // §1 gives no priority among symbol fields. Only answer when every
-    // permutation of the same identities would give the same direction.
-    if (a.size !== b.size) throw new NotSpecified('order of different symbol keys')
+    if (a.size !== b.size) return a.size - b.size
     let direction = 0
     for (const [name, left] of a) {
       const right = b.get(name)
-      if (right === undefined) throw new NotSpecified('order of different symbol keys')
+      if (right === undefined) throw new Incomparable()
       const next = Math.sign(compare(left, right))
       if (next === 0) continue
-      if (direction !== 0 && direction !== next)
-        throw new NotSpecified('priority of conflicting symbol fields')
+      if (direction !== 0 && direction !== next) throw new Incomparable()
       direction = next
     }
     return direction
@@ -43,38 +55,55 @@ const compare = (a: Key, b: Key): number => {
 
 const points = (text: string) => Array.from(text, char => char.codePointAt(0) ?? 0)
 
-const keyOf = (value: unknown): Key[] => {
-  if (value === null || value === undefined) return [0]
-  if (typeof value === 'boolean') return [1, Number(value)]
-  if (typeof value === 'number') return [2, value]
-  if (typeof value === 'string') return [3, points(value)]
-  if (Array.isArray(value)) return [4, value.map(keyOf)]
-  if (value instanceof Date) return [6, value.getTime()]
-  if (isOption(value)) return Option.isNone(value) ? [7] : [7, keyOf(value.value)]
-  if (typeof value === 'bigint') return [8, value]
-  if (isTime(value))
-    return DateTime.isUtc(value)
-      ? [9, value.epochMilliseconds]
-      : [12, value.epochMilliseconds, keyOf(value.zone)]
-  if (isDuration(value)) return [10, value]
-  if (isDecimal(value)) return [11, value]
-  if (isZone(value))
-    return DateTime.isTimeZoneOffset(value) ? [13, 0, value.offset] : [13, 1, points(value.id)]
-  if (
-    typeof value === 'object' &&
-    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
-  ) {
-    const keys = Object.keys(value).sort((a, b) => compare(points(a), points(b)))
-    const symbols = Object.getOwnPropertySymbols(value)
-    return [
-      5,
-      keys.map(name => [points(name), keyOf(Reflect.get(value, name))]),
-      new Map(symbols.map(name => [name, keyOf(Reflect.get(value, name))])),
-    ]
-  }
-  throw new Unordered()
+// Under Unknown, symbol data travels with a member but has no part in its
+// order. Only a record freshly built by the independent read is marked.
+const attached = new WeakSet<object>()
+export const withAttachments = (record: object): object => {
+  attached.add(record)
+  return record
 }
 
+const keysFor = (all: boolean) => {
+  const keyOf = (value: unknown): Key[] => {
+    if (value === null || value === undefined) return [0]
+    if (typeof value === 'boolean') return [1, Number(value)]
+    if (typeof value === 'number') return [2, value]
+    if (typeof value === 'string') return [3, points(value)]
+    if (Array.isArray(value)) return [4, value.map(keyOf)]
+    if (value instanceof Date) return [6, value.getTime()]
+    if (isOption(value)) return Option.isNone(value) ? [7] : [7, keyOf(value.value)]
+    if (typeof value === 'bigint') return [8, value]
+    if (isTime(value))
+      return DateTime.isUtc(value)
+        ? [9, value.epochMilliseconds]
+        : [12, value.epochMilliseconds, keyOf(value.zone)]
+    if (isDuration(value)) return [10, value]
+    if (isDecimal(value)) return [11, value]
+    if (isZone(value))
+      return DateTime.isTimeZoneOffset(value) ? [13, 0, value.offset] : [13, 1, points(value.id)]
+    if (
+      typeof value === 'object' &&
+      (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+    ) {
+      const keys = Object.keys(value).sort((a, b) => compare(points(a), points(b)))
+      const symbols = !all && attached.has(value) ? [] : Object.getOwnPropertySymbols(value)
+      return [
+        5,
+        keys.map(name => [points(name), keyOf(Reflect.get(value, name))]),
+        new Map(symbols.map(name => [name, keyOf(Reflect.get(value, name))])),
+      ]
+    }
+    // A tie can safely discard an unordered attachment only by identity.
+    if (all) return [14, new Opaque(value)]
+    throw new Unordered()
+  }
+  return keyOf
+}
+
+const logicalKey = keysFor(false)
+const storedKey = keysFor(true)
+
+class Incomparable extends Error {}
 class Unordered extends Error {}
 const unordered = new WeakSet<ReadonlyArray<unknown>>()
 export const lacksOrder = (value: unknown) => Array.isArray(value) && unordered.has(value)
@@ -91,19 +120,28 @@ export const containsUnordered = (value: unknown): boolean => {
   })
 }
 
-export const orderedMembers = (members: ReadonlyArray<unknown>): ReadonlyArray<unknown> => {
+export const orderedMembers = (
+  members: ReadonlyArray<unknown>,
+): Result.Result<ReadonlyArray<unknown>, 'unsupported'> => {
   // Sorting the keys alongside their members keeps undefined in the sort and ties stable.
   try {
     const sorted = members
-      .map(value => ({ value, key: keyOf(value) }))
+      .map(value => ({ value, key: logicalKey(value) }))
       .sort((a, b) => compare(a.key, b.key))
-    return sorted.flatMap(({ value, key }, at) => {
-      const prior = sorted[at - 1]
-      return prior && compare(prior.key, key) === 0 ? [] : [value]
-    })
+    return Result.succeed(
+      sorted.flatMap(({ value, key }, at) => {
+        const prior = sorted[at - 1]
+        if (prior && compare(prior.key, key) === 0) {
+          if (compare(storedKey(prior.value), storedKey(value)) !== 0) throw new Incomparable()
+          return []
+        }
+        return [value]
+      }),
+    )
   } catch (error) {
+    if (error instanceof Incomparable) return Result.fail('unsupported')
     if (!(error instanceof Unordered)) throw error
     unordered.add(members)
-    return members
+    return Result.succeed(members)
   }
 }

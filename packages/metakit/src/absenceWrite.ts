@@ -103,16 +103,12 @@ export const isAbsentWrite = (value: unknown): value is AbsentWrite => {
  */
 export const leftOut: typeof Absent = Absent
 
-/** The site a write's refusal of a `null` its place holds no absence for names (`nullRefused`). */
-const nullSite = 'write'
+const writeSite = 'write'
 
-/**
- * The refusal of a `null` written where its place holds no absence, or at a
- * list position whose element would leave its key out. A step reports it as
- * `Invalid` at the write's place (`refusesNull`), never as `Evaluation`.
- */
-export const nullRefused = (detail: string): Refusal =>
-  new Refusal({ reason: 'ill-typed', at: nullSite, detail })
+/** A place that cannot hold a value, including an unrepresentable absence
+ * or competing symbol failures, reports Invalid at the write target. */
+export const invalidWrite = (detail: string): Refusal =>
+  new Refusal({ reason: 'ill-typed', at: writeSite, detail })
 
 /** Whether `refusal` is a write's of a `null` that does not say which absence is meant (`'unsaid'`). */
 export const refusesUnsaid = (refusal: Refusal): boolean => refusal.at === unsaidSite
@@ -127,8 +123,8 @@ export const refusalAtTarget = (refusal: Refusal, target: ReadonlyArray<string>)
       })
     : refusal
 
-/** Whether `refusal` is a write's refusal of a `null` its place cannot hold (`nullRefused`). */
-export const refusesNull = (refusal: Refusal): boolean => refusal.at === nullSite
+/** Whether the failure belongs at the write target. */
+export const refusesWrite = (refusal: Refusal): boolean => refusal.at === writeSite
 
 /** What stood at a place, as a read of it (`readAt`) gives it. */
 export const beforeOf = (read: Option.Option<unknown>): Before =>
@@ -208,7 +204,7 @@ export const storedAbsence = (write: AbsentWrite): unknown => {
     case 'undefined':
       return undefined
     case 'refused':
-      return nullRefused('null written where the Schema holds no absence')
+      return invalidWrite('null written where the Schema holds no absence')
     case 'unsaid':
       return new Refusal({ reason: 'ill-typed', at: unsaidSite, detail: unsaidDetail })
   }

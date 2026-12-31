@@ -9,7 +9,7 @@
  */
 import { isAtomic, isDecimal, isOption, isTime, NotSpecified } from './values.js'
 import { BigDecimal, DateTime, Cause, Exit, Option, Result, Schema, SchemaAST } from 'effect'
-import { orderedMembers } from './setOrder.js'
+import { orderedMembers, withAttachments } from './setOrder.js'
 
 type Schemas = ReadonlyArray<SchemaAST.AST>
 /** Union members are alternatives. Declarations of one key in one member apply together. */
@@ -147,7 +147,10 @@ export const segmentIn = (container: SchemaAST.AST, key: PropertyKey): Segment =
 
 // --- Reading ---
 
-export type Read = Result.Result<unknown, 'undeclared Option' | 'colliding keys' | 'no such value'>
+export type Read = Result.Result<
+  unknown,
+  'undeclared Option' | 'colliding keys' | 'no such value' | 'unsupported'
+>
 
 /** A tuple's trailing fields follow the repeated element and count back from the end. */
 const elementAt = ({ elements, rest }: SchemaAST.Arrays, index: number, length: number) => {
@@ -260,7 +263,8 @@ export const converted = (value: unknown): Read => {
   if (typeof value === 'boolean' || isAtomic(value)) return Result.succeed(value)
   if (isOption(value))
     return Option.match(value, { onNone: () => Result.succeed(null), onSome: converted })
-  if (value instanceof Set) return Result.map(Result.all([...value].map(converted)), orderedMembers)
+  if (value instanceof Set)
+    return Result.flatMap(Result.all([...value].map(converted)), orderedMembers)
   if (Array.isArray(value)) return Result.all(value.map(converted))
   if (!isRecord(value)) return Result.fail('no such value')
   if (Object.getPrototypeOf(value) !== Object.prototype) return Result.fail('no such value')
@@ -290,12 +294,17 @@ const asHeld = (value: unknown): Read => {
     return Result.map(Result.all([...value].map(asHeld)), parts => new Set(parts))
   if (typeof value === 'bigint') return Result.succeed(value)
   if (typeof value !== 'object') return converted(value)
-  if (!isRecord(value) || Object.getPrototypeOf(value) !== Object.prototype)
-    return Result.succeed(value)
-  return Result.flatMap(normalize(value), named =>
-    Result.all(
-      Object.fromEntries(Object.entries(named ?? {}).map(([key, each]) => [key, asHeld(each)])),
+  if (!isRecord(value)) return Result.succeed(value)
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== null && proto !== Object.prototype) return Result.succeed(value)
+  return Result.map(
+    readFields(fields(value), key =>
+      typeof key === 'symbol' ? Result.succeed(value[key]) : asHeld(value[key]),
     ),
+    record => {
+      if (proto === null) Object.setPrototypeOf(record, null)
+      return withAttachments(record)
+    },
   )
 }
 
@@ -407,7 +416,7 @@ const wholeOf = (declared: Schemas, value: unknown): Read => {
       Option.toArray(parameterOf(ast, 'effect/schema/ReadonlySet')),
     )
     const read = (each: unknown) => (elements.length ? readPart(elements, each) : asHeld(each))
-    return Result.map(Result.all([...value].map(read)), orderedMembers)
+    return Result.flatMap(Result.all([...value].map(read)), orderedMembers)
   }
   if (Array.isArray(value)) {
     const list = members.find(SchemaAST.isArrays)
@@ -427,10 +436,8 @@ const wholeOf = (declared: Schemas, value: unknown): Read => {
   const struct = complete ?? structs[0]
   if (struct === undefined) return undescribed(value)
   const shared = complete === undefined ? sharedFields(declared) : []
-  const names = [
-    ...struct.propertySignatures.map(({ name }) => name),
-    ...keys.filter(name => Option.isNone(fieldOf(struct, name))),
-  ]
+  // A whole read fills absent declarations after the supplied keys, in declaration order.
+  const names = [...new Set([...keys, ...struct.propertySignatures.map(({ name }) => name)])]
   return readFields(names, name => {
     const admitted = placeUnder(complete === undefined ? structs : [struct], name)
     const under = admitted.length > 0 ? admitted : placeUnder(shared, name)
@@ -586,7 +593,11 @@ export const rowOf = (
 /** What a write leaves at a place: a value, or the key left out (`Option.none()`). */
 export type Stored = Option.Option<unknown>
 type Before = Stored | 'fresh'
-type PlacementFailure = 'no absence' | 'ambiguous absence' | 'key selection'
+type PlacementFailure =
+  | 'no absence'
+  | 'ambiguous absence'
+  | 'key selection'
+  | 'competing placements'
 type Placement<A> = Result.Result<A, PlacementFailure>
 
 type Admission = 'yes' | 'no' | 'throws'
@@ -738,7 +749,7 @@ const declaredOnly = (
     if (Result.isFailure(field)) {
       if (typeof name === 'string') return Result.fail(field.failure)
       if (Option.isSome(failure) && failure.value !== field.failure)
-        throw new NotSpecified('priority of competing symbol placements')
+        return Result.fail('competing placements')
       failure = Option.some(field.failure)
     } else if (Option.isSome(field.success)) stored.set(name, field.success.value)
   }
@@ -976,21 +987,28 @@ export const snapshot = () => {
       if (proto === null) Object.setPrototypeOf(result, null)
       return Object.freeze(result)
     }
-    // A proxy can report a built-in prototype without carrying its internal slots.
-    // Ask the intrinsic directly, so even a rejected value never receives a get.
     if (proto === Date.prototype || proto === Set.prototype || proto === RegExp.prototype) {
-      const keys = observe(() => Reflect.ownKeys(value))
+      const rejectExtras = (except?: string) => {
+        for (const key of observe(() => Reflect.ownKeys(value))) {
+          if (key !== except) invalidAt(key)
+        }
+      }
+      // A proxy can report a prototype without carrying the slot. Ask the
+      // intrinsic first, but only read flags after excluding shadowing fields.
       if (proto === RegExp.prototype) {
-        if (keys.some(key => key !== 'lastIndex')) throw new NotSpecified('extended pattern')
+        const source = observe(() => Reflect.get(RegExp.prototype, 'source', value))
+        rejectExtras('lastIndex')
         return observe(() => {
-          const source = Reflect.get(RegExp.prototype, 'source', value)
           const flags = Reflect.get(RegExp.prototype, 'flags', value)
           return new RegExp(source, flags)
         })
       }
-      if (keys.length > 0) return invalidAt(keys[0]!)
-      if (proto === Date.prototype)
-        return observe(() => new Date(Date.prototype.getTime.call(value)))
+      if (proto === Date.prototype) {
+        const millis = observe(() => Date.prototype.getTime.call(value))
+        rejectExtras()
+        return new Date(millis)
+      }
+      rejectExtras()
       const members = observe(() => Set.prototype.values.call(value))
       // A member's descriptor trap can add another member to a live iterator.
       return new Set(Array.from(members).map(copyOf))

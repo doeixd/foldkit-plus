@@ -28,7 +28,7 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: '  refusesNull(refusal)\n    ? Why.Invalid',
+        find: '  refusesWrite(refusal)\n    ? Why.Invalid',
         replace: '  false\n    ? Why.Invalid',
       },
     ],

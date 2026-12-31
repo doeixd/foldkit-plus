@@ -32,6 +32,7 @@ import {
   ownKeys,
   isPlainObject,
   listOf,
+  regExpKey,
   setFromRows,
   setItems,
 } from './platform.js'
@@ -218,9 +219,7 @@ export const same: (left: unknown, right: unknown) => boolean = /* @__PURE__ */ 
     if (a instanceof Date || b instanceof Date)
       return a instanceof Date && b instanceof Date && Object.is(a.getTime(), b.getTime())
     if (a instanceof RegExp || b instanceof RegExp)
-      return (
-        a instanceof RegExp && b instanceof RegExp && a.source === b.source && a.flags === b.flags
-      )
+      return a instanceof RegExp && b instanceof RegExp && regExpKey(a) === regExpKey(b)
     return sameByEffect(a, b)
   },
 )

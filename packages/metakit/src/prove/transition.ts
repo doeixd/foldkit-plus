@@ -20,7 +20,7 @@ import {
   heldRead,
 } from '../abstract/readers.js'
 import { absenceOf } from '../absence.js'
-import { refusesNull, refusesUnsaid } from '../absenceWrite.js'
+import { refusesWrite, refusesUnsaid } from '../absenceWrite.js'
 import { mayHold, nullWriteOf, type NullWritePolicy } from '../mayHold.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
@@ -587,7 +587,7 @@ const literalHoldGoal = (
     throw unsupported('a literal whose hold depends on the enclosing variant')
   }
   const stored = plan.hold(value, NothingStood)
-  return lit(!Node.isRefusal(stored) || !(refusesNull(stored) || refusesUnsaid(stored)))
+  return lit(!Node.isRefusal(stored) || !(refusesWrite(stored) || refusesUnsaid(stored)))
 }
 
 const unlessTrue = (goal: Node.Node): ReadonlyArray<Node.Node> => (isTrueLit(goal) ? [] : [goal])
@@ -759,7 +759,7 @@ const holdListGoals = (
   return []
 }
 
-/** Goals asserting that a write's `Hold` cannot refuse with `nullRefused` (`Why.Invalid`). */
+/** Goals asserting that a write's `Hold` cannot refuse with `invalidWrite` (`Why.Invalid`). */
 const holdWriteGoals = (
   targetShape: Shape,
   info: PathInfo,

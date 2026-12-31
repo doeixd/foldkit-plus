@@ -453,7 +453,7 @@ const recordCopy = <G, S>(
   const comparing = hasOwn(state, 'comparing') && state.comparing
   const fields = comparing && state.reads?.shape.fields?.declared?.get(value)
   let out: object
-  if (fields && comparing) out = comparing(fields)
+  if (fields && comparing) out = comparing(fields.names)
   else out = proto === null ? create(null) : {}
   const fieldOf = side.fields(guide, value)
   let deep = true

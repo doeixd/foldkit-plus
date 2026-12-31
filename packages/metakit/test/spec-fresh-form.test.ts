@@ -1,10 +1,9 @@
-import { Transition } from '@doeixd/metakit'
+import { Path, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { holdWritten } from './spec/held.js'
+import { holdWritten, readWhole } from './spec/held.js'
 import { specStep } from './spec/step.js'
-import { NotSpecified } from './spec/values.js'
 
 const int = Schema.Int
 const maybe = Schema.Option(int)
@@ -111,16 +110,117 @@ for (const [declaration, at, schema] of [
   }
 }
 
-it('declines a symbol tie only when the competing refusals differ and no text key wins', () => {
-  const first = Symbol('key')
-  const second = Symbol('key')
-  const both = { [first]: null, [second]: null }
-  const conflict = { [first]: int, [second]: slot }
-  expect(() => holdWritten([Schema.Struct(conflict).ast], both)).toThrow(NotSpecified)
-  expect(holdWritten([Schema.Struct({ [first]: int, [second]: int }).ast], both)).toEqual(
-    Result.fail('no absence'),
-  )
-  expect(holdWritten([Schema.Struct({ ...conflict, a: int }).ast], { ...both, a: null })).toEqual(
-    Result.fail('no absence'),
-  )
+it('appends missing declarations after the supplied keys on a whole read', () => {
+  const row = Schema.Struct({ a: int, m: Schema.optionalKey(int), z: int })
+  const path = Path.from(Schema.Struct({ row })).row
+  const given = { z: 2, a: 1 }
+  for (const read of [
+    Option.getOrThrow(Path.get(path, { row: given })),
+    Result.getOrThrow(readWhole([row.ast], given)),
+  ]) {
+    expect(read).toStrictEqual({ z: 2, a: 1, m: null })
+    expect(Object.keys(Object(read))).toEqual(['z', 'a', 'm'])
+  }
 })
+
+const conflict = 'conflicting failures in symbol fields'
+
+it('does not choose between two different reasons at the same write site', () => {
+  const outer = Symbol('outer')
+  const inner = Symbol('inner')
+  const given = { [outer]: null, [inner]: { [outer]: null, [inner]: null } }
+  const row = Schema.Struct({
+    [outer]: int,
+    [inner]: Schema.Struct({ [outer]: int, [inner]: slot }),
+  })
+  const send = Transition.contract({
+    state: Schema.Struct({}),
+    input: Schema.Struct({
+      row: Schema.Struct({
+        [outer]: nullable,
+        [inner]: Schema.Struct({ [outer]: nullable, [inner]: nullable }),
+      }),
+    }),
+  })
+    .emits(Schema.TaggedStruct('Sent', { row }))
+    .implement({
+      apply: () => [],
+      // @ts-expect-error Exercise two invalid placements from JS.
+      emits: ({ input }) => [Transition.emit('Sent', { row: input.row })],
+    })
+  expect(holdWritten([row.ast], given)).toEqual(Result.fail('competing placements'))
+  expect(Transition.step(send, {}, { row: given })).toMatchObject({
+    failure: { why: { refusal: { at: 'write', detail: conflict } } },
+  })
+})
+
+for (const [left, right] of [
+  ['a', 'z'],
+  ['z', 'a'],
+  ['key', 'key'],
+] as const) {
+  const first = Symbol(left)
+  const second = Symbol(right)
+  const peer = Symbol('peer')
+  const row = Schema.Struct({ [first]: nullable, [second]: nullable, [peer]: int, z: nullable })
+  const emitRow = Transition.contract({ state: Schema.Struct({}), input: Schema.Struct({ row }) })
+  const matching = Schema.Symbol.check(Schema.makeFilter(key => key === first))
+  for (const [a, b, site] of [
+    [int, int, 'write'],
+    [slot, slot, 'write of null'],
+    [int, slot, 'write'],
+  ] as const) {
+    for (const [order, target] of [
+      ['forward', Schema.Struct({ [first]: a, [peer]: maybe, [second]: b, z: slot })],
+      ['reverse', Schema.Struct({ [second]: b, [peer]: maybe, [first]: a, z: slot })],
+      [
+        'indexed',
+        Schema.StructWithRest(Schema.Struct({ [second]: b, [peer]: maybe, z: slot }), [
+          Schema.Record(matching, a),
+        ]),
+      ],
+    ] as const) {
+      const send = emitRow.emits(Schema.TaggedStruct('Sent', { row: target })).implement({
+        apply: () => [],
+        emits: ({ input }) => [Transition.emit('Sent', { row: input.row })],
+      })
+      const label = `${left}/${right}, ${a === b ? site : 'conflict'}, ${order}`
+      it(`compares symbol failures after text, preserving successful peers (${label})`, () => {
+        for (const reverseInput of [false, true]) {
+          const given = (x: number | null, y: number | null, z: number | null) => ({
+            row: reverseInput
+              ? { [second]: y, [peer]: 9, [first]: x, z }
+              : { [first]: x, [peer]: 9, [second]: y, z },
+          })
+          for (const [z, at] of [
+            [1, site],
+            [null, 'write of null'],
+          ] as const) {
+            const input = given(null, null, z)
+            const why = { _tag: 'Evaluation', refusal: { reason: 'ill-typed', at } }
+            const native = Transition.step(send, {}, input)
+            expect.soft(native).toMatchObject({ failure: { why } })
+            if (a !== b && z !== null)
+              expect(native).toMatchObject({ failure: { why: { refusal: { detail: conflict } } } })
+            expect.soft(specStep(send, {}, input, {})).toMatchObject({ failure: why })
+          }
+          const input = given(3, 4, 1)
+          const expected = {
+            [first]: a === int ? 3 : Option.some(3),
+            [second]: b === int ? 4 : Option.some(4),
+            [peer]: Option.some(9),
+            z: Option.some(1),
+          }
+          for (const { emitted } of [
+            Result.getOrThrow(Transition.step(send, {}, input)),
+            Result.getOrThrow(specStep(send, {}, input, {})),
+          ]) {
+            expect(emitted).toStrictEqual([{ _tag: 'Sent', row: expected }])
+            const stored = Object.getOwnPropertyDescriptor(emitted[0], 'row')?.value
+            expect(Reflect.ownKeys(stored)).toEqual(Reflect.ownKeys(input.row))
+          }
+        }
+      })
+    }
+  }
+}

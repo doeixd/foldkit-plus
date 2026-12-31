@@ -7,11 +7,16 @@
 import { isAccessor, optionTag } from './effectValue.js'
 import { type Facts, descriptorOf, objectProto, ownKeys, protoOf } from './platform.js'
 
+export interface ComparedFields {
+  readonly names: ReadonlyArray<symbol>
+  readonly declares: (key: symbol) => boolean
+}
+
 /** The same view of an object's own properties for recognition and for reading. */
 export interface OwnShape {
   /** Symbol fields on records built by this read. Never indexed by a caller's object. */
   readonly fields:
-    | { active: boolean; declared: Facts<object, ReadonlyArray<symbol>> | undefined }
+    | { active: boolean; declared: Facts<object, ComparedFields> | undefined }
     | undefined
   readonly descriptor: (owner: object, key: PropertyKey) => PropertyDescriptor | undefined
   readonly ownKeys: (owner: object) => ReadonlyArray<string | symbol>

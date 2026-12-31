@@ -5,19 +5,25 @@
  */
 import {
   add,
-  apply,
+  dateGetTime,
   descriptorOf,
   errorProto,
   facts,
-  find,
   getter,
+  MapOf,
   mapItems,
+  mapSet,
   mapProto,
   ownKeys,
   promiseProto,
   protoOf,
   readWith,
+  RegExpOf,
+  regExpParts,
+  regexpProto,
   scratch,
+  SetOf,
+  setAdd,
   setItems,
   setProto,
   textOf,
@@ -32,22 +38,17 @@ const ownProperty = <S>(
   value: object,
   allowed: (key: PropertyKey) => boolean = () => false,
 ): Stop<S> | undefined => {
-  const key = find(ownKeys(value), each => !allowed(each))
-  return key === undefined ? undefined : new Stop<S>([side.keySegment(key)], undefined)
+  const keys = ownKeys(value)
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!
+    if (!allowed(key)) return new Stop<S>([side.keySegment(key)], undefined)
+  }
+  return undefined
 }
 
 // The built-ins a copy rebuilds, each captured at load: a host lacking `URL` or `URLSearchParams` loses only their copiers.
-const SetOf = Set
-const setAdd = /* @__PURE__ */ (() => Set.prototype.add)() // at load
-const MapOf = Map
-const mapPut = /* @__PURE__ */ (() => Map.prototype.set)() // at load
 const DateOf = Date
 const dateProto: object = /* @__PURE__ */ (() => Date.prototype)() // at load
-const dateTime = /* @__PURE__ */ (() => Date.prototype.getTime)() // at load
-const RegExpOf = RegExp
-const regexpProto: object = /* @__PURE__ */ (() => RegExp.prototype)() // at load
-const regexpSource = /* @__PURE__ */ (() => getter(RegExp.prototype, 'source'))() // at load
-const regexpFlags = /* @__PURE__ */ (() => getter(RegExp.prototype, 'flags'))() // at load
 // `%TypedArray%.prototype`, whose `length` and name read a typed array's internal slots and throw on any other value.
 const typedProto: object = protoOf(Uint8Array.prototype)
 const typedLength = getter(typedProto, 'length')
@@ -114,7 +115,7 @@ export const builtinCopy = <G, S>(
     for (let at = 0; at < items.length; at++) {
       const part = copy(element, items[at], undefined)
       if (isStop(part)) return part.under(side.indexSegment(at))
-      apply(setAdd, out, [part])
+      setAdd(out, part)
       same &&= part === items[at]
     }
     return fresh(same ? value : out, state)
@@ -135,22 +136,22 @@ export const builtinCopy = <G, S>(
       if (isStop(keyCopy)) return keyCopy.under(side.keySegment(key))
       const itemCopy = copy(valueGuide, item, undefined)
       if (isStop(itemCopy)) return itemCopy.under(side.keySegment(key))
-      apply(mapPut, out, [keyCopy, itemCopy])
+      mapSet(out, keyCopy, itemCopy)
       same &&= keyCopy === key && itemCopy === item
     }
     return fresh(same ? value : out, state)
   }
   if (proto === dateProto) {
-    const time = +(readWith(dateTime, value) as number)
+    const time = +(readWith(dateGetTime, value) as number)
     return ownProperty(plain, value) ?? fresh(stays(value, state) ? value : new DateOf(time), state)
   }
   if (proto === regexpProto) {
-    const rebuilt = new RegExpOf(textOf(regexpSource, value), textOf(regexpFlags, value))
+    const parts = regExpParts(value)
+    const own = ownProperty(plain, value, key => key === 'lastIndex')
+    if (own !== undefined) return own
     // A copy's `lastIndex` is where a match left it: given back as it is only where it is none.
     const kept = stays(value, state) && priorAt(value, 'lastIndex') === 0
-    return (
-      ownProperty(plain, value, key => key === 'lastIndex') ?? fresh(kept ? value : rebuilt, state)
-    )
+    return fresh(kept ? value : new RegExpOf(parts[0], parts[1]), state)
   }
   const typed = proto === null ? undefined : typedArrays.get(proto)
   if (typed !== undefined) {
@@ -203,8 +204,8 @@ export const builtinParts = (
   if (proto === null) return undefined
   if (proto === setProto) return setItems(value)
   if (proto === mapProto) return flatten(mapItems(value))
-  if (proto === dateProto) return [readWith(dateTime, value)]
-  if (proto === regexpProto) return [textOf(regexpSource, value), textOf(regexpFlags, value)]
+  if (proto === dateProto) return [readWith(dateGetTime, value)]
+  if (proto === regexpProto) return regExpParts(value)
   if (typedArrays.get(proto) !== undefined) return typedItems(value)
   if (proto === urlProto) return [textOf(urlHref, value)]
   if (proto === paramsProto) return [textOf(paramsText, value)]

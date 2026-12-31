@@ -19,23 +19,13 @@ import {
   objectProto,
   ownKeys,
   put,
+  RegExpOf,
+  regexpExec,
 } from './platform.js'
 import { hasNul } from './portable.js'
 import type { Rule } from './valueCheck.js'
 
 const patterns = facts<Rule, RegExp>() // state: one compiled RegExp per Pattern rule, weakly held; a second copy only compiles its own
-
-const RegExpOf = RegExp
-const regexpExec = /* @__PURE__ */ (() => RegExp.prototype.exec)() // at load
-
-const patternOf = (rule: Extract<Rule, { readonly _tag: 'Pattern' }>): RegExp => {
-  let compiled = patterns.get(rule)
-  if (compiled === undefined) {
-    compiled = new RegExpOf(rule.source, rule.flags)
-    patterns.set(rule, compiled)
-  }
-  return compiled
-}
 
 /** `value` against `bound` as Effect's `Order.Number` orders them, NaN below every number: -1, 0 or 1. */
 const order = (value: number, bound: number): number =>
@@ -62,7 +52,11 @@ const obeysCases: {
   MinLength: (rule, value) => (value as { readonly length: number }).length >= rule.length,
   MaxLength: (rule, value) => (value as { readonly length: number }).length <= rule.length,
   Pattern: (rule, value) => {
-    const pattern = patternOf(rule)
+    let pattern = patterns.get(rule)
+    if (pattern === undefined) {
+      pattern = new RegExpOf(rule.source, rule.flags)
+      patterns.set(rule, pattern)
+    }
     pattern.lastIndex = 0
     // `exec` captured at load: `test` reads `exec` off the pattern's prototype when it runs.
     return apply(regexpExec, pattern, [value]) !== null

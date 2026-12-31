@@ -1,8 +1,28 @@
 import { BigDecimal, DateTime, Duration, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Expr, Path, Transition } from '@doeixd/metakit'
+import { valueKey } from '../src/conformanceValues.js'
+import { same } from '../src/nodeText.js'
+import { regExpText } from '../src/platform.js'
+import { canonicalStateKey } from '../src/temporalExploreTypes.js'
 import { evaluate, NotSpecified } from './spec/evaluate.js'
 import { specStep } from './spec/step.js'
+
+it('uses the same pattern slots for equality, printing and state keys', () => {
+  const pattern = /a\/b/gi
+  for (const key of ['source', 'flags', 'global', 'ignoreCase', 'unicodeSets']) {
+    Object.defineProperty(pattern, key, {
+      get() {
+        throw new Error('shadowed pattern property')
+      },
+    })
+  }
+  expect(same(pattern, /a\/b/gi)).toBe(true)
+  expect(same(pattern, /a\/b/g)).toBe(false)
+  expect(regExpText(pattern)).toBe('/a\\/b/gi')
+  expect(valueKey(pattern)).toBe('re:a\\/b/gi')
+  expect(canonicalStateKey(pattern, new Map())).toBe(valueKey(pattern))
+})
 
 const stored = {
   date: Schema.Date,
@@ -12,9 +32,9 @@ const stored = {
 }
 const atoms = Schema.Struct(stored)
 const model = Schema.Struct({ row: atoms, n: Schema.Int })
-const row = () => ({
+const row = (flags = 'gi') => ({
   date: new Date(17),
-  pattern: /x/gi,
+  pattern: new RegExp('x', flags),
   amount: BigDecimal.fromStringUnsafe('1.20'),
   at: DateTime.makeUnsafe(39),
 })
@@ -27,32 +47,36 @@ it('reads a record of declared atomic values without projecting their internals'
   expect(evaluate(path.node, shape, env)).toStrictEqual(Result.succeed(env.row))
 })
 
-it('copies atomic values without the cursor of a global pattern or a decimal scale change', () => {
-  const change = Transition.make({
-    state: model,
-    input: Schema.Struct({}),
-    apply: ({ state }) => [Transition.set(state.n, 1)],
-  })
-  const start = { row: row(), n: 0 }
-  start.row.pattern.lastIndex = 4
-  for (const state of [
-    Result.getOrThrow(Transition.step(change, start, {})).state,
-    Result.getOrThrow(specStep(change, start, {}, {})).state,
-  ]) {
-    if (!Schema.is(model)(state)) throw new Error('wrong stored form')
-    expect(state.n).toBe(1)
-    const expected = row()
-    BigDecimal.normalize(expected.amount)
-    expect(state.row).toStrictEqual(expected)
-    expect(state.row.pattern.lastIndex).toBe(0)
-    expect(state.row.amount.scale).toBe(2)
-    for (const key of ['date', 'amount', 'pattern', 'at'] as const)
-      expect(state.row[key]).not.toBe(start.row[key])
-    state.row.date.setTime(42)
-    expect(start.row.date.getTime()).toBe(17)
-  }
-  expect(start.row.pattern.lastIndex).toBe(4)
-})
+it.each(['dgimsuy', 'gv'])(
+  'copies pattern flags %s and decimal scale but drops the cursor',
+  flags => {
+    const change = Transition.make({
+      state: model,
+      input: Schema.Struct({}),
+      apply: ({ state }) => [Transition.set(state.n, 1)],
+    })
+    const start = { row: row(flags), n: 0 }
+    start.row.pattern.lastIndex = 4
+    for (const state of [
+      Result.getOrThrow(Transition.step(change, start, {})).state,
+      Result.getOrThrow(specStep(change, start, {}, {})).state,
+    ]) {
+      if (!Schema.is(model)(state)) throw new Error('wrong stored form')
+      expect(state.n).toBe(1)
+      const expected = row(flags)
+      BigDecimal.normalize(expected.amount)
+      expect(state.row).toStrictEqual(expected)
+      expect(state.row.pattern.flags).toBe(flags)
+      expect(state.row.pattern.lastIndex).toBe(0)
+      expect(state.row.amount.scale).toBe(2)
+      for (const key of ['date', 'amount', 'pattern', 'at'] as const)
+        expect(state.row[key]).not.toBe(start.row[key])
+      state.row.date.setTime(42)
+      expect(start.row.date.getTime()).toBe(17)
+    }
+    expect(start.row.pattern.lastIndex).toBe(4)
+  },
+)
 
 it('leaves a record spelling the Option marker intact, even beside a real Option', () => {
   const state = Schema.Struct({
@@ -110,12 +134,23 @@ const check = Transition.make({
 it.each([
   ['Date', () => new Date(3)],
   ['Set', () => new Set([3])],
+  ['RegExp', () => /x/g],
 ] as const)('refuses own properties of a %s at the first extra key', (_, make) => {
   let reads = 0
   const good = { part: 1 }
   for (const [key, part] of [
     ['z', Object.assign(make(), { z: 1, a: 2 })],
     ['extra', Object.defineProperty(make(), 'extra', { value: 1 })],
+    ['0', Object.defineProperty(make(), '0', { value: 1 })],
+    [
+      'global',
+      Object.defineProperty(make(), 'global', {
+        get() {
+          reads++
+          throw new Error('a flag override ran')
+        },
+      }),
+    ],
     [
       Symbol.iterator,
       Object.defineProperty(make(), Symbol.iterator, {
@@ -163,11 +198,11 @@ it('does not invoke accessors when copying records, collections or atomic values
     Object.defineProperty({}, 'n', { get: accessor.get }),
     Object.defineProperty([], '0', accessor),
     Object.defineProperty([], 'extra', accessor),
+    Object.defineProperty(/x/, 'flags', accessor),
   ]) {
     expect(specStep(change, { n: 1, part }, {}, {})).toMatchObject({ failure: { _tag: 'State' } })
   }
   for (const part of [
-    Object.defineProperty(/x/, 'flags', accessor),
     Object.defineProperty(BigDecimal.make(1n, 0), 'value', accessor),
     Object.defineProperty(DateTime.makeUnsafe(1), 'epochMilliseconds', accessor),
     Object.defineProperty(DateTime.makeUnsafe(1), '_tag', accessor),

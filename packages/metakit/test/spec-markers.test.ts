@@ -1,4 +1,4 @@
-import { BigDecimal, DateTime, Duration, Option } from 'effect'
+import { BigDecimal, DateTime, Duration, Option, Result } from 'effect'
 import { expect, it } from 'vitest'
 import { orderedMembers } from './spec/setOrder.js'
 
@@ -35,7 +35,7 @@ it.each(examples)(
   ({ record, genuine }) => {
     const first = { ...record, id: 1 }
     const second = { ...record, id: 2 }
-    const members = orderedMembers([genuine, second, first, { ...first }])
+    const members = Result.getOrThrow(orderedMembers([genuine, second, first, { ...first }]))
     expect(members).toHaveLength(3)
     expect(members[0]).toBe(first)
     expect(members[1]).toBe(second)

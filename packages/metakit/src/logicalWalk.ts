@@ -36,7 +36,7 @@ import {
   LIST_NOT_MADE_HERE,
 } from './loweredTable.js'
 import type { KeyedTable } from './keyedTable.js'
-import { canonicalizeSet, MEMBERS_APART, orderFields } from './nodeOrder.js'
+import { canonicalizeSet, MEMBERS_APART, type orderFields } from './nodeOrder.js'
 import {
   mapMembers,
   arrayProto,
@@ -45,7 +45,7 @@ import {
   dateTime,
   facts,
   filter,
-  sort,
+  seen,
   hasOwn,
   ownSymbols,
   isArray,
@@ -58,12 +58,12 @@ import {
   protoOf,
   put,
   regExpText,
+  regexpProto,
   same,
   setFromRows,
   setItems,
   setProto,
 } from './platform.js'
-import { byCodePoint } from './textOrder.js'
 import { SAME_TEXT } from './termText.js'
 import { UNDECLARED_OPTION, wellFormed } from './portable.js'
 import { isRelationSlot } from './relationSlots.js'
@@ -73,7 +73,6 @@ const heldBy = (descriptor: PropertyDescriptor | undefined): unknown =>
   descriptor !== undefined && hasOwn(descriptor, 'value') ? descriptor.value : undefined
 
 const dateProto: object = /* @__PURE__ */ (() => Date.prototype)() // at load
-const regExpProto: object = /* @__PURE__ */ (() => RegExp.prototype)() // at load
 
 /** Why a page declines a value evaluation reads: its host may hold an Option as a plain record. */
 export const EITHER_OPTION =
@@ -96,6 +95,8 @@ export interface LogicalIngressOptions {
 export const logicalReader = <R>(
   isRefusal: (value: unknown) => value is R,
   refuse: (reason: 'unsupported' | 'non-finite', at: string, detail: string) => R,
+  // Only the native reader has a Schema that can declare symbol fields.
+  symbolOrder: typeof orderFields | undefined,
 ) => {
   const unsupported = (at: string, detail: string): R => refuse('unsupported', at, detail)
 
@@ -167,7 +168,17 @@ export const logicalReader = <R>(
       apart = true
     }
     const keys = shape.fields?.declared
-    const list = canonicalizeSet(members, refuse, keys && orderFields(keys, refuse), shape)
+    let incomparable = false
+    let fields
+    if (keys !== undefined) {
+      if (symbolOrder === undefined) return unsupported(at, 'a symbol field on a portable page')
+      fields = symbolOrder(keys, () => {
+        incomparable = true
+      })
+    }
+    const list = canonicalizeSet(members, refuse, fields, shape)
+    if (incomparable)
+      return unsupported(at, 'a set whose declared symbol fields give no consistent order')
     return apart ? unsupported(at, MEMBERS_APART) : list
   }
 
@@ -276,10 +287,9 @@ export const logicalReader = <R>(
       )
       if (fields.length > 0) {
         const declared = (shape.fields.declared ??= facts())
-        declared.set(
-          made,
-          sort(listOf(fields), (a, b) => byCodePoint(asText(a), asText(b))),
-        )
+        const identities = seen()
+        for (let i = 0; i < fields.length; i++) identities.add(fields[i])
+        declared.set(made, { names: fields, declares: identities.has })
         return made
       }
     }
@@ -363,7 +373,7 @@ export const logicalReader = <R>(
     // Date, RegExp, DateTime.Utc (not Zoned), Duration, BigDecimal.
     const host =
       (proto === dateProto && dateTime(value) !== undefined) ||
-      (proto === regExpProto && regExpText(value) !== undefined)
+      (proto === regexpProto && regExpText(value) !== undefined)
     const time = !host && isEffectDateTime(value)
     if (time && heldBy(found(value, '_tag', shape.descriptor)) !== 'Utc') {
       return unsupported(at, 'DateTime.Zoned is outside the logical domain; use DateTime.Utc')

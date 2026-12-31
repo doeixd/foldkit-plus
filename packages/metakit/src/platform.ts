@@ -43,11 +43,12 @@ const stringCodePointAt = /* @__PURE__ */ (() => String.prototype.codePointAt)()
 export const codePointAt: (text: string, at: number) => number | undefined =
   /* @__PURE__ */ call.bind(stringCodePointAt) // at load: bound once, to the method and `call` as they were then
 
-const exec = /* @__PURE__ */ (() => RegExp.prototype.exec)() // at load
+export const RegExpOf = RegExp
+export const regexpExec = /* @__PURE__ */ (() => RegExp.prototype.exec)() // at load
 
 /** Whether `pattern` (not global, nor sticky) matches `text`, by `RegExp.prototype.exec` as it was at load. */
 export const matches = (pattern: RegExp, text: string): boolean =>
-  apply(exec, pattern, [text]) !== null
+  apply(regexpExec, pattern, [text]) !== null
 export const arrayProto: object = /* @__PURE__ */ (() => Array.prototype)() // at load
 export const objectProto: object = /* @__PURE__ */ (() => Object.prototype)() // at load
 export const errorProto: object = /* @__PURE__ */ (() => Error.prototype)() // at load
@@ -169,15 +170,14 @@ const WeakMapOf = WeakMap
 const weakGet: Function = /* @__PURE__ */ (() => call.bind(WeakMap.prototype.get))() // at load
 const weakPut: Function = /* @__PURE__ */ (() => call.bind(WeakMap.prototype.set))() // at load
 
-/** Values of any kind recorded as a check meets them, scalars included. */
 export interface Seen {
   readonly has: (value: unknown) => boolean
   readonly add: (value: unknown) => void
 }
 
-const SetOf = Set
+export const SetOf = Set
 const setHas: Function = /* @__PURE__ */ (() => call.bind(Set.prototype.has))() // at load
-const setAdd: Function = /* @__PURE__ */ (() => call.bind(Set.prototype.add))() // at load
+export const setAdd: Function = /* @__PURE__ */ (() => call.bind(Set.prototype.add))() // at load
 
 /** Read each row by position. Set's iterable constructor would call the current iterator and add method. */
 export const setFromRows = (rows: ArrayLike<unknown>): ReadonlySet<unknown> => {
@@ -194,15 +194,14 @@ export const seen = (): Seen => {
   })
 }
 
-/** What a check records by a key of any kind, scalars included. */
 export interface Table<K, V> {
   readonly get: (key: K) => V | undefined
   readonly set: (key: K, value: V) => void
 }
 
-const MapOf = Map
+export const MapOf = Map
 const mapGet: Function = /* @__PURE__ */ (() => call.bind(Map.prototype.get))() // at load
-const mapSet: Function = /* @__PURE__ */ (() => call.bind(Map.prototype.set))() // at load
+export const mapSet: Function = /* @__PURE__ */ (() => call.bind(Map.prototype.set))() // at load
 
 export const table = <K, V>(): Table<K, V> => {
   const held = new MapOf<K, V>()
@@ -212,7 +211,6 @@ export const table = <K, V>(): Table<K, V> => {
   })
 }
 
-/** Objects recorded as a check meets them. */
 export interface Marks {
   readonly has: (value: object) => boolean
   readonly add: (value: object) => void
@@ -228,7 +226,6 @@ export const marks = (): Marks => {
   })
 }
 
-/** What a check records of an object it meets. */
 export interface Facts<K extends object, V> {
   readonly get: (key: K) => V | undefined
   readonly set: (key: K, value: V) => void
@@ -264,7 +261,7 @@ export const drained = (iterator: unknown, next: Function): Scratch<unknown> => 
   }
 }
 
-/** What a function captured at load reads off a built-in; where the host lacks it, a throw, read as a value whose reading throws. */
+/** A missing intrinsic makes the value unreadable. */
 export const readWith = (read: Function | undefined, value: object): unknown => {
   if (read === undefined) throw new TypeError('this host gives no way to read it')
   return apply(read, value, [])
@@ -277,17 +274,14 @@ export const textOf = (read: Function | undefined, value: object): string =>
 // spread a caller replaced (from a proxy's trap, during a check) runs. The lists are ones MetaKit
 // or Effect made (a Schema's AST, a check, a copy), so none holds a hole.
 
-/** Whether `test` holds of some element of `list`. */
 export const some = <A>(list: ArrayLike<A>, test: (item: A, at: number) => boolean): boolean => {
   for (let at = 0, length = list.length; at < length; at++) if (test(list[at]!, at)) return true
   return false
 }
 
-/** Whether `test` holds of every element of `list`. */
 export const every = <A>(list: ArrayLike<A>, test: (item: A, at: number) => boolean): boolean =>
   !some(list, (item, at) => !test(item, at))
 
-/** The first element of `list` `test` holds of; undefined where none. */
 export function find<A, B extends A>(
   list: ArrayLike<A>,
   test: (item: A) => item is B,
@@ -305,7 +299,6 @@ export const includes = <A>(list: ArrayLike<A>, value: unknown): boolean =>
 /** None, shared: what `map` and `filter` give where they keep nothing. */
 const EMPTY: ReadonlyArray<never> = /* @__PURE__ */ freeze([])
 
-/** Each element of `list` through `f`, in a new list. */
 export const map = <A, B>(list: ArrayLike<A>, f: (item: A, at: number) => B): ReadonlyArray<B> => {
   if (list.length === 0) return EMPTY
   // A copy of `list`, each place then written with its image: a write to an element it holds.
@@ -332,7 +325,6 @@ export const mapMembers = <Items extends ArrayLike<unknown>, R = never>(
   return next ?? items
 }
 
-/** The elements of `list` `test` holds of, in a new list. */
 export function filter<A, B extends A>(
   list: ArrayLike<A>,
   test: (item: A) => item is B,
@@ -353,7 +345,6 @@ export function filter<A>(list: ArrayLike<A>, test: (item: A) => boolean): Reado
   return out
 }
 
-/** `first`, then the elements of `rest`, in a new array. */
 export const prepend = <A>(first: A, rest: ArrayLike<A>): Array<A> => splicedOf(rest, 0, 0, [first])
 
 /** The elements of `list` from index `from` up to `to` (its length where none), in a new array, reading no other element. */
@@ -363,7 +354,6 @@ export const sliced = <A>(list: ArrayLike<A>, from: number, to: number = list.le
   return start >= end ? [] : filled(end - start, at => list[start + at]!)
 }
 
-/** The elements of `a`, then those of `b`, in a new array. */
 export const concat = <A>(a: ArrayLike<A>, b: ArrayLike<A>): Array<A> =>
   splicedOf(a, a.length, 0, b)
 
@@ -412,7 +402,7 @@ const mayBeBuiltin = (value: object): boolean => {
   return !recordPrototype(proto) && proto !== arrayProto
 }
 
-const dateGetTime = /* @__PURE__ */ (() => Date.prototype.getTime)() // at load
+export const dateGetTime = /* @__PURE__ */ (() => Date.prototype.getTime)() // at load
 
 /** The timestamp of `value` where it is a `Date` (by `Date.prototype.getTime` at load); undefined otherwise. */
 export const dateTime = (value: unknown): number | undefined => {
@@ -425,16 +415,43 @@ export const dateTime = (value: unknown): number | undefined => {
   }
 }
 
-const regexpProto: object = /* @__PURE__ */ (() => RegExp.prototype)() // at load
-const regexpSource = /* @__PURE__ */ (() => getter(RegExp.prototype, 'source'))() // at load
-const regexpFlags = /* @__PURE__ */ (() => getter(RegExp.prototype, 'flags'))() // at load
+export const regexpProto: object = /* @__PURE__ */ (() => RegExp.prototype)() // at load
+const regexpSource = /* @__PURE__ */ (() => getter(regexpProto, 'source'))() // at load
+// Even a captured RegExp.prototype.flags reads receiver.global and the other
+// properties. Only the individual getters read internal slots directly.
+const flag = (letter: string, name: string) => [letter, getter(regexpProto, name)] as const
+const regexpFlags = /* @__PURE__ */ (() => [
+  flag('d', 'hasIndices'),
+  flag('g', 'global'),
+  flag('i', 'ignoreCase'),
+  flag('m', 'multiline'),
+  flag('s', 'dotAll'),
+  flag('u', 'unicode'),
+  flag('v', 'unicodeSets'),
+  flag('y', 'sticky'),
+])() // at load
+
+export const regExpParts = (value: object): readonly [string, string] => {
+  const source = textOf(regexpSource, value)
+  let flags = ''
+  for (let at = 0; at < regexpFlags.length; at++) {
+    const flag = regexpFlags[at]!
+    if (flag[1] !== undefined && readWith(flag[1], value)) flags += flag[0]
+  }
+  return [source, flags]
+}
+
+export const regExpKey = (value: object): string => {
+  const parts = regExpParts(value)
+  return `${parts[0]}/${parts[1]}`
+}
 
 /** `/${source}/${flags}` where `value` is a `RegExp` (by captured getters at load); undefined otherwise. */
 export const regExpText = (value: unknown): string | undefined => {
   if (typeof value !== 'object' || value === null || value === regexpProto || !mayBeBuiltin(value))
     return undefined
   try {
-    return `/${textOf(regexpSource, value)}/${textOf(regexpFlags, value)}`
+    return `/${regExpKey(value)}`
   } catch {
     return undefined
   }

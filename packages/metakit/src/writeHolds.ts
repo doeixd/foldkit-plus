@@ -15,7 +15,7 @@ import {
   absenceKinds,
   heldAbsence,
   leftOut,
-  nullRefused,
+  invalidWrite,
   storedInside,
   type AbsenceForms,
   type AbsentWrite,
@@ -605,23 +605,36 @@ const applyFieldsPlan = (
       else append((keys ??= []), key)
     }
   }
-  const refused = visitFields(record, fields, place, keys, key => {
+  // Text keys have priority. For symbols only a unanimous failure can
+  // identify a more specific cause than an invalid record.
+  let failure: Node.Refusal | undefined
+  const report = (key: PropertyKey, issue: Node.Refusal | undefined) => {
+    if (issue === undefined || typeof key !== 'symbol') return issue
+    if (failure === undefined) failure = issue
+    else if (
+      failure.reason !== issue.reason ||
+      failure.at !== issue.at ||
+      failure.detail !== issue.detail
+    )
+      return invalidWrite('conflicting failures in symbol fields')
+  }
+  const named = (key: string | symbol, inner: HoldPlan) => report(key, place(key, inner))
+  const refused = visitFields(record, fields, named, keys, key => {
     const plan = rest.at(key)
-    if (Node.isRefusal(plan)) return plan
+    if (Node.isRefusal(plan)) return report(key, plan)
     if (plan === undefined) {
       if (closed) omit(key)
       return
     }
-    if (Option.isSome(plan)) return place(key, plan.value)
+    if (Option.isSome(plan)) return named(key, plan.value)
   })
-  if (refused !== undefined) return refused
-  return next ?? record
+  return refused ?? failure ?? next ?? record
 }
 
 /** What a list position, a set element or a keyed row holds of `kept`: no key to leave out, so a left-out key refuses. */
 const positioned = (kept: unknown): unknown =>
   kept === leftOut
-    ? nullRefused('null written at a list position, which has no key to leave out')
+    ? invalidWrite('null written at a list position, which has no key to leave out')
     : kept
 
 /**

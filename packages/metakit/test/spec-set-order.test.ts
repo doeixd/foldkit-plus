@@ -149,7 +149,7 @@ const rows: ReadonlyArray<readonly [string, ReadonlyArray<unknown>, ReadonlyArra
   ],
 ]
 it('breaks ties between zoned instants by zone', () => {
-  expect(orderedMembers([east.zone, west.zone, east, west])).toStrictEqual([
+  expect(Result.getOrThrow(orderedMembers([east.zone, west.zone, east, west]))).toStrictEqual([
     west,
     east,
     west.zone,

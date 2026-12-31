@@ -12,6 +12,7 @@ import type { Phase } from './machinePhases.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import * as Path from './path.js'
 import { isHeldList } from './pathStore.js'
+import { regExpKey } from './platform.js'
 import type {
   ArmAssumption,
   ArmInputSummary,
@@ -204,7 +205,7 @@ export const canonicalStateKey = (value: unknown, redactedIds: Map<string, numbe
       if (v instanceof Date) {
         return `date:${Number.isNaN(v.getTime()) ? 'NaN' : v.getTime()}`
       }
-      if (v instanceof RegExp) return `re:${v.source}/${v.flags}`
+      if (v instanceof RegExp) return `re:${regExpKey(v)}`
       if (isHeldList(v)) {
         return `keyed:[${v
           .toArray()

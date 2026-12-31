@@ -917,6 +917,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '79',
         hash: '62ddd5fe350f5ff1a85559a6ea2ade624e11f244e16f57e581c007462bdaa08f',
       },
+      {
+        version: '80',
+        hash: '6754ae13321524c8b090a1a7edec476e86bfb7bc728cc8905090660248a732d2',
+      },
     ],
   },
   {
@@ -2555,6 +2559,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Live field traversal changes neither the solver rules nor the obligations. Evaluation 79 retires earlier proofs.',
       },
+      {
+        version: '+prove@37 1',
+        hash: 'fd65c25c81b9d947860183a1e53bc668f840858a897b0b79b0c5aaa41ce97766',
+        unchanged:
+          'The prover still tests the write site for invalid placement. Renaming the predicate changes no obligation. Evaluation 80 retires earlier proofs.',
+      },
     ],
   },
   {
@@ -3562,6 +3572,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,17,2,13,2 metakit/lowered@43 metakit/lowered-structured@7 11',
         hash: '3616e95ff93932e52f0f6a1e4cd81f77f720b9c23db2234ecadd166c3e805f01',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@44 metakit/lowered-structured@7 11',
+        hash: '3cc93d7370fcd034446c8fd78255a9fcf538cfd54a6d24449de27cca55b72cb8',
       },
     ],
   },
@@ -7216,6 +7230,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1af6cf7f5b483b71c59cfda112b34faf8b8b7d1661a34950cfa15c86f8886d25',
         unchanged:
           'Recorded holds with symbol fields now refuse before hashing. The portable descriptor and all representable payloads keep their bytes.',
+      },
+      {
+        version: '8 2',
+        hash: '36f66553ee521ea41a152a3047b6982b605f22399e222a877551ffa505a169f1',
+        unchanged:
+          'Only native placement combines competing symbol failures. Recorded hashes still refuse symbol holds and the portable descriptor is unchanged.',
       },
     ],
   },

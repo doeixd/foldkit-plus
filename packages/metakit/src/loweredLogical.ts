@@ -7,6 +7,7 @@ import type { EnvReads } from './loweredCopy.js'
 export const reader = /* @__PURE__ */ logicalReader(
   isRefusal,
   (reason, at, detail) => new Refusal(reason, at, detail),
+  undefined,
 )
 
 /** A Schema-free terminal, after opening every declared position on the way. */

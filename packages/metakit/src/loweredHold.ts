@@ -206,7 +206,7 @@ const readSlot = (
   return current
 }
 
-/** The site a refusal of a `null` its place cannot hold names, as `absenceShape.nullRefused` names it. */
+/** The site a refusal of a `null` its place cannot hold names, as `absenceWrite.invalidWrite` names it. */
 const nullSite = 'write'
 
 /** A list position, a set element or a keyed row: no key to leave out, so a left-out key refuses. */

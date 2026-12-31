@@ -6,7 +6,7 @@
  * term hands it the evaluator of whichever reader runs the term.
  */
 import { Data, Option, Result } from 'effect'
-import { beforeOf, refusesNull, refusalAtTarget } from './absenceWrite.js'
+import { beforeOf, refusesWrite, refusalAtTarget } from './absenceWrite.js'
 import { Absent } from './absent.js'
 import { admittedBy } from './acceptedBy.js'
 import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
@@ -411,13 +411,10 @@ const writeOne = <State>(
   return Result.succeed(next)
 }
 
-/**
- * Why a write's hold refused: a `null` its place holds no absence for leaves
- * a state that is no value of its Schema there, owed by the write (`Invalid`
- * at its stored place in `state`); any other refusal is `Evaluation`.
- */
+// Missing absence and conflicting symbol failures invalidate the stored
+// place. A more specific evaluation failure retains its own cause.
 const holdRefusal = (refusal: Refusal, state: unknown, target: ReadonlyArray<string>): Why =>
-  refusesNull(refusal)
+  refusesWrite(refusal)
     ? Why.Invalid({ origin: Origin.Write({ target }), at: storedPlace(state, target) })
     : Why.Evaluation({ refusal: refusalAtTarget(refusal, target) })
 

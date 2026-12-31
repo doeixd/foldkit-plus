@@ -33,9 +33,27 @@ it.each(cases)('never reads an exotic proxy through get or has %#', target => {
   }
 })
 
-it.each(cases)('keeps a built-in ownKeys failure at its container %#', target => {
+it.each([new Date(1), /x/i])('checks the internal slot before any extra field %#', target => {
+  let scans = 0
+  const part = new Proxy(Object.assign(target, { extra: true }), {
+    ownKeys(value) {
+      scans++
+      return Reflect.ownKeys(value)
+    },
+  })
+  const why = { _tag: 'Unreadable', stage: 'State', at: [{ _tag: 'Field', name: 'part' }] }
+  const forged: object = Object.create(Object.getPrototypeOf(target), { extra: { value: 1 } })
+  for (const value of [part, forged]) {
+    const start = { part: value }
+    expect(Transition.step(change, start, good, good)).toMatchObject({ failure: { why } })
+    expect(specStep(change, start, good, good)).toMatchObject({ failure: why })
+  }
+  expect(scans).toBe(0)
+})
+
+it('keeps a Set ownKeys failure at its container', () => {
   const cause = new Error('ownKeys')
-  const part = new Proxy(target, {
+  const part = new Proxy(new Set([1]), {
     ownKeys() {
       throw cause
     },
