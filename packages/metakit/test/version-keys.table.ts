@@ -897,6 +897,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '74',
         hash: 'dc4a60d9faaf7eb9ea4e082a22879f4a8a3d42f0f031339ad37d940e6f198fd3',
       },
+      {
+        version: '75',
+        hash: '560f3429fec319e3aea7e7283c3a5bf0f7453ce2cdc357d2b159dbc5644618a1',
+      },
     ],
   },
   {
@@ -3514,6 +3518,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'ca39af1ee973a23f4151b6d6e7a44c9a222abb921e2feb6ff50f24004d088369',
         unchanged:
           'A defective key selection now refuses during lowering. Successful plans and the page runtime are unchanged. Evaluation 74 separates target identities.',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@40 metakit/lowered-structured@7 11',
+        hash: '79743c51d88c2863c8383292092ffd03478344ec413db4d17f9079f6a50b20d8',
       },
     ],
   },

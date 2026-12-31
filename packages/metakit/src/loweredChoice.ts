@@ -28,6 +28,7 @@ export const choosing = ({ place, checks }: ChoiceData): StoreChosen => {
       admits: (value: unknown) => check === null || admits(check, value),
     })),
     {
+      guide: () => guidedBy(place),
       meant: value => reader.toLogicalValue(value, 'path', { allowNonFinite: true }),
       read: stored =>
         reader.toLogicalValue(stored, 'path', { allowNonFinite: true, guide: guidedBy(place) }),

@@ -70,7 +70,7 @@ export default [
   one(
     'an alternative that declares a number takes one',
     'placeChoice.ts',
-    'at === null && !opens && effectOption(value) !== undefined',
+    'at === null && !opens && effectOption(value, shape) !== undefined',
     'false',
     'place-guide-data',
   ),

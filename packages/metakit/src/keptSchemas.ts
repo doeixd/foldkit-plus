@@ -17,6 +17,10 @@ export const builtInInt = /* @__PURE__ */ marks() // state: an identity fact tha
  */
 export const keptSchemas = /* @__PURE__ */ facts<SchemaAST.AST, boolean>()
 
+/** The guide used to read a stored candidate. The writer needs the same
+ * declarations for projection, without loading every other place reader. */
+export const keptGuides = /* @__PURE__ */ facts<SchemaAST.AST, Guided>() // state: one guide per immutable Schema node
+
 /**
  * Of the guide a `value.as` reads by: whether it reads, at an entry, as a place of a Schema is read.
  * `placeGuided.ts` says it as it makes the guide, so a page that holds no `value.as` holds nothing

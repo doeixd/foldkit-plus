@@ -1009,6 +1009,7 @@ export const roles = {
   'passes/heldPrinted.ts': 'reader',
   'pathJoin.ts': 'value',
   'placeChoice.ts': 'shared',
+  'unionProjection.ts': 'shared',
   'placeGuideData.ts': 'value',
   'placeGuideRead.ts': 'shared',
   'placeGuided.ts': 'shared',

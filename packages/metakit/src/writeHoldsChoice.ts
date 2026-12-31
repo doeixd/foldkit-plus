@@ -6,6 +6,7 @@ import { toLogicalValue } from './logicalDomain.js'
 import { readApart } from './logicalGuide.js'
 import { isRefusal, Refusal } from './nodeOps.js'
 import { same } from './nodeText.js'
+import { keptGuides } from './keptSchemas.js'
 import { readWhole } from './readBySchema.js'
 import { storeChoice, type StoreChosen } from './storeChoice.js'
 import { takesHeld } from './wholeWalk.js'
@@ -20,6 +21,7 @@ export const storeChosen = (
     return { any: declaresNothing(member), admits: (value: unknown) => takesHeld(type, value) }
   })
   const store = storeChoice(alternatives, {
+    guide: () => keptGuides.get(place),
     meant: value => toLogicalValue(value, 'path', { allowNonFinite: true }),
     read: stored => readWhole(place, stored),
     isRefusal,

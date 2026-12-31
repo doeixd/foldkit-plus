@@ -5,7 +5,7 @@
  */
 import { holds, listPlaces, obeys } from './loweredRules.js'
 import { isHeldList } from './loweredTable.js'
-import type { OptionRead } from './plainOption.js'
+import type { OptionRead, OwnShape } from './plainOption.js'
 import { every, isArray, listOf, ownNames, protoOf, setItems, setProto, some } from './platform.js'
 import type { CheckOf, PortableCheck } from './valueCheck.js'
 
@@ -34,10 +34,31 @@ type Admitters<Test> = {
   readonly [Tag in CheckOf<Test>['_tag']]: (
     check: Extract<CheckOf<Test>, { readonly _tag: Tag }>,
     value: unknown,
+    shape?: OwnShape,
   ) => boolean
 }
 
 type TestOf = ((value: unknown) => boolean) | TestAsData
+
+/** Test every matching signature, asking for a value only if a signature takes its key. */
+export const admitsIndexed = (
+  keys: TestAsData['keys'],
+  name: string,
+  record: object,
+  asks: (check: CheckOf<TestAsData>, value: unknown, shape?: OwnShape) => boolean,
+  shape?: OwnShape,
+): boolean => {
+  for (let each = 0; each < keys.length; each++) {
+    const key = keys[each]![0]
+    if (key !== null && !asks(key, name)) continue
+    const field =
+      shape === undefined
+        ? (record as Readonly<Record<string, unknown>>)[name]
+        : shape.descriptor(record, name)?.value
+    if (!asks(keys[each]![1], field, shape)) return false
+  }
+  return true
+}
 
 /**
  * The one check of a value against plain data, where `optionOf` says which values are an `Option`.
@@ -46,12 +67,16 @@ type TestOf = ((value: unknown) => boolean) | TestAsData
  * it is held: a set or a keyed list is its list, and a key left out, or an `undefined`, is null.
  */
 export const admitsBy = <Test extends TestOf>(
-  optionOf: (value: unknown) => OptionRead | undefined,
+  optionOf: (value: unknown, shape?: OwnShape) => OptionRead | undefined,
   unsure: () => void = () => {},
   stillHeld = false,
-): ((check: CheckOf<Test>, value: unknown) => boolean) => {
+): ((check: CheckOf<Test>, value: unknown, shape?: OwnShape) => boolean) => {
   /** A list's elements as Effect's parser walks them (`listPlaces`); a place past the end refuses unless optional. */
-  const admitsList = (check: ListCheck<Test>, value: ReadonlyArray<unknown>): boolean => {
+  const admitsList = (
+    check: ListCheck<Test>,
+    value: ReadonlyArray<unknown>,
+    shape?: OwnShape,
+  ): boolean => {
     const { elements, rest } = check
     const length = value.length
     if (rest.length === 0 && length > elements.length) return false
@@ -62,25 +87,29 @@ export const admitsBy = <Test extends TestOf>(
         if (place.optional) continue
         return false
       }
-      if (!admits(place.check, value[index])) return false
+      if (
+        !admits(
+          place.check,
+          shape === undefined ? value[index] : shape.descriptor(value, index)?.value,
+          shape,
+        )
+      )
+        return false
     }
     return every(check.rules, rule => obeys(rule, value))
   }
 
-  const admitsData = ({ of, keys, all }: TestAsData, value: unknown): boolean => {
+  const admitsData = ({ of, keys, all }: TestAsData, value: unknown, shape?: OwnShape): boolean => {
     // cast: a check of data is asked by the same admitters, whose `Tested` takes either form of a test
-    const asks = admits as (check: CheckOf<TestAsData>, value: unknown) => boolean
-    if (!asks(of, value)) return false
+    const asks = admits as (check: CheckOf<TestAsData>, value: unknown, shape?: OwnShape) => boolean
+    if (!asks(of, value, shape)) return false
     if (keys.length > 0) {
       if (typeof value !== 'object' || value === null) return false
-      const names = ownNames(value)
-      for (let at = 0; at < names.length; at++)
-        for (let each = 0; each < keys.length; each++) {
-          const key = keys[each]![0]
-          if (key === null || asks(key, names[at]))
-            if (!asks(keys[each]![1], (value as Readonly<Record<string, unknown>>)[names[at]!]))
-              return false
-        }
+      const names = shape === undefined ? ownNames(value) : shape.ownKeys(value)
+      for (let at = 0; at < names.length; at++) {
+        const name = names[at]!
+        if (typeof name === 'string' && !admitsIndexed(keys, name, value, asks, shape)) return false
+      }
     }
     if (!all) unsure()
     return true
@@ -93,55 +122,64 @@ export const admitsBy = <Test extends TestOf>(
       typeof value === 'number' && every(check.rules, rule => obeys(rule, value)),
     Text: (check, value) =>
       typeof value === 'string' && every(check.rules, rule => obeys(rule, value)),
-    Struct: (check, value) => {
+    Struct: (check, value, shape) => {
       if (check.fields.length === 0) return value !== null && value !== undefined
       return (
         typeof value === 'object' &&
         value !== null &&
         !isArray(value) &&
-        every(check.fields, field =>
-          holds(value, field.name)
-            ? admits(field.check, (value as Readonly<Record<string, unknown>>)[field.name])
-            : field.optional || (stillHeld && admits(field.check, null)),
-        )
+        every(check.fields, field => {
+          // A union read must admit the same own data its logical walk sees.
+          // A whole check without a read shape follows Effect's inherited fields.
+          if (shape !== undefined) {
+            const part = shape.descriptor(value, field.name)
+            if (part !== undefined) return admits(field.check, part.value, shape)
+          } else if (holds(value, field.name))
+            return admits(field.check, (value as Readonly<Record<string, unknown>>)[field.name])
+          return field.optional || (stillHeld && admits(field.check, null))
+        })
       )
     },
-    List: (check, value) =>
+    List: (check, value, shape) =>
       check.keyed === undefined
         ? isArray(value)
-          ? admitsList(check, value)
+          ? admitsList(check, value, shape)
           : stillHeld &&
             (isSet(value)
-              ? admitsList(check, listOf(setItems(value)))
-              : isHeldList(value) && admitsList(check, value.toArray()))
-        : isHeldList(value) && value.keyField === check.keyed && admitsList(check, value.toArray()),
-    Union: (check, value) => some(check.members, member => admits(member, value)),
-    Option: (check, value) => {
-      const option = optionOf(value)
+              ? admitsList(check, listOf(setItems(value)), shape)
+              : isHeldList(value) && admitsList(check, value.toArray(), shape))
+        : isHeldList(value) &&
+          value.keyField === check.keyed &&
+          admitsList(check, value.toArray(), shape),
+    Union: (check, value, shape) => some(check.members, member => admits(member, value, shape)),
+    Option: (check, value, shape) => {
+      const option = optionOf(value, shape)
       return (
-        option?.read === 'none' || (option?.read === 'some' && admits(check.value, option.held))
+        option?.read === 'none' ||
+        (option?.read === 'some' && admits(check.value, option.held, shape))
       )
     },
-    Set: (check, value) => {
+    Set: (check, value, shape) => {
       if (!isSet(value)) return false
       const elements = setItems(value)
       for (let at = 0; at < elements.length; at++)
-        if (!admits(check.element, elements[at])) return false
+        if (!admits(check.element, elements[at], shape)) return false
       return true
     },
-    Tested: (check, value) => {
+    Tested: (check, value, shape) => {
       // the test is an own function the check holds, called as itself
       const { test } = check
       if (typeof test === 'function') return test(value)
-      return admitsData(test, value)
+      return admitsData(test, value, shape)
     },
   }
 
-  const admits = (check: CheckOf<Test>, value: unknown): boolean =>
+  const admits = (check: CheckOf<Test>, value: unknown, shape?: OwnShape): boolean =>
     // cast: the entry of a check's own tag takes that check
-    (admitters[check._tag] as (check: CheckOf<Test>, value: unknown) => boolean)(
+    (admitters[check._tag] as (check: CheckOf<Test>, value: unknown, shape?: OwnShape) => boolean)(
       check,
       stillHeld && value === undefined ? null : value,
+      shape,
     )
   return admits
 }

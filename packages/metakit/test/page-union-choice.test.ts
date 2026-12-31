@@ -146,7 +146,7 @@ const Bare = Schema.Struct({ n: Int })
 
 it('refuses only a value whose member a function alone tells, and names the two', () => {
   const [evaluated, page] = both(Schema.Union([Filtered, Bare]), { n: -1, o: 1 })
-  expect(evaluated).toStrictEqual({ value: { n: -1 } })
+  expect(evaluated).toStrictEqual({ value: { n: -1, o: 1 } })
   expect(page).toStrictEqual({
     reason: 'unsupported',
     detail:
@@ -159,16 +159,12 @@ it('asks a check of a member that data can say, a bound of a number say', () => 
     n: Int.check(Schema.isGreaterThan(0)),
     o: Schema.optionalKey(Int),
   })
-  for (const [held, read] of [
-    [{ n: -1, o: 1 }, { n: -1 }],
-    [
-      { n: 2, o: 1 },
-      { n: 2, o: 1 },
-    ],
-  ])
+  // The bound excludes Above for n = -1. Its supplied o still belongs to
+  // the projection, but its absent optional field contributes no default.
+  for (const held of [{ n: -1 }, { n: -1, o: 1 }, { n: 2, o: 1 }])
     expect(both(Schema.Union([Above, Bare]), held)).toStrictEqual([
-      { value: read },
-      { value: read },
+      { value: held },
+      { value: held },
     ])
 })
 

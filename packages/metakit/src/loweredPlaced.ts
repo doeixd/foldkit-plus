@@ -42,7 +42,7 @@ const reads: ChoiceReads = {
   isRefusal,
   // A part no Schema describes is read as it is held, so a set may stand in what is compared.
   same: (left, right) => same(left, right, sets),
-  optionOf: value => optionOf(value),
+  optionOf,
 }
 export const guidedBy = /* @__PURE__ */ guideReader(reads)
 const guidedAgain = /* @__PURE__ */ guideReader(reads, 'again')

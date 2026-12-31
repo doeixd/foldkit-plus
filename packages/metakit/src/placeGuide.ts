@@ -10,6 +10,7 @@
  * where Options are and is printed as data, this one asks the Schema's own
  * tests and stays in the process that made it.
  */
+import { keptGuides } from './keptSchemas.js'
 import { memoized } from './memoized.js'
 import { rememberList } from './directHeld.js'
 import { Option, SchemaAST } from 'effect'
@@ -22,7 +23,7 @@ import { isRefusal } from './nodeOps.js'
 import { same } from './loweredBase.js'
 import { sets } from './loweredSets.js'
 import { heldAs } from './pathSchemaLists.js'
-import { type Fields, fieldsOf, inOption, mayBeObject, partsOf } from './placeParts.js'
+import { type Fields, fieldsOf, inOption, mayBeObject, partsOf, tagOf } from './placeParts.js'
 import { append, concat, facts, filter, map, some, table } from './platform.js'
 import { optionAmbiguity } from './optionAmbiguity.js'
 import { chooserOf, onlyDeclared } from './placeChoice.js'
@@ -64,6 +65,12 @@ const guideOf = (root: SchemaAST.AST): Guided => {
       at: refOf(member),
       name: memberName(member),
       takes: (value, once) => once(own, value, () => takesHeld(type, value)),
+      accepts: (key, value) => {
+        const parts = partsOf(member)
+        if (parts.kind !== 'record') return false
+        const field = fieldsOf(parts.record).placeAt(key)
+        return field.kind === 'described' && takesHeld(SchemaAST.toType(field.raw), value)
+      },
     }
     return own
   }
@@ -110,6 +117,7 @@ const guideOf = (root: SchemaAST.AST): Guided => {
     else {
       const type = SchemaAST.toType(ast)
       const cases = map(members, alternative)
+      const tagged = Option.isSome(tagOf(members))
       const kept = keptOfMade<GuideRef | string>()
       entry.cases = cases
       entry.choose = (value, shape) =>
@@ -117,7 +125,7 @@ const guideOf = (root: SchemaAST.AST): Guided => {
           const seen = seenBy(shape)
           const copy = seen.copyOf(type, value)
           if (typeof copy !== 'string')
-            return seen.once(cases, copy, () => choose(cases, copy, shape, seen.once))
+            return seen.once(cases, copy, () => choose(cases, copy, shape, seen.once, tagged))
           // What one member has no copy for, another may hold as it is: each is shown its own.
           const copies = facts<Alternative, object>()
           for (let each = 0; each < cases.length; each++) {
@@ -125,7 +133,7 @@ const guideOf = (root: SchemaAST.AST): Guided => {
             if (typeof own !== 'string') copies.set(cases[each]!, own)
           }
           return some(cases, by => copies.get(by) !== undefined)
-            ? choose(cases, value, shape, seen.once, by => copies.get(by))
+            ? choose(cases, value, shape, seen.once, tagged, by => copies.get(by))
             : copy
         })
     }
@@ -243,7 +251,7 @@ const guideOf = (root: SchemaAST.AST): Guided => {
 export const openedGuideOf = (ast: SchemaAST.AST): Guided => readGuideOf(inOption(ast))
 
 /** How a value held at a place of `ast` is read whole. */
-export const readGuideOf = /* @__PURE__ */ memoized(guideOf) // state: one guide per immutable Schema node
+export const readGuideOf = /* @__PURE__ */ memoized(guideOf, keptGuides) // state: one guide per immutable Schema node
 
 /**
  * Whether a value moved from `from` to `to`, its Option opened, stays as it is held: the two places

@@ -189,6 +189,21 @@ const completing = (drops: boolean, keeps = false, filledIn?: FilledIn) => {
     if (first === undefined) return refused('no alternative of the union takes it')
     const other = others.find(({ whole }) => !same(first.whole, whole))
     if (other !== undefined && keeps && kind === 'list') return value
+    // Completion decides admission. Leave supplied sibling fields for the
+    // union writer to place, including conflicts it must refuse at the write.
+    if (drops && other === undefined && kind === 'record' && first.whole !== value) {
+      for (const key of ownKeys(value)) {
+        if (hasOwn(first.whole, key)) continue
+        for (const member of able) {
+          const parts = partsOf(member)
+          if (parts.kind !== 'record') continue
+          const field = fieldsOf(parts.record).placeAt(key)
+          if (field.kind === 'undeclared') continue
+          put(first.whole, key, Reflect.get(value, key))
+          break
+        }
+      }
+    }
     return other === undefined
       ? first.whole
       : refused(

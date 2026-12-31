@@ -47,11 +47,11 @@ export interface GuideEntry {
   /** The members a choice is made among, by the one rule every reader chooses by (`placeChoice.ts`). */
   readonly cases?: ReadonlyArray<Alternative>
   /** The record or list its converted parts make, or why they make none. */
-  readonly finish?: (made: object) => object | string
+  readonly finish?: (made: object, supplied?: (key: string | symbol) => boolean) => object | string
   /** The Schema's node this reads: two entries of one node read alike, in whichever guide. */
   readonly of?: SchemaAST.AST
   /** Set where the place holds instances of a class, read as the record of its fields: whether a value is one, by the class's own check. */
-  readonly admits?: (value: object, shape: OwnShape) => boolean
+  readonly admits?: ((value: object, shape: OwnShape) => boolean) | undefined
   /** Set where the Schema declares no parts: an object that is no data of a term is given, and stored, as it is held. */
   readonly whole?: true
   /** Set where a record's key is one no read reaches, though its Schema takes it: a member that declares it leaves that part out. */
@@ -63,10 +63,13 @@ export type Guide = ReadonlyArray<GuideEntry>
 /** One member of a union beside a value. */
 export interface Alternative {
   readonly at: GuideRef
+  /** Whether this member's declaration can interpret a field it lends to another member. */
+  readonly accepts?: (key: string | symbol, value: unknown, shape: OwnShape) => boolean
   /** Whether it takes the value; `'unsure'` where a check as data left something of it unasked. */
   readonly takes: (
     value: object,
     once: <A>(about: object, part: object, ask: () => A) => A,
+    shape?: OwnShape,
   ) => boolean | 'unsure'
   /** What a refusal calls it. */
   readonly name?: string | undefined

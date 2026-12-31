@@ -33,8 +33,8 @@ export default [
   edit(
     'a required field may be left out',
     check,
-    ': field.optional || (stillHeld && admits(field.check, null))',
-    ': true',
+    'return field.optional || (stillHeld && admits(field.check, null))',
+    'return true',
   ),
   edit(
     'literals compare loosely',
@@ -57,7 +57,7 @@ export default [
   edit(
     'an Option that holds none is read as some',
     check,
-    "option?.read === 'none' || (option?.read === 'some' && admits(check.value, option.held))",
+    "option?.read === 'none' ||\n        (option?.read === 'some' && admits(check.value, option.held, shape))",
     "option !== undefined && admits(check.value, option.read === 'some' ? option.held : undefined)",
   ),
   edit('a pattern keeps its last index between tests', rules, '    pattern.lastIndex = 0\n', ''),

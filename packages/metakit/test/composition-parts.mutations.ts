@@ -152,7 +152,7 @@ export default [
     edits: [
       {
         file: '../src/valueAdmits.ts',
-        find: '? admitsList(check, listOf(setItems(value)))',
+        find: '? admitsList(check, listOf(setItems(value)), shape)',
         replace: '? false',
       },
     ],

@@ -3,6 +3,7 @@
  * (`docs/design/metakit-equality-congruence-DESIGN.md`): of the members that
  * take the value, those that declare everything it holds go before those that
  * take it with more than they declare, and the ones left must read it alike.
+ * Decision 327 preserves supplied fields those members do not declare.
  * This holds the independent oracle to that text, for a reader to be held to
  * the oracle over the same drawn places (`support/drawnPlaces.ts`).
  *
@@ -48,6 +49,30 @@ const rowsAb = at(
   Schema.Array(Schema.Struct({ a: Schema.Int, b: Schema.Int })),
   Place.array(ab.place),
 )
+const optionB = at(
+  Schema.Struct({ b: Schema.Option(Schema.Int), c: Schema.Int }),
+  Place.struct({ b: { place: Place.option(Place.scalar()) }, c: int }),
+)
+const unknownB = at(
+  Schema.Struct({ b: Schema.Unknown, c: Schema.Int }),
+  Place.struct({ b: { place: Place.unknown() }, c: int }),
+)
+const nestedChoice = {
+  admits: (value: unknown) => a.admits(value) || optionB.admits(value),
+  place: Place.union([a, optionB]),
+}
+const options = at(
+  Schema.Record(Schema.String, Schema.Option(Schema.Int)),
+  Place.record(Place.option(Place.scalar())),
+)
+const taggedA = at(
+  Schema.TaggedStruct('A', { a: Schema.Int }),
+  Place.struct({ _tag: { place: Place.literal('A') }, a: int }),
+)
+const taggedB = at(
+  Schema.TaggedStruct('B', { b: Schema.Int }),
+  Place.struct({ _tag: { place: Place.literal('B') }, b: int }),
+)
 
 const ambiguous: OracleResult = { ok: false, reason: 'ambiguous' }
 const gives = (value: unknown): OracleResult => ({ ok: true, value })
@@ -55,6 +80,37 @@ const gives = (value: unknown): OracleResult => ({ ok: true, value })
 describe('a union is read by the member that declares what the value holds', () => {
   it.each([
     ['one struct declares both keys', [a, ab], { a: 1, b: 2 }, gives({ a: 1, b: 2 })],
+    [
+      'a partial member can describe a present None',
+      [a, optionB],
+      { a: 1, b: Option.none() },
+      gives({ a: 1, b: null }),
+    ],
+    ['a partial member supplies no missing fields', [a, optionB], { a: 1 }, gives({ a: 1 })],
+    [
+      'a matching index describes a supplied key',
+      [a, options],
+      { a: 1, b: Option.some(2) },
+      gives({ a: 1, b: 2 }),
+    ],
+    [
+      'a tag excludes other fields',
+      [taggedA, taggedB],
+      { _tag: 'A', a: 1, b: 2 },
+      gives({ _tag: 'A', a: 1 }),
+    ],
+    [
+      'two partial members read b apart',
+      [a, optionB, unknownB],
+      { a: 1, b: Option.some(2) },
+      ambiguous,
+    ],
+    [
+      'an inner union cannot settle b before the outer declarations',
+      [nestedChoice, unknownB],
+      { a: 1, b: Option.some(2) },
+      ambiguous,
+    ],
     ['a set is no dictionary', [texts, dictionary], new Set(['x']), gives(['x'])],
     ['nor is an empty one', [texts, dictionary], new Set(), gives([])],
     [

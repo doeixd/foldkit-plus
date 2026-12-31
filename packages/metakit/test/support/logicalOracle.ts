@@ -444,6 +444,39 @@ const saysNothing = (place: Place): boolean =>
   place.kind === 'unknown' ||
   (place.kind === 'union' && place.members.some(member => saysNothing(member.place)))
 
+// A nested union cannot project early and hide a conflicting outer declaration.
+const alternativesOf = (member: UnionMemberPlace): ReadonlyArray<UnionMemberPlace> => {
+  if (member.place.kind !== 'union') return [member]
+  return member.place.members.flatMap(alternativesOf).map(inner => ({
+    place: inner.place,
+    admits: value => member.admits(value) && inner.admits(value),
+  }))
+}
+
+const fieldOf = (place: Place, key: string): Place | undefined => {
+  if (place.kind === 'record') return place.value
+  if (place.kind === 'struct' && Object.hasOwn(place.fields, key)) return place.fields[key]!.place
+  return undefined
+}
+
+// A required literal field with a distinct value on every variant excludes
+// the other variants' fields, even when the admitted one leaves keys out.
+const tagged = (members: ReadonlyArray<Place>): boolean => {
+  const first = members[0]
+  if (first?.kind !== 'struct' || members.length < 2) return false
+  return Object.keys(first.fields).some(key => {
+    const tags = new Set<string | number | boolean>()
+    for (const member of members) {
+      if (member.kind !== 'struct' || !Object.hasOwn(member.fields, key)) return false
+      const field = member.fields[key]!
+      if (field.optional || field.place.kind !== 'literal' || field.place.value === null)
+        return false
+      tags.add(field.place.value)
+    }
+    return tags.size === members.length
+  })
+}
+
 /**
  * Computes the expected logical value of `stored` at its declared `place`,
  * purely from the specification table:
@@ -459,7 +492,8 @@ const saysNothing = (place: Place): boolean =>
  *   cannot hold one, so it is no candidate for it), those that declare everything
  *   it holds go before those that admit it with more than they declare; the
  *   ones left must yield the same logical value, and two that disagree give
- *   `{ ok: false, reason: 'ambiguous' }`.
+ *   `{ ok: false, reason: 'ambiguous' }`. Only then can other declarations
+ *   supply a reading for a present key none of these members describes.
  */
 export const expectedLogical = (
   stored: unknown,
@@ -581,7 +615,8 @@ export const expectedLogical = (
         ? { ok: true, value: null }
         : expectedLogical(stored, undeclaredPlace(stored))
     case 'union': {
-      const taking = place.members.filter(
+      const alternatives = place.members.flatMap(alternativesOf)
+      const taking = alternatives.filter(
         member => member.admits(stored) && mayHold(stored, member.place),
       )
       const declaring = taking.filter(member => declaresAll(stored, member.place))
@@ -599,7 +634,25 @@ export const expectedLogical = (
           return { ok: false, reason: 'ambiguous' }
         }
       }
-      return { ok: true, value: chosen }
+      if (declaring.length > 0 || !isPlainRecord(stored) || !isPlainRecord(chosen))
+        return { ok: true, value: chosen }
+      const members = alternatives.map(member => member.place)
+      if (tagged(members)) return { ok: true, value: chosen }
+      const fields = new Map(Object.entries(chosen))
+      for (const key of Object.keys(stored)) {
+        const name = toWellFormedText(key)
+        if (Object.hasOwn(chosen, name)) continue
+        for (const member of members) {
+          const under = fieldOf(member, key)
+          if (under === undefined) continue
+          const part = expectedLogical(stored[key], under, 'part')
+          if (!part.ok) return part
+          if (fields.has(name) && !oracleEqual(fields.get(name), part.value))
+            return { ok: false, reason: 'ambiguous' }
+          fields.set(name, part.value)
+        }
+      }
+      return { ok: true, value: Object.fromEntries(fields) }
     }
   }
 }

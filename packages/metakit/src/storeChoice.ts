@@ -6,8 +6,12 @@
  * Effect: a step and a page each hand it their own reader (`writeHoldsChoice.ts`,
  * `loweredChoice.ts`).
  */
+import { entryOf, type Guided } from './logicalGuide.js'
+import { supplemental } from './unionProjection.js'
 import {
   append,
+  find,
+  ownKeys,
   descriptorOf,
   every,
   hasOwn,
@@ -30,6 +34,8 @@ export interface Alternative {
 }
 
 interface ChoiceReads {
+  /** Evidence for the candidate just read. Without it a projection cannot be checked. */
+  readonly guide: () => Guided | undefined
   /** The value written, as a value of a term. */
   readonly meant: (value: object) => unknown
   /** What the place reads a stored value as. */
@@ -76,7 +82,7 @@ const isReadOf = (read: unknown, meant: unknown, same: ChoiceReads['same']): boo
  */
 export const storeChoice = (
   alternatives: ReadonlyArray<Alternative>,
-  { meant: meantOf, read: readOf, isRefusal, same, apart: refuseApart }: ChoiceReads,
+  { guide, meant: meantOf, read: readOf, isRefusal, same, apart: refuseApart }: ChoiceReads,
 ): StoreChosen => {
   /**
    * What an alternative's own form of the value says, as a value
@@ -113,6 +119,8 @@ export const storeChoice = (
     const readable: Array<unknown> = []
     const readAs: Array<unknown> = []
     const apart: Array<unknown> = []
+    let original: unknown
+    const parts: Array<Readonly<Record<string, unknown>>> = []
     for (let turn = 0; turn < inTurn.length; turn++) {
       const at = inTurn[turn]!
       const stored = store(at)
@@ -120,6 +128,7 @@ export const storeChoice = (
         append(apart, stored)
         continue
       }
+      if (isPlainObject(stored)) append(parts, stored)
       const read = previous !== undefined && stored === value ? previous.said : says(readOf(stored))
       if (isRefusal(read)) {
         // `stored` may be of no alternative at all, which the state's check names.
@@ -133,11 +142,55 @@ export const storeChoice = (
         continue
       }
       if (near.length === 0 && same(withoutNulls(read), withoutNulls(meant))) append(near, stored)
+      if (original === undefined && isPlainObject(stored) && alternatives[at]!.admits(value))
+        original = stored
       append(readable, stored)
       append(readAs, read)
     }
     // Each leaves something else out: no one can say which the value was meant to be.
     if (near.length === 0 && some(readAs, read => !same(read, readAs[0]))) return refuseApart()
+    // Each closed plan kept only its own fields. A nonadmitting plan may
+    // supply a conversion, never admission or a default for a missing key.
+    if (isPlainObject(readable[0]) && isPlainObject(meant)) {
+      // Prefer the original admission over one that first changes a field's form.
+      const base = isPlainObject(original) ? original : readable[0]
+      const place = guide()
+      if (place === undefined) return refuseApart()
+      const cases = entryOf(place)?.cases
+      if (cases !== undefined) {
+        const projected = {}
+        const expected = {}
+        let added = false
+        const keys = ownKeys(value)
+        for (let i = 0; i < keys.length; i++) {
+          const key = keys[i]!
+          let source = base
+          let intended: unknown = descriptorOf(meant, key)?.value
+          if (!hasOwn(base, key)) {
+            const ref = supplemental(place.guide, cases, key)
+            if (ref === undefined) continue
+            const part = find(parts, item => hasOwn(item, key))
+            if (ref === 'undecided' || part === undefined) return refuseApart()
+            const field = typeof ref === 'number' ? place.guide[ref] : undefined
+            if (isPlainObject(intended) && field?.child !== undefined && field.finish !== undefined)
+              intended = field.finish(intended)
+            source = part
+            added = true
+          }
+          put(projected, key, descriptorOf(source, key)!.value)
+          put(expected, key, intended)
+        }
+        if (added) {
+          if (some(readAs, read => !same(read, readAs[0]))) return refuseApart()
+          const read = says(readOf(projected))
+          if (isRefusal(read)) return read
+          return (isReadOf(read, expected, same) || same(projected, expected)) &&
+            some(alternatives, by => by.admits(projected))
+            ? projected
+            : refuseApart()
+        }
+      }
+    }
     const best = near.length > 0 ? near : readable.length > 0 ? readable : apart
     return best[0] === undefined ? value : best[0]
   }

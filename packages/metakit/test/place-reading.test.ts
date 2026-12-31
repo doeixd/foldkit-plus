@@ -288,6 +288,12 @@ describe('a place read whole', () => {
       { in: { a: 1, b: 2 } },
       { in: { a: 1, b: 2 } },
     ],
+    [
+      'an inner declaration with a rejected field cannot claim a full reading',
+      [Schema.Struct({ in: Schema.Union([A, AB]) }), Schema.Struct({ in: Schema.Unknown })],
+      { in: { a: 1, b: 'text' } },
+      { in: { a: 1, b: 'text' } },
+    ],
     ['a struct, before any value', [Loose.members[0], Schema.Unknown], {}, { a: null }],
   ])('reads by the alternative that describes all of a value: %s', (_, members, stored, want) => {
     expect(readWhole(Schema.Union(members).ast, stored)).toStrictEqual(want)

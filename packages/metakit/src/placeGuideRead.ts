@@ -31,7 +31,7 @@ import {
 import { directShape, type OwnShape } from './plainOption.js'
 import { append, every, facts, find, hasOwn, isArray, map, some } from './platform.js'
 import { matchesTag } from './portable.js'
-import { admitsBy, type TestAsData } from './valueAdmits.js'
+import { admitsBy, admitsIndexed, type TestAsData } from './valueAdmits.js'
 
 type Test = ((value: unknown) => boolean) | TestAsData
 
@@ -172,9 +172,23 @@ export const guideReader = (reads: ChoiceReads, of?: 'again' | 'stillHeld') => {
             const cases = map(by.cases, (each, position): Alternative => ({
               at: at(each[1]),
               name: by.names?.[position],
-              takes: value => {
+              accepts: (key, value, shape) => {
+                let check = each[0]
                 unasked = false
-                return admits(each[0], value) && (unasked ? 'unsure' : true)
+                if (check._tag === 'Tested') {
+                  const test = check.test
+                  if (typeof test === 'function' || !test.all || typeof key !== 'string')
+                    return false
+                  if (!admitsIndexed(test.keys, key, { [key]: value }, admits, shape)) return false
+                  check = test.of
+                }
+                if (check._tag !== 'Struct') return false
+                const field = find(check.fields, field => field.name === key)
+                return (field === undefined || admits(field.check, value, shape)) && !unasked
+              },
+              takes: (value, _once, shape) => {
+                unasked = false
+                return admits(each[0], value, shape) && (unasked ? 'unsure' : true)
               },
             }))
             return { cases, choose: (value, shape) => choose(cases, value, shape, asked) }
@@ -186,7 +200,7 @@ export const guideReader = (reads: ChoiceReads, of?: 'again' | 'stillHeld') => {
           return {
             cases: map(by.cases, (each): Alternative => ({
               at: at(each[1]),
-              takes: value => matchesTag(each[0], held(value, directShape)),
+              takes: (value, _once, shape = directShape) => matchesTag(each[0], held(value, shape)),
             })),
             choose: (value, shape) => {
               const tag = held(value, shape)

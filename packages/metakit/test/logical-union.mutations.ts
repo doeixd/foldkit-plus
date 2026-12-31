@@ -9,6 +9,26 @@ const each = (name: string, find: string, replace: string) => ({
 
 export default [
   each(
+    'the admitting member erases every supplemental field',
+    'const members = alternatives.map(member => member.place)',
+    'const members = admitted.map(member => member.place)',
+  ),
+  each(
+    'an inner union projects before the outer union',
+    'const alternatives = place.members.flatMap(alternativesOf)',
+    'const alternatives = place.members',
+  ),
+  each(
+    'a tag permits borrowing fields from an excluded variant',
+    'if (tagged(members))',
+    'if (false)',
+  ),
+  each(
+    'the last supplemental reading wins a disagreement',
+    'fields.has(name) && !oracleEqual(fields.get(name), part.value)',
+    'false',
+  ),
+  each(
     'a member that declares everything goes before no other',
     'const admitted = declaring.length > 0 ? declaring : taking',
     'const admitted = taking',

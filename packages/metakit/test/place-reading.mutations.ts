@@ -34,13 +34,13 @@ export default [
   edit(
     'an alternative is judged by its own keys alone',
     'placeChoice.ts',
-    ': describes(at, (value as Readonly<Record<PropertyKey, unknown>>)[name], once)',
+    ': describes(at, shape.descriptor(value, name)?.value, once, shape)',
     ': DESCRIBED[FULLY]',
   ),
   edit(
     'a row is not judged',
     'placeChoice.ts',
-    'DESCRIBED[NOT] : describes(at, item, once)',
+    'DESCRIBED[NOT] : describes(at, item, once, shape)',
     'DESCRIBED[NOT] : DESCRIBED[FULLY]',
   ),
   edit(
@@ -52,7 +52,7 @@ export default [
   edit(
     'an inner alternative is not asked whether it takes the value',
     'placeChoice.ts',
-    'if (one.takes(value, once) !== false)',
+    'if (one.takes(value, once, shape) !== false)',
     'if (true)',
   ),
   edit(
