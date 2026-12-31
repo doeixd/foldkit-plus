@@ -292,8 +292,8 @@ export default [
     edits: [
       {
         file: '../src/loweredHold.ts',
-        find: 'if (hasOwn(record, entry[0])) holdField(entry[0], entry[1])',
-        replace: 'if (false) holdField(entry[0], entry[1])',
+        find: '        plan.fields,\n        holdField,',
+        replace: '        [],\n        holdField,',
       },
     ],
     tests,

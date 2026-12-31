@@ -6,6 +6,7 @@
  * code (`KeyedHolding`); `hold` takes only an `UnkeyedPlan`, so a page that
  * holds no keyed list keeps none of it.
  */
+import { visitFields } from './storedOrder.js'
 import { matchesTag } from './portable.js'
 import { ABSENT } from './loweredBase.js'
 import { isRefusal, Refusal, rowsToHold } from './loweredRefusal.js'
@@ -356,18 +357,17 @@ const holdAt = (
         if (kept === ABSENT) deleteOwn(next, field)
         else put(next, field, kept)
       }
-      for (let i = 0; i < plan.fields.length; i++) {
-        const entry = plan.fields[i]!
-        if (hasOwn(record, entry[0])) holdField(entry[0], entry[1])
-      }
-      if (plan.rest !== undefined) {
-        const keys = ownNames(record)
-        for (let i = 0; i < keys.length; i++) {
-          const key = keys[i]!
-          if (plan.known !== undefined && includes(plan.known, key)) continue
-          holdField(key, plan.rest)
-        }
-      }
+      const rest = plan.rest
+      visitFields(
+        record,
+        plan.fields,
+        holdField,
+        rest === undefined ? undefined : ownNames(record),
+        key => {
+          if (rest !== undefined && (plan.known === undefined || !includes(plan.known, key)))
+            holdField(key, rest)
+        },
+      )
       if (plan.closed === true) {
         // A symbol key is never declared here (`Compile` refuses a Schema that declares one).
         const keys = ownKeys(record)

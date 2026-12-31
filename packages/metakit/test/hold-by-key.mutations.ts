@@ -8,6 +8,18 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
+    'visit indexed keys in insertion order',
+    'storedOrder.ts',
+    'if (keys !== undefined) sort(keys, compare)',
+    '',
+  ),
+  mutation(
+    'a recorded plan uses placement order for its hash',
+    'writeHolds.ts',
+    'fields: known.names.flatMap(name => {',
+    'fields: fields.map(entry => entry[0]).flatMap(name => {',
+  ),
+  mutation(
     'a projection loses every plain index signature',
     'writeHoldsShape.ts',
     'if (!closes && Option.isNone(plan)) return []',
@@ -16,8 +28,8 @@ export default [
   mutation(
     'a replacement of an indexed record retains every unmatched key',
     'writeHolds.ts',
-    'if (!closed) continue',
-    'if (!closed || rest.signatures.length > 0) continue',
+    'if (closed) omit(key)',
+    'if (closed && rest.signatures.length === 0) omit(key)',
   ),
   mutation(
     'only names are projected, leaving unmatched symbols in a replaced record',

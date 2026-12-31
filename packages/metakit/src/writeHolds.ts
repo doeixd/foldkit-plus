@@ -21,6 +21,7 @@ import {
   type AbsentWrite,
   type OptionBeside,
 } from './absenceWrite.js'
+import { visitFields } from './storedOrder.js'
 import type { DeclaredKeys } from './holdPlanParts.js'
 import type { StoreChosen } from './storeChoice.js'
 import * as Node from './node.js'
@@ -40,6 +41,7 @@ import {
   valueBefore,
 } from './placeBefore.js'
 import {
+  append,
   mapMembers,
   facts,
   type Facts,
@@ -584,27 +586,28 @@ const applyFieldsPlan = (
     if (kept === leftOut) Reflect.deleteProperty(next, field)
     else put(next, field, kept)
   }
-  for (const [field, inner] of fields) {
-    if (!hasOwn(record, field)) continue
-    const refused = place(field, inner)
-    if (refused) return refused
+  let keys: Array<string | symbol> | undefined
+  const omit = (key: string | symbol) => {
+    next ??= { ...record }
+    Reflect.deleteProperty(next, key)
   }
   if (closed || rest.signatures.length > 0) {
     for (const key of ownKeys(record)) {
       if (known.has(key)) continue
-      const plan = rest.at(key)
-      if (Node.isRefusal(plan)) return plan
-      if (plan === undefined) {
-        if (!closed) continue
-        next ??= { ...record }
-        Reflect.deleteProperty(next, key)
-        continue
-      }
-      if (Option.isNone(plan)) continue
-      const refused = place(key, plan.value)
-      if (refused) return refused
+      if (rest.signatures.length === 0) omit(key)
+      else append((keys ??= []), key)
     }
   }
+  const refused = visitFields(record, fields, place, keys, key => {
+    const plan = rest.at(key)
+    if (Node.isRefusal(plan)) return plan
+    if (plan === undefined) {
+      if (closed) omit(key)
+      return
+    }
+    if (Option.isSome(plan)) return place(key, plan.value)
+  })
+  if (refused !== undefined) return refused
   return next ?? record
 }
 
@@ -901,9 +904,15 @@ export const describeHoldPlan = (plan: HoldPlan, live: Array<unknown> = []): Hol
     }),
     Fields: ({ fields, rest, known, closed }): HoldPlanDescriptor => {
       live.push(known.symbols)
+      // Executable hashes describe fields in declaration order. Only the
+      // execution plan uses the order of competing failures.
+      const byName = new Map(fields)
       return {
         _tag: 'Fields',
-        fields: fields.map(pair),
+        fields: known.names.flatMap(name => {
+          const inner = byName.get(name)
+          return inner === undefined ? [] : [pair([name, inner])]
+        }),
         rest: describeRest(rest, live),
         known: [...known.names].sort(),
         ...(closed ? { closed: true as const } : {}),

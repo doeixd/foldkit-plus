@@ -7,8 +7,8 @@ const edit = (name: string, find: string, replace: string, file = './spec/held.t
 export default [
   edit(
     'a selector defect authorizes class reconstruction',
-    'return under(index, key)\n    } catch {\n      return false',
-    'return under(index, key)\n    } catch {\n      return true',
+    'return under(index, key)\n    } catch {\n      onFailure()\n      return false',
+    'return under(index, key)\n    } catch {\n      onFailure()\n      return true',
     '../src/indexSignatures.ts',
   ),
   edit(
@@ -52,8 +52,8 @@ export default [
   ),
   edit(
     'keep an unmatched key on record replacement',
-    'if (under.length === 0) continue\n    const each = value[name]',
-    'const each = value[name]',
+    'if (under.length === 0) return Result.succeed(Option.none())',
+    '',
   ),
   edit(
     'flatten overlapping signatures into alternatives',

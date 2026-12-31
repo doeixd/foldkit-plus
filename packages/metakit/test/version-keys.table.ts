@@ -909,6 +909,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '77',
         hash: 'ad92f831b26c76c02b01cd111052cac45eaf9045204489f26d8493887a2cf567',
       },
+      {
+        version: '78',
+        hash: '61d8edf9c5c5f0d2560b3870977198fc71a2d29290ce6112dc539db5f0c5ae0b',
+      },
     ],
   },
   {
@@ -2535,6 +2539,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The hold plan still describes the same declared fields and rest conversions. No solver rule or proof domain changed. Evaluation 74 separates answers for throwing selectors.',
       },
+      {
+        version: '+prove@37 1',
+        hash: '415e59abef55e5b977eb25fd11a6bcf2d4942489f7e561e3d2a94479bf767ffe',
+        unchanged:
+          'Only the import of the stored key order moved in the check reader. Solver obligations are unchanged. Evaluation 78 retires proofs before the placement change.',
+      },
     ],
   },
   {
@@ -3534,6 +3544,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,17,2,13,2 metakit/lowered@41 metakit/lowered-structured@7 11',
         hash: 'ec7a22b382fe1c9d20db214c511ebc8c266b7c31c328919ef6d21a4a6c62d6ab',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@42 metakit/lowered-structured@7 11',
+        hash: '1c5d130bb4f6d1abfb6b934b421eac5fa2cb8c3d52a7b9888c95eb89677cd2bb',
       },
     ],
   },
@@ -7164,6 +7178,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '07152882d97c639e9a28425567d5461a88d07f167aea6a85b4ae983bbe00121b',
         unchanged:
           'The selector refusal affects execution. The plan descriptor and both transition and contract payloads are unchanged.',
+      },
+      {
+        version: '8 2',
+        hash: '6f414ce6bb59a4c4c14529408e3f492f4ed172e35f3571ae219a567d0cb5e5be',
+        unchanged:
+          'Execution visits fields in stored-place order. describeHoldPlan still emits named plans in declaration order, preserving the recorded transition descriptor and contract bytes.',
       },
     ],
   },

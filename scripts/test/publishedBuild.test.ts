@@ -412,7 +412,8 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['unionProjection', ['supplemental']],
   ['unopposed', ['unopposed']],
   ['variantTags', ['literalTagOf', 'tagsOfStructs']],
-  ['wholeCheckPath', ['keyOfRow', 'positionAst', 'precedes', 'unwrap']],
+  ['storedOrder', ['precedes']],
+  ['wholeCheckPath', ['keyOfRow', 'positionAst', 'unwrap']],
   ['wholeWalk', ['WholeFailure', 'invalid', 'passed', 'takesHeld', 'walkBy']],
 ])
 

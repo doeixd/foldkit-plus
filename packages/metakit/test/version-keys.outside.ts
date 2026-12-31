@@ -347,6 +347,7 @@ export const outside: Readonly<Record<string, Outside>> = {
       'pathStore.ts',
       'absent.ts',
       'placeBefore.ts',
+      'storedOrder.ts',
       'portable.ts',
       'schemaUnion.ts',
       'typeAdmits.ts',

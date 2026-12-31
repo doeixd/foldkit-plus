@@ -22,7 +22,7 @@ export default [
   ),
   one(
     'positions compare as text',
-    'wholeCheckPath.ts',
+    'storedOrder.ts',
     "  if (typeof a === 'number' && typeof b === 'number') return a < b\n",
     '',
   ),

@@ -644,6 +644,7 @@ export const roles = {
   'pathStore.ts': 'shared',
   'place.ts': 'value',
   'placeBefore.ts': 'shared',
+  'storedOrder.ts': 'shared',
   'platform.ts': 'shared',
   'memoized.ts': 'shared',
   'sameData.ts': 'shared',

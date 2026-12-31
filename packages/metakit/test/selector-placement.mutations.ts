@@ -22,7 +22,7 @@ export default [
       {
         file: './spec/held.ts',
         find: "if (Result.isFailure(selected)) return Result.fail('key selection')",
-        replace: 'if (Result.isFailure(selected)) continue',
+        replace: 'if (Result.isFailure(selected)) return Result.succeed(Option.none())',
       },
     ],
     tests: ['packages/metakit/test/selector-placement.test.ts'],

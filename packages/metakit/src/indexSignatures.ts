@@ -109,11 +109,13 @@ export const signaturesOf = (
 export const signaturesForCopy = (
   ast: SchemaAST.Objects,
   key: PropertyKey,
+  onFailure: () => void,
 ): ReadonlyArray<SchemaAST.IndexSignature> =>
   filter(ast.indexSignatures, index => {
     try {
       return under(index, key)
     } catch {
+      onFailure()
       return false
     }
   })

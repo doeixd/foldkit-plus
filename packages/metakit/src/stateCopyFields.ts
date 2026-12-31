@@ -23,14 +23,14 @@ interface Field {
 /** Only declared names can be cached. Index signatures admit unbounded caller keys. */
 export const fieldsAt = /* @__PURE__ */ memoized((nodes: Nodes) => {
   const structs = structsOf(nodes)
-  // A speculative selector failure must not change the guide for a later copy.
-  const fixed = every(structs, node => node.indexSignatures.length === 0)
   const answers = table<PropertyKey, Field>()
   return (key: PropertyKey): Field => {
     const found = answers.get(key)
     if (found !== undefined) return found
     const types = scratch<SchemaAST.AST>()
     let declared = false
+    // A partial guide from a throwing selector belongs to this copy alone.
+    let complete = true
     for (let each = 0; each < structs.length; each++) {
       const { propertySignatures } = structs[each]!
       for (let at = 0; at < propertySignatures.length; at++) {
@@ -39,7 +39,9 @@ export const fieldsAt = /* @__PURE__ */ memoized((nodes: Nodes) => {
         add(types, property.type)
         declared = true
       }
-      const signatures = signaturesForCopy(structs[each]!, key)
+      const signatures = signaturesForCopy(structs[each]!, key, () => {
+        complete = false
+      })
       for (let at = 0; at < signatures.length; at++) add(types, signatures[at]!.type)
     }
     if (types.length === 0) return { guide: NONE, segment: Segment.Key({ key }) }
@@ -48,7 +50,7 @@ export const fieldsAt = /* @__PURE__ */ memoized((nodes: Nodes) => {
       segment:
         declared && typeof key !== 'number' ? Segment.Field({ name: key }) : Segment.Key({ key }),
     }
-    if (declared && fixed) answers.set(key, field)
+    if (declared && complete) answers.set(key, field)
     return field
   }
 })

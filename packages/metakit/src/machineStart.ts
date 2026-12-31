@@ -10,7 +10,7 @@ import { copying, isStop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import { checkData, stopped, WholeFailure } from './wholeCheck.js'
-import { precedes } from './wholeCheckPath.js'
+import { precedes } from './storedOrder.js'
 
 /** One key of a path Effect's formatter gives. */
 type Step = PropertyKey | { readonly key: PropertyKey }

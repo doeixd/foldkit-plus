@@ -7,6 +7,7 @@ import { Option, SchemaAST, type SchemaIssue } from 'effect'
 import { isHeldList } from './pathStore.js'
 import { append, find, isArray, max } from './platform.js'
 import { positionOf } from './stateCopy.js'
+import { precedes } from './storedOrder.js'
 import { Segment } from './storedPath.js'
 
 /**
@@ -92,17 +93,6 @@ const stepInto = (ast: SchemaAST.AST, value: unknown, key: PropertyKey): Option.
     }))
   }
   return Option.none()
-}
-
-/**
- * Whether the key `a` comes before `b` in the fixed order of a node's parts:
- * positions by number, field and record keys by their text in code-unit
- * order, a symbol after every text.
- */
-export const precedes = (a: PropertyKey, b: PropertyKey): boolean => {
-  if (typeof a === 'number' && typeof b === 'number') return a < b
-  if (typeof a === 'symbol') return false
-  return typeof b === 'symbol' || `${a}` < `${b}`
 }
 
 /** The part of its node an issue is at: its path's first key; none for an issue at the node itself. */

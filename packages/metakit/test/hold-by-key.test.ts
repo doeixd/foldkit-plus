@@ -191,6 +191,36 @@ describe('a record whose keys choose the form', () => {
     expect(() => print(Held)).toThrow('keys choose')
   })
 
+  it('chooses the least indexed key even inside another record', () => {
+    const bag = Schema.StructWithRest(Schema.Struct({}), [
+      Schema.Record(
+        Schema.String.check(Schema.isPattern(/^10$/)),
+        Schema.Option(Schema.NullOr(Schema.Int)),
+      ),
+      Schema.Record(Schema.String.check(Schema.isPattern(/^2$/)), Schema.Int),
+    ])
+    const schema = Schema.Struct({ bag })
+    // JS enumerates 2 first. Record keys compare as text, unlike tuple positions.
+    expect(stored(schema, [], { bag: { 2: null, 10: null } })).toMatchObject({
+      reason: 'ill-typed',
+      at: 'write of null',
+    })
+  })
+
+  it('keeps declaration order in a recorded plan with a different visit order', () => {
+    const slot = Schema.Option(Schema.Int)
+    const record = Schema.Struct({ z: slot, a: slot })
+    const plan = describeHoldPlan(Option.getOrThrow(writePlanOf(record.ast, [])).plan)
+    expect(plan).toMatchObject({
+      inner: {
+        fields: [
+          ['z', {}],
+          ['a', {}],
+        ],
+      },
+    })
+  })
+
   it('names the keys of each hold in the plan as data', () => {
     const plan = describeHoldPlan(Option.getOrThrow(writePlanOf(Held.ast, [])).plan)
     expect(plan).toMatchObject({

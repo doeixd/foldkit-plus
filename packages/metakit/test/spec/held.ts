@@ -712,23 +712,38 @@ const declaredOnly = (
     return Result.succeed(unlessSame(value, items))
   }
   if (!SchemaAST.isObjects(ast) || !isRecord(value)) return Result.succeed(value)
-  const entries: Array<[PropertyKey, unknown]> = []
-  for (const name of fields(value)) {
+  const place = (name: PropertyKey): Placement<Stored> => {
     const selected = selectedAt(ast, name)
     if (Result.isFailure(selected)) return Result.fail('key selection')
     const under = selected.success
-    if (under.length === 0) continue
+    if (under.length === 0) return Result.succeed(Option.none())
     const each = value[name]
     if (
       form === 'given' &&
       (each === undefined || omitted?.has(name)) &&
       under.flatMap(together).some(SchemaAST.isOptional)
     )
-      continue
-    const field = holdWritten(under, each, previous(before, name), form)
-    if (Result.isFailure(field)) return Result.fail(field.failure)
-    if (Option.isSome(field.success)) entries.push([name, field.success.value])
+      return Result.succeed(Option.none())
+    return holdWritten(under, each, previous(before, name), form)
   }
+  // Order placement, including key selection, without changing the record
+  // construction order that Effect's subsequent validation will see.
+  const names = fields(value)
+  const text = names.filter(name => typeof name === 'string').sort()
+  const symbols = names.filter(name => typeof name === 'symbol')
+  const stored = new Map<PropertyKey, unknown>()
+  let failure = Option.none<PlacementFailure>()
+  for (const name of [...text, ...symbols]) {
+    const field = place(name)
+    if (Result.isFailure(field)) {
+      if (typeof name === 'string') return Result.fail(field.failure)
+      if (Option.isSome(failure) && failure.value !== field.failure)
+        throw new NotSpecified('priority of competing symbol placements')
+      failure = Option.some(field.failure)
+    } else if (Option.isSome(field.success)) stored.set(name, field.success.value)
+  }
+  if (Option.isSome(failure)) return Result.fail(failure.value)
+  const entries = names.filter(name => stored.has(name)).map(name => [name, stored.get(name)])
   return Result.succeed(unlessSame(value, Object.fromEntries(entries)))
 }
 

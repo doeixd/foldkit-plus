@@ -62,8 +62,8 @@ export default [
   edit('treat an indexed list row like a tuple position', 'at < ast.elements.length &&', ''),
   edit(
     'skip a nested null that cannot be placed',
-    'if (Result.isFailure(field)) return Result.fail(field.failure)',
-    'if (Result.isFailure(field)) continue',
+    "if (typeof name === 'string') return Result.fail(field.failure)",
+    "if (typeof name === 'string') continue",
   ),
   edit(
     'keep the first accepted member even if it loses keys',

@@ -6,6 +6,7 @@
  */
 import { Option, SchemaAST } from 'effect'
 import { optionInner, membersDroppingChecks } from './absenceShape.js'
+import { orderFields } from './storedOrder.js'
 import { declaredKeys } from './holdPlanParts.js'
 import { unwrapSuspend } from './schemaAdmits.js'
 import { Refusal } from './nodeOps.js'
@@ -153,7 +154,9 @@ const heldSettled = (one: HoldPlan, other: HoldPlan): Option.Option<HoldPlan> =>
       fields.push([name, plan])
     }
   }
-  return Option.some(HoldPlan.Fields({ fields, rest: noRest, known, closed: true }))
+  return Option.some(
+    HoldPlan.Fields({ fields: orderFields(fields), rest: noRest, known, closed: true }),
+  )
 }
 
 type Intersection = 'key' | 'field'
@@ -381,7 +384,7 @@ export const fieldsPlanOf = (
     else if (closed) rest = anyRestOf(structs)
   }
   if (fields.length > 0 || closed || rest.signatures.length > 0) {
-    return Option.some(HoldPlan.Fields({ fields, rest, known, closed }))
+    return Option.some(HoldPlan.Fields({ fields: orderFields(fields), rest, known, closed }))
   }
   return Option.none()
 }

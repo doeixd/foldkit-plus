@@ -26,7 +26,7 @@ import { rebuiltType } from './schemaRebuild.js'
 import type { TestAsData } from './valueAdmits.js'
 import { Check, type CheckOf, portableCheck, type PortableCheck, Rule } from './valueCheck.js'
 import { classFields } from './classFields.js'
-import { precedes } from './wholeCheckPath.js'
+import { precedes } from './storedOrder.js'
 
 type Kind = 'number' | 'text' | 'list'
 

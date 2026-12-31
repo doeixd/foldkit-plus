@@ -32,7 +32,8 @@ import { isPlainArray } from './stateCopy.js'
 import { Segment } from './storedPath.js'
 import { admitsType } from './typeAdmits.js'
 import { mapOf, redactedInner } from './wholeCheckForms.js'
-import { keyOfRow, positionAst, precedes, unwrap } from './wholeCheckPath.js'
+import { precedes } from './storedOrder.js'
+import { keyOfRow, positionAst, unwrap } from './wholeCheckPath.js'
 
 /** Why a value failed an owner's whole check, `at` from the place the check ran. */
 export type WholeFailure = Data.TaggedEnum<{

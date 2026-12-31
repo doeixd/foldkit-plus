@@ -7,6 +7,8 @@
 
 /** What a page that only applies observed writes loads none of: it adds and drops rows by key alone. */
 export const loweredUnobserved = [
+  // Row 329. An observed write has already placed every field.
+  'storedOrder',
   // The one order of a set's members, which evaluation reads too, and the order of text it is made
   // of: observed writes give a set's members in the order they are written.
   'nodeOrder',
