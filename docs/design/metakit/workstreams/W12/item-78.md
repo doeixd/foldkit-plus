@@ -24,7 +24,7 @@ The nightly run at `dc412ed1c` found 44 disagreements in the step sweep and four
 
 **Placement.** The specification combines supplied keys across admitted members when none retains them all. A wider destination cannot recover an excess key hidden by the source Schema. A constructed null at an explicitly ambiguous Option refuses with `Evaluation`. The specification records the target and remedy without guessing a refusal code.
 
-**List edits.** A direct or conditional append to its own list preserves the untouched prefix in storage. The new row and a copy to a different destination read as terms. The independent step found that placing the append first in a conditional changed the old text. The shared edit check and specialization now accept either order when the other arm reads the same source.
+**List edits.** A direct or conditional append to its own list preserves the untouched prefix in storage. The new row and a copy to a different destination read as terms. A fresh row still has a destination plan. The cross-schema cases in `place-answers.test.ts` check that it preserves compatible stored forms even when the term reads them differently. The independent step found that placing the append first in a conditional changed the old text. The shared edit check and specialization now accept either order when the other arm reads the same source.
 
 **2026-12-30, index parameters and untagged records.** At `9956a668d` the specification reports the key and original defect when an index parameter throws during input validation. This is distinct from selecting a field during placement. Of 112 focused tests all passed, and all eight targeted mutations were caught.
 
