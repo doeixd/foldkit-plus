@@ -15,9 +15,9 @@ import { containsUnordered, lacksOrder } from './setOrder.js'
 import type { Node } from '@doeixd/metakit'
 import { Equal, Match, Option, Predicate, Result, Schema } from 'effect'
 import {
-  appended,
   constructed,
   converted,
+  editedList,
   formedText,
   isList,
   listAt,
@@ -112,7 +112,7 @@ const call = (
   // Every operand is evaluated, left to right, whatever an earlier one gave.
   const source = node.args[0]
   const editsOwnList =
-    op.id === 'arr.append' &&
+    (op.id === 'arr.append' || op.id === 'arr.with') &&
     source?._tag === 'Path' &&
     source.bound === undefined &&
     Equal.equals(source.segments, destination)
@@ -141,13 +141,15 @@ const call = (
         return Result.fail(Refused.named('unsupported', op.id))
     }
     if (op.id === 'rec.make') return Result.map(answered, record => constructed(record, args[0]))
-    // A record append carries the same field list after the destination list.
-    if (op.id === 'arr.append' && Result.isSuccess(answered) && isList(answered.success)) {
-      if (editsOwnList) appended(answered.success)
-      constructed(answered.success.at(-1), args[1])
-    }
     const [list] = node.args
     const [held, index] = args
+    if (Result.isSuccess(answered) && isList(answered.success)) {
+      if (op.id === 'arr.append') {
+        if (editsOwnList) editedList(answered.success, answered.success.length - 1)
+        // A record append carries the same field list after the destination list.
+        constructed(answered.success.at(-1), args[1])
+      } else if (editsOwnList && typeof index === 'number') editedList(answered.success, index)
+    }
     if (op.id !== 'arr.at' || list === undefined || !isList(held) || typeof index !== 'number')
       return answered
     return Result.flatMap(answered, row => selected(schema, list, index, held.length, row))

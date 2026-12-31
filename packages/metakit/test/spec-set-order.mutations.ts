@@ -25,8 +25,8 @@ export default [
   ),
   edit(
     'drop declared symbol keys from set order',
-    'Object.getOwnPropertySymbols(value).map(name => keyOf(Reflect.get(value, name)))',
-    '[]',
+    'new Map(symbols.map(name => [name, keyOf(Reflect.get(value, name))]))',
+    'new Map()',
   ),
   edit('forget that a set has unordered members', 'unordered.add(members)', ''),
   edit(

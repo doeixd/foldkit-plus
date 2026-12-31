@@ -23,8 +23,8 @@ export default [
   ),
   edit(
     'lose symbols when copying the input',
-    'Reflect.ownKeys(value).map(key => [key, copyOf',
-    'Object.keys(value).map(key => [key, copyOf',
+    'keys.map(key => [key, child(value, key)])',
+    'Object.keys(value).map(key => [key, child(value, key)])',
   ),
   edit(
     'ignore a missing declared symbol',

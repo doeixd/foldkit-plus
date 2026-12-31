@@ -37,15 +37,11 @@ export default [
     "Reflect.get(value, '_tag')",
     './spec/values.ts',
   ),
-  edit(
-    'read array accessors when copying',
-    'copyOf(ownData(value, index))',
-    'copyOf(value[index])',
-  ),
+  edit('read array accessors when copying', 'child(value, index)', 'copyOf(value[index])'),
   edit(
     'snapshot the state before checking input',
     'const copyOf = snapshot()',
-    'const copyOf = snapshot(); copyOf(given)',
+    'const copyOf = snapshot(); copyOf(bound, given)',
     './spec/step.ts',
   ),
 ]

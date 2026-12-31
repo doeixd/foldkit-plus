@@ -116,8 +116,12 @@ it('does not invoke accessors when copying records, collections or atomic values
   for (const part of [
     Object.defineProperty({}, 'n', accessor),
     Object.defineProperty({}, 'n', { get: accessor.get }),
-    Object.defineProperty([], 'extra', accessor),
     Object.defineProperty([], '0', accessor),
+  ]) {
+    expect(specStep(change, { n: 1, part }, {}, {})).toMatchObject({ failure: { _tag: 'State' } })
+  }
+  for (const part of [
+    Object.defineProperty([], 'extra', accessor),
     Object.defineProperty(/x/, 'flags', accessor),
     Object.defineProperty(new Set([1]), Symbol.iterator, accessor),
     Object.defineProperty(new Date(), 'extra', accessor),

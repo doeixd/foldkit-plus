@@ -11,8 +11,8 @@
  * two differ, one of them or the document is wrong; the reference is never
  * the reason to change this.
  *
- * It covers acyclic plain data and selected atomic values. Refusals for
- * getters, proxies and class instances belong to the copy seam.
+ * It covers acyclic plain data and selected atomic values. Class instances
+ * and exotic proxies remain outside this comparison.
  */
 import type { Node, TransitionDef } from '@doeixd/metakit'
 import { Cause, Equal, Exit, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
@@ -263,30 +263,37 @@ export const specStep = <State, Input, Emit, Supplied>(
   const suppliedSchema = schemaOr(transition.suppliedSchema)
   const owners: ReadonlyArray<Owner> = [{ schema: bound, at: [] }, ...transition.carried]
 
+  // Snapshot and check one root before touching the next, sharing copies throughout.
   const copyOf = snapshot()
-
-  // 1. The input, the supplied values and the state are values of their Schemas.
-  for (const [stage, declaration, source] of [
-    ['Input', inputSchema, givenInput],
-    ['Supplied', suppliedSchema, givenSupplied],
-  ] as const) {
-    const failure = failsAt(declaration, copyOf(source))
-    if (Option.isNone(failure)) continue
-    const { at, thrown } = failure.value
+  const admit = (
+    stage: 'Input' | 'Supplied' | 'State',
+    schema: Schema.Top,
+    source: unknown,
+  ): Stage<unknown> => {
+    const copied = copyOf(schema, source)
+    let failure: FailedCheck
+    if (Result.isFailure(copied)) failure = copied.failure
+    else {
+      const check =
+        stage === 'State' ? firstFailure(owners, copied.success) : failsAt(schema, copied.success)
+      if (Option.isNone(check)) return Result.succeed(copied.success)
+      failure = check.value
+    }
+    const { at, thrown } = failure
     if (Option.isSome(thrown))
       return refuse({ _tag: 'Unreadable', stage, at, thrown: thrown.value })
+    if (stage === 'State') return refuse({ _tag: 'State', at })
     return refuse({ _tag: stage })
   }
-  const input = copyOf(givenInput)
-  const supplied = copyOf(givenSupplied)
-  const state = copyOf(given)
-  const start = firstFailure(owners, state)
-  if (Option.isSome(start)) {
-    const { at, thrown } = start.value
-    if (Option.isSome(thrown))
-      return refuse({ _tag: 'Unreadable', stage: 'State', at, thrown: thrown.value })
-    return refuse({ _tag: 'State', at })
-  }
+  const checkedInput = admit('Input', inputSchema, givenInput)
+  if (Result.isFailure(checkedInput)) return refuse(checkedInput.failure)
+  const checkedSupplied = admit('Supplied', suppliedSchema, givenSupplied)
+  if (Result.isFailure(checkedSupplied)) return refuse(checkedSupplied.failure)
+  const copiedState = admit('State', bound, given)
+  if (Result.isFailure(copiedState)) return refuse(copiedState.failure)
+  const input = checkedInput.success
+  const supplied = checkedSupplied.success
+  const state = copiedState.success
 
   // Every expression reads the state before the step.
   const schema = Schema.Struct({ state: bound, input: inputSchema, supplied: suppliedSchema })

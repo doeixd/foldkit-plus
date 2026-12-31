@@ -15,7 +15,9 @@ it('reads declared symbols by identity, including an absent field and a non-call
     [Symbol.iterator]: Schema.Int,
   })
   const input = { [a]: Option.some('\ud800'), [extra]: 4, [Symbol.iterator]: 9 }
-  const result = Result.getOrThrow(readWhole([place.ast], snapshot()(input)))
+  const result = Result.getOrThrow(
+    readWhole([place.ast], Result.getOrThrow(snapshot()(place, input))),
+  )
   expect(Object.getOwnPropertyDescriptor(result, Symbol.iterator)?.value).toBe(9)
   expect(Object.getOwnPropertyDescriptor(result, a)?.value).toBe('\ufffd')
   expect(Object.getOwnPropertyDescriptor(result, b)?.value).toBeNull()

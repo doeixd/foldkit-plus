@@ -180,6 +180,8 @@ const formedKey = (key: PropertyKey) => (typeof key === 'string' ? formedText(ke
 
 /** `value` with its text well formed. */
 const normalize = (value: unknown): Read => {
+  const list = markedList(value)
+  if (list) return list
   if (typeof value === 'string') return Result.succeed(formedText(value))
   if (isOption(value)) {
     if (Option.isNone(value)) return Result.succeed(value)
@@ -220,12 +222,24 @@ const LIST_MARKS = [
   Symbol.for('@doeixd/metakit/KeyedTable'),
 ]
 
+// Plain data can copy a mark but cannot be a keyed list (§4). Leave non-plain
+// carriers opaque for the operator's own origin check. Never ask them for rows.
+const markedList = (value: unknown): Read | undefined => {
+  if (!isObject(value) || !LIST_MARKS.some(mark => Object.hasOwn(value, mark))) return undefined
+  const proto = Object.getPrototypeOf(value)
+  return Array.isArray(value) || proto === null || proto === Object.prototype
+    ? Result.fail('no such value')
+    : Result.succeed(value)
+}
+
 /**
  * What a read that carries no Schema gives of the value it ends on: every
  * `Option` in it opened, every undefined a null, and a value of no kind the
  * language has refused.
  */
 export const converted = (value: unknown): Read => {
+  const list = markedList(value)
+  if (list) return list
   if (value === undefined || value === null) return Result.succeed(null)
   if (typeof value === 'string') return Result.succeed(formedText(value))
   if (typeof value === 'number') return Result.succeed(value === 0 ? 0 : value)
@@ -235,8 +249,6 @@ export const converted = (value: unknown): Read => {
   if (value instanceof Set) return Result.map(Result.all([...value].map(converted)), orderedMembers)
   if (Array.isArray(value)) return Result.all(value.map(converted))
   if (!isRecord(value)) return Result.fail('no such value')
-  // Its rows are not looked into: where a reader changes one, the two answers differ and the sweep says so.
-  if (LIST_MARKS.some(mark => mark in value)) return Result.succeed(value)
   if (Object.getPrototypeOf(value) !== Object.prototype) return Result.fail('no such value')
   return Result.flatMap(normalize(value), named =>
     Result.all(
@@ -251,6 +263,8 @@ export const converted = (value: unknown): Read => {
  * undefined and an instance of any class.
  */
 const asHeld = (value: unknown): Read => {
+  const list = markedList(value)
+  if (list) return list
   if (value === undefined || value === null) return Result.succeed(value)
   if (isOption(value))
     return Option.match(value, {
@@ -321,15 +335,15 @@ export const isList = (value: unknown): value is ReadonlyArray<unknown> => Array
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
 
-/** A term may carry stored data, omitted fields or a prefix left untouched by a list edit. */
+/** A term may carry stored data, omitted fields or the position a list edit replaced. */
 type Origin =
   | { readonly stored: object }
   | { readonly omitted: ReadonlySet<unknown> }
-  | { readonly retained: number }
+  | { readonly edited: number }
 const readFrom = new WeakMap<object, Origin>()
 
-export const appended = (value: ReadonlyArray<unknown>): void => {
-  readFrom.set(value, { retained: value.length - 1 })
+export const editedList = (value: ReadonlyArray<unknown>, edited: number): void => {
+  readFrom.set(value, { edited })
 }
 
 export const constructed = (value: unknown, fields: unknown): unknown => {
@@ -363,6 +377,8 @@ const visibleStorage = (stored: object, read: object): object => {
 }
 
 const wholeOf = (declared: Schemas, value: unknown): Read => {
+  const marked = markedList(value)
+  if (marked) return marked
   if (value === null) return Result.succeed(null)
   // A set that is itself the value read is its list, declared or not.
   const undescribed = !isOpen(declared)
@@ -563,7 +579,8 @@ export const listAt = (
         described - 1,
       )
     if (value instanceof Set) return readAt(here, held, [])
-    return Array.isArray(value) ? Result.succeed(value) : normalize(value === 0 ? 0 : value)
+    if (Array.isArray(value)) return markedList(value) ?? Result.succeed(value)
+    return normalize(value === 0 ? 0 : value)
   })
 }
 
@@ -696,10 +713,10 @@ const declaredOnly = (
 ): Placement<unknown> => {
   if (SchemaAST.isArrays(ast) && Array.isArray(value)) {
     const origin = readFrom.get(value)
-    const retained = origin !== undefined && 'retained' in origin ? origin.retained : 0
+    const edit = origin !== undefined && 'edited' in origin ? origin : undefined
     const items: Array<unknown> = []
     for (const [at, each] of value.entries()) {
-      if (at < retained) {
+      if (edit !== undefined && at !== edit.edited) {
         items.push(each)
         continue
       }
@@ -848,11 +865,45 @@ export const isSameStored = (held: Stored, stored: Stored): boolean =>
       ),
   })
 
+// Only the snapshot's own operations can produce this failure. A trap may
+// throw anything, including an error that looks like one of our own.
+class CopyProblem {
+  constructor(readonly thrown: Option.Option<unknown>) {}
+}
+
+const observe = <A>(read: () => A): A => {
+  try {
+    return read()
+  } catch (cause) {
+    throw new CopyProblem(Option.some(cause))
+  }
+}
+
+// Diagnose only the failing path. Never run a key filter to classify a copy failure.
+const copyPath = (schema: Schema.Top, keys: ReadonlyArray<PropertyKey>): Segment[] => {
+  let place: Place = [schema.ast]
+  return keys.map((key): Segment => {
+    const members = [...membersOf(place), ...membersOf(insidesOf(place))]
+    if (typeof key === 'number') {
+      place = members.filter(SchemaAST.isArrays).flatMap(list => {
+        const element = list.elements[key] ?? list.rest[0]
+        return element === undefined ? [] : [element]
+      })
+      return { _tag: 'Index', index: key }
+    }
+    const structs = members.filter(SchemaAST.isObjects)
+    place = structs.flatMap(struct => Option.toArray(fieldOf(struct, key)))
+    const owner = structs.find(struct => Option.isSome(fieldOf(struct, key)))
+    return owner === undefined ? { _tag: 'Key', key: String(key) } : segmentIn(owner, key)
+  })
+}
+
 // A step shares copies between roots. A repeated reference to an unfinished
 // value is a cycle, outside the acyclic inputs this comparison covers.
 export const snapshot = () => {
   const active = Symbol()
   const copies = new WeakMap<object, unknown>()
+  const path: PropertyKey[] = []
   const copyOf = (value: unknown): unknown => {
     if (typeof value === 'function') throw new NotSpecified('function in step input')
     if (!isObject(value)) return value
@@ -866,13 +917,46 @@ export const snapshot = () => {
     copies.set(value, copy)
     return copy
   }
+  const child = (value: object, key: PropertyKey): unknown => {
+    // A failed descriptor trap belongs to the container. An accessor belongs to its key.
+    const entry = observe(() => Object.getOwnPropertyDescriptor(value, key))
+    path.push(key)
+    if (!entry?.enumerable || !Object.hasOwn(entry, 'value')) throw new CopyProblem(Option.none())
+    const copied = copyOf(entry.value)
+    path.pop()
+    return copied
+  }
   const rebuild = (value: object): unknown => {
-    if (isOption(value)) return Option.map(value, copyOf)
-    if (Array.isArray(value)) {
-      if (Reflect.ownKeys(value).length !== value.length + 1)
-        throw new NotSpecified('non-dense step array')
-      return Array.from({ length: value.length }, (_, index) => copyOf(ownData(value, index)))
+    const proto = observe(() => Object.getPrototypeOf(value))
+    if (observe(() => Array.isArray(value))) {
+      const keys = observe(() => Reflect.ownKeys(value))
+      const result: unknown[] = []
+      for (const key of keys) {
+        if (key === 'length') {
+          const length = observe(() => Object.getOwnPropertyDescriptor(value, key))
+          if (length?.value !== keys.length - 1) throw new NotSpecified('non-dense step array')
+          continue
+        }
+        if (typeof key !== 'string') throw new NotSpecified('symbol on step array')
+        const index = Number(key)
+        if (
+          !Number.isInteger(index) ||
+          index < 0 ||
+          index >= keys.length - 1 ||
+          String(index) !== key
+        )
+          throw new NotSpecified('extra array property')
+        result[index] = child(value, index)
+      }
+      return Object.freeze(result)
     }
+    if (proto === Object.prototype || proto === null) {
+      const keys = observe(() => Reflect.ownKeys(value))
+      const result = Object.fromEntries(keys.map(key => [key, child(value, key)]))
+      if (proto === null) Object.setPrototypeOf(result, null)
+      return Object.freeze(result)
+    }
+    if (isOption(value)) return Option.map(value, copyOf)
     // The supported built-ins carry only intrinsic state. In particular a custom
     // iterator on a set must never run as part of the comparison.
     if (value instanceof Date || value instanceof Set) {
@@ -908,12 +992,16 @@ export const snapshot = () => {
       if (typeof millis !== 'number') throw new NotSpecified('malformed instant')
       return DateTime.makeUnsafe(millis)
     }
-    const proto = Object.getPrototypeOf(value)
-    if (proto !== Object.prototype && proto !== null)
-      throw new NotSpecified('unsupported step value')
-    return Object.fromEntries(Reflect.ownKeys(value).map(key => [key, copyOf(ownData(value, key))]))
+    throw new NotSpecified('unsupported step value')
   }
-  return copyOf
+  return (schema: Schema.Top, value: unknown) => {
+    try {
+      return Result.succeed(copyOf(value))
+    } catch (problem) {
+      if (!(problem instanceof CopyProblem)) throw problem
+      return Result.fail({ at: copyPath(schema, path), thrown: problem.thrown })
+    }
+  }
 }
 
 const ownData = (value: object, key: PropertyKey): unknown => {

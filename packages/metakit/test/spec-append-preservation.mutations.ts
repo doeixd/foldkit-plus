@@ -22,7 +22,13 @@ export default [
   },
   {
     name: 'place untouched rows as fresh records',
-    edits: [{ file, find: 'if (editsOwnList) appended(answered.success)', replace: '' }],
+    edits: [
+      {
+        file,
+        find: 'if (editsOwnList) editedList(answered.success, answered.success.length - 1)',
+        replace: '',
+      },
+    ],
     tests,
   },
   {
