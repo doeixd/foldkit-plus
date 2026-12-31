@@ -155,7 +155,7 @@ interface Write {
 }
 
 const ambiguous = (target: Target) =>
-  Refused.unstated(`${JSON.stringify(target)} needs an explicit None or Some instead of null`)
+  Refused.named('ill-typed', `write of null to "${target.join('.')}"`)
 
 /** The variant held before the step determines both access and storage, even for a shared field. */
 const writePlace = (
@@ -205,6 +205,8 @@ const put = (
     rest.length > 0
       ? Result.map(put(place, Option.getOrUndefined(now), write, rest), Option.some)
       : Result.mapError(holdWritten(place, write.value, now), (failure): SpecWhy => {
+          if (failure === 'key selection')
+            return { _tag: 'Evaluation', refusal: Refused.named('failed', failure) }
           if (failure === 'ambiguous absence')
             return { _tag: 'Evaluation', refusal: ambiguous(write.target) }
           return {
@@ -337,9 +339,11 @@ export const specStep = <State, Input, Emit, Supplied>(
         if (Option.isNone(failsAt(schema, stored))) return [stored]
         refusals.push(Refused.named('ill-typed', 'emit'))
       } else if (Result.isFailure(placed) && placed.failure === 'ambiguous absence') {
-        refusals.push(ambiguous([tag]))
+        refusals.push(Refused.named('ill-typed', 'write of null'))
+      } else if (Result.isFailure(placed) && placed.failure === 'key selection') {
+        refusals.push(Refused.named('failed', placed.failure))
       } else {
-        refusals.push(Refused.unstated('a declared emit failed placement'))
+        refusals.push(Refused.named('ill-typed', 'write'))
       }
       return []
     },

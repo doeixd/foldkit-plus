@@ -112,16 +112,23 @@ const selectKey = (parameter: SchemaAST.AST, name: PropertyKey) => {
   return Result.isSuccess(defect) ? Result.fail(defect.success) : Result.succeed(false)
 }
 
+const selectedAt = (
+  struct: SchemaAST.Objects,
+  name: PropertyKey,
+): Result.Result<Place, unknown> => {
+  const declarations = Option.toArray(fieldOf(struct, name))
+  for (const signature of struct.indexSignatures) {
+    const selected = selectKey(signature.parameter, name)
+    if (Result.isFailure(selected)) return Result.fail(selected.failure)
+    if (selected.success) declarations.push(signature.type)
+  }
+  return Result.succeed(declarations.length > 1 ? [declarations] : declarations)
+}
+
 export const placeUnder = (place: Place, name: PropertyKey): Place =>
-  [...structsOf(place), ...structsOf(insidesOf(place))].flatMap<Choice>(struct => {
-    const declarations = [
-      ...Option.toArray(fieldOf(struct, name)),
-      ...struct.indexSignatures
-        .filter(each => Result.getOrThrowWith(selectKey(each.parameter, name), fault => fault))
-        .map(each => each.type),
-    ]
-    return declarations.length > 1 ? [declarations] : declarations
-  })
+  [...structsOf(place), ...structsOf(insidesOf(place))].flatMap<Choice>(struct =>
+    Result.getOrThrowWith(selectedAt(struct, name), fault => fault),
+  )
 
 /** One step into a stored value: a declared field, a position, or a record's key. */
 export type Segment =
@@ -578,7 +585,7 @@ export const rowOf = (
 /** What a write leaves at a place: a value, or the key left out (`Option.none()`). */
 export type Stored = Option.Option<unknown>
 type Before = Stored | 'fresh'
-type PlacementFailure = 'no absence' | 'ambiguous absence'
+type PlacementFailure = 'no absence' | 'ambiguous absence' | 'key selection'
 type Placement<A> = Result.Result<A, PlacementFailure>
 
 type Admission = 'yes' | 'no' | 'throws'
@@ -706,7 +713,9 @@ const declaredOnly = (
   if (!SchemaAST.isObjects(ast) || !isRecord(value)) return Result.succeed(value)
   const entries: Array<[PropertyKey, unknown]> = []
   for (const name of fields(value)) {
-    const under = placeUnder([ast], name)
+    const selected = selectedAt(ast, name)
+    if (Result.isFailure(selected)) return Result.fail('key selection')
+    const under = selected.success
     if (under.length === 0) continue
     const each = value[name]
     if (
@@ -751,8 +760,9 @@ const holdValue = (place: Place, given: unknown, held: Before, form: Form): Plac
     const partial: Array<Readonly<Record<PropertyKey, unknown>>> = []
     let refused = Option.none<PlacementFailure>()
     for (const ast of members) {
+      // Reuse is optional. A failed probe cannot preempt placement or whole validation.
       const source: Source =
-        original !== undefined && carried !== undefined && admits(ast, original)
+        original !== undefined && carried !== undefined && Exit.isSuccess(parse(ast, original))
           ? { value: carried, form: 'stored' }
           : { value, form, ...(origin !== undefined && 'omitted' in origin ? origin : {}) }
       const stored = declaredOnly(ast, source, before)

@@ -34,11 +34,12 @@ it('a constructed null refuses at the write even over an existing absence', () =
   })
   for (const n of [Option.none(), Option.some(null), Option.some(1)]) {
     const start = { to: { n } }
-    expect(specStep(change, start, { z: null }, {})).toMatchObject({
-      failure: { _tag: 'Evaluation', refusal: { rule: expect.stringContaining('["to"]') } },
-    })
+    const refusal = { reason: 'ill-typed', at: 'write of null to "to"' }
     expect(Transition.step(change, start, { z: null })).toMatchObject({
-      failure: { why: { _tag: 'Evaluation' } },
+      failure: { why: { _tag: 'Evaluation', refusal } },
+    })
+    expect(specStep(change, start, { z: null }, {})).toMatchObject({
+      failure: { _tag: 'Evaluation', refusal: { _tag: 'Named', ...refusal } },
     })
     expect(Result.getOrThrow(specStep(change, start, { z: 3 }, {})).state).toStrictEqual({
       to: { n: Option.some(3) },
@@ -52,7 +53,11 @@ it('a declared emit places a constructed null before checking the record', () =>
     emits: ({ input }) => [Transition.emit('Sent', { to: Rec.make(row, { n: input.z }) })],
   })
   const start = { to: { n: Option.none() } }
+  const refusal = { reason: 'ill-typed', at: 'write of null' }
+  expect(Transition.step(send, start, { z: null })).toMatchObject({
+    failure: { why: { _tag: 'Evaluation', refusal } },
+  })
   expect(specStep(send, start, { z: null }, {})).toMatchObject({
-    failure: { _tag: 'Evaluation', refusal: { rule: expect.stringContaining('["Sent"]') } },
+    failure: { _tag: 'Evaluation', refusal: { _tag: 'Named', ...refusal } },
   })
 })

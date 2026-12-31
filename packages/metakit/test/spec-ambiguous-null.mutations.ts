@@ -27,9 +27,15 @@ export default [
     './spec/step.ts',
   ),
   edit(
-    'lose the target of an ambiguous declared emit',
+    'lose the target of an ambiguous write',
+    'ambiguous(write.target)',
+    "Refused.named('ill-typed', 'write of null')",
+    './spec/step.ts',
+  ),
+  edit(
+    'give an ambiguous emit a state write target',
+    "Refused.named('ill-typed', 'write of null')",
     'ambiguous([tag])',
-    'ambiguous([])',
     './spec/step.ts',
   ),
 ]

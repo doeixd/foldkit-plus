@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Path, Sets, Transition } from '@doeixd/metakit'
+import { isRefusal } from '../src/nodeOps.js'
 import { valuesForSchema } from '@doeixd/metakit/conformance'
 import * as Machine from '@doeixd/metakit/machine'
 import { Pass } from '@doeixd/metakit/pass'
@@ -172,9 +173,11 @@ const breaks = (plan: HoldPlan, value: unknown, state: unknown): Option.Option<s
       )
       const others = Object.keys(record)
         .filter(key => !known.has(key) && !fields.some(([name]) => name === key))
-        .map(key =>
-          Option.flatMap(rest.at(key) ?? Option.none(), inner => breaks(inner, record[key], state)),
-        )
+        .map(key => {
+          const held = rest.at(key)
+          if (isRefusal(held)) return Option.some(held.detail)
+          return Option.flatMap(held ?? Option.none(), inner => breaks(inner, record[key], state))
+        })
       return Option.firstSomeOf([...named, ...others])
     },
     Variants: ({ tag, members }) => {

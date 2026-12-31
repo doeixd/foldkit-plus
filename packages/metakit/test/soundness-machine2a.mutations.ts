@@ -45,8 +45,8 @@ export default [
   mutation(
     'H6: fieldsPlanOf ignores indexSignatures (rest)',
     'writeHoldsShape.ts',
-    '  const rest = restOf(member, planOf, closes)',
-    '  const rest = noRest',
+    'rest = restOf(single, planOf, closes)',
+    'rest = noRest',
   ),
   mutation(
     'H6: applyFieldsPlan skips rest hold plan for dynamic keys',

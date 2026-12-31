@@ -17,7 +17,7 @@ import * as Migration from '@doeixd/metakit/migration'
 import { NothingStood } from '../src/placeBefore.js'
 import { proveTransition } from '../src/prove/transition.js'
 import { applyHoldPlan } from '../src/writeHolds.js'
-import { mergedFieldsOf } from '../src/writeHoldsShape.js'
+import { fieldsPlanOf } from '../src/writeHoldsShape.js'
 
 const X = Schema.Struct({ x: Schema.Int })
 const XY = Schema.Struct({ x: Schema.Int, y: Schema.Int })
@@ -202,8 +202,30 @@ describe('a write stores the fields its place declares (#915)', () => {
 describe('every way of writing a value stores its declared fields', () => {
   it('the common shape of an untagged union retains keys declared by either arm only', () => {
     // A step can choose a single arm. Where declarations overlap, the shape alone must suffice.
-    const shape = Option.getOrThrow(mergedFieldsOf([X.ast, ByPrefix.ast], Option.none, true))
+    const shape = Option.getOrThrow(fieldsPlanOf([X.ast, ByPrefix.ast], Option.none, true))
     expect(applyHoldPlan({ x: 1, n_a: 2, other: 3 }, shape, NothingStood)).toEqual({ x: 1, n_a: 2 })
+  })
+
+  it('needs a throwing selector only when no other branch establishes membership', () => {
+    const uncertain = Schema.Record(
+      Schema.String.check(
+        Schema.makeFilter(() => {
+          throw new Error('cannot select')
+        }),
+      ),
+      Schema.Int,
+    )
+    for (const members of [
+      [uncertain.ast, ByPrefix.ast],
+      [ByPrefix.ast, uncertain.ast],
+    ]) {
+      const plan = Option.getOrThrow(fieldsPlanOf(members, Option.none, true))
+      expect(applyHoldPlan({ n_a: 1 }, plan, NothingStood)).toEqual({ n_a: 1 })
+      expect(applyHoldPlan({ other: 1 }, plan, NothingStood)).toMatchObject({
+        reason: 'failed',
+        at: 'key selection',
+      })
+    }
   })
 
   const R = Schema.Struct({ in: X })

@@ -7,14 +7,14 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'drop storage on a text repair',
-    'carried !== undefined && admits(ast, original)',
-    'carried === original && admits(ast, original)',
+    'carried !== undefined && Exit.isSuccess(parse(ast, original))',
+    'carried === original && Exit.isSuccess(parse(ast, original))',
   ),
   edit('reuse unrepaired text', 'value: carried, form:', 'value: original, form:'),
   edit(
     'discard sibling forms when repaired text fails its check',
-    'admits(ast, original)',
-    'admits(ast, carried)',
+    'Exit.isSuccess(parse(ast, original))',
+    'Exit.isSuccess(parse(ast, carried))',
   ),
   edit(
     'treat repaired storage as constructor input',

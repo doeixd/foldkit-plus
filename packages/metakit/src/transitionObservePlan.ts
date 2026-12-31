@@ -55,6 +55,7 @@ class SignaturePlans {
   static at(rest: SignaturePlans | LivePlan, key: string): LivePlan | undefined {
     if (!(#rest in rest)) return rest
     const held = rest.#rest.at(key) ?? Option.none()
+    if (isRefusal(held)) throw held
     if (Option.isNone(held)) return undefined
     // Only an overlap can give a new plan of several declarations together.
     return rest.#plans.get(held.value) ?? live.fromHoldPlan(held.value)

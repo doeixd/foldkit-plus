@@ -893,6 +893,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '73',
         hash: '1eebd0be09f788ecc8c2116c49ed7f98d7b5a0a8bb30a6bd78472b4f190fd53d',
       },
+      {
+        version: '74',
+        hash: 'dc4a60d9faaf7eb9ea4e082a22879f4a8a3d42f0f031339ad37d940e6f198fd3',
+      },
     ],
   },
   {
@@ -2513,6 +2517,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Division, remainder and day arithmetic share the same safe integer checks. Kept checks the same stage terms and extracts the same folds. Neither change alters the solver rules.',
       },
+      {
+        version: '+prove@37 1',
+        hash: '4f38cc446a4c26c201982bbf419c4f637bd932034a8c68539a3f5faee9fd38d5',
+        unchanged:
+          'The hold plan still describes the same declared fields and rest conversions. No solver rule or proof domain changed. Evaluation 74 separates answers for throwing selectors.',
+      },
     ],
   },
   {
@@ -3498,6 +3508,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '35a64bcf4ef05e1079ee103e223311cb3df434c617fd4b4a3f6f25271c1da4fc',
         unchanged:
           'The page applies the same plans in the same order to tuple positions, list members, declared fields and remaining keys. Unchanged rows still reuse storage.',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@39 metakit/lowered-structured@7 11',
+        hash: 'ca39af1ee973a23f4151b6d6e7a44c9a222abb921e2feb6ff50f24004d088369',
+        unchanged:
+          'A defective key selection now refuses during lowering. Successful plans and the page runtime are unchanged. Evaluation 74 separates target identities.',
       },
     ],
   },
@@ -7122,6 +7138,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '53a5d815615e8268ad1fa565a48a670400610eecb8f133859d4f50e0995a9fc7',
         unchanged:
           'The hold executor shares the field and member walks. Neither plan descriptions nor the transition and contract bytes changed.',
+      },
+      {
+        version: '8 2',
+        hash: '07152882d97c639e9a28425567d5461a88d07f167aea6a85b4ae983bbe00121b',
+        unchanged:
+          'The selector refusal affects execution. The plan descriptor and both transition and contract payloads are unchanged.',
       },
     ],
   },

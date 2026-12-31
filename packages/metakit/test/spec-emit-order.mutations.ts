@@ -7,18 +7,18 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'drop a single failed placement with no available absence',
-    "refusals.push(Refused.unstated('a declared emit failed placement'))",
+    "refusals.push(Refused.named('ill-typed', 'write'))",
     'return []',
   ),
   edit(
     'give a failed placement the name of a completed record check',
-    "Refused.unstated('a declared emit failed placement')",
+    "Refused.named('ill-typed', 'write')",
     "Refused.named('ill-typed', 'emit')",
   ),
   edit(
     'let an ambiguous emit displace a refused write',
-    'refusals.push(ambiguous([tag]))',
-    'refusals.unshift(ambiguous([tag]))',
+    "refusals.push(Refused.named('ill-typed', 'write of null'))",
+    "refusals.unshift(Refused.named('ill-typed', 'write of null'))",
   ),
   edit(
     'let a later field overflow displace a failed placement',

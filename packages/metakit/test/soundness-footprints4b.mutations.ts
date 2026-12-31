@@ -25,7 +25,7 @@ export default [
     ...edit(
       'H2: printableHoldPlan ignores planFieldIsOption on Keyed HoldPlan row',
       '../src/passes/heldPrinted.ts',
-      'if (\n        keyedByOptionField(refuse, asts, field) ||\n        Option.exists(row, r => planFieldIsOption(r, field))\n      ) {',
+      'if (\n        keyedByOptionField(refuse, asts, field) ||\n        Option.exists(row, r => planFieldIsOption(r, field, refuse))\n      ) {',
       'if (keyedByOptionField(refuse, asts, field)) {',
     ),
     survives:

@@ -72,7 +72,7 @@ export default [
   ),
   edit(
     'apply a nonmatching record signature',
-    'Result.getOrThrowWith(selectKey(each.parameter, name), fault => fault)',
-    'true',
+    'if (selected.success) declarations.push(signature.type)',
+    'declarations.push(signature.type)',
   ),
 ]

@@ -29,7 +29,6 @@ import {
   fieldsPlanOf,
   nonNullMembers,
   optionTargetInner,
-  mergedFieldsOf,
   alikeAsOne,
   together,
 } from './writeHoldsShape.js'
@@ -255,7 +254,7 @@ const valuePlanAt = (
   else if (typeof context !== 'string' && listsApart)
     context.unsupported('ambiguous receiving list')
   if (structs.length === 1) {
-    const fields = fieldsPlanOf(structs[0]!, planOf, closes)
+    const fields = fieldsPlanOf(structs, planOf, closes)
     if (Option.isSome(fields)) parts.push(fields.value)
   } else if (structs.length > 1) {
     const variants = Option.flatMap(
@@ -264,7 +263,7 @@ const valuePlanAt = (
         const held = variantMembers.flatMap((member, index) =>
           Option.toArray(
             Option.map(
-              fieldsPlanOf(member, planOf, closes),
+              fieldsPlanOf([member], planOf, closes),
               inner => [tags[index]!, inner] as const,
             ),
           ),
@@ -277,10 +276,10 @@ const valuePlanAt = (
     if (Option.isSome(variants)) {
       parts.push(variants.value)
     } else if (typeof context !== 'string') {
-      const common = context.record(structs.map(member => fieldsPlanOf(member, planOf, closes)))
+      const common = context.record(structs.map(member => fieldsPlanOf([member], planOf, closes)))
       if (Option.isSome(common)) parts.push(common.value)
     } else {
-      const merged = mergedFieldsOf(structs, planOf, closes)
+      const merged = fieldsPlanOf(structs, planOf, closes)
       if (Option.isSome(merged)) parts.push(merged.value)
     }
   }
@@ -294,7 +293,7 @@ const valuePlanAt = (
     const byShape = parts.splice(options)
     const plans = bares.map(member =>
       SchemaAST.isObjects(member)
-        ? fieldsPlanOf(member, planOf, closes)
+        ? fieldsPlanOf([member], planOf, closes)
         : (lists.get(member) ?? Option.none<HoldPlan>()),
     )
     const chosen = plans.flatMap(Option.toArray)

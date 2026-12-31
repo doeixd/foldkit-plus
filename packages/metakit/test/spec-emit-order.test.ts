@@ -8,10 +8,9 @@ const state = Schema.Struct({ a: Schema.Int })
 const input = Schema.Struct({ gate: Schema.Int, later: Schema.Int, n: nullable })
 const max = Number.MAX_SAFE_INTEGER
 
-// One field per record keeps the question of competing placements (329) out.
-for (const [name, field] of [
-  ['no absence', Schema.Int],
-  ['ambiguous absence', Schema.Option(nullable)],
+for (const [name, field, site] of [
+  ['no absence', Schema.Int, 'write'],
+  ['ambiguous absence', Schema.Option(nullable), 'write of null'],
 ] as const) {
   const send = Transition.contract({ state, input })
     .emits(Schema.TaggedStruct('Sent', { n: field }))
@@ -38,11 +37,9 @@ for (const [name, field] of [
     const competing = { ...alone, later: max }
 
     it('keeps the placement refusal ahead of a later field overflow', () => {
-      // §6 orders separate emits but does not name a failed placement.
-      const placement = refusals(alone)
-      expect(placement[0]).toMatchObject({ _tag: 'Unstated' })
-      expect(refusals(competing)).toEqual(placement)
-      expect(placement[1]).not.toEqual({ reason: 'unsafe-integer', at: 'num.sub' })
+      const placement = { reason: 'ill-typed', at: site }
+      for (const given of [alone, competing])
+        expect(refusals(given)).toEqual([{ _tag: 'Named', ...placement }, placement])
     })
 
     it.each([

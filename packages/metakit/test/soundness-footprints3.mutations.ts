@@ -42,7 +42,7 @@ export default [
     ...edit(
       'H2: printableHoldPlan stops refusing Option-keyed Rec.make fields',
       '../src/passes/heldPrinted.ts',
-      '      if (\n        keyedByOptionField(refuse, asts, field) ||\n        Option.exists(row, r => planFieldIsOption(r, field))\n      ) {\n        return refuse(`a write to a keyed list keyed by an Option field "${field}"`)\n      }',
+      '      if (\n        keyedByOptionField(refuse, asts, field) ||\n        Option.exists(row, r => planFieldIsOption(r, field, refuse))\n      ) {\n        return refuse(`a write to a keyed list keyed by an Option field "${field}"`)\n      }',
       '      if (false) {}',
     ),
     tests: ['packages/metakit/test/soundness-footprints4b.test.ts'],

@@ -1,0 +1,31 @@
+const edit = (name: string, file: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file: '../src/' + file + '.ts', find, replace }],
+  tests: ['packages/metakit/test/selector-placement.test.ts'],
+})
+
+export default [
+  {
+    name: 'the independent placement silently drops a selector defect',
+    edits: [
+      {
+        file: './spec/held.ts',
+        find: "if (Result.isFailure(selected)) return Result.fail('key selection')",
+        replace: 'if (Result.isFailure(selected)) continue',
+      },
+    ],
+    tests: ['packages/metakit/test/selector-placement.test.ts'],
+  },
+  edit(
+    'treat a throwing key selector as an excluded key',
+    'writeHoldsShape',
+    "return new Refusal({ reason: 'failed', at: 'key selection', detail: 'index check threw' })",
+    'return false',
+  ),
+  edit(
+    'skip a field when choosing its placement refused',
+    'writeHolds',
+    'if (Node.isRefusal(plan)) return plan',
+    'if (Node.isRefusal(plan)) continue',
+  ),
+]

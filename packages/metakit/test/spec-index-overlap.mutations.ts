@@ -50,8 +50,8 @@ export default [
   ),
   edit(
     'discard the named field of an open record',
-    '...Option.toArray(fieldOf(struct, name)),',
-    '',
+    'const declarations = Option.toArray(fieldOf(struct, name))',
+    'const declarations = []',
   ),
   edit(
     'intersect all union members',

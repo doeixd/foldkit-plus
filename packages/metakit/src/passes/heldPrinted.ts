@@ -4,6 +4,7 @@ import { optionInner } from '../absenceShape.js'
 import { absenceKinds } from '../absenceWrite.js'
 import { unsaidDetail } from '../placeBefore.js'
 import { checkOf } from '../checkOf.js'
+import { isRefusal } from '../nodeOps.js'
 import { readSelectorShape } from '../keyRow.js'
 import type * as Lowered from '../lowered.js'
 import type { ChoiceData } from '../loweredChoice.js'
@@ -36,21 +37,26 @@ const variantMemberAsts = (asts: Places, tag: string, tagValue: unknown): Places
   return matched.length > 0 ? matched : asts
 }
 
-const planFieldIsOption = (plan: HoldPlan, field: string): boolean =>
+const planFieldIsOption = (plan: HoldPlan, field: string, refuse: Refuse): boolean =>
   HoldPlan.$match(plan, {
     Option: () => false,
-    Absence: ({ inner }) => Option.exists(inner, each => planFieldIsOption(each, field)),
+    Absence: ({ inner }) => Option.exists(inner, each => planFieldIsOption(each, field, refuse)),
     Keyed: () => false,
     Set: () => false,
     Array: () => false,
-    Fields: ({ fields, rest, known }) =>
-      fields.some(([name, inner]) => name === field && planHoldsOption(inner)) ||
-      (!known.has(field) && Option.exists(rest.at(field) ?? Option.none(), planHoldsOption)),
-    Variants: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
-    ByVariant: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field)),
+    Fields: ({ fields, rest, known }) => {
+      if (known.has(field))
+        return fields.some(([name, inner]) => name === field && planHoldsOption(inner))
+      const held = rest.at(field)
+      if (isRefusal(held)) return refuse(held.detail)
+      return held !== undefined && Option.exists(held, planHoldsOption)
+    },
+    Variants: ({ members }) => members.some(([, inner]) => planFieldIsOption(inner, field, refuse)),
+    ByVariant: ({ members }) =>
+      members.some(([, inner]) => planFieldIsOption(inner, field, refuse)),
     Recur: ({ body }) =>
-      body !== undefined && Option.exists(body(), each => planFieldIsOption(each, field)),
-    Union: ({ members }) => members.some(member => planFieldIsOption(member, field)),
+      body !== undefined && Option.exists(body(), each => planFieldIsOption(each, field, refuse)),
+    Union: ({ members }) => members.some(member => planFieldIsOption(member, field, refuse)),
   })
 
 /** `plan` as plain JSON data (`@doeixd/metakit/lowered`'s `Plan`), refusing any hold form the lowered runtime cannot execute soundly. */
@@ -103,7 +109,7 @@ export const printableHoldPlan = (
       }
       if (
         keyedByOptionField(refuse, asts, field) ||
-        Option.exists(row, r => planFieldIsOption(r, field))
+        Option.exists(row, r => planFieldIsOption(r, field, refuse))
       ) {
         return refuse(`a write to a keyed list keyed by an Option field "${field}"`)
       }

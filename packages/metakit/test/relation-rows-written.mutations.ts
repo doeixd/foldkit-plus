@@ -30,9 +30,9 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsShape.ts',
-        find: '  const known = declaredKeys(member.propertySignatures.map(property => property.name))',
+        find: '  const known = declaredKeys(structs.flatMap(s => s.propertySignatures.map(prop => prop.name)))',
         replace:
-          "  const known = declaredKeys(member.propertySignatures.flatMap(property => typeof property.name === 'string' ? [property.name] : []))",
+          "  const known = declaredKeys(structs.flatMap(s => s.propertySignatures.flatMap(prop => typeof prop.name === 'string' ? [prop.name] : [])))",
       },
     ],
     tests,

@@ -190,7 +190,7 @@ export interface RestPlans {
   /** A writer keeps every declaration, including those that need no conversion. */
   readonly signatures: ReadonlyArray<RestPlan>
   /** Undefined outside every declaration, none for a declared value needing no conversion. */
-  readonly at: (key: string | symbol) => Option.Option<HoldPlan> | undefined
+  readonly at: (key: string | symbol) => Option.Option<HoldPlan> | Node.Refusal | undefined
 }
 
 /** Whether `plan` contains any `Keyed` list or declared `Sets.of` anywhere inside it. */
@@ -212,73 +212,78 @@ export const containsKeyedOrSet = (plan: HoldPlan): boolean =>
     Union: ({ members }) => members.some(containsKeyedOrSet),
   })
 
-/** Shift every `ByVariant.at` inside `plan` by `prefix` when lifting without an outer state Schema. */
-const shiftHoldPlan = (plan: HoldPlan, prefix: ReadonlyArray<string>): HoldPlan =>
-  prefix.length === 0
-    ? plan
-    : HoldPlan.$match(plan, {
-        Absence: entry =>
-          HoldPlan.Absence({
-            ...entry,
-            inner: Option.map(entry.inner, p => shiftHoldPlan(p, prefix)),
-          }),
-        Option: entry =>
-          HoldPlan.Option({
-            ...entry,
-            inner: Option.map(entry.inner, p => shiftHoldPlan(p, prefix)),
-          }),
-        Keyed: entry =>
-          HoldPlan.Keyed({ ...entry, row: Option.map(entry.row, p => shiftHoldPlan(p, prefix)) }),
-        Set: entry =>
-          HoldPlan.Set({
-            ...entry,
-            element: Option.map(entry.element, p => shiftHoldPlan(p, prefix)),
-          }),
-        Array: ({ elements, rest }) =>
-          HoldPlan.Array({
-            elements: elements.map(el => Option.map(el, p => shiftHoldPlan(p, prefix))),
-            rest: Option.map(rest, p => shiftHoldPlan(p, prefix)),
-          }),
-        Fields: ({ fields, rest, known, closed }) =>
-          HoldPlan.Fields({
-            fields: fields.map(([name, inner]) => [name, shiftHoldPlan(inner, prefix)] as const),
-            rest: {
-              signatures: rest.signatures.map(({ keys, plan: inner }) => ({
-                keys,
-                plan: Option.map(inner, p => shiftHoldPlan(p, prefix)),
-              })),
-              at: key => {
-                const found = rest.at(key)
-                return found === undefined
-                  ? undefined
-                  : Option.map(found, inner => shiftHoldPlan(inner, prefix))
-              },
+const mapPlanEntry =
+  <B>(transform: (plan: HoldPlan) => B) =>
+  <A>([key, inner]: readonly [A, HoldPlan]) =>
+    [key, transform(inner)] as const
+
+/** Shift every `ByVariant.at` inside `original` by `prefix` when lifting without an outer state Schema. */
+const shiftHoldPlan = (original: HoldPlan, prefix: ReadonlyArray<string>): HoldPlan => {
+  const optional = (inner: Option.Option<HoldPlan>) => Option.map(inner, shift)
+  const shift = (plan: HoldPlan): HoldPlan =>
+    HoldPlan.$match(plan, {
+      Absence: entry =>
+        HoldPlan.Absence({
+          ...entry,
+          inner: optional(entry.inner),
+        }),
+      Option: entry =>
+        HoldPlan.Option({
+          ...entry,
+          inner: optional(entry.inner),
+        }),
+      Keyed: entry => HoldPlan.Keyed({ ...entry, row: optional(entry.row) }),
+      Set: entry =>
+        HoldPlan.Set({
+          ...entry,
+          element: optional(entry.element),
+        }),
+      Array: ({ elements, rest }) =>
+        HoldPlan.Array({
+          elements: elements.map(optional),
+          rest: optional(rest),
+        }),
+      Fields: ({ fields, rest, known, closed }) =>
+        HoldPlan.Fields({
+          fields: fields.map(pair),
+          rest: {
+            signatures: rest.signatures.map(({ keys, plan: inner }) => ({
+              keys,
+              plan: optional(inner),
+            })),
+            at: key => {
+              const found = rest.at(key)
+              return found === undefined || Node.isRefusal(found) ? found : optional(found)
             },
-            known,
-            closed,
-          }),
-        Variants: ({ tag, members }) =>
-          HoldPlan.Variants({
-            tag,
-            members: members.map(([t, inner]) => [t, shiftHoldPlan(inner, prefix)] as const),
-          }),
-        ByVariant: ({ at, tag, members }) =>
-          HoldPlan.ByVariant({
-            at: [...prefix, ...at],
-            tag,
-            members: members.map(([t, inner]) => [t, shiftHoldPlan(inner, prefix)] as const),
-          }),
-        Recur: () => plan,
-        Union: ({ members, choice }) =>
-          HoldPlan.Union({
-            members: members.map(member => shiftHoldPlan(member, prefix)),
-            choice: choice && {
-              ...choice,
-              byShape: Option.map(choice.byShape, p => shiftHoldPlan(p, prefix)),
-              plans: choice.plans.map(each => Option.map(each, p => shiftHoldPlan(p, prefix))),
-            },
-          }),
-      })
+          },
+          known,
+          closed,
+        }),
+      Variants: ({ tag, members }) =>
+        HoldPlan.Variants({
+          tag,
+          members: members.map(pair),
+        }),
+      ByVariant: ({ at, tag, members }) =>
+        HoldPlan.ByVariant({
+          at: [...prefix, ...at],
+          tag,
+          members: members.map(pair),
+        }),
+      Recur: () => plan,
+      Union: ({ members, choice }) =>
+        HoldPlan.Union({
+          members: members.map(shift),
+          choice: choice && {
+            ...choice,
+            byShape: optional(choice.byShape),
+            plans: choice.plans.map(optional),
+          },
+        }),
+    })
+  const pair = mapPlanEntry(shift)
+  return shift(original)
+}
 
 const applyOptionPlan = (
   value: unknown,
@@ -588,6 +593,7 @@ const applyFieldsPlan = (
     for (const key of ownKeys(record)) {
       if (known.has(key)) continue
       const plan = rest.at(key)
+      if (Node.isRefusal(plan)) return plan
       if (plan === undefined) {
         if (!closed) continue
         next ??= { ...record }
@@ -860,6 +866,7 @@ const describeRest = (
  */
 export const describeHoldPlan = (plan: HoldPlan, live: Array<unknown> = []): HoldPlanDescriptor => {
   const of = (inner: HoldPlan) => describeHoldPlan(inner, live)
+  const pair = mapPlanEntry(of)
   const maybe = (inner: Option.Option<HoldPlan>) => (Option.isSome(inner) ? of(inner.value) : null)
   return HoldPlan.$match(plan, {
     Absence: ({ write, forms, inner }): HoldPlanDescriptor => ({
@@ -896,7 +903,7 @@ export const describeHoldPlan = (plan: HoldPlan, live: Array<unknown> = []): Hol
       live.push(known.symbols)
       return {
         _tag: 'Fields',
-        fields: fields.map(([name, inner]) => [name, of(inner)] as const),
+        fields: fields.map(pair),
         rest: describeRest(rest, live),
         known: [...known.names].sort(),
         ...(closed ? { closed: true as const } : {}),
@@ -905,13 +912,13 @@ export const describeHoldPlan = (plan: HoldPlan, live: Array<unknown> = []): Hol
     Variants: ({ tag, members }): HoldPlanDescriptor => ({
       _tag: 'Variants',
       tag,
-      members: members.map(([t, inner]) => [t, of(inner)] as const),
+      members: members.map(pair),
     }),
     ByVariant: ({ at, tag, members }): HoldPlanDescriptor => ({
       _tag: 'ByVariant',
       at: [...at],
       tag,
-      members: members.map(([t, inner]) => [t, of(inner)] as const),
+      members: members.map(pair),
     }),
     Recur: ({ of: ast }): HoldPlanDescriptor => {
       live.push(ast)

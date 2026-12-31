@@ -3,6 +3,17 @@ const tests = ['packages/metakit/test/write-declared.test.ts']
 
 export default [
   {
+    name: 'a speculative selector defeats an admitting union branch',
+    edits: [
+      {
+        file: '../src/writeHoldsShape.ts',
+        find: 'if (takes !== false) failed = takes',
+        replace: 'if (takes !== false) return takes',
+      },
+    ],
+    tests,
+  },
+  {
     name: "the writer's plan keeps an undeclared key again",
     edits: [
       {
@@ -40,8 +51,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsShape.ts',
-        find: '? anyRestOf(structs)',
-        replace: '? noRest',
+        find: 'rest = anyRestOf(structs)',
+        replace: 'rest = noRest',
       },
     ],
     tests,
@@ -51,8 +62,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsShape.ts',
-        find: '(signatures.some(({ keys }) => takesKey(keys, key)) ? Option.none() : undefined)',
-        replace: 'Option.none()',
+        find: 'if (takes === true) return Option.none()',
+        replace: 'return Option.none()',
       },
     ],
     tests,
@@ -62,8 +73,8 @@ export default [
     edits: [
       {
         file: '../src/writeHoldsShape.ts',
-        find: 'const rest = restOf(member, planOf, closes)',
-        replace: 'const rest = closes ? noRest : restOf(member, planOf, closes)',
+        find: 'rest = restOf(single, planOf, closes)',
+        replace: 'rest = closes ? noRest : restOf(single, planOf, closes)',
       },
     ],
     tests,

@@ -218,8 +218,8 @@ export default [
     edits: [
       {
         file: holds,
-        find: '          HoldPlan.ByVariant({\n            at: [...prefix, ...at],',
-        replace: '          HoldPlan.ByVariant({\n            at,',
+        find: '        HoldPlan.ByVariant({\n          at: [...prefix, ...at],',
+        replace: '        HoldPlan.ByVariant({\n          at,',
       },
     ],
     tests,
