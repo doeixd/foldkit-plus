@@ -15,9 +15,9 @@ import { postgres } from '../src/pg.js'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { foreignKey, pgTable, text } from 'drizzle-orm/pg-core'
-import { Effect, Schema } from 'effect'
+import { Clock, Effect, Schema } from 'effect'
 import { Entity, Relation, Write } from 'foldkit-entity'
-import { Mutation } from 'foldkit-remote'
+import { Diagnostics, Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, writer, type DrizzleDatabase } from '../src/index.js'
@@ -106,16 +106,15 @@ const racing = (name: string, keyed: boolean, options: { readonly isolation?: 's
         'ada',
       )
       let requests = 0
-      return (mutation: string, input: unknown, pausing = true) => {
-        const sent = handlers
+      return (mutation: string, input: unknown) =>
+        handlers
           .FoldkitRemoteMutate({ requestId: `race${++requests}`, mutation, input })
           .pipe(Effect.result, Effect.provide(databaseLayer(database)))
-        return Effect.runPromise(pausing ? sent : sleepingBy(() => Effect.void)(sent))
-      }
     }
 
     it('never leaves a note pointing at a topic that is gone', async () => {
-      const send = serving()
+      const request = serving()
+      const send = (mutation: string, input: unknown) => Effect.runPromise(request(mutation, input))
       for (let round = 0; round < ROUNDS; round++) {
         await database.execute(sql`insert into restrict_race_topics values (${`r${round}`})`)
         const answers = await Promise.all([
@@ -133,38 +132,75 @@ const racing = (name: string, keyed: boolean, options: { readonly isolation?: 's
       }
     }, 120_000)
 
-    // Committing, the note's transaction undoes a delete of its topic, and is not seen until its
-    // log is written: `commit_delay` makes that 100 ms where the log is flushed. The same delete
-    // with no pauses is refused every time in that while, so the pauses are what answers it.
+    // Give each control its own commit window. A busy runner can consume the
+    // entire delay between the last rollback and the test receiving its answer.
     it.skipIf(keyed)(
       'outlasts one that is committing',
       async () => {
-        const send = serving()
+        const request = serving()
         const neighbour = await database.$client.connect()
         try {
-          await database.execute(sql`insert into restrict_race_topics values ('held')`)
           for (const flushing of ['fsync', 'synchronous_commit'])
             expect((await neighbour.query(`show ${flushing}`)).rows).toEqual([{ [flushing]: 'on' }])
           await neighbour.query('set commit_delay = 100000; set commit_siblings = 0')
-          await neighbour.query('begin isolation level serializable')
-          await neighbour.query("select id from restrict_race_topics where id = 'held'")
-          await neighbour.query("insert into restrict_race_notes values ('h', 'held')")
           const { rows: own } = await neighbour.query('select pg_backend_pid() as pid')
-          let committed = false
-          const committing = neighbour.query('commit').then(() => (committed = true))
           const active = sql`select 1 from pg_stat_activity
           where pid = ${own[0].pid} and state = 'active' and query = 'commit'`
-          while (!committed && (await database.execute(active)).rows.length === 0);
-          expect(committed, 'the neighbour is still committing').toBe(false)
-          const atOnce = await send('DeleteTopic', { id: 'held' }, false)
-          expect(JSON.stringify(atOnce)).toContain('Internal error')
-          expect(committed, 'the neighbour outlasts nine runs at once').toBe(false)
-          const answer = await send('DeleteTopic', { id: 'held' })
-          await committing
-          expect(answer).toMatchObject({ _tag: 'Failure', failure: { refusal: {} } })
-          expect(await rows("select id from restrict_race_topics where id = 'held'")).toHaveLength(
-            1,
-          )
+          const overlaps = async (pausing: boolean, id: string) => {
+            await database.execute(sql`insert into restrict_race_topics values (${id})`)
+            await neighbour.query('begin isolation level serializable')
+            await neighbour.query('select id from restrict_race_topics where id = $1', [id])
+            await neighbour.query('insert into restrict_race_notes values ($1, $1)', [id])
+            let committed = false
+            const committing = neighbour.query('commit').finally(() => {
+              committed = true
+            })
+            let pauses = 0
+            const { report, reported } = Diagnostics.collect()
+            const deleting = async () => {
+              while (!committed && (await database.execute(active)).rows.length === 0);
+              return Effect.runPromise(
+                Effect.flatMap(Clock.Clock, clock =>
+                  request('DeleteTopic', { id }).pipe(
+                    Effect.provideService(Diagnostics.Reporter, report),
+                    sleepingBy(delay => {
+                      pauses++
+                      return pausing ? clock.sleep(delay) : Effect.void
+                    }),
+                  ),
+                ),
+              )
+            }
+            const [answer] = await Promise.all([deleting(), committing])
+            expect(
+              (await database.execute(sql`select id from restrict_race_topics where id = ${id}`))
+                .rows,
+            ).toHaveLength(1)
+            if (!pausing && reported.some(event => event._tag === 'WriteUndone')) {
+              expect(reported).toContainEqual(
+                expect.objectContaining({ _tag: 'WriteUndone', attempts: 9 }),
+              )
+              expect(pauses).toBe(8)
+              expect(JSON.stringify(answer)).toContain('Internal error')
+              return true
+            }
+            expect(answer).toMatchObject({
+              _tag: 'Failure',
+              failure: { refusal: { _tag: 'Referenced', entity: 'Note', relation: 'topic' } },
+            })
+            return pausing && pauses > 0
+          }
+
+          // Repeat only a correct restriction that missed the overlap we need.
+          for (const pausing of [false, true]) {
+            let observed = false
+            for (let trial = 0; trial < 5 && !observed; trial++)
+              observed = await overlaps(pausing, `held-${pausing}-${trial}`)
+            expect(
+              observed,
+              pausing ? 'retry during commit' : 'nine rollbacks without pauses',
+            ).toBe(true)
+          }
         } finally {
           neighbour.release(true)
         }
