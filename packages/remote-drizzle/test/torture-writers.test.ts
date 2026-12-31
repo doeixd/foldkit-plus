@@ -123,10 +123,10 @@ const wellFormed = (value: unknown): unknown =>
             )
           : value
 
+const heldRow = (row: Stored) => wellFormed(row) as Stored
+
 const sorted = (rows: ReadonlyArray<Stored>): ReadonlyArray<Stored> =>
-  rows
-    .map(row => wellFormed(row) as Stored)
-    .sort((left, right) => (String(left['id']) < String(right['id']) ? -1 : 1))
+  rows.map(heldRow).sort((left, right) => (String(left['id']) < String(right['id']) ? -1 : 1))
 
 /** What the client is told, as the wire carries it; a server's own failure says nothing of why. */
 const told = (answer: unknown): unknown => wellFormed(JSON.parse(JSON.stringify(answer)))
@@ -193,7 +193,8 @@ const inMemory = (domain: Domain, program: Program, mode: Mode): Backend => {
     }),
     rows: {
       Owner: ownerIds.map(id => ({ id })),
-      Item: program.rows.map(withRefs) as never,
+      // Retry detection compares the write against the row the driver already stored.
+      Item: program.rows.map(row => withRefs(heldRow(row))) as never,
     },
     mutations: store => {
       registered = registering(
@@ -554,6 +555,12 @@ const competingRefusals = {
   rows: competing.rows.map(row => ({ ...row, shelfId: 'o:2' })),
 }
 
+// Seed 49902620, program 108. The precondition is false, so only a retry can succeed.
+const retryText = oneWrite(
+  { sets: ['name'], when: Option.some({ k: 'r', at: 'flag' }), expect: false },
+  { name: '\ud800' },
+)
+
 /**
  * The smallest programs of the faults these walks found, repaired since, and
  * asked by name so that one that comes back says which it is.
@@ -564,6 +571,10 @@ const repaired: ReadonlyArray<{
   readonly moves?: true
   readonly ledger?: true
 }> = [
+  {
+    id: 'a retry compares text as the store held it from the start',
+    program: { ...retryText, rows: retryText.rows.map(row => ({ ...row, name: '\ud800' })) },
+  },
   {
     id: 'a change rule competes with becomes on an unchanged flag with a ledger',
     moves: true,

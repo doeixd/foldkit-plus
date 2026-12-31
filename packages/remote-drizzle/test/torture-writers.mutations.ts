@@ -13,6 +13,12 @@ const edit = (name: string, find: string, replace: string, file = '../src/index.
 
 export default [
   edit(
+    'judge retries against raw seed text',
+    'withRefs(heldRow(row))',
+    'withRefs(row)',
+    './torture-writers.test.ts',
+  ),
+  edit(
     'guess retries even for fresh operations',
     "delivery === 'untracked' &&",
     '',
