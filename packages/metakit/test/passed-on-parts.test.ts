@@ -13,9 +13,10 @@ import * as Compile from '@doeixd/metakit/compile'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Migration from '@doeixd/metakit/migration'
 import { LowerUnsupportedError } from '@doeixd/metakit/pass'
-import { withTextRead } from '../src/heldText.js'
-import { readGuideOf } from '../src/placeGuide.js'
-import { readNumber } from '../src/termText.js'
+import { moved } from '../src/loweredPlaced.js'
+import { placeGuideOf, portableGuide } from '../src/placeGuideData.js'
+import { isReading } from '../src/placeReading.js'
+import { readBy } from '../src/readBySchema.js'
 
 const { Int, NullOr, Struct } = Schema
 const some = Option.some
@@ -282,12 +283,18 @@ describe('a value passed on', () => {
   it('projects shared input at each source place before a destination can drop keys', () => {
     const base = Struct({ n: Schema.Option(NullOr(Int)) })
     const row = Schema.Union([base, Struct({ x: Schema.Option(Int), y: Int })])
-    const guide = readGuideOf(Struct({ base, row }).ast)
+    const { ast } = Struct({ base, row })
     const held = { n: some(null), x: some(-0), extra: 1 }
-    expect(withTextRead({ base: held, row: held }, undefined, readNumber, guide)).toStrictEqual({
+    const value = { base: held, row: held }
+    const expected = {
       base: { n: some(null) },
       row: { n: some(null), x: some(0) },
-    })
+    }
+    const native = readBy(ast, value)
+    if (!isReading(native)) throw Error('expected a record reading')
+    expect(Option.getOrThrow(native.forPlace(ast, 'place'))).toStrictEqual(expected)
+    const page = Result.getOrThrow(portableGuide(placeGuideOf(ast)))
+    expect(moved(value, page, undefined, undefined, 'alike')).toStrictEqual(expected)
   })
 
   it.each(['named', 'indexed'])('keeps x in its declared form when %s', kind => {
