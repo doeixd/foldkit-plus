@@ -8,8 +8,8 @@ export default [
   edit(
     'reuse an aliased input row without projecting it',
     'ops/eval.ts',
-    'givenTo(value, row, undefined, true)',
-    'givenTo(value, row, undefined)',
+    'givenTo(given[at], row, undefined, true)',
+    'givenTo(given[at], row, undefined)',
   ),
   edit(
     'project the unchanged branch like an ordinary copy',
@@ -20,7 +20,7 @@ export default [
   edit(
     'place untouched rows again on the page',
     'loweredHold.ts',
-    'if (untouchedRow(rows, prevArr, rows[i], elementBefore)) continue',
+    'if (untouchedRow(rows, prevArr, item, elementBefore)) return item',
     '',
   ),
   edit(

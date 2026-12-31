@@ -49,8 +49,8 @@ export default [
   one(
     'misses later conflicts',
     order,
-    'if (apartWithin(sorted[at - 1]',
-    'if (removed === 0 && apartWithin(sorted[at - 1]',
+    'if (compareWithin(sorted[at - 1]',
+    'if (removed === 0 && compareWithin(sorted[at - 1]',
   ),
   ...compared,
   one('a DateTime has no order', order, '      : scalar(9, instant)', '      : UNORDERED'),

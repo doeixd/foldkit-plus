@@ -210,8 +210,8 @@ export default [
   ),
   edit(
     'a body may hold an opaque term',
-    'ops/arr.ts',
-    '      Opaque: ({ name: opaque }) => {\n        throw new Error(',
-    '      Opaque: ({ name: opaque }) => {\n        if (opaque !== undefined) return\n        throw new Error(',
+    'ops/arrKeyed.ts',
+    "if (node._tag === 'Opaque') {",
+    "if (node._tag === 'Opaque' && node.name.length < 0) {",
   ),
 ]

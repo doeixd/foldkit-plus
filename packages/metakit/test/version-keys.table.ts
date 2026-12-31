@@ -879,6 +879,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '71',
         hash: 'f02ba072694d025a44297e8a844e60f4672f2b9f4e881b6f7b2920dcd96265f8',
       },
+      {
+        version: '71',
+        hash: '9f32a5b30960ff94814124054bdcaf9660d626127d9c553370cb13def27d8250',
+        unchanged:
+          'The same children are checked for opaque terms. The shared member walk keeps identity and the first refusal. Tied set members compare every nested attachment with the existing comparator.',
+      },
     ],
   },
   {
@@ -2487,6 +2493,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only page placement in loweredHold changed here. The solver encodings and checker are unchanged. Evaluation 71 separates proofs that depend on the new evaluation.',
       },
+      {
+        version: '+prove@37 1',
+        hash: '3f1d6221f98d6816adec7692645aa7d2a53b30acb81ebcedfaa62538870f85d7',
+        unchanged:
+          'An empty path checks the same literal, branches and matches as the former literal check. The list traversal and field placement refactors do not alter solver rules or encodings.',
+      },
     ],
   },
   {
@@ -3466,6 +3478,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,17,2,13,2 metakit/lowered@39 metakit/lowered-structured@7 11',
         hash: 'f0cb6309648bf04d026ded26f4bb2aa1e15fc801c2f863a8783243765bcfc16c',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@39 metakit/lowered-structured@7 11',
+        hash: '35a64bcf4ef05e1079ee103e223311cb3df434c617fd4b4a3f6f25271c1da4fc',
+        unchanged:
+          'The page applies the same plans in the same order to tuple positions, list members, declared fields and remaining keys. Unchanged rows still reuse storage.',
       },
     ],
   },
@@ -4603,6 +4621,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2f3306ecccb068318bcce049b2e1d6b62af6aa0776ab754528fdd97e32b7a26f',
         unchanged:
           'Evaluation 70 covers which operands of a conditional append enter the front. SQL still lowers the resulting terms with the same statements and parameters.',
+      },
+      {
+        version: '2,2 2 29',
+        hash: 'd98cedc3313872861c52e5ed29a6b7139bd44fc7cfe54ae5c3f51eef5c6665e9',
+        unchanged:
+          'The list body check moved to the shared array constructor code. The accepted bodies and their SQL are unchanged.',
       },
     ],
   },
@@ -6066,6 +6090,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'the referee compares completed answers outside the pass that checks writes. No check or emitted place changes',
       },
+      {
+        version: '3',
+        hash: 'e6f83b1285b873c7db003aed444434c13c592055cfd8a0b78e4ac04598d2df51',
+        unchanged:
+          'The shared list body check rejects the same opaque descendants. The write pass sees the same nodes.',
+      },
     ],
   },
   {
@@ -7066,6 +7096,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd2c6c42f3caee2031f825c6f36df5be309ddea1e4f60280bbf020c3c15a453e1',
         unchanged:
           'The row identity check moved into placeBefore. It changes neither the hold plan descriptor nor the transition or contract bytes. Evaluation 71 and the page runtime key cover execution.',
+      },
+      {
+        version: '8 2',
+        hash: '53a5d815615e8268ad1fa565a48a670400610eecb8f133859d4f50e0995a9fc7',
+        unchanged:
+          'The hold executor shares the field and member walks. Neither plan descriptions nor the transition and contract bytes changed.',
       },
     ],
   },

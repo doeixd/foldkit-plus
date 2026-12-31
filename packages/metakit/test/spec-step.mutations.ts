@@ -209,8 +209,8 @@ export default [
     edits: [
       {
         file: step,
-        find: 'if (Option.isSome(variant)) return Result.fail(variant.value)',
-        replace: '',
+        find: 'problem = variantProblem(before, computedValue, write.variant)',
+        replace: 'problem = Option.none()',
       },
     ],
     tests,

@@ -100,6 +100,8 @@ Object.freeze(Refused.prototype) // at load
 /** Whether `value` is a refusal this class made, by its private brand. */
 export const isRefused = (value: unknown): value is Refused => refusedBrand(value)
 
+const refuse = (why: Why) => Result.fail(new Refused({ why }))
+
 export type StepResult<State, Emit> = {
   readonly state: State
   readonly emitted: ReadonlyArray<Emit>
@@ -232,7 +234,7 @@ const stages = <State, Input, Emit, Supplied>(
         const refusal = refusals[0]
         if (refusal !== undefined) {
           if (isRefused(refusal.cause)) return Result.fail(refusal.cause)
-          return Result.fail(new Refused({ why: Why.Evaluation({ refusal }) }))
+          return refuse(Why.Evaluation({ refusal }))
         }
         for (let index = 0; index < computed.length; index++) {
           const write = transition.writes[index]!
@@ -300,7 +302,7 @@ export const admission = (
   if (Option.isSome(whole)) {
     const checked = admitting(whole.value, value, frame)
     if (Result.isFailure(checked)) {
-      return Result.fail(new Refused({ why: whyOf(checked.failure, stage, [], () => refused) }))
+      return refuse(whyOf(checked.failure, stage, [], () => refused))
     }
     read = checked.success
   }
@@ -308,9 +310,9 @@ export const admission = (
   try {
     admitted = admittedBy(transition.accepts[part], read)
   } catch {
-    return Result.fail(new Refused({ why: unreadable(stage) }))
+    return refuse(unreadable(stage))
   }
-  return admitted ? Result.succeed(read) : Result.fail(new Refused({ why: refused }))
+  return admitted ? Result.succeed(read) : refuse(refused)
 }
 
 /** `admission` as `./build` publishes it: of any transition, refused where this copy of MetaKit did not build it. */
@@ -377,40 +379,34 @@ const writeOne = <State>(
   let next = current
   for (let each = 0; each < WriteOrder.length; each++) {
     const stage = WriteOrder[each]!
+    let problem: Option.Option<string>
     switch (stage) {
-      case 'Variant': {
-        const variant = unwritable(target, variantProblem(before, computedValue, write.variant))
-        if (Option.isSome(variant)) return Result.fail(variant.value)
+      case 'Variant':
+        problem = variantProblem(before, computedValue, write.variant)
         break
-      }
-      case 'InsideOption': {
-        const inside = unwritable(target, insideOptionProblem(current, target))
-        if (Option.isSome(inside)) return Result.fail(inside.value)
+      case 'InsideOption':
+        problem = insideOptionProblem(current, target)
         break
-      }
-      case 'MissingParent': {
-        const missing = unwritable(target, missingParentProblem(current, target))
-        if (Option.isSome(missing)) return Result.fail(missing.value)
+      case 'MissingParent':
+        problem = missingParentProblem(current, target)
         break
-      }
       case 'Hold':
         if (value !== Absent) {
           const plan = write.holds ?? write.optionHold
           value = holdWrite(value, beforeOf(readAt(target, current)), current, plan, node)
-          if (isRefusal(value)) {
-            return Result.fail(new Refused({ why: holdRefusal(value, current, target) }))
-          }
+          if (isRefusal(value)) return refuse(holdRefusal(value, current, target))
         }
-        break
+        continue
       case 'Mutate': {
         const put = putAt(current, target, value)
         if (Result.isFailure(put)) return put
         next = put.success
-        break
+        continue
       }
       default:
         return stage satisfies never
     }
+    if (Option.isSome(problem)) return refuse(Why.Unwritable({ target, detail: problem.value }))
   }
   return Result.succeed(next)
 }
@@ -424,13 +420,6 @@ const holdRefusal = (refusal: Refusal, state: unknown, target: ReadonlyArray<str
   refusesNull(refusal)
     ? Why.Invalid({ origin: Origin.Write({ target }), at: storedPlace(state, target) })
     : Why.Evaluation({ refusal: refusalAtTarget(refusal, target) })
-
-/** A write check's problem with `target`, as the step's refusal. */
-const unwritable = (
-  target: ReadonlyArray<string>,
-  problem: Option.Option<string>,
-): Option.Option<Refused> =>
-  Option.map(problem, detail => new Refused({ why: Why.Unwritable({ target, detail }) }))
 
 /**
  * Store the value prepared by `holdWrite`, once `target`'s parents are
@@ -446,11 +435,7 @@ const putAt = <State>(
     return Result.succeed(state)
   }
   if (value === Absent && target.length === 0) {
-    return Result.fail(
-      new Refused({
-        why: Why.Unwritable({ target, detail: 'cannot be deleted: write the whole value' }),
-      }),
-    )
+    return refuse(Why.Unwritable({ target, detail: 'cannot be deleted: write the whole value' }))
   }
   try {
     // cast: removeAt copies the state's own shape, less one key
@@ -458,7 +443,7 @@ const putAt = <State>(
     return Result.succeed(setAt(target, state, value))
   } catch (err) {
     if (isRefusal(err)) {
-      return Result.fail(new Refused({ why: Why.Evaluation({ refusal: err }) }))
+      return refuse(Why.Evaluation({ refusal: err }))
     }
     throw err
   }

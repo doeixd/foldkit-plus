@@ -17,7 +17,7 @@ export default [
     name: 'a list of the platform is copied by a method it does not have',
     edits: [
       {
-        file: '../src/writeHolds.ts',
+        file: '../src/platform.ts',
         find: 'next ??= listOf(items)\n    next[at] = kept',
         replace: 'next ??= (items as unknown as Array<unknown>).slice()\n    next[at] = kept',
       },

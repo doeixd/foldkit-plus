@@ -15,7 +15,7 @@ import { Function, Option, Schema, SchemaAST } from 'effect'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { preservesElement } from '../listEdit.js'
 import * as Node from '../node.js'
-import type { KeyedBy } from './arrKeyed.js'
+import { checkBody, type KeyedBy } from './arrKeyed.js'
 import { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp } from './arrOps.js'
 import * as Path from '../path.js'
 import type { Expr, OfNoPath } from '../path.js'
@@ -61,6 +61,7 @@ export {
 } from './arrIndex.js'
 export {
   byKey,
+  checkBody,
   declaredKeyOf,
   declaredKeyOfAst,
   declaredKeyOfNode,
@@ -146,30 +147,6 @@ export const within = <A, E = unknown>(
   } finally {
     open = false
   }
-}
-
-/** `node`, refused where it holds an opaque term, which no body may. */
-export const checkBody = (node: Node.Node, name: string): Node.Node => {
-  const refuse = (current: Node.Node): void =>
-    Node.$match(current, {
-      Lit: () => {},
-      Path: () => {},
-      Call: ({ args }) => args.forEach(refuse),
-      If: ({ cond, then, otherwise }) => [cond, then, otherwise].forEach(refuse),
-      Match: ({ on, cases, otherwise }) =>
-        [on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)].forEach(refuse),
-      Opaque: ({ name: opaque }) => {
-        throw new Error(
-          `[metakit] ${name}: a body holds no opaque term ("${opaque}"), which no reader could see`,
-        )
-      },
-      Rows: rows => {
-        refuse(Node.rowsSource(rows.over))
-        for (const part of Node.rowsBody(rows)) refuse(part)
-      },
-    })
-  refuse(node)
-  return node
 }
 
 /** A `Rows` node over `list`. */

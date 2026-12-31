@@ -2,6 +2,7 @@ import { effectOption, someLike } from './loweredOption.js'
 import { isPart, isTable, tableRows, termRebuild } from './loweredTable.js'
 import { directShape, type OwnShape } from './plainOption.js'
 import {
+  mapMembers,
   create,
   define,
   facts,
@@ -54,17 +55,6 @@ export const termText = (
   }
   if (typeof value !== 'object' || value === null) return scalar(value)
   const seen = facts<object, unknown>()
-  /** `rows` each read; `rows` itself where none changed. */
-  const membersOf = (rows: ReadonlyArray<unknown>, each: HeldPlace): ReadonlyArray<unknown> => {
-    const out: Array<unknown> = []
-    let changed = false
-    for (let i = 0; i < rows.length; i++) {
-      const next = visit(rows[i], each)
-      changed ||= !same(next, rows[i])
-      put(out, i, next)
-    }
-    return changed ? out : rows
-  }
   const visit = (part: unknown, from?: HeldPlace): unknown => {
     if (typeof part !== 'object' || part === null) return scalar(part)
     // One object may stand at two places, which declare different keys of it.
@@ -80,7 +70,8 @@ export const termText = (
     if (isTable(part)) {
       if (isPart(part)) return part
       const rows = tableRows(part)!
-      const next = at === undefined ? visit(rows) : membersOf(rows, at.each())
+      const each = at?.each()
+      const next = each === undefined ? visit(rows) : mapMembers(rows, item => visit(item, each))
       return next !== rows && isArray(next) ? termRebuild(part, next) : part
     }
     const option = effectOption(part, shape)
@@ -92,13 +83,9 @@ export const termText = (
     const proto: object | null = protoOf(part)
     if (proto === setProto) {
       const rows = setItems(part)
-      let changed = false
-      for (let i = 0; i < rows.length; i++) {
-        const item = visit(rows[i], at?.each())
-        changed ||= !same(item, rows[i])
-        rows[i] = item
-      }
-      return changed ? setFromRows(rows) : part
+      const each = at?.each()
+      const next = mapMembers(rows, item => visit(item, each))
+      return next === rows ? part : setFromRows(next)
     }
     const list = isArray(part)
     if (!list && !recordPrototype(proto)) return part

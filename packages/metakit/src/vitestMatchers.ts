@@ -100,7 +100,7 @@ const matcher = <S>(
   function (this: MatcherState, received: S | Effect.Effect<S, unknown>, machine?: AnyMachine) {
     if (this.isNot) {
       throw new Error(
-        `[metakit] .not.${name}() is refused: the result can be Unknown, and "not ${name}" would pass on it. Assert the opposite verdict with its own matcher.`,
+        `[metakit] .not.${name}() is refused because it would pass on Unknown. Use the opposite matcher.`,
       )
     }
     if (!Effect.isEffect(received)) return read(received, machine)

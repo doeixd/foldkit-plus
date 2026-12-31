@@ -144,53 +144,36 @@ export const analyze = <
   const modelPaths: Array<ReadonlyArray<string>> = []
   let unboundedModel = false
 
+  const derived = (path: ReadonlyArray<string>) => {
+    modelPaths.push(path)
+    return knownEdge(modelAddress(path), 'derived')
+  }
+  const readEdges = (paths: ReturnType<typeof readPaths>): ReadonlyArray<PathEdge> => {
+    if (Option.isSome(paths)) return paths.value.map(derived)
+    unboundedModel = true
+    return [unknownEdge()]
+  }
+
   const readers: Array<ReaderNode<keyof Bindings & string>> = []
   for (const id of bindingIds) {
-    const r = readPaths(readsAt(bindings[id]!.node, Root.State))
-    bindingReadsMap[id] = r
-    if (Option.isNone(r)) {
-      unboundedModel = true
-      readers.push({ id, kind: 'binding', reads: [unknownEdge()] })
-    } else {
-      const readEdges: Array<PathEdge> = []
-      for (const segs of r.value) {
-        modelPaths.push(segs)
-        readEdges.push(knownEdge(modelAddress(segs), 'derived'))
-      }
-      readers.push({ id, kind: 'binding', reads: readEdges })
-    }
+    const paths = readPaths(readsAt(bindings[id]!.node, Root.State))
+    bindingReadsMap[id] = paths
+    readers.push({ id, kind: 'binding', reads: readEdges(paths) })
   }
 
   const writers: Array<WriterNode<keyof Transitions & string>> = []
-  const tags: Array<keyof Transitions & string> = []
   for (const [tag, footprint] of Object.entries<Footprint>(footprints(machine))) {
-    const typedTag = tag as keyof Transitions & string
-    tags.push(typedTag)
     const fp = ofState(footprint)
-    const readEdges: Array<PathEdge> = []
-    const reads = readPaths(fp.reads)
-    if (Option.isNone(reads)) {
-      unboundedModel = true
-      readEdges.push(unknownEdge())
-    } else {
-      for (const segs of reads.value) {
-        modelPaths.push(segs)
-        readEdges.push(knownEdge(modelAddress(segs), 'derived'))
-      }
-    }
-    const writeEdges: Array<PathEdge> = []
-    for (const w of writePaths(fp.writes)) {
-      modelPaths.push(w)
-      writeEdges.push(knownEdge(modelAddress(w), 'derived'))
-    }
-    writers.push({ id: typedTag, kind: 'transition', writes: writeEdges, reads: readEdges })
+    writers.push({
+      id: tag as keyof Transitions & string,
+      kind: 'transition',
+      reads: readEdges(readPaths(fp.reads)),
+      writes: writePaths(fp.writes).map(derived),
+    })
   }
 
   const graph = build<keyof Transitions & string, keyof Bindings & string>({ writers, readers })
-  const affectedBy: Record<string, ReadonlyArray<string>> = {}
-  for (const tag of tags) {
-    affectedBy[tag] = graph.affectedBy(tag)
-  }
+  const affectedBy = Object.fromEntries(writers.map(({ id }) => [id, graph.affectedBy(id)]))
 
   return {
     graph,

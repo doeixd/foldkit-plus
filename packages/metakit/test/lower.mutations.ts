@@ -292,8 +292,8 @@ export default [
     edits: [
       {
         file: '../src/loweredHold.ts',
-        find: '        const kept = holdAt(\n          phase,\n          keyed,\n          effect,\n          record[field],\n          entry[1],\n          fieldBefore(prevRec, field),\n          state,\n        )',
-        replace: '        const kept = record[field]',
+        find: 'if (hasOwn(record, entry[0])) holdField(entry[0], entry[1])',
+        replace: 'if (false) holdField(entry[0], entry[1])',
       },
     ],
     tests,

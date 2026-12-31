@@ -312,25 +312,25 @@ const editOf = (
     op.id === 'arr.append' && given.length > 1
       ? readFields(given[0], op.id, given.length - 1)
       : undefined
-  const names = read?.ok === true ? Array.from(read.fields) : []
-  const leaves = read?.ok === true ? leavesOf(names, args.slice(2)) : undefined
+  const names = read?.ok ? Array.from(read.fields) : undefined
+  const leaves = names && leavesOf(names, args.slice(2))
   // A new row can alias a stored one. Project it before identity can mark it as untouched.
   const places = (): ReadonlyArray<unknown> => {
     const { elementPlace, fieldPlace } = askPlaceReaders()
     const row = elementPlace(args[0]!, typeof index === 'number' ? index : undefined)
+    if (!names) {
+      const at = given.length - 1
+      if (at >= 0) given[at] = givenTo(given[at], row, undefined, true)
+      return given
+    }
     const left = new Set(leaves?.(row))
-    return read?.ok === true
-      ? given.map((value, at) =>
-          at === 0
-            ? fieldList(
-                names.slice(0, given.length - 1),
-                names.slice(given.length - 1).filter(name => !left.has(name)),
-              )
-            : givenTo(value, fieldPlace(row, read.fields[at - 1]!), undefined, true),
-        )
-      : given.map((value, at) =>
-          at === given.length - 1 ? givenTo(value, row, undefined, true) : value,
-        )
+    given[0] = fieldList(
+      names.slice(0, given.length - 1),
+      names.slice(given.length - 1).filter(name => !left.has(name)),
+    )
+    for (let at = 1; at < given.length; at++)
+      given[at] = givenTo(given[at], fieldPlace(row, names[at - 1]!), undefined, true)
+    return given
   }
   // Only what a path read by a Schema gives, and a field given nothing, is stored by the place it goes to.
   const values = leaves !== undefined || given.some(isUnopened) ? places() : given

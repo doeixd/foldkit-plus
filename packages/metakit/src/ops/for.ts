@@ -68,26 +68,7 @@ const countNodesBounded = (root: Node.Node, limit: number): number => {
     const current = stack.pop()!
     count++
     if (count > limit) return count
-    Node.$match(current, {
-      Lit: () => {},
-      Path: () => {},
-      Call: ({ args }) => {
-        for (const arg of args) stack.push(arg)
-      },
-      If: ({ cond, then, otherwise }) => {
-        stack.push(cond, then, otherwise)
-      },
-      Match: ({ on, cases, otherwise }) => {
-        stack.push(on)
-        for (const [, arm] of cases) stack.push(arm)
-        if (Option.isSome(otherwise)) stack.push(otherwise.value)
-      },
-      Opaque: () => {},
-      Rows: rows => {
-        stack.push(Node.rowsSource(rows.over))
-        for (const part of Node.rowsBody(rows)) stack.push(part)
-      },
-    })
+    for (const child of Node.partsOf(current)) stack.push(child)
   }
   return count
 }

@@ -10,7 +10,7 @@ import { arrayLayout, BAD_LENGTH, INCONSISTENT_INDEX } from './arrayLayout.js'
 import type { OwnShape } from './plainOption.js'
 import { shapeOnce } from './copyWalk.js'
 import type { viewOriginals } from './handedOver.js'
-import { views } from './stateCopyMarks.js'
+import { views, isObject } from './stateCopyMarks.js'
 import { effectOption, someLike } from './loweredOption.js'
 import { comparingFields, plainOption } from './plainOption.js'
 import {
@@ -38,6 +38,7 @@ import {
 import type { KeyedTable } from './keyedTable.js'
 import { canonicalizeSet, MEMBERS_APART, orderFields } from './nodeOrder.js'
 import {
+  mapMembers,
   arrayProto,
   asText,
   create,
@@ -154,15 +155,7 @@ export const logicalReader = <R>(
     items: Items,
     read: Read,
   ): Items | ReadonlyArray<unknown> | R => {
-    const out: Array<unknown> = []
-    let changed = false
-    for (let at = 0; at < items.length; at++) {
-      const next = read(items[at])
-      if (isRefusal(next)) return next
-      if (!same(next, items[at])) changed = true
-      put(out, at, next)
-    }
-    return changed ? out : items
+    return mapMembers(items, item => read(item), isRefusal)
   }
 
   /** The canonical sorted deduplicated list of a set's `items`, each read. */
@@ -409,7 +402,7 @@ export const logicalReader = <R>(
     shape: OwnShape,
     inside: boolean,
   ): unknown => {
-    if (typeof value !== 'object' || value === null) return scalar(value, at, options, guide)
+    if (!isObject(value)) return scalar(value, at, options, guide)
     const normalize = (value: object) => {
       if (isRefusal(value)) return value
       if (ancestors.has(value)) return unsupported(at, 'a value that holds itself')
@@ -443,7 +436,7 @@ export const logicalReader = <R>(
     at: string,
     options: LogicalIngressOptions = {},
   ): unknown => {
-    if (typeof value !== 'object' || value === null) return scalar(value, at, options)
+    if (!isObject(value)) return scalar(value, at, options)
     try {
       const shape = options.shape ?? shapeOnce()
       return normalizeInner(

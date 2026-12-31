@@ -53,34 +53,6 @@ type StoredError =
   | Artifact.Hash.Unhashable
   | Artifact.EvidenceMismatchError
 
-const readerOf = (
-  compiler: JsCompiler,
-  capability: JsCapability,
-  front: Kit.Front.Front,
-): { readonly id: string; readonly version: string } => ({
-  id: compiler.id,
-  version: Artifact.targetIdentity({
-    target: compiler.target,
-    capability,
-    front,
-    ending: 'print',
-  }).digest,
-})
-
-const keyOf = (
-  compiler: JsCompiler,
-  capability: JsCapability,
-  fingerprint: Artifact.Hash.Digest,
-  assumptions: Readonly<Record<string, string | number | boolean>>,
-  front: Kit.Front.Front,
-): Effect.Effect<Artifact.EvidenceKey, Artifact.Hash.Unhashable> =>
-  Artifact.evidenceKey({
-    fingerprint,
-    reader: readerOf(compiler, capability, front),
-    profile: 'js',
-    assumptions,
-  }).pipe(Effect.map(Option.getOrThrow))
-
 const resolveModule = <In>(
   key: Artifact.EvidenceKey,
   pipeline: Pipeline.SyncPipeline<
@@ -108,6 +80,34 @@ const resolveModule = <In>(
 
 /** The doors of `@doeixd/metakit/compile/stored`, parameterized over `compiler` for version-bump tests. */
 export const storedWith = (compiler: JsCompiler) => {
+  // The evidence key and the pipeline it names must use the same capability and front.
+  const prepare = <C extends JsCapability>(
+    capability: C,
+    fingerprint: Artifact.Hash.Digest,
+    assumptions: Readonly<Record<string, string | number | boolean>>,
+    front: Kit.Front.Front,
+  ) =>
+    Effect.gen(function* () {
+      const key = yield* Artifact.evidenceKey({
+        fingerprint,
+        reader: {
+          id: compiler.id,
+          version: Artifact.targetIdentity({
+            target: compiler.target,
+            capability,
+            front,
+            ending: 'print',
+          }).digest,
+        },
+        profile: 'js',
+        assumptions,
+      })
+      return {
+        key: Option.getOrThrow(key),
+        pipeline: Target.capability(compiler.target, capability, front),
+      }
+    })
+
   const lowerMachineFor = <State, Transitions extends Readonly<Record<string, unknown>>>(
     definition: Machine<State, Transitions>,
     clientOnly: boolean,
@@ -119,14 +119,12 @@ export const storedWith = (compiler: JsCompiler) => {
       const { executable } = yield* Artifact.machineHashes(
         definition as unknown as Artifact.MachineDefinition,
       )
-      const key = yield* keyOf(
-        compiler,
+      const { key, pipeline } = yield* prepare(
         'lowerMachine',
         executable,
         { kind: 'machine', clientOnly },
         front,
       )
-      const pipeline = Target.capability(compiler.target, 'lowerMachine', front)
       // cast: lowering reads a machine's parts regardless of its type parameters
       const input = {
         definition: definition as Machine<unknown, Readonly<Record<string, unknown>>>,
@@ -150,8 +148,12 @@ export const storedWith = (compiler: JsCompiler) => {
       Effect.gen(function* () {
         const front = options?.front ?? Kit.Front.standard
         const { executable } = yield* Artifact.transitionHashes(definition)
-        const key = yield* keyOf(compiler, 'lowerStep', executable, { kind: 'transition' }, front)
-        const pipeline = Target.capability(compiler.target, 'lowerStep', front)
+        const { key, pipeline } = yield* prepare(
+          'lowerStep',
+          executable,
+          { kind: 'transition' },
+          front,
+        )
         return yield* resolveModule(
           key,
           pipeline,
@@ -183,8 +185,7 @@ export const storedWith = (compiler: JsCompiler) => {
       Effect.gen(function* () {
         const front = options?.front ?? Kit.Front.standard
         const digest = yield* Artifact.fingerprint(expression)
-        const key = yield* keyOf(compiler, 'lowerExpr', digest, { kind: 'expr' }, front)
-        const pipeline = Target.capability(compiler.target, 'lowerExpr', front)
+        const { key, pipeline } = yield* prepare('lowerExpr', digest, { kind: 'expr' }, front)
         return yield* resolveModule(
           key,
           pipeline,

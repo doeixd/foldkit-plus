@@ -618,24 +618,6 @@ const astSatisfiesPathLiteral = (
   })
 }
 
-const nodeEqualsLiteral = (node: Node.Node, expected: string): boolean =>
-  Node.$match(node, {
-    Lit: ({ value }) => value === expected,
-    Path: ({ ast }) => Option.exists(ast, inner => astSatisfiesPathLiteral(inner, [], expected)),
-    If: ({ then, otherwise }) =>
-      nodeEqualsLiteral(then, expected) && nodeEqualsLiteral(otherwise, expected),
-    Match: ({ cases, otherwise }) =>
-      cases.length > 0 &&
-      cases.every(([, arm]) => nodeEqualsLiteral(arm, expected)) &&
-      Option.match(otherwise, {
-        onNone: () => false,
-        onSome: arm => nodeEqualsLiteral(arm, expected),
-      }),
-    Call: () => false,
-    Opaque: () => false,
-    Rows: () => false,
-  })
-
 const entriesSatisfyPathLiteral = (
   entries: ReadonlyArray<readonly [string, Node.Node]>,
   path: ReadonlyArray<string>,
@@ -644,11 +626,7 @@ const entriesSatisfyPathLiteral = (
   const [head, ...rest] = path
   const matching = entries.filter(([name]) => name === head)
   if (matching.length === 0) return false
-  return matching.every(([, fieldNode]) =>
-    rest.length === 0
-      ? nodeEqualsLiteral(fieldNode, expected)
-      : nodeSatisfiesPathLiteral(fieldNode, rest, expected),
-  )
+  return matching.every(([, fieldNode]) => nodeSatisfiesPathLiteral(fieldNode, rest, expected))
 }
 
 const nodeSatisfiesPathLiteral = (
@@ -659,6 +637,7 @@ const nodeSatisfiesPathLiteral = (
   Node.$match(node, {
     Lit: ({ value }) => Option.exists(readValueAt(value, path), v => v === expected),
     Call: () =>
+      path.length > 0 &&
       Option.exists(recordFields(node), entries =>
         entriesSatisfyPathLiteral(entries, path, expected),
       ),

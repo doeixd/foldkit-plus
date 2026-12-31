@@ -6,6 +6,7 @@
  * step time (but a union's `beside` tests, built from it at definition time)
  * and without importing keyed-list, key-codec, or set modules.
  */
+import { isObject } from './stateCopyMarks.js'
 import { matchesTag } from './portable.js'
 import { Data, Option } from 'effect'
 import type { SchemaAST } from 'effect'
@@ -33,11 +34,21 @@ import {
   untouchedRow,
   fieldBefore,
   heldBefore,
+  KeyLeftOut,
   NothingStood,
   projectKeyFields,
   valueBefore,
 } from './placeBefore.js'
-import { facts, type Facts, hasOwn, isArray, listOf, ownKeys, setItems } from './platform.js'
+import {
+  mapMembers,
+  facts,
+  type Facts,
+  hasOwn,
+  isArray,
+  ownKeys,
+  put,
+  setItems,
+} from './platform.js'
 import type { VariantTag } from './transitionShape.js'
 import { holdOuter, rowsToHold, type WriteHolds } from './writeHoldRun.js'
 
@@ -345,15 +356,7 @@ const eachHeld = <Items extends ArrayLike<unknown>>(
   items: Items,
   hold: (item: unknown, at: number) => unknown,
 ): Items | ReadonlyArray<unknown> | Node.Refusal => {
-  let next: Array<unknown> | undefined
-  for (let at = 0; at < items.length; at++) {
-    const kept = positioned(hold(items[at], at))
-    if (Node.isRefusal(kept)) return kept
-    if (Object.is(kept, items[at])) continue
-    next ??= listOf(items)
-    next[at] = kept
-  }
-  return next ?? items
+  return mapMembers(items, (item, at) => positioned(hold(item, at)), Node.isRefusal)
 }
 
 const noneOrRowLocal = (plan: Option.Option<HoldPlan>): boolean =>
@@ -406,7 +409,7 @@ const rowIn = (list: HeldList, hold: (fields: object) => unknown) => {
   const project =
     list.structured === undefined ? undefined : projectKeyFields(list.structured.fields)
   return (row: unknown): Before => {
-    if (row === null || typeof row !== 'object') return NothingStood
+    if (!isObject(row)) return NothingStood
     const candidate = project === undefined ? row : project(row, hold)
     if (candidate === undefined) return NothingStood
     const key =
@@ -535,19 +538,6 @@ const applyArrayPlan = (
   })
 }
 
-const setOwn = (target: Record<PropertyKey, unknown>, key: PropertyKey, value: unknown): void => {
-  if (key === '__proto__') {
-    Object.defineProperty(target, key, {
-      value,
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    })
-  } else {
-    target[key] = value
-  }
-}
-
 const applyFieldsPlan = (
   value: unknown,
   fields: ReadonlyArray<readonly [string, HoldPlan]>,
@@ -559,9 +549,8 @@ const applyFieldsPlan = (
   phase: Execution,
 ): unknown => {
   if (
-    value === null ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
+    !isObject(value) ||
+    isArray(value) ||
     isHeldList(value) ||
     value instanceof Set ||
     isEffectOption(value)
@@ -570,25 +559,30 @@ const applyFieldsPlan = (
   }
   const record = value as Readonly<Record<PropertyKey, unknown>>
   const prevRaw = readable(valueBefore(before))
-  const prevRec =
-    prevRaw !== null && typeof prevRaw === 'object'
-      ? (prevRaw as Readonly<Record<PropertyKey, unknown>>)
-      : undefined
-  // As an element of a list the write left where it stood.
-  const untouched = (key: PropertyKey): boolean =>
-    prevRec !== undefined &&
-    prevRec !== record &&
-    Object.hasOwn(prevRec, key) &&
-    Object.is(prevRec[key], record[key])
+  const prevRec = isObject(prevRaw)
+    ? (prevRaw as Readonly<Record<PropertyKey, unknown>>)
+    : undefined
   let next: Record<PropertyKey, unknown> | undefined
-  for (const [field, inner] of fields) {
-    if (!Object.hasOwn(record, field) || untouched(field)) continue
-    const kept = applyHoldPlan(record[field], inner, fieldBefore(prevRec, field), state, phase)
+  const place = (field: PropertyKey, inner: HoldPlan): Node.Refusal | undefined => {
+    const stood = fieldBefore(prevRec, field)
+    if (
+      prevRec !== record &&
+      stood !== KeyLeftOut &&
+      stood !== NothingStood &&
+      Object.is(stood, record[field])
+    )
+      return
+    const kept = applyHoldPlan(record[field], inner, stood, state, phase)
     if (Node.isRefusal(kept)) return kept
-    if (Object.is(kept, record[field])) continue
+    if (Object.is(kept, record[field])) return
     next ??= { ...record }
     if (kept === leftOut) Reflect.deleteProperty(next, field)
-    else setOwn(next, field, kept)
+    else put(next, field, kept)
+  }
+  for (const [field, inner] of fields) {
+    if (!hasOwn(record, field)) continue
+    const refused = place(field, inner)
+    if (refused) return refused
   }
   if (closed || rest.signatures.length > 0) {
     for (const key of ownKeys(record)) {
@@ -600,13 +594,9 @@ const applyFieldsPlan = (
         Reflect.deleteProperty(next, key)
         continue
       }
-      if (Option.isNone(plan) || untouched(key)) continue
-      const kept = applyHoldPlan(record[key], plan.value, fieldBefore(prevRec, key), state, phase)
-      if (Node.isRefusal(kept)) return kept
-      if (Object.is(kept, record[key])) continue
-      next ??= { ...record }
-      if (kept === leftOut) Reflect.deleteProperty(next, key)
-      else setOwn(next, key, kept)
+      if (Option.isNone(plan)) continue
+      const refused = place(key, plan.value)
+      if (refused) return refused
     }
   }
   return next ?? record
@@ -632,12 +622,7 @@ export const applyHoldPlan = (
 ): unknown => {
   // A receiver starts from one isolated acyclic snapshot. The same child
   // may occur at many positions, including under different declarations.
-  if (
-    typeof phase === 'string' ||
-    value === null ||
-    typeof value !== 'object' ||
-    before !== NothingStood
-  )
+  if (typeof phase === 'string' || !isObject(value) || before !== NothingStood)
     return holdAt(value, plan, before, state, phase)
   let held = phase.held.get(plan)
   if (held === undefined) {
@@ -685,14 +670,13 @@ const holdAt = (
     Fields: ({ fields, rest, known, closed }) =>
       applyFieldsPlan(value, fields, rest, known, closed, before, state, phase),
     Variants: ({ tag, members }) => {
-      if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
+      if (!isObject(value) || isArray(value)) return value
       const currentTag = (value as Readonly<Record<string, unknown>>)[tag]
       const matched = members.find(([each]) => matchesTag(each, currentTag))
       if (matched === undefined) return value
       const prevRaw = readable(valueBefore(before))
       const samePrev =
-        prevRaw !== null &&
-        typeof prevRaw === 'object' &&
+        isObject(prevRaw) &&
         matchesTag((prevRaw as Readonly<Record<string, unknown>>)[tag], currentTag)
           ? heldBefore(prevRaw)
           : NothingStood
@@ -702,7 +686,7 @@ const holdAt = (
       const holder = readAt(at, state)
       if (Option.isNone(holder)) return value
       const union = holder.value
-      if (union === null || typeof union !== 'object' || !Object.hasOwn(union, tag)) return value
+      if (!isObject(union) || !hasOwn(union, tag)) return value
       const currentTag = (union as Readonly<Record<string, unknown>>)[tag]
       const matched = members.find(([each]) => matchesTag(each, currentTag))
       return matched === undefined ? value : applyHoldPlan(value, matched[1], before, state, phase)
@@ -725,7 +709,7 @@ const holdAt = (
     },
     Union: ({ members, choice }) => {
       if (choice !== undefined)
-        return typeof value === 'object' && value !== null
+        return isObject(value)
           ? choice.store(value, at => {
               const each = choice.plans[at]!
               return Option.isSome(each)

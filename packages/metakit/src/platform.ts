@@ -91,36 +91,22 @@ export const append = (out: Array<unknown>, value: unknown): void => put(out, ou
 
 const protoSet = Object.setPrototypeOf
 
-/**
- * The prototype of a list `scratch` makes, made once at load and frozen: it
- * has no prototype of its own and holds only `Symbol.iterator`, the array
- * iterator as it was then, so no setter is on the list's chain and a reader
- * outside MetaKit that iterates it (`for…of`, a spread) still can.
- */
+/** A frozen, parentless prototype keeps only the iterator captured at load. */
 const listProto: object = /* @__PURE__ */ (() => {
   const own = { [Symbol.iterator]: Array.prototype[Symbol.iterator] } // at load
   return Object.freeze(Object.setPrototypeOf(own, null)) // at load
 })()
 
-/**
- * A list `scratch` makes: its elements by index, its length, and its iterator.
- * It has no method of an array, and this type says so: a call of one is an error
- * of the compiler's, not of the step that meets it. `listOf` gives an array of it.
- */
+/** An indexed list without array methods. Use `listOf` for a public array. */
 export interface Scratch<A> extends Iterable<A> {
   length: number
   [at: number]: A
 }
 
-/**
- * A list MetaKit fills for its own reading, never a copy: its prototype
- * holds no setter (`listProto`), so `add` assigns past its end and no setter
- * a caller puts on `Array.prototype` or `Object.prototype` runs, at a
- * fraction of `put`'s cost. MetaKit reads it by index only.
- */
+/** A private list without inherited setters, so `add` can assign directly. */
 export const scratch = <A>(): Scratch<A> => protoSet([], listProto)
 
-/** Whether `value`, a list of `scratch`'s or something that is none, is the list. */
+/** Scratch lists are arrays, even with a private prototype. */
 export const isScratch: <A>(value: Scratch<A> | object) => value is Scratch<A> = isArray
 
 const ArrayOf = Array
@@ -136,13 +122,7 @@ const splicing: unknown = /* @__PURE__ */ (() => descriptorOf(arrayProto, 'toSpl
 const toSpliced = typeof splicing === 'function' ? splicing : undefined
 const NO_ARGS: ReadonlyArray<never> = /* @__PURE__ */ freeze([])
 
-/**
- * A new array of `length` elements, the i-th `f(i)`, an ordinary array a
- * caller may read and keep. Each element is defined, so no setter a caller
- * puts on `Array.prototype` runs: a list of one or two, which most parts of a
- * term are, is written whole, and a longer one is made by `Array.from` as it
- * was at load, over a length with no prototype.
- */
+/** Define every element without invoking inherited setters. Small arrays skip Array.from. */
 export const filled = <A>(length: number, f: (at: number) => A): Array<A> =>
   length === 1
     ? [f(0)]
@@ -332,6 +312,24 @@ export const map = <A, B>(list: ArrayLike<A>, f: (item: A, at: number) => B): Re
   const out = listOf(list) as Array<unknown> as Array<B>
   for (let at = 0, length = list.length; at < length; at++) out[at] = f(list[at]!, at)
   return out
+}
+
+/** Read a dense snapshot in order, sharing it until a member changes. */
+export const mapMembers = <Items extends ArrayLike<unknown>, R = never>(
+  items: Items,
+  read: (item: unknown, at: number) => unknown,
+  refuses?: (item: unknown) => item is R,
+): Items | ReadonlyArray<unknown> | R => {
+  let next: Array<unknown> | undefined
+  for (let at = 0; at < items.length; at++) {
+    const item = items[at]
+    const kept = read(item, at)
+    if (refuses && refuses(kept)) return kept
+    if (same(kept, item)) continue
+    next ??= listOf(items)
+    next[at] = kept
+  }
+  return next ?? items
 }
 
 /** The elements of `list` `test` holds of, in a new list. */

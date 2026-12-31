@@ -250,35 +250,17 @@ const beside = (record: object, name: symbol): unknown =>
   // cast: read by a symbol of the record's own
   (record as Readonly<Record<symbol, unknown>>)[name]
 
-const apartWithin = (a: unknown, b: unknown, parent: Comparison | undefined): boolean => {
-  if (a === b) return false
-  for (let each = parent; each !== undefined; each = each.parent) {
-    if (each.left === a && each.right === b) return false
-  }
-  const within = { left: a, right: b, parent }
-  const x = placed(a)
-  const y = placed(b)
-  if (isArray(x.held) && isArray(y.held)) {
-    for (let at = 0; at < x.held.length; at++) {
-      if (apartWithin(x.held[at], y.held[at], within)) return true
-    }
-    return false
-  }
-  if (x.place !== 5 || y.place !== 5) return false
-  const symbols = ownSymbols(x.held)
-  if (symbols.length !== ownSymbols(y.held).length) return true
+// A tie on the visible fields must not discard different data attached to
+// either member. Values under a symbol can themselves hold related rows.
+const sameSymbols: FieldOrder = (a, b, within) => {
+  const symbols = ownSymbols(a)
+  if (symbols.length !== ownSymbols(b).length) return NaN
   for (let at = 0; at < symbols.length; at++) {
     const name = symbols[at]!
-    if (!hasOwn(y.held, name)) return true
-    const left = beside(x.held, name)
-    const right = beside(y.held, name)
-    if (compareWithin(left, right, within) !== 0 || apartWithin(left, right, within)) return true
+    if (!hasOwn(b, name)) return NaN
+    if (compareWithin(beside(a, name), beside(b, name), within, sameSymbols) !== 0) return NaN
   }
-  const names = ownNames(x.held)
-  for (let at = 0; at < names.length; at++) {
-    if (apartWithin(x.held[names[at]!], y.held[names[at]!], within)) return true
-  }
-  return false
+  return 0
 }
 
 /** What a reader says of a set that holds one value twice, each with other data under a symbol: a list of it would keep one and lose the other. */
@@ -341,7 +323,7 @@ export const canonicalizeSet = <T>(
   let removed = 0
   for (let at = 1; at < sorted.length; at++) {
     if (compare(sorted[at - 1], sorted[at]) === 0) {
-      if (apartWithin(sorted[at - 1], sorted[at], undefined)) apart()
+      if (compareWithin(sorted[at - 1], sorted[at], undefined, sameSymbols) !== 0) apart()
       removed++
     } else if (removed > 0) sorted[at - removed] = sorted[at]!
   }

@@ -305,6 +305,8 @@ export const outside: Readonly<Record<string, Outside>> = {
   },
   'hash-transition': {
     ...ofInterface,
+    'stateCopyMarks.ts':
+      'writeHolds uses isObject only to execute plans. Plan descriptions use no object identity or copy marks.',
     ...each('it answers whether a state takes a value; a check is written by `writtenCheck.ts`', [
       'loweredOption.ts',
       'valueAdmits.ts',

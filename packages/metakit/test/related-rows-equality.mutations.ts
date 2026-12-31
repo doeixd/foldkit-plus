@@ -67,7 +67,7 @@ export default [
     edits: [
       {
         file: '../src/nodeOrder.ts',
-        find: '  if (symbols.length !== ownSymbols(y.held).length) return true',
+        find: '  if (symbols.length !== ownSymbols(b).length) return NaN',
         replace: '',
       },
     ],
@@ -78,7 +78,7 @@ export default [
     edits: [
       {
         file: '../src/nodeOrder.ts',
-        find: '    if (!hasOwn(y.held, name)) return true',
+        find: '    if (!hasOwn(b, name)) return NaN',
         replace: '',
       },
     ],
@@ -89,8 +89,9 @@ export default [
     edits: [
       {
         file: '../src/nodeOrder.ts',
-        find: '      if (apartWithin(x.held[at], y.held[at], within)) return true',
-        replace: '',
+        find: 'compareWithin(x.held[at], y.held[at], within, fields)',
+        replace:
+          'compareWithin(x.held[at], y.held[at], within, fields === sameSymbols ? undefined : fields)',
       },
     ],
     tests,

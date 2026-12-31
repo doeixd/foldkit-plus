@@ -163,6 +163,9 @@ describe('a fold over a list, evaluated', () => {
       Arr.any(state.items, () => Expr.opaque({ name: 'secret', reads: [] }, () => true)),
     ).toThrow('no opaque term')
     expect(() =>
+      Arr.any(state.items, () => Bool.not(Expr.opaque({ name: 'negated', reads: [] }, () => true))),
+    ).toThrow('no opaque term')
+    expect(() =>
       Arr.any(state.items, () =>
         Arr.any(state.items, () => Expr.opaque({ name: 'inner', reads: [] }, () => true)),
       ),

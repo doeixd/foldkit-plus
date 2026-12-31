@@ -75,7 +75,11 @@ export default [
     "if (declared === undefined) {\n      throw new Error('[metakit] Arr.byKey: the list has no key declared with Arr.keyed')\n    }",
     'if (declared === undefined) return wrap(Node.Lit({ value: null }))',
   ),
-  edit('byKey: allows opaque term in key value', 'rejectOpaque(valueNode)', 'void valueNode'),
+  edit(
+    'byKey: allows opaque term in key value',
+    "checkBody(valueNode, 'Arr.byKey')",
+    'void valueNode',
+  ),
   edit(
     'transitionLists: ignores declared key when options.key is omitted',
     "return declared ?? { field: 'id', structured: undefined }",

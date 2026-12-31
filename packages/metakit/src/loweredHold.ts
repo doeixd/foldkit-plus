@@ -31,12 +31,12 @@ import {
   valueBefore,
 } from './placeBefore.js'
 import {
+  mapMembers,
   create,
   find,
   hasOwn,
   includes,
   isArray,
-  listOf,
   ownKeys,
   ownNames,
   protoOf,
@@ -152,8 +152,13 @@ const unkeyed = (): never => {
   throw new Error('[metakit] hold met a keyed list: a plan that holds one is held by holdKeyed')
 }
 
+// The hold plan decides whether the object is a record, an array or an Option.
+// At this point even an undeclared property can be read only as unknown.
+const hasFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  value !== null && typeof value === 'object'
+
 const isEffectOption = (value: unknown, effect: EffectOptions | undefined): value is object => {
-  if (effect === undefined || typeof value !== 'object' || value === null) return false
+  if (effect === undefined || !hasFields(value)) return false
   const proto: unknown = protoOf(value)
   return proto === effect.someProto || proto === effect.noneProto
 }
@@ -192,16 +197,12 @@ const readSlot = (
       if (current === ABSENT) return ABSENT
       continue
     }
-    if (current === null || typeof current !== 'object' || !hasOwn(current, segment)) {
+    if (!hasFields(current) || !hasOwn(current, segment)) {
       return ABSENT
     }
-    current = (current as Readonly<Record<string, unknown>>)[segment]
+    current = current[segment]
   }
   return current
-}
-
-const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
-  put(target, key, value)
 }
 
 /** The site a refusal of a `null` its place cannot hold names, as `absenceShape.nullRefused` names it. */
@@ -313,78 +314,58 @@ const holdAt = (
       const prevArr = isArray(prevRaw) ? prevRaw : undefined
       const stood = elementsBefore(prevArr)
       const positions = plan.elements?.length ?? 0
-      let next: Array<unknown> | undefined
-      for (let i = 0; i < rows.length; i++) {
+      return mapMembers(rows, (item, i) => {
         // A tuple's position is a place of its own; an element past them stood where the list held it.
         const slot = i < positions ? plan.elements?.[i] : plan.rest
-        if (slot === undefined || slot === null) continue
+        if (slot === undefined || slot === null) return item
         const elementBefore =
           i >= positions
-            ? stood(rows[i], i)
+            ? stood(item, i)
             : prevArr !== undefined && i < prevArr.length
               ? heldBefore(prevArr[i])
               : NothingStood
-        if (untouchedRow(rows, prevArr, rows[i], elementBefore)) continue
-        const kept = positioned(holdAt(phase, keyed, effect, rows[i], slot, elementBefore, state))
-        if (objectIs(kept, rows[i])) continue
-        next ??= listOf(rows)
-        put(next, i, kept)
-      }
-      return next ?? rows
+        if (untouchedRow(rows, prevArr, item, elementBefore)) return item
+        return positioned(holdAt(phase, keyed, effect, item, slot, elementBefore, state))
+      })
     }
     case 'Fields': {
       if (
-        value === null ||
-        typeof value !== 'object' ||
+        !hasFields(value) ||
         isArray(value) ||
         isTable(value) ||
         readOpt(value, effect) !== undefined
       ) {
         return value
       }
-      const record = value as Readonly<Record<string, unknown>>
+      const record = value
       const prevRaw = unwrapOpt(valueBefore(before), effect)
-      const prevRec =
-        prevRaw !== null && typeof prevRaw === 'object'
-          ? (prevRaw as Readonly<Record<string, unknown>>)
-          : undefined
+      const prevRec = hasFields(prevRaw) ? prevRaw : undefined
       let next: Record<string, unknown> | undefined
-      for (let i = 0; i < plan.fields.length; i++) {
-        const entry = plan.fields[i]!
-        const field = entry[0]
-        if (!hasOwn(record, field)) continue
+      const holdField = (field: string, slot: Plan): void => {
         const kept = holdAt(
           phase,
           keyed,
           effect,
           record[field],
-          entry[1],
+          slot,
           fieldBefore(prevRec, field),
           state,
         )
-        if (objectIs(kept, record[field])) continue
+        if (objectIs(kept, record[field])) return
         next ??= { ...record }
         if (kept === ABSENT) deleteOwn(next, field)
-        else setOwn(next, field, kept)
+        else put(next, field, kept)
+      }
+      for (let i = 0; i < plan.fields.length; i++) {
+        const entry = plan.fields[i]!
+        if (hasOwn(record, entry[0])) holdField(entry[0], entry[1])
       }
       if (plan.rest !== undefined) {
         const keys = ownNames(record)
         for (let i = 0; i < keys.length; i++) {
           const key = keys[i]!
           if (plan.known !== undefined && includes(plan.known, key)) continue
-          const kept = holdAt(
-            phase,
-            keyed,
-            effect,
-            record[key],
-            plan.rest,
-            fieldBefore(prevRec, key),
-            state,
-          )
-          if (objectIs(kept, record[key])) continue
-          next ??= { ...record }
-          if (kept === ABSENT) deleteOwn(next, key)
-          else setOwn(next, key, kept)
+          holdField(key, plan.rest)
         }
       }
       if (plan.closed === true) {
@@ -401,30 +382,23 @@ const holdAt = (
       return next ?? record
     }
     case 'Variants': {
-      if (value === null || typeof value !== 'object' || isArray(value)) return value
-      const tag = (value as Readonly<Record<string, unknown>>)[plan.tag]
+      if (!hasFields(value) || isArray(value)) return value
+      const tag = value[plan.tag]
       const member = find(plan.members, each => matchesTag(each[0], tag))
       if (member === undefined) return value
       const prevRaw = unwrapOpt(valueBefore(before), effect)
       const samePrev =
-        prevRaw !== null &&
-        typeof prevRaw === 'object' &&
-        matchesTag((prevRaw as Readonly<Record<string, unknown>>)[plan.tag], tag)
+        hasFields(prevRaw) && matchesTag(prevRaw[plan.tag], tag)
           ? heldBefore(prevRaw)
           : NothingStood
       return holdAt(phase, keyed, effect, value, member[1], samePrev, state)
     }
     case 'ByVariant': {
       const union = readSlot(keyed, state, plan.at)
-      if (
-        union === ABSENT ||
-        union === null ||
-        typeof union !== 'object' ||
-        !hasOwn(union, plan.tag)
-      ) {
+      if (union === ABSENT || !hasFields(union) || !hasOwn(union, plan.tag)) {
         return value
       }
-      const currentTag = (union as Readonly<Record<string, unknown>>)[plan.tag]
+      const currentTag = union[plan.tag]
       const member = find(plan.members, each => matchesTag(each[0], currentTag))
       return member === undefined
         ? value
@@ -433,7 +407,7 @@ const holdAt = (
     case 'Union': {
       const { choice } = plan
       if (choice !== undefined) {
-        if (typeof value !== 'object' || value === null) return value
+        if (!hasFields(value)) return value
         const chosen = choice.store(value, at => {
           const each = choice.plans[at]
           // One that cannot store the value says so, and the next is asked.

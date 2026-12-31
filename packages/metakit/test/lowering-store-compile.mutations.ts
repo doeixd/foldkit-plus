@@ -13,13 +13,13 @@ export default [
   edit(
     'compileStoredLower: dropping Target.identity version from reader key',
     compileStoredLower,
-    `  version: Artifact.targetIdentity({
-    target: compiler.target,
-    capability,
-    front,
-    ending: 'print',
-  }).digest,`,
-    `  version: 'constant',`,
+    `          version: Artifact.targetIdentity({
+            target: compiler.target,
+            capability,
+            front,
+            ending: 'print',
+          }).digest,`,
+    `          version: 'constant',`,
   ),
   edit(
     'compileStoredLower: dropping clientOnly from machineClient key assumptions',
@@ -30,10 +30,8 @@ export default [
   edit(
     'compileStoredLower: using contract hash instead of executable hash for transition',
     compileStoredLower,
-    `        const { executable } = yield* Artifact.transitionHashes(definition)
-        const key = yield* keyOf(compiler, 'lowerStep', executable, { kind: 'transition' }, front)`,
-    `        const { contract } = yield* Artifact.transitionHashes(definition)
-        const key = yield* keyOf(compiler, 'lowerStep', contract, { kind: 'transition' }, front)`,
+    `        const { executable } = yield* Artifact.transitionHashes(definition)`,
+    `        const { contract: executable } = yield* Artifact.transitionHashes(definition)`,
   ),
   edit(
     'compileStoredLower: ignoring options.front on transition',

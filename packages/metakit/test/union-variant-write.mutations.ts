@@ -12,8 +12,8 @@ export default [
     edits: [
       {
         file: '../src/transitionStep.ts',
-        find: '    if (Option.isSome(variant)) return Result.fail(variant.value)\n',
-        replace: '',
+        find: 'problem = variantProblem(before, computedValue, write.variant)',
+        replace: 'problem = Option.none()',
       },
     ],
     tests: [test],

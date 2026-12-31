@@ -198,7 +198,7 @@ export const range = <const Start extends number, const End extends number>(
 ): ForRange<Start, End> => {
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
     throw new Error(
-      `[metakit] For.range: start (${String(start)}) and end (${String(end)}) must be literal safe integers; a range with a computed end is a list whose length is data, so fold it with Arr.every / Arr.any`,
+      `[metakit] For.range: start (${String(start)}) and end (${String(end)}) must be literal safe integers. For dynamic lists use Arr.every or Arr.any`,
     )
   }
   if (start > end) {
@@ -240,9 +240,7 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
   : never => {
   const path: Path.Path<never, Readonly<Record<string, unknown>>> = recordPath
   if (!Path.isPath(path) || Option.isNone(path.ast)) {
-    throw new Error(
-      '[metakit] For.fields: expected a Path whose Schema is a Schema.Struct; got a value with no struct Schema',
-    )
+    throw new Error('[metakit] For.fields: expected a Schema.Struct path')
   }
   const rawAst = path.ast.value
   if (!SchemaAST.isObjects(rawAst) || rawAst.indexSignatures.length > 0) {
@@ -250,7 +248,7 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
   }
   if (mayReadNone(path, rawAst)) {
     throw new Error(
-      `[metakit] For.fields: a place above "${Path.format(path.segments)}" may hold no value, so it is not always a Schema.Struct; read it in a case that says it is there`,
+      `[metakit] For.fields: a place above "${Path.format(path.segments)}" may hold no value. Narrow to a present Schema.Struct first`,
     )
   }
   const structAst = rawAst
@@ -298,25 +296,28 @@ interface Item {
   readonly arg: unknown
 }
 
-/** A constant table's positions, refused before any body runs where it has more than a term's greatest number of nodes. */
-const tableItems = (
+const indexed = (each: unknown, index: number): Item => ({ key: index, each, arg: { each, index } })
+
+const resolveTable = (
   values: ReadonlyArray<unknown>,
-  label: string,
+  name: Option.Option<string>,
   combination: ForCombination,
-): ResolvedSource['items'] => {
+): ResolvedSource => {
+  const label = Option.getOrElse(name, () => `table(${values.length})`)
+  const source = ForOriginSource.Table({ name, of: Node.Lit({ value: values }) })
   if (values.length > DEFAULT_LIMITS.maxNodes) {
     throw new Error(
       `[metakit] For.${combination}: ${label} has ${values.length} elements, exceeding the ${DEFAULT_LIMITS.maxNodes}-node limit`,
     )
   }
-  return values.map((each, index) => ({ key: index, each, arg: { each, index } }))
+  return { label, source, items: values.map(indexed), nullableSource: Option.none() }
 }
 
 export const resolveSource = (source: unknown, combination: ForCombination): ResolvedSource => {
   if (isForRange(source)) {
     const items: Array<Item> = []
     for (let value = source.start, index = 0; value <= source.end; value++, index++) {
-      items.push({ key: index, each: value, arg: { each: value, index } })
+      items.push(indexed(value, index))
     }
     return {
       label: `range(${source.start}..${source.end})`,
@@ -333,42 +334,32 @@ export const resolveSource = (source: unknown, combination: ForCombination): Res
       nullableSource: Option.none(),
     }
   }
-  if (isForTable(source)) {
-    return {
-      label: source.name,
-      source: ForOriginSource.Table({
-        name: Option.some(source.name),
-        of: Node.Lit({ value: source.values }),
-      }),
-      items: tableItems(source.values, source.name, combination),
-      nullableSource: Option.none(),
-    }
-  }
+  if (isForTable(source)) return resolveTable(source.values, Option.some(source.name), combination)
   if (isExpr(source)) {
     const node = source.node
     if (!Node.$is('Path')(node) || Option.isNone(node.ast)) {
       throw new Error(
-        `[metakit] For.${combination}: expression has no fixed Schema.Tuple; use Arr.every / Arr.any for dynamic lists`,
+        `[metakit] For.${combination}: expected a fixed Schema.Tuple. For dynamic lists use Arr.every or Arr.any`,
       )
     }
     const members = membersDroppingChecks(node.ast.value)
     const arrays = members.filter(SchemaAST.isArrays)
     if (arrays.length !== 1 || members.length !== 1) {
       throw new Error(
-        `[metakit] For.${combination}: "${Path.format(node.segments)}" is not a fixed Schema.Tuple; use Arr.every / Arr.any for lists`,
+        `[metakit] For.${combination}: "${Path.format(node.segments)}" is not a fixed Schema.Tuple. Use Arr.every or Arr.any`,
       )
     }
     const tupleAst = arrays[0]!
     if (tupleAst.rest.length > 0) {
       throw new Error(
-        `[metakit] For.${combination}: "${Path.format(node.segments)}" is a variable-length list or tuple with rest; use Arr.every / Arr.any instead`,
+        `[metakit] For.${combination}: "${Path.format(node.segments)}" has a rest element. Use Arr.every or Arr.any`,
       )
     }
     const items: Array<Item> = []
     for (let index = 0; index < tupleAst.elements.length; index++) {
       // cast: source is verified to be a tuple Path of length tupleAst.elements.length
       const each = ArrIndex.at(source as Expr<never, ReadonlyArray<unknown>>, index as never)
-      items.push({ key: index, each, arg: { each, index } })
+      items.push(indexed(each, index))
     }
     return {
       label: Path.format(node.segments),
@@ -379,16 +370,8 @@ export const resolveSource = (source: unknown, combination: ForCombination): Res
         : Option.none(),
     }
   }
-  if (Array.isArray(source)) {
-    const label = `table(${source.length})`
-    return {
-      label,
-      source: ForOriginSource.Table({ name: Option.none(), of: Node.Lit({ value: source }) }),
-      items: tableItems(source, label, combination),
-      nullableSource: Option.none(),
-    }
-  }
+  if (Array.isArray(source)) return resolveTable(source, Option.none(), combination)
   throw new Error(
-    `[metakit] For.${combination}: unsupported source; expected a constant array, For.table, a fixed Schema.Tuple path, For.range, or For.fields, the last three made by this copy of MetaKit and given as they were returned`,
+    `[metakit] For.${combination}: expected a constant array, a fixed Schema.Tuple path, or an unmodified For.table, For.range or For.fields from this copy of MetaKit`,
   )
 }

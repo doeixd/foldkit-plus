@@ -73,8 +73,8 @@ export default [
     edits: [
       {
         file: '../src/writeHolds.ts',
-        find: '    if (kept === leftOut) Reflect.deleteProperty(next, field)\n    else setOwn(next, field, kept)',
-        replace: '    setOwn(next, field, kept)',
+        find: '    if (kept === leftOut) Reflect.deleteProperty(next, field)\n    else put(next, field, kept)',
+        replace: '    put(next, field, kept)',
       },
     ],
     tests,

@@ -33,7 +33,7 @@ export default [
   ),
   mutation(
     'what a set holds is not read',
-    'return changed ? setFromRows(rows) : part',
+    'return next === rows ? part : setFromRows(next)',
     'return part',
     'termText',
   ),

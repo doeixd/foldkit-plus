@@ -9,7 +9,6 @@ const folds = '../src/ops/folds.ts'
 const residual = '../src/ops/partialRows.ts'
 const reads = '../src/ops/reads.ts'
 const render = '../src/sqlRender.ts'
-const arr = '../src/ops/arr.ts'
 const arrOps = '../src/ops/arrOps.ts'
 const lists = '../src/transitionLists.ts'
 const transition = '../src/transitionMake.ts'
@@ -189,7 +188,13 @@ export default [
   ),
 
   // Building a body.
-  mutation(rowsTests, 'a body may hold a second Rows', arr, '  refuse(node)\n', '\n'),
+  mutation(
+    rowsTests,
+    'skip the opaque term check inside nested list bodies',
+    '../src/ops/arrKeyed.ts',
+    'for (const part of Node.partsOf(node)) checkBody(part, name)',
+    '',
+  ),
 
   // The list operations.
   mutation(

@@ -130,25 +130,16 @@ const listElementAst = (list: Node.Node): Option.Option<SchemaAST.AST> => {
     : Option.none()
 }
 
-/** Reject opaque terms inside `Arr.byKey`'s key expression, matching `Arr.find`. */
-const rejectOpaque = (node: Node.Node): void =>
-  Node.$match(node, {
-    Lit: () => {},
-    Path: () => {},
-    Call: ({ args }) => args.forEach(rejectOpaque),
-    If: ({ cond, then, otherwise }) => [cond, then, otherwise].forEach(rejectOpaque),
-    Match: ({ on, cases, otherwise }) =>
-      [on, ...cases.map(([, arm]) => arm), ...Option.toArray(otherwise)].forEach(rejectOpaque),
-    Opaque: ({ name }) => {
-      throw new Error(
-        `[metakit] Arr.byKey: a body holds no opaque term ("${name}"), which no reader could see`,
-      )
-    },
-    Rows: rows => {
-      rejectOpaque(Node.rowsSource(rows.over))
-      for (const part of Node.rowsBody(rows)) rejectOpaque(part)
-    },
-  })
+/** A list body must be visible to every reader. */
+export const checkBody = (node: Node.Node, name: string): Node.Node => {
+  if (node._tag === 'Opaque') {
+    throw new Error(
+      `[metakit] ${name}: a body holds no opaque term ("${node.name}"), which no reader could see`,
+    )
+  }
+  for (const part of Node.partsOf(node)) checkBody(part, name)
+  return node
+}
 
 /** Whether a key field's Schema reads as a scalar or null: text, a number, a boolean, a literal, or a union or `Option` of them. */
 const scalarKey = (ast: SchemaAST.AST): boolean => {
@@ -330,7 +321,7 @@ export const byKey: {
       keyValue,
       'Arr.byKey',
     )
-    rejectOpaque(valueNode)
+    checkBody(valueNode, 'Arr.byKey')
     const where = Node.Call({ op: isOp, args: [keyPathNode, valueNode] })
     const expr = wrap(
       Node.Rows({
