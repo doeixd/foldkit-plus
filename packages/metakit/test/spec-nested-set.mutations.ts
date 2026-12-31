@@ -5,16 +5,12 @@ const edit = (name: string, find: string, replace: string) => ({
 })
 
 export default [
-  edit(
-    'copy a stored set as a record',
-    'if (value instanceof Set) return new Set([...value].map(copyOf))',
-    '',
-  ),
-  edit('share a stored set with the caller', 'new Set([...value].map(copyOf))', 'value'),
+  edit('copy a stored set as a record', 'new Set(Array.from(members, copyOf))', '{}'),
+  edit('share a stored set with the caller', 'new Set(Array.from(members, copyOf))', 'value'),
   edit(
     'share mutable set members with the caller',
-    'new Set([...value].map(copyOf))',
-    'new Set(value)',
+    'new Set(Array.from(members, copyOf))',
+    'new Set(members)',
   ),
   edit('read an open set as a whole path', 'held instanceof Set || ', ''),
   edit(

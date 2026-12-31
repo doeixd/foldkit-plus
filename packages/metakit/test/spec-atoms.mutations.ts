@@ -17,7 +17,7 @@ export default [
     "typeof value === 'boolean'",
   ),
   edit('reuse the caller date', 'new Date(Date.prototype.getTime.call(value))', 'value'),
-  edit('carry the pattern cursor', 'new RegExp(value.source, value.flags)', 'value'),
+  edit('carry the pattern cursor', 'new RegExp(source, flags)', 'value'),
   edit(
     'normalize away the stored scale',
     'return Object.freeze(amount)',

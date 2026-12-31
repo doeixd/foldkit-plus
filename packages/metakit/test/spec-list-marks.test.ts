@@ -3,6 +3,7 @@ import { expect, it } from 'vitest'
 import { Arr, Expr, Node, Path } from '@doeixd/metakit'
 import { coreOps } from '@doeixd/metakit/build'
 import * as Keyed from '@doeixd/metakit/keyed'
+import { holdKeyed } from '@doeixd/metakit/lowered'
 import { evaluate } from './spec/evaluate.js'
 
 const schema = Schema.Struct({ held: Schema.Unknown })
@@ -11,6 +12,7 @@ const lines = Arr.keyed(Schema.Struct({ id: Schema.Int }), row => row.id)
 const rows = [{ id: 1 }]
 const whole = Keyed.make(lines, rows)
 const partial = Keyed.partial(lines, rows)
+const page = holdKeyed(rows, { _tag: 'Keyed', field: 'id' })
 const count = (node: Node.Node) => Node.Call({ op: coreOps['arr.count'], args: [node] })
 
 const answers = (node: Node.Node, held: unknown) => [
@@ -49,15 +51,54 @@ it.each(['HeldList', 'KeyedTable'])('refuses a %s mark before reading a size or 
   refused(Object.assign([1], { [mark]: true }))
 })
 
-it('refuses spread copies while retaining the original whole list', () => {
-  refused({ ...whole })
+it('a known subset never supplies the whole list, even inside an open record', () => {
+  refused(partial)
+  refused({ nested: partial })
   refused({ ...partial })
+})
+
+it('refuses marks that omit completeness or try to compute it', () => {
+  let reads = 0
+  const forge = (complete: PropertyDescriptorMap) =>
+    Object.create(Object.getPrototypeOf(whole), {
+      [Symbol.for('@doeixd/metakit/KeyedTable')]: { value: true },
+      [Symbol.for('@doeixd/metakit/HeldList')]: { value: true },
+      ...complete,
+    })
+  refused(forge({}))
+  refused(forge({ whole: { get: () => ++reads > 0 } }))
+  for (const mark of ['HeldList', 'KeyedTable'])
+    refused(
+      forge({
+        [Symbol.for('@doeixd/metakit/' + mark)]: { get: () => ++reads > 0 },
+        whole: { value: true },
+      }),
+    )
+  expect(reads).toBe(0)
+})
+
+it.each([
+  ['host', whole],
+  ['page', page],
+] as const)('reads a whole %s list but refuses copies', (_, list) => {
+  if (typeof list !== 'object' || list === null) throw new Error('expected a table')
+  refused({ ...list })
+  // Only the maker knows which identity it issued. A descriptor copy and a
+  // transparent proxy leave no structural difference for the specification.
+  const copy = Object.freeze(
+    Object.create(Object.getPrototypeOf(list), Object.getOwnPropertyDescriptors(list)),
+  )
   for (const { node } of paths) {
-    for (const answer of answers(node, whole)) {
+    for (const answer of answers(node, list)) {
       if (!('success' in answer)) throw new Error('a genuine list was refused')
-      expect(answer.success).toBe(whole)
+      expect(answer.success).toBe(list)
     }
-    for (const answer of answers(count(node), whole)) expect(answer).toEqual(Result.succeed(1))
+    for (const answer of answers(count(node), list)) expect(answer).toEqual(Result.succeed(1))
+    const expr = Expr.fromNode<typeof schema.Type, unknown>(node)
+    for (const held of [copy, new Proxy(list, {}), { nested: copy }])
+      expect(Expr.evalResult(expr, { held })).toMatchObject({
+        failure: { reason: 'unsupported', at: 'path' },
+      })
   }
 })
 

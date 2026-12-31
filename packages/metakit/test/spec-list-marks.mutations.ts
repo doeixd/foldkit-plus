@@ -1,10 +1,16 @@
-const edit = (name: string, find: string, replace: string) => ({
+const edit = (name: string, find: string, replace: string, file = './spec/held.ts') => ({
   name,
-  edits: [{ file: './spec/held.ts', find, replace }],
+  edits: [{ file, find, replace }],
   tests: ['packages/metakit/test/spec-list-marks.test.ts'],
 })
 
 export default [
+  edit(
+    'public evaluation trusts table copies with the original prototype',
+    'if (claimsList(value, shape.descriptor)) return unsupported(at, LIST_NOT_MADE_HERE)',
+    'if (claimsList(value, shape.descriptor)) return Object.isFrozen(value) ? value : unsupported(at, LIST_NOT_MADE_HERE)',
+    '../src/logicalWalk.ts',
+  ),
   edit(
     'accept both copies of a list mark',
     'Array.isArray(value) || proto === null || proto === Object.prototype',
@@ -12,13 +18,24 @@ export default [
   ),
   edit(
     'let an inherited mark vouch for a carrier',
-    'LIST_MARKS.some(mark => Object.hasOwn(value, mark))',
-    'LIST_MARKS.some(mark => mark in value)',
+    'if (!table && !list) return undefined',
+    'if (!table && !list) return HELD_LIST in value ? Result.succeed(value) : undefined',
   ),
   edit(
     'read a list mark from a getter',
-    'LIST_MARKS.some(mark => Object.hasOwn(value, mark))',
-    'LIST_MARKS.some(mark => Reflect.get(value, mark))',
+    'table?.value !== true',
+    'Reflect.get(value, KEYED_TABLE) !== true',
+  ),
+  edit('count known rows as the whole list', 'whole?.value !== true', 'whole?.value === undefined'),
+  edit(
+    'read completeness from a getter',
+    'whole?.value !== true',
+    "Reflect.get(value, 'whole') !== true",
+  ),
+  edit(
+    'give a page table the completeness requirement of a held list',
+    'if (list) {\n    const whole =',
+    "if (!list) return Result.fail('no such value')\n  if (list) {\n    const whole =",
   ),
   edit(
     'refuse even a genuine whole list',

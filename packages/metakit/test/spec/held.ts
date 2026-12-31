@@ -216,16 +216,21 @@ const readFields = (
   return Result.succeed(Object.fromEntries(entries))
 }
 
-/** The mark the document says a keyed list carries. */
-const LIST_MARKS = [
-  Symbol.for('@doeixd/metakit/HeldList'),
-  Symbol.for('@doeixd/metakit/KeyedTable'),
-]
+const HELD_LIST = Symbol.for('@doeixd/metakit/HeldList')
+const KEYED_TABLE = Symbol.for('@doeixd/metakit/KeyedTable')
 
-// Plain data can copy a mark but cannot be a keyed list (§4). Leave non-plain
-// carriers opaque for the operator's own origin check. Never ask them for rows.
+// A page table has no HeldList mark. A HeldList must be whole (§4).
+// Descriptors can disprove origin but only the maker can confirm it.
 const markedList = (value: unknown): Read | undefined => {
-  if (!isObject(value) || !LIST_MARKS.some(mark => Object.hasOwn(value, mark))) return undefined
+  if (!isObject(value)) return undefined
+  const table = Object.getOwnPropertyDescriptor(value, KEYED_TABLE)
+  const list = Object.getOwnPropertyDescriptor(value, HELD_LIST)
+  if (!table && !list) return undefined
+  if (table?.value !== true) return Result.fail('no such value')
+  if (list) {
+    const whole = Object.getOwnPropertyDescriptor(value, 'whole')
+    if (list.value !== true || whole?.value !== true) return Result.fail('no such value')
+  }
   const proto = Object.getPrototypeOf(value)
   return Array.isArray(value) || proto === null || proto === Object.prototype
     ? Result.fail('no such value')
@@ -956,27 +961,25 @@ export const snapshot = () => {
       if (proto === null) Object.setPrototypeOf(result, null)
       return Object.freeze(result)
     }
+    // A proxy can report a built-in prototype without carrying its internal slots.
+    // Ask the intrinsic directly, so even a rejected value never receives a get.
+    if (proto === Date.prototype || proto === Set.prototype || proto === RegExp.prototype) {
+      const keys = observe(() => Reflect.ownKeys(value))
+      if (proto === RegExp.prototype) {
+        if (keys.some(key => key !== 'lastIndex')) throw new NotSpecified('extended pattern')
+        return observe(() => {
+          const source = Reflect.get(RegExp.prototype, 'source', value)
+          const flags = Reflect.get(RegExp.prototype, 'flags', value)
+          return new RegExp(source, flags)
+        })
+      }
+      if (keys.length > 0) throw new NotSpecified('extended date or set')
+      if (proto === Date.prototype)
+        return observe(() => new Date(Date.prototype.getTime.call(value)))
+      const members = observe(() => Set.prototype.values.call(value))
+      return new Set(Array.from(members, copyOf))
+    }
     if (isOption(value)) return Option.map(value, copyOf)
-    // The supported built-ins carry only intrinsic state. In particular a custom
-    // iterator on a set must never run as part of the comparison.
-    if (value instanceof Date || value instanceof Set) {
-      if (
-        Reflect.ownKeys(value).length > 0 ||
-        (value instanceof Date && Object.getPrototypeOf(value) !== Date.prototype) ||
-        (value instanceof Set && Object.getPrototypeOf(value) !== Set.prototype)
-      )
-        throw new NotSpecified('extended date or set')
-    }
-    if (value instanceof Set) return new Set([...value].map(copyOf))
-    if (value instanceof Date) return new Date(Date.prototype.getTime.call(value))
-    if (value instanceof RegExp) {
-      if (
-        Object.getPrototypeOf(value) !== RegExp.prototype ||
-        Reflect.ownKeys(value).some(key => key !== 'lastIndex')
-      )
-        throw new NotSpecified('extended pattern')
-      return new RegExp(value.source, value.flags)
-    }
     if (isDecimal(value)) {
       const coefficient = ownData(value, 'value')
       const scale = ownData(value, 'scale')
