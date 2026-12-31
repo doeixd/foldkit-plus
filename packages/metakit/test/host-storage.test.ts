@@ -77,9 +77,14 @@ it('a row with related rows cannot silently lose them through either codec', () 
     input: Row,
     apply: ({ state, input }) => [Transition.set(state.x, input.x)],
   })
-  const { writes } = Result.getOrThrow(Machine.stepObserved(copy, { x: null }, { x: related }))
-  expect(writes).toHaveLength(1)
-  expect(() => Schema.encodeSync(Schema.Array(Machine.ObservedWrite))(writes)).toThrow(/symbol key/)
+  const before = { x: null }
+  const input = { x: related }
+  expect(Machine.stepObserved(copy, before, input)).toMatchObject({
+    failure: { why: { _tag: 'Unobservable', at: [Path.Segment.Field({ name: 'x' })] } },
+  })
+  const { state } = Result.getOrThrow(Transition.step(copy, before, input))
+  const write = { kind: 'path', path: ['x'], value: state.x } as const
+  expect(() => Schema.encodeSync(Machine.ObservedWrite)(write)).toThrow(/symbol key/)
 })
 
 it.each([
