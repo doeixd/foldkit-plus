@@ -8,16 +8,15 @@ import { classFields } from './classFields.js'
 import { decodedBy, decodeOf } from './decodedBy.js'
 import { directShape } from './plainOption.js'
 import {
-  add,
   descriptorOf,
   errorProto,
   every,
   filter,
   hasOwn,
+  ownKeys,
   protoOf,
   put,
   same,
-  scratch,
 } from './platform.js'
 import {
   type Copy,
@@ -100,16 +99,12 @@ export const classCopy = (
   const declarations = declarationsOf(nodes)
   // Asked of every record and list the copy meets: most places declare no class.
   if (declarations.length === 0) return NOT_MINE
-  const forms = scratch<ClassForm>()
-  for (let at = 0; at < declarations.length; at++) {
-    const form = classFormOf(declarations[at]!)
-    if (form !== false) add(forms, form)
-  }
   let form: ClassForm | undefined
   let untaught: ClassForm | undefined
   let ancestor: ClassForm | undefined
-  for (let at = 0; at < forms.length; at++) {
-    const each = forms[at]!
+  for (let at = 0; at < declarations.length; at++) {
+    const each = classFormOf(declarations[at]!)
+    if (each === false) continue
     if (each.proto === proto) form = each
     else if (each.proto === undefined) untaught = each
     else if (inheritsFrom(proto, each.proto)) ancestor = each
@@ -124,15 +119,18 @@ export const classCopy = (
   let unchanged = ours.has(value)
   const declares = (key: PropertyKey): boolean => fieldOf(key).guide.length > 0
   const shape = state.reads?.shape ?? directShape
-  const keys = builtKeys(value, proto, declares, shape)
-  for (let at = 0; at < keys.length; at++) {
-    const key = keys[at]!
-    const { guide, segment } = fieldOf(key)
+  const error = inheritsFrom(proto, errorProto)
+  const own = shape.ownKeys(value)
+  for (let at = 0; at < own.length; at++) {
+    const key = own[at]!
     const descriptor = shape.descriptor(value, key)
+    // Error construction supplies undeclared, non-enumerable properties such as stack.
+    if (error && descriptor?.enumerable !== true && !declares(key)) continue
+    const { guide, segment } = fieldOf(key)
     if (
       descriptor === undefined ||
       !hasOwn(descriptor, 'value') ||
-      (descriptor.enumerable !== true && !constructs(proto, key, declares))
+      (descriptor.enumerable !== true && !error)
     ) {
       return new Stop<Segment>([segment ?? Segment.Key({ key })], undefined)
     }
@@ -147,16 +145,25 @@ export const classCopy = (
   const rebuilt = form.build(input)
   if (!isObject(rebuilt))
     return new Stop<Segment>([], `an instance of ${form.name} its class does not rebuild`)
-  form.proto ??= protoOf(rebuilt)
+  const rebuiltProto = protoOfBuild(rebuilt)
+  form.proto ??= rebuiltProto
   if (form.proto !== proto) {
     if (isObject(form.proto) && inheritsFrom(proto, form.proto)) return subclassOf(proto, form)
     return ancestor === undefined ? NOT_MINE : subclassOf(proto, ancestor)
   }
+  if (rebuiltProto !== proto) return unrebuilt(proto)
+  const keys = error ? ownKeys(input) : own
+  const built = ownKeys(rebuilt)
+  const rebuiltKeys = error
+    ? filter(built, key => descriptorOf(rebuilt, key)?.enumerable === true || declares(key))
+    : built
+  // Every skipped property must come from Error construction on the rebuild too.
+  const constructed = (key: PropertyKey) =>
+    hasOwn(input, key) || descriptorOf(rebuilt, key)?.enumerable === false
   if (
-    protoOf(rebuilt) !== proto ||
-    !sameKeys(builtKeys(rebuilt, proto, declares), keys) ||
-    !constructedAlike(value, rebuilt, proto, declares, shape) ||
-    !sameAt(rebuilt, input, keys)
+    !sameKeys(rebuiltKeys, keys) ||
+    (error && !every(own, constructed)) ||
+    !every(keys, key => same(dataAt(rebuilt, key)?.value, input[key]))
   )
     return unrebuilt(proto)
   const unowned = unownedAt(form.fields, rebuilt)
@@ -164,67 +171,6 @@ export const classCopy = (
   // Never `made`: its methods can change what no freeze reaches (`#private`), so its checks run at every step.
   rebuiltBy(rebuilt, keys, form.build)
   return keep(rebuilt, false, state)
-}
-
-/**
- * The own keys of an instance of the class at `proto` that its fields give:
- * for an `Error` class, its enumerable ones and those its fields declare
- * (`declares`). The rest (the `stack`, and the `message` and `cause` `Error`
- * sets where no field declares them, the arguments Effect's `Data.Error`
- * keeps) are what its own construction sets: Effect's decode builds the
- * instance from its fields alone, so they are no state its Schema describes,
- * and the copy reads none of the caller's (`constructedAlike` holds that they
- * are the same keys).
- */
-const builtKeys = (
-  value: object,
-  proto: object,
-  declares: (key: PropertyKey) => boolean,
-  shape = directShape,
-): ReadonlyArray<PropertyKey> => {
-  const keys = shape.ownKeys(value)
-  if (!inheritsFrom(proto, errorProto)) return keys
-  return filter(keys, key => shape.descriptor(value, key)?.enumerable === true || declares(key))
-}
-
-/** Whether `key` of an instance of the class at `proto` is a field it declares that its `Error` construction sets, not enumerable (a `message`, a `cause`). */
-const constructs = (
-  proto: object,
-  key: PropertyKey,
-  declares: (key: PropertyKey) => boolean,
-): boolean => inheritsFrom(proto, errorProto) && declares(key)
-
-/**
- * Whether every own key of `value` that `builtKeys` leaves out is one
- * `rebuilt`'s own construction set too, not enumerable: no other state rides
- * on an `Error` class's instance unread.
- */
-const constructedAlike = (
-  value: object,
-  rebuilt: object,
-  proto: object,
-  declares: (key: PropertyKey) => boolean,
-  shape = directShape,
-): boolean =>
-  every(
-    shape.ownKeys(value),
-    key =>
-      shape.descriptor(value, key)?.enumerable === true ||
-      constructs(proto, key, declares) ||
-      (inheritsFrom(proto, errorProto) && descriptorOf(rebuilt, key)?.enumerable === false),
-  )
-
-/** Whether `rebuilt` holds at each of `keys` the very value `input` does. */
-const sameAt = (
-  rebuilt: object,
-  input: Record<PropertyKey, unknown>,
-  keys: ReadonlyArray<PropertyKey>,
-): boolean => {
-  for (let at = 0; at < keys.length; at++) {
-    const key = keys[at]!
-    if (!same(dataAt(rebuilt, key)?.value, input[key])) return false
-  }
-  return true
 }
 
 const unrebuilt = (proto: object): Stop<Segment> =>

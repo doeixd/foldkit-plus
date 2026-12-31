@@ -23,8 +23,8 @@ export default [
       },
       {
         file: classes,
-        find: '    protoOf(rebuilt) !== proto ||\n',
-        replace: '    protoOf(rebuilt) !== form.proto ||\n',
+        find: '  if (rebuiltProto !== proto) return unrebuilt(proto)\n',
+        replace: '  if (rebuiltProto !== form.proto) return unrebuilt(proto)\n',
       },
     ],
     tests: cases,

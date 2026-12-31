@@ -127,7 +127,7 @@ export default [
     edits: [
       {
         file: classes,
-        find: '    !sameKeys(builtKeys(rebuilt, proto, declares), keys) ||\n    !constructedAlike(value, rebuilt, proto, declares, shape) ||\n    !sameAt(rebuilt, input, keys)\n  )',
+        find: '    !sameKeys(rebuiltKeys, keys) ||\n    (error && !every(own, constructed)) ||\n    !every(keys, key => same(dataAt(rebuilt, key)?.value, input[key]))\n  )',
         replace: '    false\n  )',
       },
     ],

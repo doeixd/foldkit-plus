@@ -38,7 +38,7 @@ export default [
   one(
     "M-1: the copy refuses an Error's declared field that is not enumerable",
     'stateCopyClass.ts',
-    '(descriptor.enumerable !== true && !constructs(proto, key, declares))',
+    '(descriptor.enumerable !== true && !error)',
     'descriptor.enumerable !== true',
   ),
   one(

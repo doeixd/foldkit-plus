@@ -46,8 +46,8 @@ export default [
   one(
     "M-3: read an Error class's own stack as a field",
     'stateCopyClass.ts',
-    '  if (!inheritsFrom(proto, errorProto)) return keys\n',
-    '  return keys\n',
+    'const error = inheritsFrom(proto, errorProto)',
+    'const error = false',
   ),
   one(
     "M-3: check an Error class's own stack as a field",
