@@ -2,7 +2,7 @@
 
 An item of [workstream W12](../W12.md) of [the MetaKit plan](../../../metakit-PLAN.md), cited as "W12 item 78". The workstream's needs and its closing done-when are in its index.
 
-**Status (2026-12-31).** The specification step and its seam column landed in `15aa6eea8` and `ac0f38c0c`. Neither `optionAtExact` nor `nestedSurrogate` remains on an exception list. Placement and row selection landed in `dca5d9977` and nested open values in `d48571f80`. [Step 3 G](../W0.md#step-3-g-exit-list-2026-12-30) remains open.
+**Status (2027-01-01).** The specification step and its seam column landed in `15aa6eea8` and `ac0f38c0c`. Neither `optionAtExact` nor `nestedSurrogate` remains on an exception list. Placement and row selection landed in `dca5d9977` and nested open values in `d48571f80`. The [Step 3 G reread](../W0.md#step-3-g-exit-list-2026-12-30) passed at `964d96e6c` within the comparison limits below.
 
 **Follow-up review, 2026-12-31.** A hidden field or accessor on an undeclared key fails at the key before the class can reject it as extra data. An inherited optional field on the rebuilt instance fails at the field without running the getter. For both records and classes a symbol path keeps the symbol itself. Among Schema failures text precedes symbols and symbols retain encounter order. The snapshot tests compare each answer with the public step.
 
