@@ -2,7 +2,7 @@
  * Tests for `Rec` (`make`, `with`, `pick`, `omit`, `merge`, `schemaOf`) in
  * `packages/metakit/src/ops/rec.ts` (W12 item 25(b), rows 114, 115, 118).
  */
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema, pipe } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Eq, Expr, Num, Path } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
@@ -133,22 +133,22 @@ describe('Rec.make', () => {
 })
 
 describe('Rec.with', () => {
-  it('updates fields on a struct path in data-first and .pipe forms', () => {
+  it('updates fields on a struct path in data-first and data-last forms', () => {
     const first = Rec.with($.pos, { row: Num.add($.pos.row, 1) })
-    const last = $.pos.pipe(Rec.with({ col: Num.add($.pos.col, 10) }))
+    const last = pipe($.pos, Rec.with({ col: Num.add($.pos.col, 10) }))
     expect(Result.getOrThrow(Expr.evalResult(first, sampleState))).toEqual({ row: 3, col: 3 })
     expect(Result.getOrThrow(Expr.evalResult(last, sampleState))).toEqual({ row: 2, col: 13 })
   })
 
   it('updates fields on a Rec.make expression and chains cleanly', () => {
     const built = Rec.make(Pos, { row: 1, col: 2 })
-    const updated = built.pipe(Rec.with({ row: 8 }), Rec.with({ col: Num.add($.step, 4) }))
+    const updated = pipe(built, Rec.with({ row: 8 }), Rec.with({ col: Num.add($.step, 4) }))
     expect(Result.getOrThrow(Expr.evalResult(updated, sampleState))).toEqual({ row: 8, col: 7 })
   })
 
   it('preserves null when updating a nullable or Option record path', () => {
     const nullState: State = { ...sampleState, maybePos: null, optPos: Option.none() }
-    const movedNullOr = $.maybePos.pipe(Rec.with({ row: 99 }), Rec.with({ col: 88 }))
+    const movedNullOr = pipe($.maybePos, Rec.with({ row: 99 }), Rec.with({ col: 88 }))
     expect(Result.getOrThrow(Expr.evalResult(movedNullOr, sampleState))).toEqual({
       row: 99,
       col: 88,
@@ -170,9 +170,12 @@ describe('Rec.with', () => {
 })
 
 describe('Rec.pick', () => {
-  it('picks fields in data-first and .pipe forms and derives a real Schema.Struct', async () => {
+  it('picks fields in data-first and data-last forms and derives a real Schema.Struct', async () => {
     const first = Rec.pick($.item, r => [r.id, r.name])
-    const last = $.item.pipe(Rec.pick(r => [r.id, r.active]))
+    const last = pipe(
+      $.item,
+      Rec.pick(r => [r.id, r.active]),
+    )
     expect(Result.getOrThrow(Expr.evalResult(first, sampleState))).toEqual({
       id: 1,
       name: 'alpha',
@@ -196,12 +199,16 @@ describe('Rec.pick', () => {
   })
 
   it('works on Rec.make results and nullable records', () => {
-    const fromMake = Rec.make(Item, { id: 3, name: $.text, active: false }).pipe(
+    const fromMake = pipe(
+      Rec.make(Item, { id: 3, name: $.text, active: false }),
       Rec.pick(r => [r.name]),
     )
     expect(Result.getOrThrow(Expr.evalResult(fromMake, sampleState))).toEqual({ name: 'hello' })
 
-    const fromNull = $.maybeItem.pipe(Rec.pick(r => [r.id, r.name]))
+    const fromNull = pipe(
+      $.maybeItem,
+      Rec.pick(r => [r.id, r.name]),
+    )
     expect(Result.getOrThrow(Expr.evalResult(fromNull, sampleState))).toEqual({
       id: 7,
       name: 'beta',
@@ -221,9 +228,12 @@ describe('Rec.pick', () => {
 })
 
 describe('Rec.omit', () => {
-  it('omits fields in data-first and .pipe forms and derives a real Schema.Struct', async () => {
+  it('omits fields in data-first and data-last forms and derives a real Schema.Struct', async () => {
     const first = Rec.omit($.item, r => [r.active])
-    const last = $.item.pipe(Rec.omit(r => [r.id, r.active]))
+    const last = pipe(
+      $.item,
+      Rec.omit(r => [r.id, r.active]),
+    )
     expect(Result.getOrThrow(Expr.evalResult(first, sampleState))).toEqual({
       id: 1,
       name: 'alpha',
@@ -244,7 +254,8 @@ describe('Rec.omit', () => {
   })
 
   it('works on Rec.make results and nullable records', () => {
-    const fromMake = Rec.make(Item, { id: 3, name: $.text, active: true }).pipe(
+    const fromMake = pipe(
+      Rec.make(Item, { id: 3, name: $.text, active: true }),
       Rec.omit(r => [r.name]),
     )
     expect(Result.getOrThrow(Expr.evalResult(fromMake, sampleState))).toEqual({
@@ -270,9 +281,9 @@ describe('Rec.omit', () => {
 })
 
 describe('Rec.merge', () => {
-  it('merges records with the right record winning in data-first and .pipe forms', async () => {
+  it('merges records with the right record winning in data-first and data-last forms', async () => {
     const first = Rec.merge($.item, $.extra)
-    const last = $.item.pipe(Rec.merge($.extra))
+    const last = pipe($.item, Rec.merge($.extra))
     const expected = { id: 1, name: 99, active: true, score: 500 }
     expect(Result.getOrThrow(Expr.evalResult(first, sampleState))).toEqual(expected)
     expect(Result.getOrThrow(Expr.evalResult(last, sampleState))).toEqual(expected)
@@ -296,7 +307,7 @@ describe('Rec.merge', () => {
       Result.getOrThrow(Expr.evalResult(leftNull, { ...sampleState, maybeItem: null })),
     ).toBeNull()
 
-    const rightNull = $.item.pipe(Rec.merge($.maybeExtra))
+    const rightNull = pipe($.item, Rec.merge($.maybeExtra))
     expect(Result.getOrThrow(Expr.evalResult(rightNull, sampleState))).toEqual({
       id: 1,
       name: 42,
@@ -323,7 +334,8 @@ describe('Rec.merge', () => {
   })
 
   it('chains pick, with, and merge together', () => {
-    const expr = $.item.pipe(
+    const expr = pipe(
+      $.item,
       Rec.pick(r => [r.id, r.name]),
       Rec.with({ name: 'updated' }),
       Rec.merge(Rec.make(Pos, { row: 1, col: 2 })),

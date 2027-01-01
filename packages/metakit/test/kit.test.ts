@@ -1,4 +1,4 @@
-import { Equal, Hash, HashMap, Option, PrimaryKey, Result, Schema } from 'effect'
+import { Equal, Hash, HashMap, Option, PrimaryKey, Result, Schema, pipe } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Address from '../src/address.js'
 import { Expr, Num, Path, Transition } from '../src/index.js'
@@ -255,8 +255,8 @@ describe('@doeixd/metakit/kit', () => {
       const S = Schema.Struct({ x: Schema.Int })
       const $ = Path.from(S)
 
-      expect(Expr.eval($.x.pipe(D.math.sub(3)), { x: 10 }, { foreign: impls })).toBe(7)
-      expect(Expr.eval($.x.pipe(subSecond(10)), { x: 3 }, { foreign: impls })).toBe(7)
+      expect(Expr.eval(pipe($.x, D.math.sub(3)), { x: 10 }, { foreign: impls })).toBe(7)
+      expect(Expr.eval(pipe($.x, subSecond(10)), { x: 3 }, { foreign: impls })).toBe(7)
     })
   })
 })

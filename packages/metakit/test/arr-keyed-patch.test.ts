@@ -9,7 +9,7 @@
  * length bound the prover reads one row, which stands for every row where
  * nothing else the step asks reads the list.
  */
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema, pipe } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Expr, Ord, Transition, type Verdict } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -266,7 +266,7 @@ describe('a patch of a keyed list with no length bound', () => {
     const Crowded = Transition.make({
       state: Open,
       input: Port,
-      when: ({ state }) => Ord.gte(state.services.pipe(Arr.count()), 2),
+      when: ({ state }) => Ord.gte(pipe(state.services, Arr.count()), 2),
       apply: ({ state, input }) => [
         Transition.patch(state.services, input.port, () => ({ public: true, tls: true })),
       ],

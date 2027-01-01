@@ -1,8 +1,8 @@
 /**
  * Type inference and negative checks for `Rec` (`make`, `with`, `pick`, `omit`,
- * `merge`) in both data-first and `.pipe(...)` data-last forms (W12 item 25(b)).
+ * `merge`) in both data-first and `pipe(...)` data-last forms (W12 item 25(b)).
  */
-import { Schema } from 'effect'
+import { Schema, pipe } from 'effect'
 import { expectTypeOf } from 'vitest'
 import { Eq, Expr, Num, Path } from '@doeixd/metakit'
 import * as Rec from '../src/ops/rec.js'
@@ -81,33 +81,45 @@ expectTypeOf(optRec).toEqualTypeOf<
 const withFirst = Rec.with($.pos, { row: Num.add($.pos.row, 1) })
 expectTypeOf(withFirst).toEqualTypeOf<Expr.Expr<State, Pos>>()
 
-const withLast = $.pos.pipe(Rec.with({ col: 5 }))
+const withLast = pipe($.pos, Rec.with({ col: 5 }))
 expectTypeOf(withLast).toEqualTypeOf<Expr.Expr<State, Pos>>()
 
-const withCrossEnv = $.pos.pipe(Rec.with({ row: other.bonus }))
+const withCrossEnv = pipe($.pos, Rec.with({ row: other.bonus }))
 expectTypeOf(withCrossEnv).toEqualTypeOf<Expr.Expr<State & Other, Pos>>()
 
-const withNullable = $.maybePos.pipe(Rec.with({ row: 0 }))
+const withNullable = pipe($.maybePos, Rec.with({ row: 0 }))
 expectTypeOf(withNullable).toEqualTypeOf<Expr.Expr<State, Pos | null>>()
 
 // Rec.pick: data-first and data-last, nullable
 const pickFirst = Rec.pick($.item, r => [r.id, r.name])
 expectTypeOf(pickFirst).toEqualTypeOf<Expr.Expr<State, Pick<Item, 'id' | 'name'>>>()
 
-const pickLast = $.item.pipe(Rec.pick(r => [r.id, r.active]))
+const pickLast = pipe(
+  $.item,
+  Rec.pick(r => [r.id, r.active]),
+)
 expectTypeOf(pickLast).toEqualTypeOf<Expr.Expr<State, Pick<Item, 'id' | 'active'>>>()
 
-const pickNullable = $.maybeItem.pipe(Rec.pick(r => [r.name]))
+const pickNullable = pipe(
+  $.maybeItem,
+  Rec.pick(r => [r.name]),
+)
 expectTypeOf(pickNullable).toEqualTypeOf<Expr.Expr<State, Pick<Item, 'name'> | null>>()
 
 // Rec.omit: data-first and data-last, nullable
 const omitFirst = Rec.omit($.item, r => [r.active])
 expectTypeOf(omitFirst).toEqualTypeOf<Expr.Expr<State, Omit<Item, 'active'>>>()
 
-const omitLast = $.item.pipe(Rec.omit(r => [r.id, r.active]))
+const omitLast = pipe(
+  $.item,
+  Rec.omit(r => [r.id, r.active]),
+)
 expectTypeOf(omitLast).toEqualTypeOf<Expr.Expr<State, Omit<Item, 'id' | 'active'>>>()
 
-const omitNullable = $.maybeItem.pipe(Rec.omit(r => [r.active]))
+const omitNullable = pipe(
+  $.maybeItem,
+  Rec.omit(r => [r.active]),
+)
 expectTypeOf(omitNullable).toEqualTypeOf<Expr.Expr<State, Omit<Item, 'active'> | null>>()
 
 // Rec.merge: data-first and data-last, overlapping keys (right wins), nullable
@@ -120,17 +132,17 @@ type ExpectedMerged = {
 const mergeFirst = Rec.merge($.item, $.extra)
 expectTypeOf(mergeFirst).toEqualTypeOf<Expr.Expr<State, ExpectedMerged>>()
 
-const mergeLast = $.item.pipe(Rec.merge($.extra))
+const mergeLast = pipe($.item, Rec.merge($.extra))
 expectTypeOf(mergeLast).toEqualTypeOf<Expr.Expr<State, ExpectedMerged>>()
 
 const mergeNullableLeft = Rec.merge($.maybeItem, $.extra)
 expectTypeOf(mergeNullableLeft).toEqualTypeOf<Expr.Expr<State, ExpectedMerged | null>>()
 
-const mergeNullableRight = $.item.pipe(Rec.merge($.maybeExtra))
+const mergeNullableRight = pipe($.item, Rec.merge($.maybeExtra))
 expectTypeOf(mergeNullableRight).toEqualTypeOf<Expr.Expr<State, ExpectedMerged | null>>()
 
 // Pipeline + Eq.is
-const moved = $.pos.pipe(Rec.with({ row: Num.add($.pos.row, 1) }))
+const moved = pipe($.pos, Rec.with({ row: Num.add($.pos.row, 1) }))
 expectTypeOf(Eq.is($.pos, moved)).toEqualTypeOf<Expr.Expr<State, boolean>>()
 
 // Negative tests (each on its own line)
@@ -156,7 +168,8 @@ Rec.with($.pos, {
   nope: 1,
 })
 
-$.pos.pipe(
+pipe(
+  $.pos,
   Rec.with({
     // @ts-expect-error unknown field in Rec.with (data-last)
     nope: 1,
@@ -168,7 +181,8 @@ Rec.with($.pos, {
   row: 'wrong',
 })
 
-$.pos.pipe(
+pipe(
+  $.pos,
   Rec.with({
     // @ts-expect-error wrong field type in Rec.with (data-last)
     row: 'wrong',
@@ -178,11 +192,17 @@ $.pos.pipe(
 // @ts-expect-error unknown field in Rec.pick (data-first)
 Rec.pick($.item, r => [r.nope])
 
-// @ts-expect-error unknown field in Rec.pick (data-last)
-$.item.pipe(Rec.pick(r => [r.nope]))
+pipe(
+  $.item,
+  // @ts-expect-error unknown field in Rec.pick (data-last)
+  Rec.pick(r => [r.nope]),
+)
 
 // @ts-expect-error unknown field in Rec.omit (data-first)
 Rec.omit($.item, r => [r.nope])
 
-// @ts-expect-error unknown field in Rec.omit (data-last)
-$.item.pipe(Rec.omit(r => [r.nope]))
+pipe(
+  $.item,
+  // @ts-expect-error unknown field in Rec.omit (data-last)
+  Rec.omit(r => [r.nope]),
+)

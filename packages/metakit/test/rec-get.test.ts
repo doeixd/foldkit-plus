@@ -1,7 +1,7 @@
 /**
  * Tests for `rec.get` core operator and `Rec.get` dual helper (W12 item 25(b)).
  */
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema, pipe } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Node, Num, Opt, Path, Rec, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
@@ -72,7 +72,10 @@ const sample: State = {
 describe('Rec.get concrete evaluation', () => {
   it('reads fields from a plain struct in data-first and data-last forms', () => {
     const first = Rec.get($.pos, r => r.row)
-    const last = $.pos.pipe(Rec.get(r => r.col))
+    const last = pipe(
+      $.pos,
+      Rec.get(r => r.col),
+    )
     expect(Result.getOrThrow(Expr.evalResult(first, sample))).toBe(2)
     expect(Result.getOrThrow(Expr.evalResult(last, sample))).toBe(5)
   })
@@ -80,21 +83,48 @@ describe('Rec.get concrete evaluation', () => {
   it('reads nested structs and propagates RecordSchemaKey for chained Rec.get', () => {
     const inner = Rec.get($.outer, r => r.pos)
     expect(Option.getOrThrow(Rec.schemaOf(inner))).toBe(Pos)
-    const nestedRow = inner.pipe(Rec.get(p => p.row))
+    const nestedRow = pipe(
+      inner,
+      Rec.get(p => p.row),
+    )
     expect(Result.getOrThrow(Expr.evalResult(nestedRow, sample))).toBe(3)
 
-    const maybeInner = $.outer.pipe(Rec.get(r => r.maybePos))
-    expect(Option.isSome(Rec.schemaOf(maybeInner))).toBe(true)
-    expect(Result.getOrThrow(Expr.evalResult(maybeInner.pipe(Rec.get(p => p.col)), sample))).toBe(
-      12,
+    const maybeInner = pipe(
+      $.outer,
+      Rec.get(r => r.maybePos),
     )
+    expect(Option.isSome(Rec.schemaOf(maybeInner))).toBe(true)
+    expect(
+      Result.getOrThrow(
+        Expr.evalResult(
+          pipe(
+            maybeInner,
+            Rec.get(p => p.col),
+          ),
+          sample,
+        ),
+      ),
+    ).toBe(12)
 
-    const optInner = $.outer.pipe(Rec.get(r => r.optPos))
+    const optInner = pipe(
+      $.outer,
+      Rec.get(r => r.optPos),
+    )
     expect(Option.isSome(Rec.schemaOf(optInner))).toBe(true)
-    expect(Result.getOrThrow(Expr.evalResult(optInner.pipe(Rec.get(p => p.row)), sample))).toBe(13)
+    expect(
+      Result.getOrThrow(
+        Expr.evalResult(
+          pipe(
+            optInner,
+            Rec.get(p => p.row),
+          ),
+          sample,
+        ),
+      ),
+    ).toBe(13)
 
     // Unknown field on propagated nested struct is rejected at definition time.
-    expect(() => inner.pipe(Rec.get(((p: Record<string, never>) => p['nope']) as never))).toThrow(
+    expect(() => pipe(inner, Rec.get(((p: Record<string, never>) => p['nope']) as never))).toThrow(
       /has no field "nope"/,
     )
   })
@@ -193,7 +223,17 @@ describe('Rec.get concrete evaluation', () => {
         ),
       ),
     ).toBe(5)
-    expect(Result.getOrThrow(Expr.evalResult(built.pipe(Rec.get(r => r.col)), sample))).toBe(42)
+    expect(
+      Result.getOrThrow(
+        Expr.evalResult(
+          pipe(
+            built,
+            Rec.get(r => r.col),
+          ),
+          sample,
+        ),
+      ),
+    ).toBe(42)
 
     const refusing = Rec.make(Pos, { row: 1, col: Num.add(Number.MAX_SAFE_INTEGER, $.step) })
     const res = Expr.evalResult(
@@ -204,7 +244,10 @@ describe('Rec.get concrete evaluation', () => {
   })
 
   it('reads fields over Arr.at of records (in-range and out-of-range)', () => {
-    const rowAt = Arr.at($.positions, $.index).pipe(Rec.get(r => r.row))
+    const rowAt = pipe(
+      Arr.at($.positions, $.index),
+      Rec.get(r => r.row),
+    )
     expect(Result.getOrThrow(Expr.evalResult(rowAt, sample))).toBe(6)
     expect(Result.getOrThrow(Expr.evalResult(rowAt, { ...sample, index: 99 }))).toBeNull()
   })
@@ -285,11 +328,11 @@ describe('Rec.get readers', () => {
 
   it('Expr.residualize and Expr.judge handle rec.get', () => {
     const readRow = Rec.get($.pos, r => r.row)
-    const folded = Expr.residualize(readRow, { pos: { row: 2, col: 5 } })
-    expect(Node.$is('Lit')(folded.node) && folded.node.value === 2).toBe(true)
+    const folded = Path.nodeOf(Expr.residualize(readRow, { pos: { row: 2, col: 5 } }))
+    expect(Node.$is('Lit')(folded) && folded.value === 2).toBe(true)
 
-    const open = Expr.residualize(readRow, {})
-    expect(Node.$is('Call')(open.node) && open.node.op.id === 'rec.get').toBe(true)
+    const open = Path.nodeOf(Expr.residualize(readRow, {}))
+    expect(Node.$is('Call')(open) && open.op.id === 'rec.get').toBe(true)
 
     const pred = Eq.is(readRow, 2)
     expect(Verdict.isTrue(Expr.judge(pred, { pos: { row: 2, col: 5 } }))).toBe(true)

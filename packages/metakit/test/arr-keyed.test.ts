@@ -1,4 +1,4 @@
-import { Equal, Hash, Option, Result, Schema } from 'effect'
+import { Equal, Hash, Option, Result, Schema, pipe } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Expr, Node, Num, Opt, Path, Rec, Transition } from '@doeixd/metakit'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -113,9 +113,9 @@ describe('Arr.keyed', () => {
     expect(Arr.declaredKeyOf(Schema.NullOr(KeyedItems))).toEqual(Option.some('sku'))
     expect(Arr.declaredKeyOf(Schema.Option(KeyedItems))).toEqual(Option.some('sku'))
     expect(Arr.declaredKeyOf(Schema.Array(Item))).toEqual(Option.none())
-    expect(Arr.declaredKeyOfNode($.items.node)).toEqual(Option.some('sku'))
-    expect(Arr.declaredKeyOfNode($.nullableItems.node)).toEqual(Option.some('sku'))
-    expect(Arr.declaredKeyOfNode($.plainItems.node)).toEqual(Option.none())
+    expect(Arr.declaredKeyOfNode(Path.nodeOf($.items))).toEqual(Option.some('sku'))
+    expect(Arr.declaredKeyOfNode(Path.nodeOf($.nullableItems))).toEqual(Option.some('sku'))
+    expect(Arr.declaredKeyOfNode(Path.nodeOf($.plainItems))).toEqual(Option.none())
   })
 
   it('throws at build time for a row Schema that is no struct, a missing field, or a key that is no scalar', () => {
@@ -211,11 +211,11 @@ describe('Arr.byKey', () => {
     lookupTag: 'vip',
   }
 
-  it('finds an element by literal or expression key in data-first and data-last (.pipe) forms', () => {
+  it('finds an element by literal or expression key in data-first and data-last forms', () => {
     const dataFirst = Arr.byKey($.items, $.lookupSku)
-    const dataLast = $.items.pipe(Arr.byKey($.lookupSku))
+    const dataLast = pipe($.items, Arr.byKey($.lookupSku))
 
-    expect(Node.key(dataFirst.node)).toBe(Node.key(dataLast.node))
+    expect(Node.key(Path.nodeOf(dataFirst))).toBe(Node.key(Path.nodeOf(dataLast)))
     expect(Expr.evaluate(dataFirst, sampleState)).toEqual(banana)
     expect(Expr.evaluate(dataLast, sampleState)).toEqual(banana)
     expect(Expr.evaluate(Arr.byKey($.items, 'A'), sampleState)).toEqual(apple)

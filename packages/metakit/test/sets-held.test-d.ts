@@ -1,4 +1,4 @@
-import { Option, Schema } from 'effect'
+import { Option, Schema, pipe } from 'effect'
 import { describe, expectTypeOf, it } from 'vitest'
 import { Path, Sets, Transition } from '@doeixd/metakit'
 import type { Expression } from '@doeixd/metakit'
@@ -39,7 +39,7 @@ describe('declared sets types', () => {
   it('accepts set paths in every Sets operator with no cast', () => {
     expectTypeOf(Sets.has($.tags, 'alpha')).toEqualTypeOf<Expression<StateType, boolean>>()
     expectTypeOf(Sets.has($.tags, $.tag)).toEqualTypeOf<Expression<StateType, boolean>>()
-    expectTypeOf($.tags.pipe(Sets.has('alpha'))).toEqualTypeOf<Expression<StateType, boolean>>()
+    expectTypeOf(pipe($.tags, Sets.has('alpha'))).toEqualTypeOf<Expression<StateType, boolean>>()
     expectTypeOf(Sets.has($.maybeTags, 'alpha')).toEqualTypeOf<
       Expression<StateType, boolean | null>
     >()
@@ -87,7 +87,7 @@ describe('declared sets types', () => {
     Sets.has($.tags, $.num)
 
     // @ts-expect-error data-last rejects wrong element type
-    $.tags.pipe(Sets.has('unknown'))
+    pipe($.tags, Sets.has('unknown'))
 
     // @ts-expect-error 'unknown' is not in Tag
     Sets.include($.tags, 'unknown')

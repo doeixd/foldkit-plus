@@ -119,7 +119,7 @@ describe('declared sets: readerAst and path reading', () => {
     }
 
     const $ = Path.from(SetState)
-    expect(Option.exists($.a.ast, SchemaAST.isArrays)).toBe(true)
+    expect(Option.exists(Path.astOf($.a), SchemaAST.isArrays)).toBe(true)
   })
 
   it('reads sets in canonical ascending order regardless of insertion order', () => {
@@ -202,9 +202,9 @@ describe('declared sets: evaluation and judge agree on every Sets operator', () 
         const evalArr = Expr.evaluate(arrExpr, arrEnv)
         expect(evalSet).toEqual(evalArr)
 
-        const residual = Expr.residualize(setExpr, setEnv)
-        expect(Node.$is('Lit')(residual.node)).toBe(true)
-        if (Node.$is('Lit')(residual.node)) expect(residual.node.value).toEqual(evalSet)
+        const residual = Path.nodeOf(Expr.residualize(setExpr, setEnv))
+        expect(Node.$is('Lit')(residual)).toBe(true)
+        if (Node.$is('Lit')(residual)) expect(residual.value).toEqual(evalSet)
       }
     }
   })

@@ -1,8 +1,8 @@
 /**
- * Type inference and negative checks for `Arr` in both data-first and `.pipe(...)`
+ * Type inference and negative checks for `Arr` in both data-first and `pipe(...)`
  * data-last forms (W12 item 25(c), row 115).
  */
-import { Schema } from 'effect'
+import { Schema, pipe } from 'effect'
 import { expectTypeOf } from 'vitest'
 import { Arr, Eq, Expr, Ord, Path } from '@doeixd/metakit'
 import * as Operation from '@doeixd/metakit/operation'
@@ -53,86 +53,128 @@ const addOp = Operation.define({
 
 // at: data-first and data-last, list and tuple (literal, literal-union, computed)
 expectTypeOf(Arr.at($.nums, $.index)).toEqualTypeOf<Expr.Expr<State, number | null>>()
-expectTypeOf($.nums.pipe(Arr.at($.index))).toEqualTypeOf<Expr.Expr<State, number | null>>()
-expectTypeOf($.pair.pipe(Arr.at(0))).toEqualTypeOf<Expr.Expr<State, string>>()
-expectTypeOf($.pair.pipe(Arr.at(1))).toEqualTypeOf<Expr.Expr<State, number>>()
-expectTypeOf($.pair.pipe(Arr.at($.pairIndex))).toEqualTypeOf<Expr.Expr<State, string | number>>()
-expectTypeOf($.pair.pipe(Arr.at($.index))).toEqualTypeOf<Expr.Expr<State, string | number | null>>()
-expectTypeOf($.head.pipe(Arr.at(0))).toEqualTypeOf<Expr.Expr<State, string>>()
-expectTypeOf($.board.pipe(Arr.at(input.cell))).toEqualTypeOf<Expr.Expr<State & Input, Cell>>()
+expectTypeOf(pipe($.nums, Arr.at($.index))).toEqualTypeOf<Expr.Expr<State, number | null>>()
+expectTypeOf(pipe($.pair, Arr.at(0))).toEqualTypeOf<Expr.Expr<State, string>>()
+expectTypeOf(pipe($.pair, Arr.at(1))).toEqualTypeOf<Expr.Expr<State, number>>()
+expectTypeOf(pipe($.pair, Arr.at($.pairIndex))).toEqualTypeOf<Expr.Expr<State, string | number>>()
+expectTypeOf(pipe($.pair, Arr.at($.index))).toEqualTypeOf<
+  Expr.Expr<State, string | number | null>
+>()
+expectTypeOf(pipe($.head, Arr.at(0))).toEqualTypeOf<Expr.Expr<State, string>>()
+expectTypeOf(pipe($.board, Arr.at(input.cell))).toEqualTypeOf<Expr.Expr<State & Input, Cell>>()
 
 // with: data-first and data-last, list and tuple
 expectTypeOf(Arr.with($.board, input.cell, 'X')).toEqualTypeOf<
   Expr.Expr<State & Input, readonly [Cell, Cell, Cell]>
 >()
-expectTypeOf($.board.pipe(Arr.with(input.cell, 'X'))).toEqualTypeOf<
+expectTypeOf(pipe($.board, Arr.with(input.cell, 'X'))).toEqualTypeOf<
   Expr.Expr<State & Input, readonly [Cell, Cell, Cell]>
 >()
-expectTypeOf($.pair.pipe(Arr.with(0, 'ok'))).toEqualTypeOf<
+expectTypeOf(pipe($.pair, Arr.with(0, 'ok'))).toEqualTypeOf<
   Expr.Expr<State, readonly [string, number]>
 >()
-expectTypeOf($.pair.pipe(Arr.with(1, 7))).toEqualTypeOf<
+expectTypeOf(pipe($.pair, Arr.with(1, 7))).toEqualTypeOf<
   Expr.Expr<State, readonly [string, number]>
 >()
-expectTypeOf($.head.pipe(Arr.with(3, 1))).toEqualTypeOf<
+expectTypeOf(pipe($.head, Arr.with(3, 1))).toEqualTypeOf<
   Expr.Expr<State, readonly [string, ...Array<number>]>
 >()
 
 // any / every: data-last callback inference, non-nullable and nullable, cross-env, chained after with
-expectTypeOf($.items.pipe(Arr.any(each => Eq.is(each.done, true)))).toEqualTypeOf<
-  Expr.Expr<State, boolean>
->()
-expectTypeOf($.maybeItems.pipe(Arr.any(each => Eq.is(each.done, true)))).toEqualTypeOf<
-  Expr.Expr<State, boolean | null>
->()
-expectTypeOf($.nums.pipe(Arr.every(n => Ord.gt(n, 0)))).toEqualTypeOf<Expr.Expr<State, boolean>>()
-expectTypeOf($.nums.pipe(Arr.every(n => Ord.gt(n, input.threshold)))).toEqualTypeOf<
-  Expr.Expr<State & Input, boolean>
->()
 expectTypeOf(
-  $.board.pipe(
+  pipe(
+    $.items,
+    Arr.any(each => Eq.is(each.done, true)),
+  ),
+).toEqualTypeOf<Expr.Expr<State, boolean>>()
+expectTypeOf(
+  pipe(
+    $.maybeItems,
+    Arr.any(each => Eq.is(each.done, true)),
+  ),
+).toEqualTypeOf<Expr.Expr<State, boolean | null>>()
+expectTypeOf(
+  pipe(
+    $.nums,
+    Arr.every(n => Ord.gt(n, 0)),
+  ),
+).toEqualTypeOf<Expr.Expr<State, boolean>>()
+expectTypeOf(
+  pipe(
+    $.nums,
+    Arr.every(n => Ord.gt(n, input.threshold)),
+  ),
+).toEqualTypeOf<Expr.Expr<State & Input, boolean>>()
+expectTypeOf(
+  pipe(
+    $.board,
     Arr.with(input.cell, 'X'),
     Arr.every(c => Eq.is(c, 'X')),
   ),
 ).toEqualTypeOf<Expr.Expr<State & Input, boolean>>()
 
 // count: 0-arg pipe and filtered data-last
-expectTypeOf($.items.pipe(Arr.count())).toEqualTypeOf<Expr.Expr<State, number>>()
-expectTypeOf($.maybeItems.pipe(Arr.count())).toEqualTypeOf<Expr.Expr<State, number | null>>()
-expectTypeOf($.items.pipe(Arr.count(each => each.done))).toEqualTypeOf<Expr.Expr<State, number>>()
-expectTypeOf($.maybeItems.pipe(Arr.count(each => each.done))).toEqualTypeOf<
-  Expr.Expr<State, number | null>
->()
+expectTypeOf(pipe($.items, Arr.count())).toEqualTypeOf<Expr.Expr<State, number>>()
+expectTypeOf(pipe($.maybeItems, Arr.count())).toEqualTypeOf<Expr.Expr<State, number | null>>()
+expectTypeOf(
+  pipe(
+    $.items,
+    Arr.count(each => each.done),
+  ),
+).toEqualTypeOf<Expr.Expr<State, number>>()
+expectTypeOf(
+  pipe(
+    $.maybeItems,
+    Arr.count(each => each.done),
+  ),
+).toEqualTypeOf<Expr.Expr<State, number | null>>()
 
 // sum / min / max: data-last without and with filter
-expectTypeOf($.items.pipe(Arr.sum(each => each.price))).toEqualTypeOf<Expr.Expr<State, number>>()
-expectTypeOf($.maybeItems.pipe(Arr.sum(each => each.price))).toEqualTypeOf<
-  Expr.Expr<State, number | null>
->()
 expectTypeOf(
-  $.items.pipe(
+  pipe(
+    $.items,
+    Arr.sum(each => each.price),
+  ),
+).toEqualTypeOf<Expr.Expr<State, number>>()
+expectTypeOf(
+  pipe(
+    $.maybeItems,
+    Arr.sum(each => each.price),
+  ),
+).toEqualTypeOf<Expr.Expr<State, number | null>>()
+expectTypeOf(
+  pipe(
+    $.items,
     Arr.sum(
       each => each.price,
       each => each.done,
     ),
   ),
 ).toEqualTypeOf<Expr.Expr<State, number>>()
-expectTypeOf($.items.pipe(Arr.min(each => each.price))).toEqualTypeOf<
-  Expr.Expr<State, number | null>
->()
 expectTypeOf(
-  $.items.pipe(
+  pipe(
+    $.items,
+    Arr.min(each => each.price),
+  ),
+).toEqualTypeOf<Expr.Expr<State, number | null>>()
+expectTypeOf(
+  pipe(
+    $.items,
     Arr.min(
       each => each.price,
       each => each.done,
     ),
   ),
 ).toEqualTypeOf<Expr.Expr<State, number | null>>()
-expectTypeOf($.items.pipe(Arr.max(each => each.price))).toEqualTypeOf<
-  Expr.Expr<State, number | null>
->()
 expectTypeOf(
-  $.items.pipe(
+  pipe(
+    $.items,
+    Arr.max(each => each.price),
+  ),
+).toEqualTypeOf<Expr.Expr<State, number | null>>()
+expectTypeOf(
+  pipe(
+    $.items,
     Arr.max(
       each => each.price,
       each => each.active,
@@ -141,11 +183,15 @@ expectTypeOf(
 ).toEqualTypeOf<Expr.Expr<State, number | null>>()
 
 // find: data-last with test only and with projection
-expectTypeOf($.items.pipe(Arr.find(each => each.active))).toEqualTypeOf<
-  Expr.Expr<State, Item | null>
->()
 expectTypeOf(
-  $.items.pipe(
+  pipe(
+    $.items,
+    Arr.find(each => each.active),
+  ),
+).toEqualTypeOf<Expr.Expr<State, Item | null>>()
+expectTypeOf(
+  pipe(
+    $.items,
     Arr.find(
       each => each.active,
       each => each.id,
@@ -154,28 +200,42 @@ expectTypeOf(
 ).toEqualTypeOf<Expr.Expr<State, string | null>>()
 
 // keep: data-last, non-nullable and nullable, chained
-expectTypeOf($.items.pipe(Arr.keep(each => each.done))).toEqualTypeOf<
-  Expr.Expr<State, ReadonlyArray<Item>>
->()
-expectTypeOf($.maybeItems.pipe(Arr.keep(each => each.done))).toEqualTypeOf<
-  Expr.Expr<State, ReadonlyArray<Item> | null>
->()
 expectTypeOf(
-  $.items.pipe(
+  pipe(
+    $.items,
+    Arr.keep(each => each.done),
+  ),
+).toEqualTypeOf<Expr.Expr<State, ReadonlyArray<Item>>>()
+expectTypeOf(
+  pipe(
+    $.maybeItems,
+    Arr.keep(each => each.done),
+  ),
+).toEqualTypeOf<Expr.Expr<State, ReadonlyArray<Item> | null>>()
+expectTypeOf(
+  pipe(
+    $.items,
     Arr.keep(each => each.active),
     Arr.sum(each => each.price),
   ),
 ).toEqualTypeOf<Expr.Expr<State, number>>()
 
 // reduce: data-last without and with filter
-expectTypeOf($.items.pipe(Arr.reduce(addOp, each => each.price))).toEqualTypeOf<
-  Expr.Expr<State, number>
->()
-expectTypeOf($.maybeItems.pipe(Arr.reduce(addOp, each => each.price))).toEqualTypeOf<
-  Expr.Expr<State, number | null>
->()
 expectTypeOf(
-  $.items.pipe(
+  pipe(
+    $.items,
+    Arr.reduce(addOp, each => each.price),
+  ),
+).toEqualTypeOf<Expr.Expr<State, number>>()
+expectTypeOf(
+  pipe(
+    $.maybeItems,
+    Arr.reduce(addOp, each => each.price),
+  ),
+).toEqualTypeOf<Expr.Expr<State, number | null>>()
+expectTypeOf(
+  pipe(
+    $.items,
     Arr.reduce(
       addOp,
       each => each.price,
@@ -185,40 +245,50 @@ expectTypeOf(
 ).toEqualTypeOf<Expr.Expr<State, number>>()
 
 // isEmpty / nonEmpty / has: pipeable
-expectTypeOf($.items.pipe(Arr.isEmpty)).toEqualTypeOf<Expr.Expr<State, boolean>>()
-expectTypeOf($.items.pipe(Arr.nonEmpty)).toEqualTypeOf<Expr.Expr<State, boolean>>()
-expectTypeOf($.tags.pipe(Arr.has('vip'))).toEqualTypeOf<Expr.Expr<State, boolean>>()
+expectTypeOf(pipe($.items, Arr.isEmpty)).toEqualTypeOf<Expr.Expr<State, boolean>>()
+expectTypeOf(pipe($.items, Arr.nonEmpty)).toEqualTypeOf<Expr.Expr<State, boolean>>()
+expectTypeOf(pipe($.tags, Arr.has('vip'))).toEqualTypeOf<Expr.Expr<State, boolean>>()
 
 // Negative tests (each on its own line)
 
 // @ts-expect-error non-numeric index in data-last Arr.at
-$.board.pipe(Arr.at($.label))
+pipe($.board, Arr.at($.label))
 
 // @ts-expect-error out-of-range literal index on tuple in data-last Arr.at
-$.pair.pipe(Arr.at(2))
+pipe($.pair, Arr.at(2))
 
 // @ts-expect-error wrong value type for list in data-last Arr.with
-$.board.pipe(Arr.with(0, 'Z'))
+pipe($.board, Arr.with(0, 'Z'))
 
 // @ts-expect-error wrong value type for tuple position in data-last Arr.with
-$.pair.pipe(Arr.with(1, 'x'))
+pipe($.pair, Arr.with(1, 'x'))
 
 // @ts-expect-error out-of-range literal index on tuple in data-last Arr.with
-$.pair.pipe(Arr.with(2, 7))
+pipe($.pair, Arr.with(2, 7))
 
 // @ts-expect-error computed index on heterogeneous tuple in data-last Arr.with
-$.pair.pipe(Arr.with($.index, 'x'))
+pipe($.pair, Arr.with($.index, 'x'))
 
-// @ts-expect-error non-boolean predicate in data-last Arr.any
-$.items.pipe(Arr.any(each => each.price))
+pipe(
+  $.items,
+  // @ts-expect-error non-boolean predicate in data-last Arr.any
+  Arr.any(each => each.price),
+)
 
-// @ts-expect-error non-boolean predicate in data-last Arr.every
-$.nums.pipe(Arr.every(n => n))
+pipe(
+  $.nums,
+  // @ts-expect-error non-boolean predicate in data-last Arr.every
+  Arr.every(n => n),
+)
 
-// @ts-expect-error non-numeric value in data-last Arr.sum
-$.items.pipe(Arr.sum(each => each.id))
+pipe(
+  $.items,
+  // @ts-expect-error non-numeric value in data-last Arr.sum
+  Arr.sum(each => each.id),
+)
 
-$.items.pipe(
+pipe(
+  $.items,
   Arr.sum(
     // @ts-expect-error non-boolean filter in data-last Arr.sum
     each => each.price,
@@ -226,17 +296,32 @@ $.items.pipe(
   ),
 )
 
-// @ts-expect-error unknown property on element in data-last Arr.find
-$.items.pipe(Arr.find(each => each.nonexistent))
+pipe(
+  $.items,
+  // @ts-expect-error unknown property on element in data-last Arr.find
+  Arr.find(each => each.nonexistent),
+)
 
-// @ts-expect-error non-boolean predicate in data-last Arr.count
-$.items.pipe(Arr.count(each => each.price))
+pipe(
+  $.items,
+  // @ts-expect-error non-boolean predicate in data-last Arr.count
+  Arr.count(each => each.price),
+)
 
-// @ts-expect-error non-boolean predicate in data-last Arr.keep
-$.items.pipe(Arr.keep(each => each.price))
+pipe(
+  $.items,
+  // @ts-expect-error non-boolean predicate in data-last Arr.keep
+  Arr.keep(each => each.price),
+)
 
-// @ts-expect-error wrong value type in data-last Arr.reduce
-$.items.pipe(Arr.reduce(addOp, each => each.id))
+pipe(
+  $.items,
+  // @ts-expect-error wrong value type in data-last Arr.reduce
+  Arr.reduce(addOp, each => each.id),
+)
 
-// @ts-expect-error non-array Expr piped into data-last Arr.any
-$.label.pipe(Arr.any(() => true))
+pipe(
+  // @ts-expect-error non-array Expr piped into data-last Arr.any
+  $.label,
+  Arr.any(() => true),
+)

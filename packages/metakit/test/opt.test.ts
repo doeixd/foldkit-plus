@@ -1,9 +1,9 @@
 /**
  * Differential tests for `Opt` (`isNone`, `isSome`, `getOrElse`, `map`, `match`,
- * `filter`) in both data-first and `.pipe(...)` data-last forms against Effect's
+ * `filter`) in both data-first and `pipe(...)` data-last forms against Effect's
  * `Option` (W12 item 27(c), rows 115 and 122).
  */
-import { Option, Result, Schema } from 'effect'
+import { Option, Result, Schema, pipe } from 'effect'
 import { describe, expect, test } from 'vitest'
 import { Bool, Eq, Expr, Num, Opt, Ord, Path, Str } from '@doeixd/metakit'
 
@@ -33,9 +33,9 @@ const boolInputs: ReadonlyArray<boolean | undefined> = [undefined, false, true]
 describe('Opt differential agreement with Effect Option', () => {
   test('isNone and isSome agree with Option.isNone and Option.isSome (data-first & data-last)', () => {
     const isNoneFirst = Opt.isNone($.n)
-    const isNoneLast = $.n.pipe(Opt.isNone)
+    const isNoneLast = pipe($.n, Opt.isNone)
     const isSomeFirst = Opt.isSome($.n)
-    const isSomeLast = $.n.pipe(Opt.isSome)
+    const isSomeLast = pipe($.n, Opt.isSome)
 
     for (const n of numberInputs) {
       const opt = Option.fromNullOr(n)
@@ -50,7 +50,7 @@ describe('Opt differential agreement with Effect Option', () => {
   test('getOrElse agrees with Option.getOrElse (data-first & data-last)', () => {
     const fallback = 99
     const first = Opt.getOrElse($.n, fallback)
-    const last = $.n.pipe(Opt.getOrElse(fallback))
+    const last = pipe($.n, Opt.getOrElse(fallback))
 
     for (const n of numberInputs) {
       const opt = Option.fromNullOr(n)
@@ -63,11 +63,20 @@ describe('Opt differential agreement with Effect Option', () => {
 
   test('map agrees with Option.map for both null-strict and non-null-strict bodies', () => {
     const addFirst = Opt.map($.n, v => Num.add(v, 5))
-    const addLast = $.n.pipe(Opt.map(v => Num.add(v, 5)))
+    const addLast = pipe(
+      $.n,
+      Opt.map(v => Num.add(v, 5)),
+    )
     const eqFirst = Opt.map($.n, v => Eq.is(v, 0))
-    const eqLast = $.n.pipe(Opt.map(v => Eq.is(v, 0)))
+    const eqLast = pipe(
+      $.n,
+      Opt.map(v => Eq.is(v, 0)),
+    )
     const constFirst = Opt.map($.n, () => 123)
-    const constLast = $.n.pipe(Opt.map(() => 123))
+    const constLast = pipe(
+      $.n,
+      Opt.map(() => 123),
+    )
 
     for (const n of numberInputs) {
       const opt = Option.fromNullOr(n)
@@ -90,7 +99,10 @@ describe('Opt differential agreement with Effect Option', () => {
 
     // Non-null-strict boolean body: Bool.or(null, true) would be true, but Opt.map must return null.
     const orFirst = Opt.map($.optUndef, b => Bool.or(b, true))
-    const orLast = $.optUndef.pipe(Opt.map(b => Bool.or(b, true)))
+    const orLast = pipe(
+      $.optUndef,
+      Opt.map(b => Bool.or(b, true)),
+    )
     for (const b of boolInputs) {
       const opt = Option.fromNullishOr(b)
       const env = b === undefined ? rowOf() : rowOf({ optUndef: b })
@@ -105,7 +117,8 @@ describe('Opt differential agreement with Effect Option', () => {
       onNone: () => -1,
       onSome: v => Num.mul(v, 2),
     })
-    const last = $.n.pipe(
+    const last = pipe(
+      $.n,
       Opt.match({
         onNone: () => -1,
         onSome: v => Num.mul(v, 2),
@@ -126,8 +139,14 @@ describe('Opt differential agreement with Effect Option', () => {
 
   test('filter agrees with Option.filter (data-first & data-last)', () => {
     const gtFirst = Opt.filter($.n, v => Ord.gt(v, 0))
-    const gtLast = $.n.pipe(Opt.filter(v => Ord.gt(v, 0)))
-    const alwaysTrue = $.n.pipe(Opt.filter(() => true))
+    const gtLast = pipe(
+      $.n,
+      Opt.filter(v => Ord.gt(v, 0)),
+    )
+    const alwaysTrue = pipe(
+      $.n,
+      Opt.filter(() => true),
+    )
 
     for (const n of numberInputs) {
       const opt = Option.fromNullOr(n)
@@ -140,7 +159,10 @@ describe('Opt differential agreement with Effect Option', () => {
   })
 
   test('filter treats a nullable predicate evaluating to null as not matching', () => {
-    const filtered = $.n.pipe(Opt.filter(v => Ord.gt(v, $.threshold)))
+    const filtered = pipe(
+      $.n,
+      Opt.filter(v => Ord.gt(v, $.threshold)),
+    )
 
     // threshold is null -> Ord.gt(v, null) is null -> filtered out to null
     expect(Expr.eval(filtered, rowOf({ n: 10, threshold: null }))).toBe(null)
@@ -153,13 +175,21 @@ describe('Opt differential agreement with Effect Option', () => {
   })
 
   test('functor identity, composition, and multi-step pipeline', () => {
-    const id = $.n.pipe(Opt.map(v => v))
-    const composedSeparate = $.n.pipe(
+    const id = pipe(
+      $.n,
+      Opt.map(v => v),
+    )
+    const composedSeparate = pipe(
+      $.n,
       Opt.map(v => Num.add(v, 3)),
       Opt.map(v => Num.mul(v, 2)),
     )
-    const composedSingle = $.n.pipe(Opt.map(v => Num.mul(Num.add(v, 3), 2)))
-    const pipeline = $.n.pipe(
+    const composedSingle = pipe(
+      $.n,
+      Opt.map(v => Num.mul(Num.add(v, 3), 2)),
+    )
+    const pipeline = pipe(
+      $.n,
       Opt.map(v => Num.mul(v, 2)),
       Opt.filter(v => Ord.gte(v, 10)),
       Opt.getOrElse(0),
@@ -181,7 +211,8 @@ describe('Opt differential agreement with Effect Option', () => {
 
 describe('Opt over Schema.Option, optionalKey, and optional fields', () => {
   test('Schema.Option field matches Effect Option directly', () => {
-    const expr = $.optN.pipe(
+    const expr = pipe(
+      $.optN,
       Opt.filter(v => Ord.gt(v, 0)),
       Opt.map(v => Num.add(v, 10)),
       Opt.getOrElse(-1),
@@ -205,7 +236,8 @@ describe('Opt over Schema.Option, optionalKey, and optional fields', () => {
   })
 
   test('Schema.optionalKey field matches Effect Option', () => {
-    const expr = $.optKey.pipe(
+    const expr = pipe(
+      $.optKey,
       Opt.map(s => Str.len(s)),
       Opt.match({
         onNone: () => -1,
@@ -231,19 +263,28 @@ describe('Opt refusal propagation and short-circuiting', () => {
     const env = rowOf({ divisor: 0 })
     const exprs: ReadonlyArray<Expr.Expr<Row, unknown>> = [
       Opt.isNone(refusing),
-      refusing.pipe(Opt.isNone),
+      pipe(refusing, Opt.isNone),
       Opt.isSome(refusing),
-      refusing.pipe(Opt.isSome),
+      pipe(refusing, Opt.isSome),
       Opt.getOrElse(refusing, 0),
-      refusing.pipe(Opt.getOrElse(0)),
+      pipe(refusing, Opt.getOrElse(0)),
       Opt.map(refusing, v => Num.add(v, 1)),
-      refusing.pipe(Opt.map(v => Num.add(v, 1))),
+      pipe(
+        refusing,
+        Opt.map(v => Num.add(v, 1)),
+      ),
       Opt.match(refusing, { onNone: () => 0, onSome: v => v }),
-      refusing.pipe(Opt.match({ onNone: () => 0, onSome: v => v })),
+      pipe(refusing, Opt.match({ onNone: () => 0, onSome: v => v })),
       Opt.filter(refusing, v => Ord.gt(v, 0)),
-      refusing.pipe(Opt.filter(v => Ord.gt(v, 0))),
+      pipe(
+        refusing,
+        Opt.filter(v => Ord.gt(v, 0)),
+      ),
       Opt.filter(refusing, () => false),
-      refusing.pipe(Opt.filter(() => false)),
+      pipe(
+        refusing,
+        Opt.filter(() => false),
+      ),
     ]
     for (const expr of exprs) {
       expect(Result.isFailure(Expr.evalResult(expr, env))).toBe(true)

@@ -1,8 +1,8 @@
 /**
  * Type inference and negative checks for `Rec.get` in both data-first and
- * `.pipe(...)` data-last forms (W12 item 25(b)).
+ * `pipe(...)` data-last forms (W12 item 25(b)).
  */
-import { Schema } from 'effect'
+import { Schema, pipe } from 'effect'
 import { expectTypeOf } from 'vitest'
 import { Arr, Expr, Path, Rec } from '@doeixd/metakit'
 
@@ -37,51 +37,72 @@ const $ = Path.from(State)
 const rowFirst = Rec.get($.pos, r => r.row)
 expectTypeOf(rowFirst).toEqualTypeOf<Expr.Expr<State, number>>()
 
-const colLast = $.pos.pipe(Rec.get(r => r.col))
+const colLast = pipe(
+  $.pos,
+  Rec.get(r => r.col),
+)
 expectTypeOf(colLast).toEqualTypeOf<Expr.Expr<State, number>>()
 
 // Nullable struct propagates null
 const maybeRowFirst = Rec.get($.maybePos, r => r.row)
 expectTypeOf(maybeRowFirst).toEqualTypeOf<Expr.Expr<State, number | null>>()
 
-const maybeColLast = $.maybePos.pipe(Rec.get(r => r.col))
+const maybeColLast = pipe(
+  $.maybePos,
+  Rec.get(r => r.col),
+)
 expectTypeOf(maybeColLast).toEqualTypeOf<Expr.Expr<State, number | null>>()
 
 // Option and optionalKey fields read as T | null
 const noteExpr = Rec.get($.opt, r => r.note)
 expectTypeOf(noteExpr).toEqualTypeOf<Expr.Expr<State, string | null>>()
 
-const labelExpr = $.opt.pipe(Rec.get(r => r.label))
+const labelExpr = pipe(
+  $.opt,
+  Rec.get(r => r.label),
+)
 expectTypeOf(labelExpr).toEqualTypeOf<Expr.Expr<State, string | null>>()
 
 // Chained nested struct reads
-const nestedCol = $.outer.pipe(
+const nestedCol = pipe(
+  $.outer,
   Rec.get(o => o.pos),
   Rec.get(p => p.col),
 )
 expectTypeOf(nestedCol).toEqualTypeOf<Expr.Expr<State, number>>()
 
-const nestedMaybeRow = $.outer.pipe(
+const nestedMaybeRow = pipe(
+  $.outer,
   Rec.get(o => o.maybePos),
   Rec.get(p => p.row),
 )
 expectTypeOf(nestedMaybeRow).toEqualTypeOf<Expr.Expr<State, number | null>>()
 
 // Rec.get over Rec.make and Arr.at
-const fromMake = Rec.make(Pos, { row: $.index, col: 0 }).pipe(Rec.get(p => p.row))
+const fromMake = pipe(
+  Rec.make(Pos, { row: $.index, col: 0 }),
+  Rec.get(p => p.row),
+)
 expectTypeOf(fromMake).toEqualTypeOf<Expr.Expr<State, number>>()
 
-const fromArrAt = Arr.at($.positions, $.index).pipe(Rec.get(p => p.col))
+const fromArrAt = pipe(
+  Arr.at($.positions, $.index),
+  Rec.get(p => p.col),
+)
 expectTypeOf(fromArrAt).toEqualTypeOf<Expr.Expr<State, number | null>>()
 
 // Negative cases: nonexistent fields must fail to compile
 // @ts-expect-error nonexistent field in Rec.get (data-first)
 Rec.get($.pos, r => r.nope)
 
-// @ts-expect-error nonexistent field in Rec.get (data-last)
-$.pos.pipe(Rec.get(r => r.nope))
+pipe(
+  $.pos,
+  // @ts-expect-error nonexistent field in Rec.get (data-last)
+  Rec.get(r => r.nope),
+)
 
-$.outer.pipe(
+pipe(
+  $.outer,
   Rec.get(o => o.pos),
   // @ts-expect-error nonexistent field on nested Rec.get result
   Rec.get(p => p.nope),

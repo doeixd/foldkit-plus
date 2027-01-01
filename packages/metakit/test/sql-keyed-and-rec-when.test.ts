@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { Option, Result, Schema } from 'effect'
+import { Option, Result, Schema, pipe } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Expr, Opt, Path, Rec, Str, Transition } from '@doeixd/metakit'
 import { Id, OrderedEnum, Text } from '@doeixd/metakit/domain'
@@ -244,7 +244,8 @@ describe('Rec.with preserves struct schema through Expr.when and Opt.getOrElse',
     })
     expect(Option.isSome(Rec.schemaOf(chosen))).toBe(true)
 
-    const updated = chosen.pipe(
+    const updated = pipe(
+      chosen,
       Rec.with({
         postalCode: Str.upperAscii(Str.trim(Rec.get(chosen, r => r.postalCode))),
         country: Str.upperAscii(Str.trim(Rec.get(chosen, r => r.country))),
@@ -272,7 +273,7 @@ describe('Rec.with preserves struct schema through Expr.when and Opt.getOrElse',
   })
 
   it('supports Opt.getOrElse over Schema.Option(Address) piped into Rec.with', () => {
-    const expr = Opt.getOrElse(p.optionalBilling, p.shipping).pipe(Rec.with({ country: 'GB' }))
+    const expr = pipe(Opt.getOrElse(p.optionalBilling, p.shipping), Rec.with({ country: 'GB' }))
     expect(Expr.eval(expr, { ...baseEnv, optionalBilling: Option.some(billing) })).toEqual({
       ...billing,
       country: 'GB',
@@ -288,7 +289,7 @@ describe('Rec.with preserves struct schema through Expr.when and Opt.getOrElse',
       then: p.shipping,
       else: Opt.getOrElse(p.billing, p.shipping),
     })
-    const updated = chosen.pipe(Rec.with({ country: 'DE' }))
+    const updated = pipe(chosen, Rec.with({ country: 'DE' }))
     expect(Expr.eval(updated, { ...baseEnv, nullableFlag: null })).toBeNull()
     expect(Expr.eval(updated, { ...baseEnv, nullableFlag: true })).toEqual({
       ...shipping,
@@ -298,7 +299,7 @@ describe('Rec.with preserves struct schema through Expr.when and Opt.getOrElse',
 
   it('preserves struct schema across Rec.make / Rec.with mixed with paths in Expr.when, Opt.getOrElse, and Opt.map', () => {
     const fallback = Rec.make(Address, { city: 'Austin', postalCode: '73301', country: 'US' })
-    const fromCoalesce = Opt.getOrElse(p.billing, fallback).pipe(Rec.with({ country: 'MX' }))
+    const fromCoalesce = pipe(Opt.getOrElse(p.billing, fallback), Rec.with({ country: 'MX' }))
     expect(Expr.eval(fromCoalesce, { ...baseEnv, billing: null })).toEqual({
       city: 'Austin',
       postalCode: '73301',
@@ -309,17 +310,21 @@ describe('Rec.with preserves struct schema through Expr.when and Opt.getOrElse',
       country: 'MX',
     })
 
-    const fromWhen = Expr.when(p.sameAsShipping, {
-      then: fallback,
-      else: p.shipping,
-    }).pipe(Rec.with({ city: 'Denver' }))
+    const fromWhen = pipe(
+      Expr.when(p.sameAsShipping, {
+        then: fallback,
+        else: p.shipping,
+      }),
+      Rec.with({ city: 'Denver' }),
+    )
     expect(Expr.eval(fromWhen, { ...baseEnv, sameAsShipping: true })).toEqual({
       city: 'Denver',
       postalCode: '73301',
       country: 'US',
     })
 
-    const fromMap = Opt.map(p.billing, b => Rec.with(b, { city: 'Boston' })).pipe(
+    const fromMap = pipe(
+      Opt.map(p.billing, b => Rec.with(b, { city: 'Boston' })),
       Rec.with({ country: 'FR' }),
     )
     expect(Expr.eval(fromMap, { ...baseEnv, billing })).toEqual({
@@ -329,7 +334,10 @@ describe('Rec.with preserves struct schema through Expr.when and Opt.getOrElse',
     })
     expect(Expr.eval(fromMap, { ...baseEnv, billing: null })).toBeNull()
 
-    const fromMapMake = Opt.map(p.billing, () => fallback).pipe(Rec.with({ country: 'JP' }))
+    const fromMapMake = pipe(
+      Opt.map(p.billing, () => fallback),
+      Rec.with({ country: 'JP' }),
+    )
     expect(Expr.eval(fromMapMake, { ...baseEnv, billing })).toEqual({
       city: 'Austin',
       postalCode: '73301',
@@ -341,11 +349,11 @@ describe('Rec.with preserves struct schema through Expr.when and Opt.getOrElse',
   it('keeps each record Schema where two expressions share one node', () => {
     const made = Rec.make(Address, { city: 'Austin', postalCode: '73301', country: 'US' })
     const asAddress = withRecordSchema(
-      Expr.fromNode<unknown, typeof Address.Type>(made.node),
+      Expr.fromNode<unknown, typeof Address.Type>(Path.nodeOf(made)),
       Address,
     )
     const asOther = withRecordSchema(
-      Expr.fromNode<unknown, typeof OtherRecord.Type>(made.node),
+      Expr.fromNode<unknown, typeof OtherRecord.Type>(Path.nodeOf(made)),
       OtherRecord,
     )
     const fieldsOf = (record: Expr.Expr<never, unknown>) =>
@@ -366,7 +374,7 @@ describe('Rec.with preserves struct schema through Expr.when and Opt.getOrElse',
       Option.none(),
     )
     expect(
-      Expr.eval(addressChosen.pipe(Rec.with({ city: 'Denver' })), {
+      Expr.eval(pipe(addressChosen, Rec.with({ city: 'Denver' })), {
         ...baseEnv,
         sameAsShipping: true,
       }),
@@ -376,17 +384,21 @@ describe('Rec.with preserves struct schema through Expr.when and Opt.getOrElse',
   it('passes a record Schema on through Arr.find and Opt.match', () => {
     const fallback = Rec.make(Address, { city: 'Austin', postalCode: '73301', country: 'US' })
     const q = Path.from(Schema.Struct({ cities: Schema.Array(Text.schema) }))
-    const found = Arr.find(
-      q.cities,
-      () => true,
-      () => fallback,
-    ).pipe(Rec.with({ country: 'MX' }))
+    const found = pipe(
+      Arr.find(
+        q.cities,
+        () => true,
+        () => fallback,
+      ),
+      Rec.with({ country: 'MX' }),
+    )
     expect(Expr.eval(found, { cities: ['x'] })).toEqual({
       city: 'Austin',
       postalCode: '73301',
       country: 'MX',
     })
-    const matched = Opt.match(p.billing, { onSome: () => fallback, onNone: () => fallback }).pipe(
+    const matched = pipe(
+      Opt.match(p.billing, { onSome: () => fallback, onNone: () => fallback }),
       Rec.with({ city: 'Reno' }),
     )
     expect(Expr.eval(matched, { ...baseEnv, billing: null })).toEqual({
@@ -403,7 +415,8 @@ describe('Rec.with preserves struct schema through Expr.when and Opt.getOrElse',
     })
     expect(Option.isNone(Rec.schemaOf(mixed))).toBe(true)
     expect(() =>
-      (mixed as unknown as Expr.Expr<typeof CheckoutEnv.Type, typeof Address.Type>).pipe(
+      pipe(
+        mixed as unknown as Expr.Expr<typeof CheckoutEnv.Type, typeof Address.Type>,
         Rec.with({ city: 'X' }),
       ),
     ).toThrow(/expected a struct path or record expression/)

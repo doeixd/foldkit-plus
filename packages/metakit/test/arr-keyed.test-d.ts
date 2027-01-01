@@ -1,4 +1,4 @@
-import { Schema } from 'effect'
+import { Schema, pipe } from 'effect'
 import { describe, expectTypeOf, it } from 'vitest'
 import { Arr, Path, Transition } from '@doeixd/metakit'
 import type { Expression } from '@doeixd/metakit'
@@ -45,10 +45,10 @@ describe('Arr.keyed & Arr.byKey types', () => {
     const firstExpr = Arr.byKey($.items, $.lookupSku)
     expectTypeOf(firstExpr).toEqualTypeOf<Expression<StateType, ItemType | null>>()
 
-    const piped = $.items.pipe(Arr.byKey('A'))
+    const piped = pipe($.items, Arr.byKey('A'))
     expectTypeOf(piped).toEqualTypeOf<Expression<StateType, ItemType | null>>()
 
-    const pipedExpr = $.items.pipe(Arr.byKey($.lookupSku))
+    const pipedExpr = pipe($.items, Arr.byKey($.lookupSku))
     expectTypeOf(pipedExpr).toEqualTypeOf<Expression<StateType, ItemType | null>>()
 
     const nullable = Arr.byKey($.nullableItems, 'A')
@@ -63,13 +63,13 @@ describe('Arr.keyed & Arr.byKey types', () => {
     Arr.byKey($.items, $.lookupNum)
 
     // @ts-expect-error data-last rejects wrong key value type
-    $.items.pipe(Arr.byKey(123))
+    pipe($.items, Arr.byKey(123))
 
     // @ts-expect-error plain Schema.Array has no declared Arr.keyed key
     Arr.byKey($.plainItems, 'A')
 
     // @ts-expect-error data-last rejects plain Schema.Array without Arr.keyed
-    $.plainItems.pipe(Arr.byKey('A'))
+    pipe($.plainItems, Arr.byKey('A'))
 
     // @ts-expect-error non-existent field on Item
     Arr.keyed(Item, each => each.doesNotExist)

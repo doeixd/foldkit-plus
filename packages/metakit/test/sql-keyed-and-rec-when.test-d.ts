@@ -1,4 +1,4 @@
-import { Result, Schema } from 'effect'
+import { Result, Schema, pipe } from 'effect'
 import { expectTypeOf, test } from 'vitest'
 import { Arr, Expr, Opt, Path, Rec, Str, Transition } from '@doeixd/metakit'
 import { Id, OrderedEnum, Text } from '@doeixd/metakit/domain'
@@ -168,10 +168,11 @@ type CheckoutEnv = typeof CheckoutEnv.Type
 
 test('Rec.with through Expr.when and Opt.getOrElse preserves inferred Expr type', () => {
   const p = Path.from(CheckoutEnv)
-  const resolved = Expr.when(p.sameAsShipping, {
-    then: p.shipping,
-    else: Opt.getOrElse(p.billing, p.shipping),
-  }).pipe(
+  const resolved = pipe(
+    Expr.when(p.sameAsShipping, {
+      then: p.shipping,
+      else: Opt.getOrElse(p.billing, p.shipping),
+    }),
     Rec.with({
       postalCode: Str.upperAscii(Str.trim(p.shipping.postalCode)),
       country: 'US',

@@ -1,4 +1,4 @@
-import { Function, Schema } from 'effect'
+import { Function, Schema, pipe } from 'effect'
 import { describe, expectTypeOf, it } from 'vitest'
 import { Expr, Num, Ord, Path, Transition } from '../src/index.js'
 import * as Kit from '../src/kit.js'
@@ -202,8 +202,8 @@ describe('@doeixd/metakit/kit types', () => {
       Expr.when(Ord.gt(value, cap), { then: cap, else: value }),
     )
 
-    const nonNull = $a.x.pipe(capAt(100))
-    const nullable = $a.opt.pipe(capAt(100))
+    const nonNull = pipe($a.x, capAt(100))
+    const nullable = pipe($a.opt, capAt(100))
     expectTypeOf(nonNull).toEqualTypeOf<Kit.Expr<EnvA, number>>()
     expectTypeOf(nullable).toEqualTypeOf<Kit.Expr<EnvA, number | null>>()
 
