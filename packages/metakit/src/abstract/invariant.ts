@@ -1,3 +1,4 @@
+import { nodeOf } from '../term.js'
 import type { Schema } from 'effect'
 import type * as Expr from '../expr.js'
 import * as Node from '../node.js'
@@ -13,7 +14,7 @@ import { provedVacuously } from './support.js'
 
 export const goalNode = (value: unknown) => {
   if (!isExpr(value)) throw Node.unmadePart('goal', 'an expression')
-  return value.node
+  return nodeOf(value)
 }
 
 /**

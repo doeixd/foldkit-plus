@@ -76,8 +76,8 @@ export default [
     edits: [
       {
         file: '../src/transitionLists.ts',
-        find: 'eachField(each, field).node',
-        replace: "eachField(each, 'title').node",
+        find: 'Path.nodeOf(eachField(each, field))',
+        replace: "Path.nodeOf(eachField(each, 'title'))",
       },
     ],
     tests,

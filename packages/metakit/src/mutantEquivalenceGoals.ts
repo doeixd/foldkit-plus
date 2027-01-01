@@ -3,6 +3,7 @@
  * differing write lists cannot refuse in `Writes` or `Written` (Rule 24).
  */
 import { Option, Result, type Schema } from 'effect'
+import { nodeOf } from './term.js'
 import {
   afterWrites,
   heldRead,
@@ -285,14 +286,14 @@ export const differingWritesOptionProblem = (
 export const toDeduplicatingWrites = (
   writes: ReadonlyArray<{
     readonly target: ReadonlyArray<string>
-    readonly value: { readonly node: Node.Node }
+    readonly value: Path.Expr<never, unknown>
   }>,
   shape: Shape,
 ): ReadonlyArray<Write> => {
   const isSetPath = (segments: ReadonlyArray<string>): boolean =>
     shape.paths.get(Path.format(segments))?.distinct === true
   return writes.map(w => {
-    const value = w.value.node
+    const value = nodeOf(w.value)
     const deduplicates = isSetPath(['state', ...w.target]) && !isDistinctSetExpr(value, isSetPath)
     return deduplicates
       ? { target: w.target, value, deduplicates: true }
@@ -378,7 +379,9 @@ export const writeSafetyGoals = (
       )
     }
   }
-  const stateRules = Expr.refinementsOf(stateSchema).map(rule => Node.inSlice(rule.node, ['state']))
+  const stateRules = Expr.refinementsOf(stateSchema).map(rule =>
+    Node.inSlice(nodeOf(rule), ['state']),
+  )
   for (const rule of stateRules) {
     goals.push(afterWrites(rule, stateSchema.ast, writes, refuseUnfollowable))
   }

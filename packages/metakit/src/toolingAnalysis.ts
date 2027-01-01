@@ -1,4 +1,5 @@
 /** The analysis `SemanticIndex` runs on each definition: its parts, readiness, and fingerprint. */
+import { nodeOf } from './term.js'
 import { Effect, Match, Option } from 'effect'
 import * as Artifact from './artifact.js'
 import { descriptorFingerprint, signatureDigest } from './artifactCalls.js'
@@ -72,7 +73,7 @@ export const callParts = (terms: {
   ...terms.ensures.map((node, i) => ({ label: `ensures:${i}`, node })),
 ]
 
-const nodesOf = (clauses: ReadonlyArray<{ readonly node: Node.Node }>) => clauses.map(c => c.node)
+const nodesOf = (clauses: ReadonlyArray<ExprType<never, unknown>>) => clauses.map(nodeOf)
 
 const foldParts = (prefix: string, fold: FoldSpecTop): ReadonlyArray<TransitionPart> => {
   const push = (
@@ -145,27 +146,27 @@ const keptFallbackReasons = (kept: KeptDefinition): ReadonlyArray<UnsupportedRea
 /** Each expression of a definition, labelled as a report names it. */
 export const entryParts = (entry: DefinitionEntry): ReadonlyArray<TransitionPart> =>
   Match.valueTags(entry, {
-    Expr: ({ expr }) => [{ label: 'expr', node: expr.node }],
+    Expr: ({ expr }) => [{ label: 'expr', node: nodeOf(expr) }],
     Transition: ({ transition }) => transitionParts(transition),
     TransitionContract: ({ contract }) => [
       ...contract.requiresClauses.map((clause, i) => ({
         label: `requires:${i}`,
-        node: clause.node,
+        node: nodeOf(clause),
       })),
       ...contract.ensuresClauses.map((clause, i) => ({
         label: `ensures:${i}`,
-        node: clause.node,
+        node: nodeOf(clause),
       })),
     ],
     Fn: ({ fn }) =>
       callParts({
         where: nodesOf(fn.whereClauses),
         obligations: fn.obligations.map(({ when, expr, ensures }) => ({
-          when: Option.map(when, guard => guard.node),
-          expr: expr.node,
+          when: Option.map(when, nodeOf),
+          expr: nodeOf(expr),
           ensures: nodesOf(ensures),
         })),
-        body: fn.body.node,
+        body: nodeOf(fn.body),
         ensures: nodesOf(fn.ensuresClauses),
       }),
     Operation: ({ operation }) =>
@@ -182,10 +183,10 @@ export const entryParts = (entry: DefinitionEntry): ReadonlyArray<TransitionPart
     Policy: ({ policy }) => [
       ...Object.entries(policy.always)
         .sort(([a], [b]) => cmpId(a, b))
-        .map(([name, expr]) => ({ label: `always:${name}`, node: expr.node })),
+        .map(([name, expr]) => ({ label: `always:${name}`, node: nodeOf(expr) })),
       ...Object.entries(policy.rules)
         .sort(([a], [b]) => cmpId(a, b))
-        .map(([name, expr]) => ({ label: `rule:${name}`, node: expr.node })),
+        .map(([name, expr]) => ({ label: `rule:${name}`, node: nodeOf(expr) })),
     ],
     Kept: ({ kept }) => keptParts(kept),
     Language: () => [],

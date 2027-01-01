@@ -3,6 +3,7 @@
  * decider, a part of a value shown kept by a step is kept for every value that
  * holds it. What a set of plans shares is in `changeStep.ts`.
  */
+import { nodeOf } from './term.js'
 import { Effect, Option, Result } from 'effect'
 import { linearForm, sameForm } from './changeLinear.js'
 import { exact, integral } from './passes/shapeExact.js'
@@ -144,7 +145,7 @@ export const planPair = <R>(
         )
       if (!whole) return Option.none()
       const values = new Map(
-        touching.map(write => [text(['state', ...write.target]), write.value.node] as const),
+        touching.map(write => [text(['state', ...write.target]), nodeOf(write.value)] as const),
       )
       const before = Node.inSlice(node, ['state'])
       const after = withValues(before, read =>

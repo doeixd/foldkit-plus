@@ -47,7 +47,7 @@ const read = (
 ): unknown => {
   if (!isExpr(expr)) return notMadeTerm()
   const foreign = readForeignOption(options)
-  return foreign.ok ? evalNode(expr.node, env, foreign.value) : foreign.refusal
+  return foreign.ok ? evalNode(nodeOf(expr), env, foreign.value) : foreign.refusal
 }
 
 /**
@@ -165,7 +165,7 @@ const record = (input: Node.Node, residual: Node.Node): Node.Node => {
  * where those values must not go. A literal written by hand is not detected.
  */
 export const isSpecialized = <Env, A>(expr: ExprType<Env, A>): boolean =>
-  [...subterms(expr.node)].some(node => built.has(node))
+  [...subterms(nodeOf(expr))].some(node => built.has(node))
 
 /**
  * Partially evaluate `expr` against a partially known environment.

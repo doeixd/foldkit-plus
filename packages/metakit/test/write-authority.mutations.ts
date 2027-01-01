@@ -4,7 +4,7 @@ export default [
     edits: [
       {
         file: '../src/transitionShape.ts',
-        find: "if (target.node.bound !== undefined || target.segments[0] !== 'state') {",
+        find: "if (Path.nodeOf(target).bound !== undefined || segments[0] !== 'state') {",
         replace: 'if (false) {',
       },
     ],

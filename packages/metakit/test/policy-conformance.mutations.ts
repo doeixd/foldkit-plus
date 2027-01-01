@@ -7,8 +7,8 @@ export default [
     edits: [
       {
         file: '../src/policyChecks.ts',
-        find: '  const verdict = state.entails(toRule.node)\n',
-        replace: '  const verdict = state.entails(fromRule.node)\n',
+        find: '  const verdict = state.entails(toRule)\n',
+        replace: '  const verdict = state.entails(fromRule)\n',
       },
     ],
     tests,
@@ -29,9 +29,8 @@ export default [
     edits: [
       {
         file: '../src/prove/policy.ts',
-        find: '      policySlices(pol, [from.node, to.node]),\n      [from.node],\n      [to.node],',
-        replace:
-          '      policySlices(pol, [from.node, to.node]),\n      [to.node],\n      [to.node],',
+        find: '      policySlices(pol, [fromNode, toNode]),\n      [fromNode],\n      [toNode],',
+        replace: '      policySlices(pol, [fromNode, toNode]),\n      [toNode],\n      [toNode],',
       },
     ],
     tests,

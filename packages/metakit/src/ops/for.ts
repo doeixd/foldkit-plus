@@ -17,6 +17,7 @@ import type { Expr } from '../path.js'
 import { appendChain } from './arrMake.js'
 import * as Bool from './bool.js'
 import {
+  nodeOf,
   isExpr,
   toNode,
   wrap,
@@ -98,7 +99,7 @@ const expand = (
     const node = toNode(body(item.arg))
     // A table's element is passed as written, so it may be no term; as a
     // literal node it is only compared by the printer, never evaluated or encoded.
-    const each = isExpr(item.each) ? item.each.node : Node.Lit({ value: item.each })
+    const each = isExpr(item.each) ? nodeOf(item.each) : Node.Lit({ value: item.each })
     entries.push({ key: item.key, each, node })
     nodes.push(node)
   }

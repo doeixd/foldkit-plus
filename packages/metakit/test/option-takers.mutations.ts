@@ -143,8 +143,8 @@ export default [
   mutation(
     'a rule is checked by options read again',
     'policyChecks.ts',
-    'const base = new AbstractState([...baseHypotheses, notTarget.node], fields, undefined, asked)',
-    'const base = new AbstractState([...baseHypotheses, notTarget.node], fields, undefined, readerOptions(options))',
+    'const base = new AbstractState([...baseHypotheses, notTarget], fields, undefined, asked)',
+    'const base = new AbstractState([...baseHypotheses, notTarget], fields, undefined, readerOptions(options))',
   ),
   mutation(
     'a history takes the table of a layer without asking',

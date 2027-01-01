@@ -7,6 +7,7 @@
  * and `maxDepth` bounds.
  */
 import { Option } from 'effect'
+import { nodeOf } from './term.js'
 import { givenBound } from './givenBound.js'
 import type * as Expr from './expr.js'
 import * as Node from './node.js'
@@ -459,7 +460,7 @@ export const mutantsOfExpr = <Env, A>(
   expr: Expr.Expr<Env, A>,
   options?: MutantGenerateOptions,
 ): MutantSet<Expr.Expr<Env, A>> => {
-  const result = mutantsOfNode(expr.node, options)
+  const result = mutantsOfNode(nodeOf(expr), options)
   return {
     mutants: result.mutants.map(m =>
       GeneratedMutant.$match(m, {

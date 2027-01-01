@@ -197,9 +197,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '    [Inspectable.NodeInspectSymbol](this: { readonly segments: ReadonlyArray<string> }) {\n      return `Path(${format(this.segments)})`',
-        replace:
-          "    [Inspectable.NodeInspectSymbol](this: { readonly segments: ReadonlyArray<string> }) {\n      return 'Path()'",
+        find: '    [Inspectable.NodeInspectSymbol](this: AnyPath) {\n      return `Path(${format(segmentsOf(this))})`',
+        replace: "    [Inspectable.NodeInspectSymbol](this: AnyPath) {\n      return 'Path()'",
       },
     ],
     tests,

@@ -5,6 +5,7 @@
  * are assumed too. Either records the nodes it builds, so a term this pass
  * gave back answers `Expr.isSpecialized` after the whole front.
  */
+import { nodeOf } from '../term.js'
 import { residualize, specialize, type PartialEnv } from '../exprRead.js'
 import type * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
@@ -43,8 +44,8 @@ export const under = <Env>(options: Options<Env>) => {
     rewrite: node => {
       const term = wrap<Env, unknown>(node)
       return assumptions === undefined
-        ? residualize(term, partial, asked).node
-        : specialize(term, partial, { ...asked, facts: assumptions }).expr.node
+        ? nodeOf(residualize(term, partial, asked))
+        : nodeOf(specialize(term, partial, { ...asked, facts: assumptions }).expr)
     },
   })
 }

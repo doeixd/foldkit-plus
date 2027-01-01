@@ -115,8 +115,8 @@ export default [
     precision,
     'a written value is read as written',
     step,
-    'const value = normalize(eq.value.node)',
-    'const value = eq.value.node',
+    'const value = normalize(nodeOf(eq.value))',
+    'const value = nodeOf(eq.value)',
   ),
   mutation(
     precision,

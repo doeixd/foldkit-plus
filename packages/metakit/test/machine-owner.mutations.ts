@@ -47,7 +47,7 @@ export default [
         file: '../src/machineEach.ts',
         find: 'Option.map(transition.keeps.written, (written): RowAdmission',
         replace:
-          'Option.map(Option.isSome(list.ast) ? Option.none() : transition.keeps.written, (written): RowAdmission',
+          'Option.map(Option.isSome(listAst) ? Option.none() : transition.keeps.written, (written): RowAdmission',
       },
     ],
     tests,

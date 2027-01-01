@@ -23,8 +23,8 @@ export default [
   of(
     'an element set by its index is not asked',
     'transitionLists.ts',
-    'if (Option.isSome(list.node.ast))',
-    'if (false as boolean && Option.isSome(list.node.ast))',
+    'if (Option.isSome(listNode.ast))',
+    'if (false as boolean && Option.isSome(listNode.ast))',
   ),
   of(
     'the row of a last map is not asked',
@@ -97,8 +97,8 @@ export default [
   of(
     'a function does not ask the calls it takes',
     'fnBuild.ts',
-    '    refuseCallsApart(part.node)\n',
-    '    void [refuseCallsApart, part]\n',
+    '  for (const node of nodes) refuseCallsApart(node)\n',
+    '  void refuseCallsApart\n',
     'calls-asked-later',
   ),
   of(

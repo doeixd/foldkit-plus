@@ -2,6 +2,7 @@
  * Unified history decoding (`decode`), `History.schema(machine)`, and
  * re-exports of encoding/hashing helpers.
  */
+import { nodeOf } from './term.js'
 import {
   Effect,
   Match,
@@ -67,7 +68,7 @@ const decodeCoreStateExpr = (
     Effect.mapError(err => new HistoryDecodeError({ phase: 'expr', detail: String(err) })),
     Effect.flatMap(expr => {
       const stateRedacted = collectRedactedPaths(SchemaAST.toType(machine.stateSchema.ast), [])
-      const hit = nodeReadsRedacted(expr.node, stateRedacted)
+      const hit = nodeReadsRedacted(nodeOf(expr), stateRedacted)
       return Option.isSome(hit)
         ? Effect.fail(
             new HistoryDecodeError({
@@ -108,7 +109,7 @@ const decodeCorePostExpr = (
   }).pipe(
     Effect.mapError(err => new HistoryDecodeError({ phase: 'expr', detail: String(err) })),
     Effect.flatMap(expr => {
-      const hit = nodeReadsRedacted(expr.node, postRedactedPaths(machine, armTag))
+      const hit = nodeReadsRedacted(nodeOf(expr), postRedactedPaths(machine, armTag))
       return Option.isSome(hit)
         ? Effect.fail(
             new HistoryDecodeError({

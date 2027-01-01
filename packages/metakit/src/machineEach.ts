@@ -147,11 +147,13 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const transition = ownTransition(given)
   const placedInput = placedInputSchema(transition, key, keyAst, tag)
   const { schema: inputSchema, nested } = placedInput
+  const listSegments = Path.segmentsOf(list)
+  const listAst = Path.astOf(list)
   const listNode = Node.Path({
-    segments: ['state', ...list.segments],
-    ast: list.ast,
+    segments: ['state', ...listSegments],
+    ast: listAst,
     // `state` carries no Schema; the list's positions keep their forms.
-    ...Node.placedRead(Node.SLICE_FORMS, list.node),
+    ...Node.placedRead(Node.SLICE_FORMS, Path.nodeOf(list)),
   })
   const binder = Node.binder()
   const keyFieldNode = Node.Path({ segments: [key], ast: Option.none(), bound: binder })
@@ -161,7 +163,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
   const toElement = stateToEach(
     projected,
     binder,
-    list.segments,
+    listSegments,
     key,
     nested,
     transition.inputSchema,
@@ -169,7 +171,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
 
   const liftedReads = rewriteFootprintReads(
     readPaths(footprint(transition).reads),
-    list.segments,
+    listSegments,
     key,
     nested,
   )
@@ -214,7 +216,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
   /** What the patch sets of field `field`: its new value as the child's step left it, or `Absent` where the step deleted it. */
   const steppedField = (field: string): Node.Node =>
     Node.Opaque({
-      name: `Machine.each(${Path.format(list.segments)}).${field}`,
+      name: `Machine.each(${Path.format(listSegments)}).${field}`,
       gives: Node.storedResult,
       reads: liftedReads,
       run: handedAsHeld((env, _foreign, evaluate) => {
@@ -239,7 +241,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
   // list reads the key this test pins and asks the guard of that row alone.
   const elementCond = Node.If({
     cond: matchesKey,
-    then: toElement(transition.when.node),
+    then: toElement(Path.nodeOf(transition.when)),
     otherwise: Node.Lit({ value: false }),
   })
 
@@ -283,7 +285,7 @@ const liftEachTransition = <Outer, Child, K extends string>(
       : [
           {
             _tag: 'WriteEquation' as const,
-            target: list.segments,
+            target: listSegments,
             value: wrap(
               rowsOver(fold, listNode, {
                 where: matchesKey,
@@ -308,10 +310,10 @@ const liftEachTransition = <Outer, Child, K extends string>(
     carried: Option.isSome(rootOf(list))
       ? []
       : Option.match(
-          Option.orElse(rawAstOf(list), () => list.ast),
+          Option.orElse(rawAstOf(list), () => listAst),
           {
             onNone: () => [],
-            onSome: ast => [{ schema: Schema.make(ast), at: list.segments }],
+            onSome: ast => [{ schema: Schema.make(ast), at: listSegments }],
           },
         ),
     when,
@@ -387,28 +389,30 @@ export const eachAt = <
   state: Option.Option<string> = Option.none(),
 ): EachLifted<Outer, K, unknown, Transitions> => {
   // The lifted steps read the list by its Schema, which no program may change under them.
-  frozenTerm(list.node)
+  const source = Path.nodeOf(list)
+  frozenTerm(source)
+  const listSegments = Path.segmentsOf(list)
   const key = Option.getOrThrowWith(
-    declaredKeyOfNode(list.node),
+    declaredKeyOfNode(source),
     () =>
       new Error(
-        `[metakit] Machine.each: the list "${Path.format(list.segments)}" declares no key; declare it with Arr.keyed(Row, each => each.id), so a step finds its row by the key.`,
+        `[metakit] Machine.each: the list "${Path.format(listSegments)}" declares no key; declare it with Arr.keyed(Row, each => each.id), so a step finds its row by the key.`,
       ),
   ) as K
-  if (keyDeclarationOfNode(list.node)?.structured !== undefined) {
+  if (keyDeclarationOfNode(source)?.structured !== undefined) {
     throw new Error(
-      `[metakit] Machine.each: the list "${Path.format(list.segments)}" uses a structured Key.by key; use a single-field scalar key (Arr.keyed(Row, each => each.id)) or Transition.patch.`,
+      `[metakit] Machine.each: the list "${Path.format(listSegments)}" uses a structured Key.by key; use a single-field scalar key (Arr.keyed(Row, each => each.id)) or Transition.patch.`,
     )
   }
   const keyProp = keyPropertyOf(child.stateSchema.ast, key)
   if (Option.isNone(keyProp)) {
     throw new Error(
-      `[metakit] Machine.each: the child's state has no field "${key}", the key "${Path.format(list.segments)}" declares; place a machine whose state is the list's row.`,
+      `[metakit] Machine.each: the child's state has no field "${key}", the key "${Path.format(listSegments)}" declares; place a machine whose state is the list's row.`,
     )
   }
   if (!isServiceFreeScalar(keyProp.value.type)) {
     throw new Error(
-      `[metakit] Machine.each: the key field "${key}" of "${Path.format(list.segments)}" must be a plain string, number, bigint, boolean, literal, enum or template literal Schema, or a union of those, with no transformation, because the lifted input decodes it and a transformation could need a service; key the list by a plain string or number field.`,
+      `[metakit] Machine.each: the key field "${key}" of "${Path.format(listSegments)}" must be a plain string, number, bigint, boolean, literal, enum or template literal Schema, or a union of those, with no transformation, because the lifted input decodes it and a transformation could need a service; key the list by a plain string or number field.`,
     )
   }
   for (const [tag, transition] of Object.entries(child.transitions)) {
@@ -421,7 +425,7 @@ export const eachAt = <
     }
   }
   const placement: Placement = {
-    at: list.segments,
+    at: listSegments,
     state,
     machine: child as Machine<unknown, Readonly<Record<string, unknown>>>,
     tag: '',

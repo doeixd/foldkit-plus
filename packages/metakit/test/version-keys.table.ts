@@ -937,6 +937,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The accessor finishes its own carrier. The node snapshots the same read result and the path still marks a fresh Some. Child paths use the original node’s read plan before the scope check as before.',
       },
+      {
+        version: '81',
+        hash: 'c7228165426e665f5e56993181675d43f7b8ad4246758710d09fa038581857c0',
+        unchanged:
+          'The readers return the same node, declared Schema and segments of each genuine term. The step still computes field holds from the write node and target before applying any writes.',
+      },
     ],
   },
   {
@@ -2587,6 +2593,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only the live step rebuilds class fields. Proof obligations and solver rules stay the same. Evaluation 81 retires earlier outcomes.',
       },
+      {
+        version: '+prove@37 1',
+        hash: 'c1325cc9ce7981e39294c1f5983fda47a2fc11c1e3b81b63b063704e543fbe98',
+        unchanged:
+          'The prover and abstract checker take the existing nodes of guards, clauses and writes through the checked reader. The same nodes supply the solver goals and witness replay.',
+      },
     ],
   },
   {
@@ -2719,6 +2731,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Each answer already includes evaluation 60 and the version of the prover. The pair walk and its questions did not change.',
       },
+      {
+        version: '+pairs@7',
+        hash: '1f02ae71ef39a6e78bb9e3601b6618c12d9ee5868263c4419cbfb5ef576525bd',
+        unchanged:
+          'Commutation and write analysis take the same write values and targets through the checked readers. The paths tested for overlap and the obligations on each pair are unchanged.',
+      },
     ],
   },
   {
@@ -2824,6 +2842,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '91ed3fa9b295c4421d353fb30d8a8d6396d832204bbfa23a40e5de5b7008f929',
         unchanged:
           'A loadable already keys its evidence by the codec and evaluation versions. Codec 7 refuses declared records before writing a loadable.',
+      },
+      {
+        version: '+loadable@7',
+        hash: '883984e93d7331f381be39adc0ccc37517c6f3d48aec6346d82d1b15d1bb2aa3',
+        unchanged:
+          'Bundle slot checks inspect the same guard and write nodes. Slot kinds and the terms installed in a loaded module are unchanged.',
       },
     ],
   },
@@ -3604,6 +3628,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '502734dce6ea6de96ef283a4fc6af200eb6cc2d5889cd723e9b7285e52343e8b',
         unchanged:
           'Class reconstruction requires live declaration makers. No portable instruction, JavaScript rewrite or lowered write changes.',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@44 metakit/lowered-structured@7 11',
+        hash: 'd5f7e5f5c99f7e4bdcfb06128a3f0ddeb9c3526338e9df60542f81b1e73247b5',
+        unchanged:
+          'Lowering reads each guard, write and migration transform through the checked reader. It passes the same nodes to the front passes and emits the same JavaScript.',
       },
     ],
   },
@@ -4760,6 +4790,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Field lookup now descends through class declarations. SQL planning and emitted operations are unchanged.',
       },
+      {
+        version: '2,2 2 29',
+        hash: '520c8fdf54e943fadab2a1aa81136943b94333bde83fa5c619306046aa1579e7',
+        unchanged:
+          'The SQL passes take the same expression nodes and path segments into lowering. Column selection, rule order and parameter bindings are unchanged.',
+      },
     ],
   },
   {
@@ -5319,6 +5355,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '51b84c6d692fae49be6c7eb155b6ad4ee4710f4219c7cc637e8dd2886b20c9b7',
         unchanged:
           'Sharing is preserved when a step takes its inputs. Neither the rewrite rules nor their treatment of opaque terms change.',
+      },
+      {
+        version: '6,6,5 1 3,1 5',
+        hash: '784d7d5900d797748c354917c06a0a3058f752717e8baac41a0d4792572007d8',
+        unchanged:
+          'Specialization takes the node of the same residual or specialized expression. No rewrite rule or assumption changed.',
       },
     ],
   },
@@ -6234,6 +6276,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A class field now gets its declared storage plan before the pass runs. The write check pass itself is unchanged.',
       },
+      {
+        version: '3',
+        hash: '135f7b106768d0bf7cf710437d4ec7bb839a113f140292cc9b6cc531b1e2f32a',
+        unchanged:
+          'The pass sees the same write nodes, target segments and declared Schemas through checked readers. It inserts the same checks at the same places.',
+      },
     ],
   },
   {
@@ -6460,6 +6508,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '7',
         hash: '436dcb1224012147a477ce1f666d2b2d1abd243fcbaee95c2a388ee81590d329',
+      },
+      {
+        version: '7',
+        hash: 'd4d6dcd43967f7895a7e0b6ab616119e16bdd67a37b510b3303cdec1e16005a2',
+        unchanged:
+          'Encoding takes the existing node of a genuine expression into nodeTable. The table entries and decoder are unchanged.',
       },
     ],
   },
@@ -6717,6 +6771,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The observed domain now uses the same descriptor walk as encoding. Encoded history fields and decoding are unchanged.',
       },
+      {
+        version: 'metakit-history@3 metakit/history@1 1',
+        hash: 'd472dbb92de7a530246811e1f060fb4bf23553b75072facdca4aa5fde7a7aecd',
+        unchanged:
+          'Redaction, write flow and Schema checks now read nodes through nodeOf. They check the same reads and writes, and the history fields keep their encoding.',
+      },
     ],
   },
   {
@@ -6875,6 +6935,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The observer rejects lossy fields before encoding. Journal tags, payloads and replay of encoded writes are unchanged.',
       },
+      {
+        version: "'metakit-journal@4' metakit-journal@4 1",
+        hash: '170a9fb5d6211b2feb06e46349c36a6fb1ff08993dec084f7e023f9743c58808',
+        unchanged:
+          'The shared history flow and Schema checks use the same write and rule nodes. Neither journal entries nor their decoding changed.',
+      },
     ],
   },
   {
@@ -6931,6 +6997,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Invalid live fields are refused before encoding. The batch tags and payloads on the wire are unchanged. Comparing storage after decoding writes no batch.',
       },
+      {
+        version: '1',
+        hash: '7975fc4dc6c2cedb7cfb60f93a7680702a0f6611e420dd222d8f62e11390cacd',
+        unchanged:
+          'The host evaluates the same program node after checking term identity. Request and response tags and field encodings are unchanged.',
+      },
     ],
   },
   {
@@ -6966,6 +7038,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5d479e43a5b63cbb432a95303d46f7207f46d7ad1edc15d4e5405cbb90ba8d11',
         unchanged:
           'the key now holds the module that lists the parts of a definition, which say what it refers to. It did not change since the last record.',
+      },
+      {
+        version: 'metakit/manifest@2 metakit/manifest@2',
+        hash: '126fc4c40641a51d624f3f5c65d1b7c7f860a9f0428f3973066fd8c36640bf7b',
+        unchanged:
+          'Manifest analysis and hashing take the same expression roots in the same order. Referents, labels and encoded entries are unchanged.',
       },
     ],
   },
@@ -7094,6 +7172,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'a6f04ebb1e6bed1acad6d8356a007883beaf9d676d7300085fd51b0009b909b9',
         unchanged:
           'The golden hashes (test/c7-golden.test.ts, test/c4-hashes.test.ts) did not move: what a hash is made of is written as it was. A field of a record is listed by its name alone, so a term that listed more of it has a new text and a new hash.',
+      },
+      {
+        version: '4',
+        hash: '62c0cfec9137b3eade181df96b47e4163d437ae7f235e76a8a56044da1ca7adc',
+        unchanged:
+          'The expression branch passes its existing node to exprHash. The portable artifact branch and canonical text are unchanged.',
       },
     ],
   },
@@ -7277,6 +7361,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only native placement combines competing symbol failures. Recorded hashes still refuse symbol holds and the portable descriptor is unchanged.',
       },
+      {
+        version: '8 2',
+        hash: '3ef685e98b6ebf3909ddd96f2a36cc6474b9aad4f01505d6f22bcbf72d728ac4',
+        unchanged:
+          'The hash reads the same guard, write and postcondition nodes. Write classification now takes the original equation with the same target and value instead of wrapping the node again.',
+      },
     ],
   },
   {
@@ -7308,6 +7398,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '1',
         hash: '02cbfbc00e5a39035f9350a406fd0cf4cd7c46d2eb7779bb8bc0427cf8f5bddd',
         unchanged: 'An unused import went. No hash is made of it.',
+      },
+      {
+        version: '1',
+        hash: '91b8c963964c6961ec7dd7f937eb2d6ba5bc4ec47783dd6f844a52f500e9b4d2',
+        unchanged:
+          'The checked reader extracts the same requires and ensures clauses in declaration order. The contract payload is unchanged.',
       },
     ],
   },
@@ -7365,6 +7461,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The golden hashes (test/c7-golden.test.ts, test/c4-hashes.test.ts) did not move: what a hash is made of is written as it was. Which declaration is a class is asked of classFields.ts. A term put where another definition read is now read by its Schema where the two read apart, so such a composed definition is another term and has another hash.',
       },
+      {
+        version: '2 2 4 2 2 2',
+        hash: '9e16a242ae39b5604fdd6caa930a6a111ae6d74a0ffcbd73ad95f7a4e594fe2b',
+        unchanged:
+          'The body, preconditions, postconditions and obligations retain their nodes and order. Tooling labels and the list of roots hashed for each definition are unchanged.',
+      },
     ],
   },
   {
@@ -7403,6 +7505,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '1',
         hash: '97820eb507fe6f6512c66c95aedfda1c95da5f1089fdddecfc78a7b945c2fdf4',
         unchanged: 'An unused import went. No hash is made of it.',
+      },
+      {
+        version: '1',
+        hash: '14f18b9c11473bcd0f4f26f15df20c4452eec7538c6b78201a5ae6308dc9ce81',
+        unchanged:
+          'The edit in toolingManifest reads expression entries through nodeOf. The primitive signature branch and its Schema interfaces are unchanged.',
       },
     ],
   },
@@ -7448,6 +7556,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '98f1a4b8e4af459e56088dfa81586d66a3def107597f144a72f344f89e12b919',
         unchanged: 'An unused import went. No hash is made of it.',
       },
+      {
+        version: '1',
+        hash: '613274f82dc4dec4f5130b83b739d39be4363940e23a44c210395b26c10f48c0',
+        unchanged:
+          'The edit in toolingManifest affects expression entries only. The relation branch still uses the same relation contract and key fields.',
+      },
     ],
   },
   {
@@ -7484,6 +7598,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'An unused import went. No hash is made of it. A term put where another definition read is now read by its Schema where the two read apart, so such a composed definition is another term and has another hash.',
       },
+      {
+        version: '1 1 1 1 1',
+        hash: '99b9a7036ece55a568263f43dee9f1194822fa806909bf555295c423923ea3df',
+        unchanged:
+          'The reader extracts the same guard, transform, input, supplied and postcondition nodes in the same order for root hashing.',
+      },
     ],
   },
   {
@@ -7516,6 +7636,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '98f6482f17cb08f36b7c7ba961556f51e89edb24e536de0f52248d6e51df0f5e',
         unchanged:
           'An unused import went. No hash is made of it. A term put where another definition read is now read by its Schema where the two read apart, so such a composed definition is another term and has another hash.',
+      },
+      {
+        version: '1',
+        hash: '9cf70d94f2e78530c68458eac3e9b7ebdd6f32c89358889b8e0c2a33c4baf6a0',
+        unchanged:
+          'Policy hashing checks each term before taking its node. The sorted rule names still pair with the same expression roots and disclosures.',
       },
     ],
   },
@@ -7571,6 +7697,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Map and Distinct still check the same output terms. Sharing predicate construction and required-value checks preserves the extracted folds and their hashes.',
       },
+      {
+        version: '2',
+        hash: '7f8f6e32fd1027a12891dd952be0320e773a01c0707f1fd482fac86f49caf1ab',
+        unchanged:
+          'The changed code in definitionHash reads function clauses and bodies. It leaves the kept pipeline and join payloads unchanged.',
+      },
     ],
   },
   {
@@ -7597,6 +7729,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '1',
         hash: '69f43c568ad43ec592478ac7be30498aeceb0e58584406463e24517eea09b2c4',
         unchanged: 'An unused import went. No hash is made of it.',
+      },
+      {
+        version: '1',
+        hash: '8c4225d4eb1af19bddf966c9e99736d085dc445f9056bc7e8284f2c0f3f04f55',
+        unchanged:
+          'The changed code in definitionHash takes the same nodes from function terms. Language membership and the digests of its definitions are unchanged.',
       },
     ],
   },

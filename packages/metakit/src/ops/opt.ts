@@ -19,7 +19,15 @@ import type {
 } from '../path.js'
 import { armsBeside } from './writtenBeside.js'
 import * as Bool from './bool.js'
-import { call, toNode, wrapOver, type AnyInput, type ExprInput, type NoInferEach } from './core.js'
+import {
+  nodeOf,
+  call,
+  toNode,
+  wrapOver,
+  type AnyInput,
+  type ExprInput,
+  type NoInferEach,
+} from './core.js'
 import { coalesceOp, isNullOp } from './optOps.js'
 
 export { coalesceOp, isNullOp } from './optOps.js'
@@ -90,7 +98,7 @@ export const map: {
     const body = f(present)
     return wrapOver(
       Node.If({
-        cond: isSome(present).node,
+        cond: nodeOf(isSome(present)),
         then: toNode(body),
         otherwise: nullLit,
       }),
@@ -130,11 +138,10 @@ export const match: {
     const onSome = branches.onSome(present)
     const onNone = branches.onNone()
     const [then, otherwise] = armsBeside([onSome, onNone], 'Opt.match')
-    return wrapOver(Node.If({ cond: isSome(present).node, then: then!, otherwise: otherwise! }), [
-      present,
-      onSome,
-      onNone,
-    ])
+    return wrapOver(
+      Node.If({ cond: nodeOf(isSome(present)), then: then!, otherwise: otherwise! }),
+      [present, onSome, onNone],
+    )
   },
 )
 
@@ -160,7 +167,7 @@ export const filter: {
     const test = predicate(present)
     return wrapOver(
       Node.If({
-        cond: isSome(present).node,
+        cond: nodeOf(isSome(present)),
         then: Node.If({
           cond: toNode(test),
           then: valueNode,

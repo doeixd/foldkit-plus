@@ -51,8 +51,8 @@ export default [
   change(
     'a keyed list finds its key by the path`s own member',
     'ops/arrKeyed.ts',
-    'Path.at(each, name).node',
-    '(Reflect.get(each, name) as Path.AnyPath).node',
+    'nodeOf(Path.at(each, name))',
+    'nodeOf(Reflect.get(each, name) as Path.AnyPath)',
   ),
   change(
     'a removal finds its key by the path`s own member',

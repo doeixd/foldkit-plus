@@ -29,7 +29,7 @@ import { schemaOf } from '../pathReadOf.js'
 import { KEYED_ANNOTATION_KEY } from '../pathSchema.js'
 import { registerCollection } from '../collectionOrigin.js'
 import { freeze, isScratch } from '../platform.js'
-import { toNode, wrap, type ExprInput, type ValueOfInput } from './core.js'
+import { nodeOf, toNode, wrap, type ExprInput, type ValueOfInput } from './core.js'
 import { besidePlace, keyPlace } from './beside.js'
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
@@ -311,7 +311,7 @@ export const byKey: {
         open: () => open,
         name: 'Arr.byKey',
       })
-      const read = (name: string): Node.Node => Path.at(each, name).node
+      const read = (name: string): Node.Node => nodeOf(Path.at(each, name))
       keyPathNode = structured === undefined ? read(field) : structured.term(read)
     } finally {
       open = false

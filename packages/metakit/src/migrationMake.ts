@@ -258,11 +258,12 @@ export const carry = <
   to: ToSchema,
   overrides: CarryOverrides<Env, From, ToSchema['Type']>,
 ): Expr<Env, ToSchema['Type']> => {
-  if (!Path.isPath(from) || Option.isNone(from.ast)) {
+  const fromAst = Path.isPath(from) ? Path.astOf(from) : Option.none()
+  if (Option.isNone(fromAst)) {
     throw new Error('[metakit] Migration.carry: "from" must be a typed struct path')
   }
   const fromStruct = Option.getOrThrowWith(
-    unwrapStructAst(from.ast.value),
+    unwrapStructAst(fromAst.value),
     () => new Error('[metakit] Migration.carry: "from" must point to a Schema.Struct'),
   )
   const toStruct = Option.getOrThrowWith(
@@ -338,43 +339,52 @@ export const compose = <V1, V2, V3, S1, S2>(
     'Migration.compose',
   )
 
-  const m2When = substituteRoot(m2.when.node, 'from', m1.transform.node, unread, m1.toSchema.ast)
+  const firstTransform = Path.nodeOf(m1.transform)
+  const secondTransform = Path.nodeOf(m2.transform)
+  const m2When = substituteRoot(
+    Path.nodeOf(m2.when),
+    'from',
+    firstTransform,
+    unread,
+    m1.toSchema.ast,
+  )
   const isTotal = m1.isTotal && m2.isTotal
   const whenNode = isTotal
     ? Node.Lit({ value: true })
     : m1.isTotal
       ? m2When
       : m2.isTotal
-        ? m1.when.node
-        : Bool.and(
-            wrap<unknown, boolean | null>(m1.when.node),
-            wrap<unknown, boolean | null>(m2When),
-          ).node
+        ? Path.nodeOf(m1.when)
+        : Path.nodeOf(Bool.and(m1.when, wrap<unknown, boolean | null>(m2When)))
   refuseComposedApart(
     m2.toSchema.ast,
-    m2.transform.node,
-    read => substituteRoot(read, 'from', m1.transform.node, unread, m1.toSchema.ast),
+    secondTransform,
+    read => substituteRoot(read, 'from', firstTransform, unread, m1.toSchema.ast),
     'Migration.compose',
   )
   const transformNode = substituteRoot(
-    m2.transform.node,
+    secondTransform,
     'from',
-    m1.transform.node,
+    firstTransform,
     unread,
     m1.toSchema.ast,
   )
 
   const e1 = Option.map(m1.ensures, e =>
-    substituteRoot(e.node, 'to', m1.transform.node, unread, m1.toSchema.ast),
+    substituteRoot(Path.nodeOf(e), 'to', firstTransform, unread, m1.toSchema.ast),
   )
   const e2 = Option.map(m2.ensures, e =>
-    substituteRoot(e.node, 'from', m1.transform.node, unread, m1.toSchema.ast),
+    substituteRoot(Path.nodeOf(e), 'from', firstTransform, unread, m1.toSchema.ast),
   )
   const ensuresNode: Option.Option<Node.Node> =
     Option.isSome(e1) && Option.isSome(e2)
       ? Option.some(
-          Bool.and(wrap<unknown, boolean | null>(e1.value), wrap<unknown, boolean | null>(e2.value))
-            .node,
+          Path.nodeOf(
+            Bool.and(
+              wrap<unknown, boolean | null>(e1.value),
+              wrap<unknown, boolean | null>(e2.value),
+            ),
+          ),
         )
       : Option.orElse(e1, () => e2)
 

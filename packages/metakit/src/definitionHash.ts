@@ -3,6 +3,7 @@
  * machine (`docs/semantics.md`, "Executable and contract hashes"). A
  * transition's are in `transitionHash.ts`, which a bundle also reads.
  */
+import { nodeOf } from './term.js'
 import { Effect, Option, Result, Schema } from 'effect'
 import {
   callPayload,
@@ -59,13 +60,13 @@ const fnTerms = (fn: FnDefinition): CallTerms => ({
   // A call names its arguments, so their order is not part of a function.
   params: Object.entries(fn.params).sort(([a], [b]) => byCodeUnits(a, b)),
   result: fn.returnSchema,
-  where: fn.whereClauses.map(clause => clause.node),
+  where: fn.whereClauses.map(nodeOf),
   obligations: fn.obligations.map(({ when, expr, schema }) => ({
-    when: Option.map(when, guard => guard.node),
-    expr: expr.node,
+    when: Option.map(when, nodeOf),
+    expr: nodeOf(expr),
     schema,
   })),
-  body: fn.body.node,
+  body: nodeOf(fn.body),
 })
 
 /** The executable payload and hash of a function (`metakit/fn@2`). */
@@ -79,8 +80,8 @@ export const fnContract = (
 ): Effect.Effect<Hashed<'fn-contract'>, Failure> =>
   Effect.flatMap(
     ensuresPayload(
-      fn.ensuresClauses.map(clause => clause.node),
-      fn.obligations.map(({ ensures }) => ensures.map(clause => clause.node)),
+      fn.ensuresClauses.map(nodeOf),
+      fn.obligations.map(({ ensures }) => ensures.map(nodeOf)),
     ),
     claims => hashed(domains.fnContract, { executable, ...claims }),
   )

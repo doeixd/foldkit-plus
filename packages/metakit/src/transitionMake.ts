@@ -75,7 +75,7 @@ export const set = <State, Input, V, Supplied = NoSupplied, S = unknown>(
   _tag: 'WriteEquation',
   target: targetOf(target, 'set'),
   value: wrap<TransitionEnv<State, Input, Supplied>, V>(
-    storedBeside(target.node.ast, value, 'Transition.set'),
+    storedBeside(nodeOf(target).ast, value, 'Transition.set'),
   ),
 })
 
@@ -90,7 +90,7 @@ export const add = <State, Input, V extends number | null, Supplied = NoSupplied
 ): WriteEquation<State, Input, V, Supplied> => ({
   _tag: 'WriteEquation',
   target: targetOf(target, 'add'),
-  value: wrap(Node.Call({ op: addOp, args: [target.node, toNode(amount)] })),
+  value: wrap(Node.Call({ op: addOp, args: [nodeOf(target), toNode(amount)] })),
 })
 
 /** A declared binary operation `(S, S) => S` whose Schema's type is `V`. */
@@ -115,7 +115,7 @@ export const combine = <State, Input, V, Supplied = NoSupplied, S = unknown>(
   value: wrap(
     Node.Call({
       op: op.descriptor,
-      args: [target.node, storedBeside(target.node.ast, value, 'Transition.combine')],
+      args: [nodeOf(target), storedBeside(nodeOf(target).ast, value, 'Transition.combine')],
     }),
   ),
 })
@@ -250,8 +250,8 @@ export const readingNodes = <State, Input, Emit, Supplied>(
 ): ReadonlyArray<Node.Node> => {
   const { when, writes, emits } = ownTransition(transition)
   return [
-    when.node,
-    ...writes.map(eq => eq.value.node),
+    nodeOf(when),
+    ...writes.map(eq => nodeOf(eq.value)),
     ...emits.flatMap(entry => [
       ...Option.toArray(entry.when),
       ...entry.fields.map(([, node]) => node),

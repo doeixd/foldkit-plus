@@ -86,8 +86,8 @@ export default [
     edits: [
       {
         file: '../src/mutantEquivalence.ts',
-        find: "fidelity === 'full'\n        ? exactEq(t1.when.node, t2.when.node)\n        : exactEq(isTrue(t1.when.node), isTrue(t2.when.node))",
-        replace: 'exactEq(isTrue(t1.when.node), isTrue(t2.when.node))',
+        find: "fidelity === 'full' ? exactEq(guard1, guard2) : exactEq(isTrue(guard1), isTrue(guard2))",
+        replace: 'exactEq(isTrue(guard1), isTrue(guard2))',
       },
     ],
     tests: ['packages/metakit/test/mutants.test.ts'],
@@ -97,9 +97,9 @@ export default [
     edits: [
       {
         file: '../src/mutantEquivalence.ts',
-        find: 'if (usesSetAbstractedOp(original.node) || usesSetAbstractedOp(mutant.node)) {',
+        find: 'if (usesSetAbstractedOp(originalNode) || usesSetAbstractedOp(mutantNode)) {',
         replace:
-          'if (false && (usesSetAbstractedOp(original.node) || usesSetAbstractedOp(mutant.node))) {',
+          'if (false && (usesSetAbstractedOp(originalNode) || usesSetAbstractedOp(mutantNode))) {',
       },
       {
         file: '../src/mutantEquivalence.ts',

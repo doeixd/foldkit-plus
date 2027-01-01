@@ -20,7 +20,7 @@ export default [
       {
         file: '../src/fnBuild.ts',
         find: `    whereClauses: f.whereClauses.map(w =>
-      wrap<ParamValues<Remaining>, boolean | null>(sub(w.node)),
+      wrap<ParamValues<Remaining>, boolean | null>(sub(nodeOf(w))),
     ),`,
         replace: '    whereClauses: [],',
       },
@@ -43,9 +43,9 @@ export default [
     edits: [
       {
         file: '../src/fnCombinators.ts',
-        find: 'Node.If({ cond: cond.body.node, then: onTrue.body.node, otherwise: onFalse.body.node }),',
+        find: 'Node.If({ cond: condition, then: nodeOf(onTrue.body), otherwise: nodeOf(onFalse.body) }),',
         replace:
-          'Node.If({ cond: cond.body.node, then: onFalse.body.node, otherwise: onTrue.body.node }),',
+          'Node.If({ cond: condition, then: nodeOf(onFalse.body), otherwise: nodeOf(onTrue.body) }),',
       },
     ],
     tests: ['packages/metakit/test/fnCombinators.test.ts'],

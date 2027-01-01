@@ -11,12 +11,12 @@ import type { EncodeError } from './artifactSchema.js'
 import { rootHashes } from './artifactCalls.js'
 import { digest, domains, Unhashable, type Digest, type Hashable, type HashDomain } from './hash.js'
 import type * as Node from './node.js'
-import { wrap } from './ops/core.js'
-import { format as formatPath } from './path.js'
+import { nodeOf } from './term.js'
+import { format as formatPath, type Expr } from './path.js'
 import { interfaceOfAst } from './schemaInterface.js'
 import { destinationOf } from './transitionEmit.js'
 import { ownTransition } from './transitionMade.js'
-import type { EmitSpec, Keeps, TransitionWrite } from './transitionShape.js'
+import type { EmitSpec, Keeps, TransitionWrite, WriteEquation } from './transitionShape.js'
 import { wayOf, type Way } from './transitionWay.js'
 import { portableCheck, type Check } from './valueCheck.js'
 import { describeHoldPlan, HoldPlan, someHold, type WriteHolds } from './writeHolds.js'
@@ -30,13 +30,12 @@ export interface TransitionPart {
 
 /** What `transitionParts` reads of a transition; a decoded bundle has the same shape. */
 export interface TransitionTerms {
-  readonly when: { readonly node: Node.Node }
-  readonly writes: ReadonlyArray<{
-    readonly target: ReadonlyArray<string>
-    readonly value: { readonly node: Node.Node }
-  }>
+  readonly when: Expr<never, unknown>
+  readonly writes: ReadonlyArray<
+    Pick<WriteEquation<never, never, unknown, never>, 'target' | 'value'>
+  >
   readonly emits: ReadonlyArray<EmitSpec>
-  readonly ensures: Option.Option<{ readonly node: Node.Node }>
+  readonly ensures: Option.Option<Expr<never, unknown>>
 }
 
 /** A transition as its hashes read it: its terms, the Schemas its step checks, and so the Schemas a proof of it assumes. */
@@ -59,21 +58,24 @@ export interface Hashed<Kind extends string> {
 
 /** A transition's expressions in order: `when`, each write's value, each emit's `when` then fields, `ensures`. */
 export const transitionParts = (transition: TransitionTerms): ReadonlyArray<TransitionPart> => [
-  { label: 'when', node: transition.when.node },
+  { label: 'when', node: nodeOf(transition.when) },
   ...transition.writes.map(w => ({
     label: `write:${formatPath(w.target)}`,
-    node: w.value.node,
+    node: nodeOf(w.value),
   })),
   ...transition.emits.flatMap(e => [
     ...Option.toArray(e.when).map(node => ({ label: `emit:${e.tag}:when`, node })),
     ...e.fields.map(([field, node]) => ({ label: `emit:${e.tag}:${field}`, node })),
   ]),
-  ...Option.toArray(transition.ensures).map(ensured => ({ label: 'ensures', node: ensured.node })),
+  ...Option.toArray(transition.ensures).map(ensured => ({
+    label: 'ensures',
+    node: nodeOf(ensured),
+  })),
 ]
 
 /** How a write changes its target (`wayOf`): `set`, `add`, `append`, …. */
 export const wayOfTerm = (write: TransitionTerms['writes'][number]): Way['_tag'] =>
-  wayOf({ target: write.target, value: wrap(write.value.node) })._tag
+  wayOf(write)._tag
 
 /** `digest`, keeping the payload. */
 export const hashed = <Kind extends string>(
@@ -335,7 +337,7 @@ export const transitionContract = (
   Effect.all({
     ensures: Option.match(transition.ensures, {
       onNone: () => Effect.succeed(null),
-      onSome: ensured => exprHash(ensured.node),
+      onSome: ensured => exprHash(nodeOf(ensured)),
     }),
     state: schemaPayload(transition.stateSchema, 'state'),
     input: schemaPayload(transition.inputSchema, 'input'),

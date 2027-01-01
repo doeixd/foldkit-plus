@@ -8,6 +8,7 @@
  * and every Schema passes through `rebuilt(...)` first.
  */
 import { Data, Effect, Option, Result, Schema } from 'effect'
+import { nodeOf } from '../term.js'
 import type { Slice } from '../abstract/check.js'
 import { checkImplies } from '../abstract/readers.js'
 import type * as Expr from '../expr.js'
@@ -72,9 +73,9 @@ const impliesSlices = (
   const options = snapshotProofRequest(rawOptions)
   return Effect.suspend(() => {
     const pipeline = frontPipelines(options?.front ?? Front.standard).invariant
-    const ant = fronted(pipeline, antecedent)
-    const cons = fronted(pipeline, consequent)
-    const checked = beforeSolver(options, () => checkImplies(slices, ant.node, cons.node))
+    const ant = nodeOf(fronted(pipeline, antecedent))
+    const cons = nodeOf(fronted(pipeline, consequent))
+    const checked = beforeSolver(options, () => checkImplies(slices, ant, cons))
     if (Result.isFailure(checked)) return Effect.succeed(checked.failure)
     const { value: tier3, spentMs } = checked.success
     if (Verdict.isTrue(tier3)) return Effect.succeed(tier3)
@@ -88,10 +89,10 @@ const impliesSlices = (
     return Effect.map(
       refute(
         slices,
-        [ant.node],
-        [cons.node],
+        [ant],
+        [cons],
         frontedOptions,
-        env => holdsOf(ant.node, env) && !holdsOf(cons.node, env),
+        env => holdsOf(ant, env) && !holdsOf(cons, env),
         spentMs,
       ),
       ({ verdict }) => verdict,

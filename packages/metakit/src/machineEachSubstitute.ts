@@ -144,7 +144,8 @@ export const substitute = <State>(
       (property): property is SchemaAST.PropertySignature & { readonly name: string } =>
         typeof property.name === 'string',
     )
-    if (holdsOpaque(wholeWrite.value.node)) {
+    const wholeValue = Path.nodeOf(wholeWrite.value)
+    if (holdsOpaque(wholeValue)) {
       return {
         writes: true,
         fields: props.map(property => [property.name, stepped(property.name)] as const),
@@ -154,7 +155,7 @@ export const substitute = <State>(
         needsWriteOrder: false,
       }
     }
-    const rec = givenFields(wholeWrite.value.node)
+    const rec = givenFields(wholeValue)
     if (Option.isSome(rec)) {
       const given = new Map(rec.value)
       return {
@@ -196,7 +197,7 @@ export const substitute = <State>(
         'writes the whole row from a non-record expression on a row with an optional key, which Machine.each cannot preserve as absent; use Rec.make or Schema.NullOr',
       )
     }
-    const rhs = onRow(wholeWrite.value.node)
+    const rhs = onRow(wholeValue)
     return {
       writes: true,
       fields: props.map(
@@ -220,7 +221,7 @@ export const substitute = <State>(
       const held = at.get(segment)
       if (index === write.target.length - 1) {
         if (held !== undefined) refuse(`writes "${Path.format(write.target)}" twice over`)
-        at.set(segment, { node: write.value.node, index: writeIndex })
+        at.set(segment, { node: Path.nodeOf(write.value), index: writeIndex })
         return
       }
       if (held !== undefined && !(held instanceof Map)) {
@@ -386,7 +387,10 @@ export const substitute = <State>(
     writeChecks.length > 0 ||
     needsWriteOrder ||
     writeSteps.some(step => step.hold !== undefined && step.target.length > 1)
-      ? transition.writes.map(write => ({ target: write.target, node: onRow(write.value.node) }))
+      ? transition.writes.map(write => ({
+          target: write.target,
+          node: onRow(Path.nodeOf(write.value)),
+        }))
       : []
   return {
     writes: targetsOf(tree),

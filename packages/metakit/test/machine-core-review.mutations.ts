@@ -132,13 +132,13 @@ export default [
   edit(
     'H8: oneWriter ignores guard proving arm runs in another state',
     '../src/machineMake.ts',
-    'onSome: stateName => arm.when === undefined || !impossibleInState(arm.when.node, stateName),',
+    'onSome: stateName =>\n      arm.when === undefined || !impossibleInState(Path.nodeOf(arm.when), stateName),',
     'onSome: () => true,',
   ),
   edit(
     'H8: oneWriter allows Transition.opaque whole-state writes over placed children',
     '../src/machineMake.ts',
-    "write.target.length < place.at.length &&\n          isPrefix(write.target, place.at) &&\n          (containsOpaque(write.value.node) ||\n            !allowsAncestor(write.value.node, write.target, place, stateAst, 'preserve'))",
+    "write.target.length < place.at.length &&\n          isPrefix(write.target, place.at) &&\n          (containsOpaque(value) ||\n            !allowsAncestor(value, write.target, place, stateAst, 'preserve'))",
     'false',
   ),
   edit(

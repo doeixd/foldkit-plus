@@ -66,8 +66,8 @@ export default [
     edits: [
       {
         file: '../../metakit/src/policyCompose.ts',
-        find: '      if (!Node.sameTerm(rawAlways[k]!, expr.node)) {\n        throw new Error(\n          `[metakit/policy] Policy.compose: colliding always rule "${k}" with different expressions`,\n        )\n      }',
-        replace: '      rawAlways[k] = expr.node',
+        find: '      if (!Node.sameTerm(rawAlways[k]!, Path.nodeOf(expr))) {\n        throw new Error(\n          `[metakit/policy] Policy.compose: colliding always rule "${k}" with different expressions`,\n        )\n      }',
+        replace: '      rawAlways[k] = Path.nodeOf(expr)',
       },
     ],
     tests,
@@ -113,9 +113,8 @@ export default [
     edits: [
       {
         file: '../../metakit/src/policyScope.ts',
-        find: '  if (readsNext(checked.node) || readsSlice(checked.node, \'input\')) {\n    throw new Error(\n      `[metakit/policy] Policy.readable: rule "${checked.name}" reads "next" or "input" (or uses an opaque without declared reads), which a related-row read rule cannot read`,\n    )\n  }',
-        replace:
-          "  if (false && (readsNext(checked.node) || readsSlice(checked.node, 'input'))) {}",
+        find: '  if (readsNext(readRule) || readsSlice(readRule, \'input\')) {\n    throw new Error(\n      `[metakit/policy] Policy.readable: rule "${checked.name}" reads "next" or "input" (or uses an opaque without declared reads), which a related-row read rule cannot read`,\n    )\n  }',
+        replace: "  if (false && (readsNext(readRule) || readsSlice(readRule, 'input'))) {}",
       },
     ],
     tests,

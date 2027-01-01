@@ -43,7 +43,7 @@ export default [
     edits: [
       {
         file: '../src/toolingRelationsWalk.ts',
-        find: 'if (!isTrivialTrue(expr.node)) alwaysUncond = false',
+        find: 'if (!isTrivialTrue(node)) alwaysUncond = false',
         replace: 'if (false) alwaysUncond = false',
       },
     ],

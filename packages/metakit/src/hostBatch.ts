@@ -1,4 +1,5 @@
 /** Versioned host batch protocol and in-process reference `Host`. */
+import { nodeOf } from './term.js'
 import { Data, Effect, Match, Option, Result, Schema } from 'effect'
 import { resolveLimits, type ArtifactLimits } from './artifactLimits.js'
 import { boundBatchJson, MIN_META_STRING, withBatchBounds } from './hostBatchTake.js'
@@ -391,7 +392,7 @@ const executeCall = (
     return Match.valueTags(call, {
       Expr: ({ env }): Answer => {
         if (program._tag !== 'Expr') return crashed('program is not an Expr')
-        const evaluated = evalNode(program.expr.node, env, foreign)
+        const evaluated = evalNode(nodeOf(program.expr), env, foreign)
         return Node.isRefusal(evaluated)
           ? makeRefused(evaluated.reason, Option.none(), [evaluated.at], evaluated.detail)
           : { _tag: 'Value', value: evaluated }

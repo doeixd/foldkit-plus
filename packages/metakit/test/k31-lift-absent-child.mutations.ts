@@ -12,7 +12,7 @@ const choice = `        : Node.If({
               ],
             }),
             then: Node.Lit({ value: false }),
-            otherwise: move(transition.when.node),
+            otherwise: move(Path.nodeOf(transition.when)),
           }),`
 
 export default [
@@ -30,11 +30,11 @@ export default [
                 args: [
                   Node.Call({
                     op: isNullOp,
-                    args: [Node.Path({ segments: ['state', ...segments], ast: path.ast })],
+                    args: [Node.Path({ segments: ['state', ...segments], ast, ...Node.placedRead(Node.SLICE_FORMS, outer) })],
                   }),
                 ],
               }),
-              move(transition.when.node),
+              move(Path.nodeOf(transition.when)),
             ],
           }),`,
       },
@@ -52,9 +52,9 @@ export default [
     edits: [
       {
         file: '../src/transitionLift.ts',
-        find: '            then: Node.Lit({ value: false }),\n            otherwise: move(transition.when.node),',
+        find: '            then: Node.Lit({ value: false }),\n            otherwise: move(Path.nodeOf(transition.when)),',
         replace:
-          '            then: Node.Lit({ value: true }),\n            otherwise: move(transition.when.node),',
+          '            then: Node.Lit({ value: true }),\n            otherwise: move(Path.nodeOf(transition.when)),',
       },
     ],
     tests,

@@ -7,8 +7,8 @@ export default [
     edits: [
       {
         file: '../src/historyMigrate.ts',
-        find: 'const rawInput = evalTerm(up.input.node, up.toInputHoldPlan, env, foreign)',
-        replace: 'const rawInput = evalNode(up.input.node, env, foreign) as TermGave',
+        find: 'const rawInput = evalTerm(nodeOf(up.input), up.toInputHoldPlan, env, foreign)',
+        replace: 'const rawInput = evalNode(nodeOf(up.input), env, foreign) as TermGave',
       },
     ],
     tests,
@@ -18,9 +18,9 @@ export default [
     edits: [
       {
         file: '../src/aggregatesRun.ts',
-        find: '  const value = evalNode(aggregate.contribution.node, row)',
+        find: '  const value = evalNode(nodeOf(aggregate.contribution), row)',
         replace:
-          '  const value = holdWrite(evalNode(aggregate.contribution.node, row), NothingStood, undefined, undefined)',
+          '  const value = holdWrite(evalNode(nodeOf(aggregate.contribution), row), NothingStood, undefined, undefined)',
       },
       {
         file: '../src/aggregatesRun.ts',

@@ -150,7 +150,7 @@ interface Outcome<State> {
   readonly with: Option.Option<object>
   readonly writes: ReadonlyArray<{
     readonly target: ReadonlyArray<string>
-    readonly value: { readonly node: Node.Node }
+    readonly value: Path.Expr<never, unknown>
   }>
   readonly taken: Taken<unknown>
 }
@@ -193,9 +193,10 @@ export const phasesWith = <S extends Schema.Top, P extends PhaseField>(
   type State = S['Type']
   type Name = PhaseName<P>
   const selected = select(Path.forSchema(state))
-  const field = selected.segments
+  const field = Path.segmentsOf(selected)
+  const selectedAst = Path.astOf(selected)
   const where = Path.format(field)
-  const { discriminant, phases: found } = phasesOf(selected.ast, where)
+  const { discriminant, phases: found } = phasesOf(selectedAst, where)
   // The path that holds a phase's name: the field, or the discriminant of the union in it.
   const path = Option.match(discriminant, {
     onNone: () => field,
@@ -226,7 +227,7 @@ export const phasesWith = <S extends Schema.Top, P extends PhaseField>(
     const [one] = variants
     const ast: Option.Option<SchemaAST.AST> =
       variants.length === 0
-        ? selected.ast
+        ? selectedAst
         : Option.some(variants.length === 1 ? one! : new SchemaAST.Union(variants))
     return {
       ...paths,
@@ -246,7 +247,7 @@ export const phasesWith = <S extends Schema.Top, P extends PhaseField>(
   ): PhaseTransition<State, I['Type'], Name, ServicesOf<I>> => {
     type Env = TransitionEnv<State, I['Type']>
     const env = pathsOf(state, input, {})
-    const phaseRead = at(env.state, path).node
+    const phaseRead = Path.nodeOf(at(env.state, path))
     const fromGuard = anyOf(
       leaving.map(ref => Node.Call({ op: isOp, args: [phaseRead, Node.Lit({ value: ref.name })] })),
     )
@@ -304,7 +305,10 @@ export const phasesWith = <S extends Schema.Top, P extends PhaseField>(
               Option.getOrElse(outcome.with, () => ({})),
             ),
         })
-      const own = outcome.writes.map(write => ({ target: write.target, value: write.value.node }))
+      const own = outcome.writes.map(write => ({
+        target: write.target,
+        value: Path.nodeOf(write.value),
+      }))
       if (!stays(outcome)) return [{ target: field, value: entered() }, ...own]
       const inside = own.filter(write => Path.isPrefix(field, write.target))
       if (!someEnters || inside.length === 0) return own
@@ -326,7 +330,7 @@ export const phasesWith = <S extends Schema.Top, P extends PhaseField>(
     // An outcome that does not write a target keeps its value.
     const valueIn = (index: number, target: ReadonlyArray<string>): Node.Node =>
       perOutcome[index]!.find(write => JSON.stringify(write.target) === JSON.stringify(target))
-        ?.value ?? at(env.state, target).node
+        ?.value ?? Path.nodeOf(at(env.state, target))
     const writes = [...targets.values()].map(target => {
       let value = valueIn(outcomes.length - 1, target)
       for (let index = outcomes.length - 2; index >= 0; index--) {
@@ -435,11 +439,11 @@ export const phasesWith = <S extends Schema.Top, P extends PhaseField>(
     within: (ref, holds) => {
       own(ref, 'the phase given to within')
       const held = Option.match(variantOf.get(ref)!, {
-        onNone: () => selected.ast,
+        onNone: () => selectedAst,
         onSome: (variant): Option.Option<SchemaAST.AST> => Option.some(variant),
       })
       const inside = toNode(holds(Path.reroot(selected, held)))
-      const tag = at(Path.forSchema(state), path).node
+      const tag = Path.nodeOf(at(Path.forSchema(state), path))
       return wrap(
         Node.Call({
           op: orOp,

@@ -4,6 +4,7 @@
  * or a plain value asks here, so a decoded value that spells a term, its mark
  * included, is never run as one.
  */
+import type { Option, SchemaAST } from 'effect'
 import { madeAs } from './made.js'
 import { notMadeHere, type Refusal, unmadePart } from './nodeOps.js'
 import type { Node, PathNode } from './nodeTree.js'
@@ -23,6 +24,12 @@ export const isPath = (value: unknown): value is AnyPath => madeAs(value) === 'p
 
 export function assertPath(path: object): asserts path is AnyPath {
   if (!isPath(path)) throw new Error(`[metakit] refused ${notMadeHere('a path')}`)
+}
+
+/** The Schema declared at the path, which can differ from what its node reads. */
+export const astOf = (path: AnyPath): Option.Option<SchemaAST.AST> => {
+  assertPath(path)
+  return path.ast
 }
 
 /** The node of a path this copy made; throws for any other value, a term that is no path included. */

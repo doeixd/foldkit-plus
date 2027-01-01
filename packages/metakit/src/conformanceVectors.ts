@@ -3,6 +3,7 @@
  * for each call, worked out by the reference (`Expr.evalResult`,
  * `Transition.step`) from environments of the rule's own Schemas.
  */
+import { isExpr, nodeOf } from './term.js'
 import { Match, Option, Result, Schema } from 'effect'
 import type {
   PortableBundle,
@@ -157,14 +158,14 @@ export function bundleVectors(
     const expected = Option.match(problem, {
       onSome: (why): BundleOutcome => ({ outsideProfile: why }),
       onNone: () =>
-        'node' in rule ? exprOutcome(rule, env) : stepOutcome(rule, writesOf(bundle), env),
+        isExpr(rule) ? exprOutcome(rule, env) : stepOutcome(rule, writesOf(bundle), env),
     })
     return { slots, expected }
   })
 }
 
 const exprOutcome = (rule: Expr<unknown, unknown>, env: unknown): BundleOutcome => {
-  const answer = evalNode(rule.node, env)
+  const answer = evalNode(nodeOf(rule), env)
   return Node.isRefusal(answer)
     ? { refused: answer.reason }
     : { value: scalar(answer, 'the value') }

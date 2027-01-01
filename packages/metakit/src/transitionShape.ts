@@ -317,10 +317,11 @@ export const targetOf = (target: unknown, name: string): ReadonlyArray<string> =
   if (!Path.isPath(target)) {
     throw new Error(`[metakit] Transition.${name} target must be a path under "state"`)
   }
-  if (target.node.bound !== undefined || target.segments[0] !== 'state') {
+  const segments = Path.segmentsOf(target)
+  if (Path.nodeOf(target).bound !== undefined || segments[0] !== 'state') {
     throw new Error(
-      `[metakit] Transition.${name} target must be a path under "state", got "${Path.format(target.segments)}"`,
+      `[metakit] Transition.${name} target must be a path under "state", got "${Path.format(segments)}"`,
     )
   }
-  return Object.freeze(target.segments.slice(1))
+  return Object.freeze(segments.slice(1))
 }

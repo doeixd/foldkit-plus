@@ -30,6 +30,7 @@
  * A contribution whose refusal it cannot test (a custom operation's own) is
  * `LowerUnsupportedError`.
  */
+import { nodeOf } from './term.js'
 import { atNode } from './sqlSource.js'
 import { Match, Option, Result } from 'effect'
 import type { Aggregate } from './aggregates.js'
@@ -110,7 +111,7 @@ export const toSql = <Row, D extends SqlDialect = 'postgres'>(
     const { params, render } = renderer({
       dialect,
       column: options?.column ?? defaultColumn,
-      rows: rowsOfTerm(expr.node, []),
+      rows: rowsOfTerm(nodeOf(expr), []),
       inline: false,
       parameterLimit,
     })
@@ -120,8 +121,8 @@ export const toSql = <Row, D extends SqlDialect = 'postgres'>(
       return Result.map(render(sql), text => ({ text, params: params.slice(start) }))
     }
     const at = { dialect, rowPrefix: Path.root() }
-    const node = Front.run(options?.front ?? Front.standard, expr.node)
-    const locate = (error: LowerUnsupportedError) => atNode(error, expr.node, node)
+    const node = Front.run(options?.front ?? Front.standard, nodeOf(expr))
+    const locate = (error: LowerUnsupportedError) => atNode(error, nodeOf(expr), node)
     const checked = checkArgDomain(`Rows.${fold}`, node, reading.domain)
     if (Result.isFailure(checked)) return Result.fail(locate(checked.failure))
     const lowered = lowerNode(node, at)
@@ -207,7 +208,7 @@ export const toSql = <Row, D extends SqlDialect = 'postgres'>(
           return Result.fail(
             unsupportedError(
               'SQLite sum needs sqliteSum bounds whose product fits a signed 64-bit integer',
-              contribution.node,
+              nodeOf(contribution),
             ),
           )
         }

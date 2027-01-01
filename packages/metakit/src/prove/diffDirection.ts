@@ -8,6 +8,7 @@
  * Lives in `@doeixd/metakit/prove` so `@doeixd/metakit/tooling` stays Z3-free.
  */
 import { Effect, Match, Option, Schema } from 'effect'
+import { nodeOf } from '../term.js'
 import { givenMillis } from '../givenBound.js'
 import type { EncodeError } from '../artifactSchema.js'
 import { wrap } from '../build.js'
@@ -136,8 +137,8 @@ export const diffDirection = (
               return Effect.map(
                 budget.direction(
                   schema,
-                  wrap<unknown, boolean | null>(b.expr.node),
-                  wrap<unknown, boolean | null>(a.expr.node),
+                  wrap<unknown, boolean | null>(nodeOf(b.expr)),
+                  wrap<unknown, boolean | null>(nodeOf(a.expr)),
                 ),
                 dir =>
                   Option.some<EntryDirection>({

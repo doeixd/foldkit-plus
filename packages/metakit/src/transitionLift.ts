@@ -57,9 +57,8 @@ const refuseOption = (
 }
 
 /** Refuse lifting along a path whose Schema AST is or passes through an `Option`. */
-export const assertLiftablePath = (
-  path: Pick<PathType<never, unknown>, 'segments' | 'ast'>,
-): void => refuseOption(path.segments, path.ast, Path.underOption(path))
+export const assertLiftablePath = (path: Path.AnyPath): void =>
+  refuseOption(Path.segmentsOf(path), Path.astOf(path), Path.underOption(path))
 
 const STATE_ROOTS: ReadonlySet<string> = new Set(['state']) // state: a fixed set read once, never written; a second copy builds the same one
 const POST_ROOTS: ReadonlySet<string> = new Set(['state', 'next']) // state: a fixed set read once, never written; a second copy builds the same one
@@ -180,7 +179,7 @@ const unboundRoot = (target: ReadonlyArray<string>, owners: Keeps['owners']): bo
  * no ancestors, so an `Option` above it is still refused only when a write runs.
  * A `path` from `Path.from(schema)` (or `Path.compose` onto one) gives the lifted transition `schema` as its
  * state Schema; one made from raw segments preserves the child's variant checks and
- * write holds shifted by `path.segments`, and `Sql.toUpdate` refuses a write under
+ * write holds shifted by `Path.segmentsOf(path)`, and `Sql.toUpdate` refuses a write under
  * a field it cannot tell may hold null.
  */
 export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServices = unknown>(
@@ -196,9 +195,9 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
   },
 ): Transition<Outer, Input, Emit, Supplied, InputServices> => {
   // Each part of the path is read here, once: what is asked of it is what the transition is lifted along.
-  const segments = snapshotStrings(path.segments)
-  const ast = Option.map(path.ast, held => held)
-  const { forms: given, bound } = path.node
+  const segments = snapshotStrings(Path.segmentsOf(path))
+  const ast = Option.map(Path.astOf(path), held => held)
+  const { forms: given, bound } = Path.nodeOf(path)
   if (bound !== undefined)
     throw new Error("[metakit] Transition.lift: a fold's element is not a place to write")
   const forms = Option.getOrElse(takeRead(given, segments.length + 1), () => {
@@ -231,7 +230,7 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
     // contracted function would refuse over a child that is not there.
     when: wrap<TransitionEnv<Outer, Input, Supplied>, boolean | null>(
       segments.length === 0
-        ? transition.when.node
+        ? Path.nodeOf(transition.when)
         : Node.If({
             cond: Node.Call({
               op: isNullOp,
@@ -244,20 +243,22 @@ export const lift = <Outer, Inner, Input, Emit, Supplied = NoSupplied, InputServ
               ],
             }),
             then: Node.Lit({ value: false }),
-            otherwise: move(transition.when.node),
+            otherwise: move(Path.nodeOf(transition.when)),
           }),
     ),
     writes: Object.freeze(
       transition.writes.map((eq): WriteEquation<Outer, Input, unknown, Supplied> => ({
         _tag: 'WriteEquation',
         target: Object.freeze([...segments, ...eq.target]),
-        value: wrap<TransitionEnv<Outer, Input, Supplied>, unknown>(move(eq.value.node)),
+        value: wrap<TransitionEnv<Outer, Input, Supplied>, unknown>(move(Path.nodeOf(eq.value))),
       })),
     ),
     emits: transition.emits.map(entry => mapEmit(entry, move)),
     ensures: Option.map(transition.ensures, post => {
       const movePost = stateRewriter(outer, projected, POST_ROOTS)
-      return wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(movePost(post.node))
+      return wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(
+        movePost(Path.nodeOf(post)),
+      )
     }),
   }
   // When lifted over `Path.of` or `Path.make` without an outer state Schema, shift and keep

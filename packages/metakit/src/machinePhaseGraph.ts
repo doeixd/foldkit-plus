@@ -105,12 +105,11 @@ const ownGraphOf = (
   return Option.map(space, ({ phases, path }) => {
     const arms = entries.map(([tag, arm]): Arm => {
       const edges = Option.map(phaseEdgesOf(arm), own => own.edges)
+      // cast: every arm of a machine is a transition over its state
+      const transition = arm as Transition<unknown, never, unknown>
       if (
         Option.isNone(edges) &&
-        // cast: every arm of a machine is a transition over its state
-        writePaths(ofState(footprint(arm as Transition<unknown, never, unknown>)).writes).some(
-          written => Path.meets(written, path),
-        )
+        writePaths(ofState(footprint(transition)).writes).some(written => Path.meets(written, path))
       ) {
         throw new Error(
           `[metakit] ${reader}: "${tag}" writes the phase field "${Path.format(path)}" but was not built with from, so where it goes is not known`,
@@ -118,7 +117,7 @@ const ownGraphOf = (
       }
       return {
         tag,
-        when: (arm as { readonly when: { readonly node: Node.Node } }).when.node,
+        when: Path.nodeOf(transition.when),
         edges,
       }
     })
@@ -422,7 +421,9 @@ const tableOf = (
             onNone: () => (may(arm.when, ref) ? [ref] : []),
             // An edge's guard tests its phase first, so the judge finds it false outside its `from`.
             onSome: edges => [
-              ...new Set(edges.filter(edge => may(edge.when.node, ref)).map(edge => edge.to)),
+              ...new Set(
+                edges.filter(edge => may(Path.nodeOf(edge.when), ref)).map(edge => edge.to),
+              ),
             ],
           })
           if (to.length === 0) refused.push(rename(arm.tag))

@@ -5,13 +5,14 @@
  * evaluation a transition has, so it lives here: a page that runs
  * transitions and reads their footprints carries none.
  */
+import { nodeOf } from './term.js'
 import { Option } from 'effect'
 import { type Copying, reading } from './copyWalk.js'
 import type * as Expr from './expr.js'
 import type { InputOf, Machine, SuppliedOf } from './machine.js'
 import { inputMessageOf } from './machineMessages.js'
 import { type ClientTransitions, isClientArm, isInternalArm } from './machineTypes.js'
-import type { Node, Refusal } from './node.js'
+import type { Refusal } from './node.js'
 import { judgeNode } from './ops/judge.js'
 import { checkReaderOptions, type CheckedReaderOptions } from './optionReads.js'
 import type { Transition, TransitionEnv } from './transition.js'
@@ -27,7 +28,7 @@ const canWith = <State, Input, Emit, Supplied>(
 ): Verdict.Verdict<Refusal> =>
   checked.ok
     ? judgeNode(
-        transition.when.node,
+        nodeOf(transition.when),
         partial,
         checked.foreign,
         checked.rewritePolicy,
@@ -98,7 +99,7 @@ export const intent = <
   Arm extends {
     readonly _tag: 'Transition'
     readonly name: string
-    readonly when: { readonly node: Node }
+    readonly when: Expr.Expr<never, unknown>
     readonly internal?: never
     readonly answerStates?: never
   },

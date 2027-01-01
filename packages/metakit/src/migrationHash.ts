@@ -6,6 +6,7 @@
  * Adding or changing `ensures` or `commutes` changes only the contract hash,
  * never the executable hash.
  */
+import { nodeOf } from './term.js'
 import { Effect, Match, Option } from 'effect'
 import { rootHashes } from './artifactCalls.js'
 import { exprHash } from './artifactCanonical.js'
@@ -35,9 +36,9 @@ const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
 export const migrationParts = (
   m: Migration<unknown, unknown, unknown>,
 ): ReadonlyArray<TransitionPart> => [
-  { label: 'when', node: m.when.node },
-  { label: 'transform', node: m.transform.node },
-  ...Option.toArray(m.ensures).map(ensured => ({ label: 'ensures', node: ensured.node })),
+  { label: 'when', node: nodeOf(m.when) },
+  { label: 'transform', node: nodeOf(m.transform) },
+  ...Option.toArray(m.ensures).map(ensured => ({ label: 'ensures', node: nodeOf(ensured) })),
 ]
 
 /** The executable payload and hash of a `Migration` (`metakit/migration@1`). */
@@ -51,7 +52,7 @@ export const migrationExecutable = <From, To, Supplied>(
       onNone: () => Effect.succeed<Hashable>(null),
       onSome: schema => interfaceOfAst(schema.ast, 'supplied'),
     })
-    const [when, transform] = yield* rootHashes([m.when.node, m.transform.node])
+    const [when, transform] = yield* rootHashes([nodeOf(m.when), nodeOf(m.transform)])
     return yield* hashed(domains.migration, {
       from,
       to,
@@ -69,7 +70,7 @@ export const migrationContract = <From, To, Supplied>(
   Effect.gen(function* () {
     const ensures = yield* Option.match(m.ensures, {
       onNone: () => Effect.succeed<Hashable>(null),
-      onSome: expr => exprHash(expr.node),
+      onSome: expr => exprHash(nodeOf(expr)),
     })
     return yield* hashed(domains.migrationContract, { executable, ensures })
   })
@@ -104,7 +105,7 @@ export const reversibleMigrationContract = <From, To, SupUp, SupDown>(
     const down = yield* migrationHashes(rev.down)
     const equivalence = yield* Option.match(rev.equivalence, {
       onNone: () => Effect.succeed<Hashable>(null),
-      onSome: expr => exprHash(expr.node),
+      onSome: expr => exprHash(nodeOf(expr)),
     })
     return yield* hashed(domains.reversibleMigrationContract, {
       up: up.contract,
@@ -119,10 +120,10 @@ const hashDisposition = (disp: CompiledArmMigration): Effect.Effect<Hashable, Fa
       Effect.succeed<Hashable>({ _tag: 'Keep', fromTag, toTag, origin }),
     Upcast: ({ fromTag, toTag, origin, when, input, supplied }) =>
       Effect.gen(function* () {
-        const [whenHash, inputHash] = yield* rootHashes([when.node, input.node])
+        const [whenHash, inputHash] = yield* rootHashes([nodeOf(when), nodeOf(input)])
         const suppliedHash = yield* Option.match(supplied, {
           onNone: () => Effect.succeed<Hashable>(null),
-          onSome: expr => exprHash(expr.node),
+          onSome: expr => exprHash(nodeOf(expr)),
         })
         return {
           _tag: 'Upcast',

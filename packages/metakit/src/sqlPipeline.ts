@@ -17,7 +17,7 @@ import * as DefinitionFront from './passes/frontDefinition.js'
 import { thenOver } from './passes/frontOver.js'
 import * as Pass from './passes/pass.js'
 import * as Pipeline from './passes/pipeline.js'
-import type * as Path from './path.js'
+import * as Path from './path.js'
 import { astOperandKind, ofValue } from './passes/shapeKind.js'
 import { membersDroppingChecks } from './absenceShape.js'
 import { normalizeNegativeZero } from './sqlBuilders.js'
@@ -215,7 +215,11 @@ const lowerExprPass = <
       if (Result.isFailure(asked)) return Result.fail(asked.failure)
       const dialect = options?.dialect ?? 'postgres'
       const rowPrefix = options?.rowPrefix ?? defaultRowPrefix
-      const { render, finish } = form.expr(options, dialect, rowsOfTerm(node, rowPrefix.segments))
+      const { render, finish } = form.expr(
+        options,
+        dialect,
+        rowsOfTerm(node, Path.segmentsOf(rowPrefix)),
+      )
       const total = totalUnder(asked.success)
       const claim = claimUnder(asked.success)
       const at = { dialect, rowPrefix, total, claim }

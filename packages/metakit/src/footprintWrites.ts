@@ -2,6 +2,7 @@
  * Write-footprint recognition for keyed lists (`patch`, `patchWhere`, key-changing
  * `patch`, `insert`, `append`, `remove`, `removeWhere`, `move`, `setAt`).
  */
+import { nodeOf } from './term.js'
 import { Option } from 'effect'
 import { keyFieldsOfAst } from './footprintWalk.js'
 import type { SelectorShape } from './keySelection.js'
@@ -260,7 +261,7 @@ const isInsertShape = (
 /** Named row writes, or the whole target when the assignment may replace it. */
 export const written = (write: WriteItem, resolveKeys: boolean): Assigned => {
   const target: Place = ['state', ...write.target]
-  const { node } = write.value
+  const node = nodeOf(write.value)
   const readsTarget = readsTargetOf(write.target)
 
   if (

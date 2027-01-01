@@ -204,8 +204,8 @@ export default [
     edits: [
       {
         file: '../src/exprMatch.ts',
-        find: 'Node.formsAlong(on.node)',
-        replace: "Node.formsAlong(on.node).map(() => 'storage')",
+        find: 'Node.formsAlong(subject)',
+        replace: "Node.formsAlong(subject).map(() => 'storage')",
       },
     ],
     tests,

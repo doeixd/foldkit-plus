@@ -2,6 +2,7 @@
  * The checked run of `@doeixd/metakit/fn`: `runChecked` validates the parameters, `where`,
  * every intermediate obligation, the body, the return Schema and `ensures`, in that order.
  */
+import { nodeOf } from './term.js'
 import { Option, Result, Schema } from 'effect'
 import * as Expr from './exprRead.js'
 import { type AskedOptions, checkReaderOptions } from './optionReads.js'
@@ -70,7 +71,7 @@ const taken = <Env>(expr: ExprType<Env, unknown>, schema: FnObligation<Env>['sch
   const place = Option.flatMap(plan, each => each.place)
   const takes = Schema.is(schema.value)
   return (env: Env, asked: AskedOptions): Result.Result<unknown, unknown> => {
-    const given = givenTo(evaluateWith(asked.foreign)(expr.node, env, 'term'), place, undefined)
+    const given = givenTo(evaluateWith(asked.foreign)(nodeOf(expr), env, 'term'), place, undefined)
     if (isRefusal(given)) throw given
     const held = holdWrite(given, NothingStood, undefined, Option.getOrUndefined(plan))
     return !isRefusal(held) && takes(held) ? Result.succeed(held) : Result.fail(held)

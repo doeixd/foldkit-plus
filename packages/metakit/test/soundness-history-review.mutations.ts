@@ -223,7 +223,7 @@ export default [
       {
         file: '../src/historyCodec.ts',
         find: `      const stateRedacted = collectRedactedPaths(SchemaAST.toType(machine.stateSchema.ast), [])
-      const hit = nodeReadsRedacted(expr.node, stateRedacted)`,
+      const hit = nodeReadsRedacted(nodeOf(expr), stateRedacted)`,
         replace: `      const hit = Option.none<ReadonlyArray<string>>()`,
       },
     ],

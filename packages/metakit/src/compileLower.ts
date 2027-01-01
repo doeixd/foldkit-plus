@@ -12,6 +12,7 @@
  * `LowerUnsupportedError` naming the part, and is never interpreted in its
  * place.
  */
+import { nodeOf } from './term.js'
 import { Option } from 'effect'
 import { copiedUnder } from './acceptedBy.js'
 import { admits } from './compileCheck.js'
@@ -51,7 +52,7 @@ import type { Annotated } from './passes/pass.js'
 import * as Path from './path.js'
 import { isTransition } from './transitionMade.js'
 import type { Checks, Transition } from './transitionShape.js'
-import { writeTakes } from './transitionPatch.js'
+import { fieldTakes } from './listEdit.js'
 import { portableCheck, type PortableCheck } from './valueCheck.js'
 import { patchesInPlace } from './writeHoldRun.js'
 import { rowLocal } from './writeHolds.js'
@@ -211,13 +212,14 @@ const lowerStep = (
         : { copy: 'copied', write: 'written', plan: hoist(unit, 'k', J.value(owners)) }
     return keptOnce
   }
+  const when = nodeOf(transition.when)
   const guarded: ReadonlyArray<J.Statement> =
-    Node.$is('Lit')(transition.when.node) && transition.when.node.value === true
+    Node.$is('Lit')(when) && when.value === true
       ? []
       : [
           J.attempt(
             [
-              J.constant('g', lower(scope('guard'), transition.when.node)),
+              J.constant('g', lower(scope('guard'), when)),
               J.when(J.binary('!==', J.name('g'), J.value(true)), [
                 J.returns(J.invoke(use(unit, 'unguarded'), [J.name('g')])),
               ]),
@@ -226,13 +228,14 @@ const lowerStep = (
             [J.returns(J.invoke(use(unit, 'guardRefused'), [J.name('error')]))],
           ),
         ]
-  const values = transition.writes.map((write, index) =>
-    J.constant(
+  const values = transition.writes.map((write, index) => {
+    const source = nodeOf(write.value)
+    return J.constant(
       `v${index}`,
       lower(
         scope(`the write to ${Path.format(write.target)}`),
-        write.value.node,
-        writeTakes(write),
+        source,
+        fieldTakes(source, write.target),
         Option.match(
           Option.flatMap(
             Option.fromUndefinedOr(write.holds ?? write.optionHold),
@@ -241,8 +244,8 @@ const lowerStep = (
           { onNone: (): Into => 'unsaid', onSome: (ast): Into => Option.some(ast) },
         ),
       ),
-    ),
-  )
+    )
+  })
   const emits = transition.emits.flatMap(entry =>
     lowerEmit(scope(`the emitted ${entry.tag}`), entry),
   )
@@ -250,22 +253,23 @@ const lowerStep = (
     const target = hoist(unit, 'w', J.value(write.target))
     const value = J.name(`v${index}`)
     const atScope = scope(`the write to ${Path.format(write.target)}`)
-    const at = held.write(write, refuser(atScope, write.value.node))
-    if (at.insideKeyed) refuse(atScope, 'a write inside a keyed list', write.value.node)
+    const source = nodeOf(write.value)
+    const at = held.write(write, refuser(atScope, source))
+    if (at.insideKeyed) refuse(atScope, 'a write inside a keyed list', source)
     const { options, leaf } = at
-    if (at.setDeclared) refuse(atScope, 'a write to a declared set', write.value.node)
+    if (at.setDeclared) refuse(atScope, 'a write to a declared set', source)
     // A keyed term may have fallen back to rows. Only the place enforces its index.
     const heldByPlan = Option.isSome(at.plan)
     const stored = Option.match(at.plan, {
       onNone: () => value,
       onSome: holdPlan => {
-        const printed = printableHoldPlan(holdPlan, refuser(atScope, write.value.node), leaf)
+        const printed = printableHoldPlan(holdPlan, refuser(atScope, source), leaf)
         return J.invoke(useHold(unit, printed), [
           value,
           hoist(unit, 'h', planJs(unit, printed)),
           J.name('s'),
           target,
-          ...(patchesInPlace(write.value.node) && !rowLocal(holdPlan) ? [J.value(true)] : []),
+          ...(patchesInPlace(source) && !rowLocal(holdPlan) ? [J.value(true)] : []),
         ])
       },
     })

@@ -12,8 +12,8 @@ export default [
       },
       {
         file: '../src/graph/readiness.ts',
-        find: "          lowerPredicate(residual.node, { dialect: 'postgres', rowPrefix }, 'toWhere'),",
-        replace: "          lowerNode(residual.node, { dialect: 'postgres', rowPrefix }),",
+        find: "          lowerPredicate(remaining, { dialect: 'postgres', rowPrefix }, 'toWhere'),",
+        replace: "          lowerNode(remaining, { dialect: 'postgres', rowPrefix }),",
       },
     ],
     tests,
@@ -23,8 +23,8 @@ export default [
     edits: [
       {
         file: '../src/graph/readiness.ts',
-        find: '!isLiteralPrefix(rowPrefix.segments, segs)',
-        replace: '!Path.isPrefix(rowPrefix.segments, segs)',
+        find: '!isLiteralPrefix(prefix, segs)',
+        replace: '!Path.isPrefix(prefix, segs)',
       },
     ],
     tests,
@@ -67,8 +67,8 @@ export default [
     edits: [
       {
         file: '../src/graph/readiness.ts',
-        find: '        !isLiteralPrefix(rowPrefix.segments, segs) &&\n        !isBoundInPartial(partialEnv, segs, Option.fromUndefinedOr(pathAsts.get(pathKey(segs)))),',
-        replace: '        !isLiteralPrefix(rowPrefix.segments, segs) && true,',
+        find: '        !isLiteralPrefix(prefix, segs) &&\n        !isBoundInPartial(partialEnv, segs, Option.fromUndefinedOr(pathAsts.get(pathKey(segs)))),',
+        replace: '        !isLiteralPrefix(prefix, segs) && true,',
       },
     ],
     tests,

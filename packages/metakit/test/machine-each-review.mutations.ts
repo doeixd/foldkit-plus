@@ -36,8 +36,8 @@ export default [
     edits: [
       {
         file: substitute,
-        find: '    if (holdsOpaque(wholeWrite.value.node)) {',
-        replace: '    if (false && holdsOpaque(wholeWrite.value.node)) {',
+        find: '    if (holdsOpaque(wholeValue)) {',
+        replace: '    if (false && holdsOpaque(wholeValue)) {',
       },
     ],
     tests,
@@ -179,7 +179,7 @@ export default [
     edits: [
       {
         file: each,
-        find: '  if (keyDeclarationOfNode(list.node)?.structured !== undefined) {',
+        find: '  if (keyDeclarationOfNode(source)?.structured !== undefined) {',
         replace: '  if (false) {',
       },
     ],

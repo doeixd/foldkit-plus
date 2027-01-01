@@ -6,6 +6,7 @@
  * computing the minimal `resumePaths`. Kept in its own module so browser pages
  * using `@doeixd/metakit/graph/match` never load `ops/residualize` or `sqlLowering`.
  */
+import { nodeOf } from '../term.js'
 import { Option } from 'effect'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
@@ -53,8 +54,9 @@ export const pruneStatic = <Bindings extends Readonly<Record<string, Expr.Expr<n
       expr as Expr.Expr<BindingsEnv<Bindings>, unknown>,
       staticSlice,
     )
-    if (Node.$is('Lit')(residual.node)) {
-      put(staticValues, id, residual.node.value)
+    const node = nodeOf(residual)
+    if (Node.$is('Lit')(node)) {
+      put(staticValues, id, node.value)
     } else {
       put(liveBindings, id, residual)
       const r = Expr.reads(residual)

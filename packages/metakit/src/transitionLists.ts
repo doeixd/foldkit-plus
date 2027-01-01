@@ -197,7 +197,7 @@ export const append = <State, Input, E, Supplied = NoSupplied, S = unknown>(
     | ElementInput<TransitionEnv<State, Input, Supplied>, NoInfer<E>>
     | StoredElement<NoInfer<S>>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> =>
-  write(list, 'append', appended(list.node, element, 'append').node)
+  write(list, 'append', appended(Path.nodeOf(list), element, 'append').node)
 
 /** The list with `element` at the end, unless an element has its key; then the list as it was. */
 export const insert = <
@@ -214,11 +214,12 @@ export const insert = <
     | StoredElement<NoInfer<S>>,
   options?: KeyOption<E, K>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
-  const { field, structured } = keyOfList(list.node, options, 'insert')
-  const made = appended(list.node, element, 'insert')
+  const listNode = Path.nodeOf(list)
+  const { field, structured } = keyOfList(listNode, options, 'insert')
+  const made = appended(listNode, element, 'insert')
   const keyValue = structured === undefined ? made.field(field) : structured.term(made.field)
   const binder = Node.binder()
-  const present = rowsOver(anyFold, list.node, {
+  const present = rowsOver(anyFold, listNode, {
     where: Node.Call({ op: isOp, args: [boundKey(binder, field, structured), keyValue] }),
     binder,
   })
@@ -228,7 +229,7 @@ export const insert = <
     op: andOp,
     args: [Node.Call({ op: isOp, args: [keyValue, keyValue] }), present],
   })
-  return write(list, 'insert', Node.If({ cond, then: list.node, otherwise: made.node }))
+  return write(list, 'insert', Node.If({ cond, then: listNode, otherwise: made.node }))
 }
 
 /** `not(is(left, right))`, the test a removal keeps an element by: `Transition.wayOf` reads it back. */
@@ -241,12 +242,13 @@ const removal = <State, Input, E, Supplied>(
   name: string,
   test: (each: Each<Readonly<Record<string, unknown>>>) => unknown,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
+  const listNode = Path.nodeOf(list)
   const binder = Node.binder()
-  const passes = bodyOf(elementAst(list.node), test, `Transition.${name}`, binder)
+  const passes = bodyOf(elementAst(listNode), test, `Transition.${name}`, binder)
   return write(
     list,
     name,
-    rowsOver(keepFold, list.node, {
+    rowsOver(keepFold, listNode, {
       where: unequal(passes, Node.Lit({ value: true })),
       binder,
     }),
@@ -280,16 +282,17 @@ export function remove<State, Input, E, Supplied>(
   value: unknown,
   options?: AnyKeyOption,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> {
-  const { field, structured } = keyOfList(list.node, options, 'remove')
-  const by = keyGiven(list.node, { field, structured }, value, 'remove')
+  const listNode = Path.nodeOf(list)
+  const { field, structured } = keyOfList(listNode, options, 'remove')
+  const by = keyGiven(listNode, { field, structured }, value, 'remove')
   return removal(list, 'remove', each =>
     wrap(
       Node.Call({
         op: isOp,
         args: [
           structured === undefined
-            ? eachField(each, field).node
-            : structured.term(key => eachField(each, key).node),
+            ? Path.nodeOf(eachField(each, field))
+            : structured.term(key => Path.nodeOf(eachField(each, key))),
           by,
         ],
       }),
@@ -357,11 +360,12 @@ export function patch<State, Input, E, P extends PatchBound<State, Input, Suppli
   set: PatchOf<E, P>,
   options?: AnyKeyOption,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> {
-  const { field, structured } = keyOfList(list.node, options, 'patch')
-  const by = keyGiven(list.node, { field, structured }, value, 'patch')
+  const listNode = Path.nodeOf(list)
+  const { field, structured } = keyOfList(listNode, options, 'patch')
+  const by = keyGiven(listNode, { field, structured }, value, 'patch')
   const binder = Node.binder()
   const fields = setOf(
-    list.node,
+    listNode,
     set as (each: Each<unknown>) => Readonly<Record<string, unknown>>,
     'Transition.patch',
     binder,
@@ -369,7 +373,7 @@ export function patch<State, Input, E, P extends PatchBound<State, Input, Suppli
   return write(
     list,
     'patch',
-    rowsOver(patchFold, list.node, {
+    rowsOver(patchFold, listNode, {
       where: Node.Call({ op: isOp, args: [boundKey(binder, field, structured), by] }),
       set: fields,
       binder,
@@ -389,15 +393,16 @@ export const patchWhere = <
   test: Test<State, Input, Supplied, NoInfer<E>>,
   set: PatchOf<E, P>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> => {
+  const listNode = Path.nodeOf(list)
   const binder = Node.binder()
   const passes = bodyOf(
-    elementAst(list.node),
+    elementAst(listNode),
     test as (each: Each<unknown>) => unknown,
     'Transition.patchWhere',
     binder,
   )
   const fields = setOf(
-    list.node,
+    listNode,
     set as (each: Each<unknown>) => Readonly<Record<string, unknown>>,
     'Transition.patchWhere',
     binder,
@@ -405,7 +410,7 @@ export const patchWhere = <
   return write(
     list,
     'patchWhere',
-    rowsOver(patchFold, list.node, { where: passes, set: fields, binder }),
+    rowsOver(patchFold, listNode, { where: passes, set: fields, binder }),
   )
 }
 
@@ -414,14 +419,14 @@ export const include = <State, Input, E extends number | string, Supplied = NoSu
   list: List<State, Input, Supplied, E>,
   value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<E> | null>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> =>
-  write(list, 'include', Node.Call({ op: includeOp, args: [list.node, toNode(value)] }))
+  write(list, 'include', Node.Call({ op: includeOp, args: [Path.nodeOf(list), toNode(value)] }))
 
 /** A set held as a sorted list of scalars, with `value` taken out. */
 export const exclude = <State, Input, E extends number | string, Supplied = NoSupplied>(
   list: List<State, Input, Supplied, E>,
   value: ExprInput<TransitionEnv<State, Input, Supplied>, NoInfer<E> | null>,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> =>
-  write(list, 'exclude', Node.Call({ op: excludeOp, args: [list.node, toNode(value)] }))
+  write(list, 'exclude', Node.Call({ op: excludeOp, args: [Path.nodeOf(list), toNode(value)] }))
 
 /**
  * The list with its element at `index` (counted from 0) replaced by `value`:
@@ -447,9 +452,10 @@ export const setAt = <
     | StoredElement<NoInfer<S>, I>,
 ): WriteEquation<State, Input, T, Supplied> => {
   const target = targetOf(list, 'setAt')
-  const node = withCall(list.node, index, value, 'Transition.setAt')
-  if (Option.isSome(list.node.ast))
-    refuseMadeApart(list.node.ast.value, node, undefined, 'Transition.setAt')
+  const listNode = Path.nodeOf(list)
+  const node = withCall(listNode, index, value, 'Transition.setAt')
+  if (Option.isSome(listNode.ast))
+    refuseMadeApart(listNode.ast.value, node, undefined, 'Transition.setAt')
   return { _tag: 'WriteEquation', target, value: wrap(node) }
 }
 
@@ -485,15 +491,16 @@ export function move<State, Input, E, Supplied>(
   toIndex: ExprInput<TransitionEnv<State, Input, Supplied>, number>,
   options?: AnyKeyOption,
 ): WriteEquation<State, Input, ReadonlyArray<E>, Supplied> {
-  const { field, structured } = keyOfList(list.node, options, 'move')
-  const by = keyGiven(list.node, { field, structured }, value, 'move')
+  const listNode = Path.nodeOf(list)
+  const { field, structured } = keyOfList(listNode, options, 'move')
+  const by = keyGiven(listNode, { field, structured }, value, 'move')
   const index = toNode(toIndex)
   return write(
     list,
     'move',
     Node.Call({
       op: moveOp,
-      args: [list.node, Node.Lit({ value: structured?.shape ?? field }), by, index],
+      args: [listNode, Node.Lit({ value: structured?.shape ?? field }), by, index],
     }),
   )
 }

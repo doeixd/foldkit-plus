@@ -3,6 +3,7 @@
  * `TransitionContract`, `Fn`, `Machine`, `Migration`, `Policy`, `Relation`).
  */
 import { Effect, Option, type Schema } from 'effect'
+import { nodeOf } from '../term.js'
 import { wrap } from '../build.js'
 import type * as Expr from '../expr.js'
 import * as Node from '../node.js'
@@ -88,11 +89,11 @@ const combineDirections = (
   return acc
 }
 
-const conjoinClauses = (clauses: ReadonlyArray<{ readonly node: Node.Node }>) => {
+const conjoinClauses = (clauses: ReadonlyArray<Expr.Expr<never, unknown>>) => {
   const node: Node.Node =
     clauses.length === 0
       ? Node.Lit({ value: true })
-      : clauses.map(c => c.node).reduce((acc, next) => Node.Call({ op: andOp, args: [acc, next] }))
+      : clauses.map(nodeOf).reduce((acc, next) => Node.Call({ op: andOp, args: [acc, next] }))
   return wrap<Record<string, unknown>, boolean | null>(node)
 }
 
@@ -130,15 +131,15 @@ export const diffTransition = (
     if (Option.isSome(before.suppliedSchema)) shape['supplied'] = before.suppliedSchema.value
     const whenDir = yield* budget.direction(
       shape,
-      wrap<Record<string, unknown>, boolean | null>(before.when.node),
-      wrap<Record<string, unknown>, boolean | null>(after.when.node),
+      wrap<Record<string, unknown>, boolean | null>(nodeOf(before.when)),
+      wrap<Record<string, unknown>, boolean | null>(nodeOf(after.when)),
     )
     const details: Record<string, ChangeDirection> = { when: whenDir }
     if (Option.isSome(before.ensures) && Option.isSome(after.ensures)) {
       details['ensures'] = yield* budget.direction(
         { ...shape, next: stateSchema },
-        wrap<Record<string, unknown>, boolean | null>(before.ensures.value.node),
-        wrap<Record<string, unknown>, boolean | null>(after.ensures.value.node),
+        wrap<Record<string, unknown>, boolean | null>(nodeOf(before.ensures.value)),
+        wrap<Record<string, unknown>, boolean | null>(nodeOf(after.ensures.value)),
       )
     }
     return { id, kind: 'transition' as const, direction: whenDir, details }
@@ -251,8 +252,8 @@ export const diffMachine = (
       if (Option.isSome(bArm.suppliedSchema)) shape['supplied'] = bArm.suppliedSchema.value
       details[`arm:${tag}`] = yield* budget.direction(
         shape,
-        wrap<Record<string, unknown>, boolean | null>(bArm.when.node),
-        wrap<Record<string, unknown>, boolean | null>(aArm.when.node),
+        wrap<Record<string, unknown>, boolean | null>(nodeOf(bArm.when)),
+        wrap<Record<string, unknown>, boolean | null>(nodeOf(aArm.when)),
       )
     }
     return { id, kind: 'machine' as const, direction: stateDir, details }
@@ -275,16 +276,16 @@ export const diffMigration = (
     if (Option.isSome(before.suppliedSchema)) shape['supplied'] = before.suppliedSchema.value
     const whenDir = yield* budget.direction(
       shape,
-      wrap<Record<string, unknown>, boolean | null>(before.when.node),
-      wrap<Record<string, unknown>, boolean | null>(after.when.node),
+      wrap<Record<string, unknown>, boolean | null>(nodeOf(before.when)),
+      wrap<Record<string, unknown>, boolean | null>(nodeOf(after.when)),
     )
     const details: Record<string, ChangeDirection> = { when: whenDir }
     if (Option.isSome(before.ensures) && Option.isSome(after.ensures)) {
       details['ensures'] = areSame(before.toSchema.ast, after.toSchema.ast)
         ? yield* budget.direction(
             { ...shape, to: before.toSchema },
-            wrap<Record<string, unknown>, boolean | null>(before.ensures.value.node),
-            wrap<Record<string, unknown>, boolean | null>(after.ensures.value.node),
+            wrap<Record<string, unknown>, boolean | null>(nodeOf(before.ensures.value)),
+            wrap<Record<string, unknown>, boolean | null>(nodeOf(after.ensures.value)),
           )
         : unknownDirection('to-schema-mismatch')
     }
@@ -326,8 +327,8 @@ export const diffPolicy = (
     for (const rule of sharedRules) {
       const dir = yield* budget.direction(
         shape,
-        wrap<Record<string, unknown>, boolean | null>(before.rules[rule]!.node),
-        wrap<Record<string, unknown>, boolean | null>(after.rules[rule]!.node),
+        wrap<Record<string, unknown>, boolean | null>(nodeOf(before.rules[rule]!)),
+        wrap<Record<string, unknown>, boolean | null>(nodeOf(after.rules[rule]!)),
       )
       details[`rule:${rule}`] = dir
       dirs.push(dir)

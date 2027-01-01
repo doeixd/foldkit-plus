@@ -79,12 +79,12 @@ export default [
       [
         '  const heldAst = takenAst(ast)',
         '  const at = takenSegments(segments)\n  const end = takenAst(ast)',
-        '  const { bound, root } = pathNode(path)\n  const end = takenAst(ast)',
+        '  const forms = Node.formsAlong(node)\n  const end = takenAst(ast)',
       ][at]!,
       [
         '  const heldAst = ast',
         '  const at = takenSegments(segments)\n  const end = ast',
-        '  const { bound, root } = pathNode(path)\n  const end = ast',
+        '  const forms = Node.formsAlong(node)\n  const end = ast',
       ][at]!,
       '../src/path.ts',
     ),

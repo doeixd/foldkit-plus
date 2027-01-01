@@ -14,17 +14,17 @@ export default [
       {
         file: '../src/ops/recSchema.ts',
         find: `export const withRecordSchema = <Env, A>(expr: Expr<Env, A>, struct: StructSchema): Expr<Env, A> =>
-  wrapOver(expr.node, [expr], struct)`,
+  wrapOver(nodeOf(expr), [expr], struct)`,
         replace: `export const withRecordSchema = <Env, A>(expr: Expr<Env, A>, struct: StructSchema): Expr<Env, A> => {
-  Object.defineProperty(expr.node, Symbol.for('metakit/Rec.schema'), { value: struct, configurable: true })
-  return wrapOver(expr.node, [expr], struct)
+  Object.defineProperty(nodeOf(expr), Symbol.for('metakit/Rec.schema'), { value: struct, configurable: true })
+  return wrapOver(nodeOf(expr), [expr], struct)
 }`,
       },
       {
         file: '../src/ops/recSchema.ts',
-        find: '  const known = knownIn(record)(record.node)\n',
+        find: '  const known = knownIn(record)(node)\n',
         replace:
-          "  const known = Reflect.get(record.node, Symbol.for('metakit/Rec.schema'))?.ast ?? knownIn(record)(record.node)\n",
+          "  const known = Reflect.get(node, Symbol.for('metakit/Rec.schema'))?.ast ?? knownIn(record)(node)\n",
       },
     ],
     tests,
@@ -74,8 +74,8 @@ export default [
     edits: [
       {
         file: '../src/ops/opt.ts',
-        find: '[\n      present,\n      onSome,\n      onNone,\n    ])',
-        replace: '[present])',
+        find: '[present, onSome, onNone]',
+        replace: '[present]',
       },
     ],
     tests,

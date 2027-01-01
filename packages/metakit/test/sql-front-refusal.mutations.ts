@@ -106,7 +106,7 @@ export default [
     edits: [
       {
         file: '../src/sqlStatements.ts',
-        find: 'sourced(lowered.success, rule.expr.node, annotated)',
+        find: 'sourced(lowered.success, original, annotated)',
         replace: 'lowered.success',
       },
     ],
@@ -128,7 +128,7 @@ export default [
     edits: [
       {
         file: '../src/aggregatesSql.ts',
-        find: "whose product fits a signed 64-bit integer',\n              contribution.node,",
+        find: "whose product fits a signed 64-bit integer',\n              nodeOf(contribution),",
         replace: "whose product fits a signed 64-bit integer',",
       },
     ],

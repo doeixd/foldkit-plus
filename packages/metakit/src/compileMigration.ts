@@ -7,6 +7,7 @@
  * `hold` for `toSchema`'s held forms, and `taken` + `admits` + `decoded`
  * validation for `toSchema`.
  */
+import { nodeOf } from './term.js'
 import { Option, SchemaAST } from 'effect'
 import { checkOf } from './checkOf.js'
 import { collapsedIn } from './collapsedWithin.js'
@@ -225,8 +226,8 @@ const lowerMigrationModule = <From, To, Supplied>(
       emitAdmission('supplied check', portable, 'Supplied', J.name('suppliedGiven'), 'sp'),
   })
 
-  const whenNode = Front.run(front, m.when.node)
-  const transformNode = Front.run(front, m.transform.node)
+  const whenNode = Front.run(front, nodeOf(m.when))
+  const transformNode = Front.run(front, nodeOf(m.transform))
 
   const guardStage: ReadonlyArray<J.Statement> =
     Node.$is('Lit')(whenNode) && whenNode.value === true

@@ -3,6 +3,7 @@
  * ordered queue of pending commands, folded with zero emitted records and
  * maintained incrementally via `Change` plans and `Kept` pipelines.
  */
+import { nodeOf } from './term.js'
 import { readerOptions } from './optionReads.js'
 import { Data, Option, Result } from 'effect'
 import * as Change from './change.js'
@@ -206,7 +207,7 @@ const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
 
     const evalFresh = () => {
       ranEvaluate = true
-      return evalNode(spec.expr.node, after, foreign)
+      return evalNode(nodeOf(spec.expr), after, foreign)
     }
 
     const val =

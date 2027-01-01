@@ -378,21 +378,23 @@ export const queryReadiness = <Env, A>(
     return { ready: false, missing: Option.none(), unsupported: Option.none(), residual }
   }
   const pathAsts = collectPathAsts(node)
+  const prefix = Path.segmentsOf(rowPrefix)
   const missing = minimizePaths(
     reads.value.filter(
       segs =>
-        !isLiteralPrefix(rowPrefix.segments, segs) &&
+        !isLiteralPrefix(prefix, segs) &&
         !isBoundInPartial(partialEnv, segs, Option.fromUndefinedOr(pathAsts.get(pathKey(segs)))),
     ),
   )
   if (missing.length > 0) {
     return { ready: false, missing: Option.some(missing), unsupported: Option.none(), residual }
   }
+  const remaining = nodeOf(residual)
   const prepared =
     prepare === undefined
       ? Result.flatMap(
-          lowerPredicate(residual.node, { dialect: 'postgres', rowPrefix }, 'toWhere'),
-          sql => checkStructural(sql, rowsOfTerm(residual.node, rowPrefix.segments)),
+          lowerPredicate(remaining, { dialect: 'postgres', rowPrefix }, 'toWhere'),
+          sql => checkStructural(sql, rowsOfTerm(remaining, prefix)),
         )
       : prepare(residual)
   return Result.match(prepared, {

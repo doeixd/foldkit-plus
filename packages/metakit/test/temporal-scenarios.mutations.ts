@@ -140,8 +140,8 @@ export default [
     edits: [
       {
         file: '../src/historyBuild.ts',
-        find: `    if (claim._tag === 'Predicate' && !hasOnlyCoreOps(claim.expr.node)) {`,
-        replace: `    if (false && claim._tag === 'Predicate' && !hasOnlyCoreOps(claim.expr.node)) {`,
+        find: `    if (claim._tag === 'Predicate' && !hasOnlyCoreOps(nodeOf(claim.expr))) {`,
+        replace: `    if (false && claim._tag === 'Predicate' && !hasOnlyCoreOps(nodeOf(claim.expr))) {`,
       },
     ],
     tests,

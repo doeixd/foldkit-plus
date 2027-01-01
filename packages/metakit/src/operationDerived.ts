@@ -8,7 +8,7 @@ import { runChecked } from './fnRun.js'
 import * as Node from './node.js'
 import { implementationOf } from './ops/foreignCall.js'
 import { orOp } from './ops/bool.js'
-import { wrap } from './ops/core.js'
+import { nodeOf, wrap } from './ops/core.js'
 import type { ForeignImplementations } from './ops/eval.js'
 import { cannotRefuse } from './ops/kind.js'
 
@@ -165,19 +165,19 @@ export const derived = <
   const definitionNode: Node.ForeignDefinition = freeze({
     params: freeze(order.map(name => freeze([name, definition.params[name]!] as const))),
     result: returns,
-    where: freeze(definition.whereClauses.map(clause => clause.node)),
+    where: freeze(definition.whereClauses.map(clause => nodeOf(clause))),
     obligations: freeze(
       definition.obligations.map(({ when, expr, schema, ensures }) =>
         freeze({
-          when: freeze(Option.map(when, guard => guard.node)),
-          expr: expr.node,
+          when: freeze(Option.map(when, guard => nodeOf(guard))),
+          expr: nodeOf(expr),
           schema,
-          ensures: freeze(ensures.map(clause => clause.node)),
+          ensures: freeze(ensures.map(clause => nodeOf(clause))),
         }),
       ),
     ),
-    body: definition.body.node,
-    ensures: freeze(definition.ensuresClauses.map(clause => clause.node)),
+    body: nodeOf(definition.body),
+    ensures: freeze(definition.ensuresClauses.map(clause => nodeOf(clause))),
   })
   const op = declare<
     Id,
@@ -231,7 +231,7 @@ export const derived = <
           (_, name) => wrap(nodes[positions.get(name)!]!),
         ),
       ),
-      expr => expr.node,
+      expr => nodeOf(expr),
     )
 
   // cast: `Operation`'s call form is picked by `Args`'s arity, which a body generic in `Args`
@@ -257,7 +257,7 @@ const DEFAULT_MAX_DERIVED_NODES = 10_000
 
 const readParameters = (definition: AnyDerivedOperation['definition']): ReadonlySet<string> => {
   return new Set(
-    Option.getOrElse(readsOfNode(definition.body.node), () => []).flatMap(([head]) =>
+    Option.getOrElse(readsOfNode(nodeOf(definition.body)), () => []).flatMap(([head]) =>
       head === undefined ? [] : [head],
     ),
   )
@@ -476,5 +476,5 @@ export const expandDerived = <Env, A>(
     })
   }
 
-  return wrap(expandNode(expr.node, new Set()))
+  return wrap(expandNode(nodeOf(expr), new Set()))
 }

@@ -14,7 +14,7 @@ import { nodeOf, claimsTerm, ExprTypeId, isExpr, NOT_MADE_HERE, refuseClaim } fr
 export { claimsTerm, isExpr, nodeOf, refuseClaim } from '../term.js'
 
 const prototypeFor = (key: typeof Node.key, identity: typeof Node.key) => {
-  function shown(this: { readonly node: Node.Node }): string {
+  function shown(this: Expr<never, unknown>): string {
     return `Expr(${key(nodeOf(this))})`
   }
 
@@ -22,17 +22,17 @@ const prototypeFor = (key: typeof Node.key, identity: typeof Node.key) => {
     pipe(this: unknown) {
       return Pipeable.pipeArguments(this, arguments)
     },
-    [Equal.symbol](this: { readonly node: Node.Node }, that: unknown): boolean {
+    [Equal.symbol](this: Expr<never, unknown>, that: unknown): boolean {
       if (!isExpr(that)) return false
       const left = nodeOf(this)
       const id = identity(left)
-      const right = that.node
+      const right = nodeOf(that)
       return left._tag === right._tag && id === identity(right)
     },
-    [Hash.symbol](this: { readonly node: Node.Node }): number {
+    [Hash.symbol](this: Expr<never, unknown>): number {
       return Hash.string(termKey(nodeOf(this)))
     },
-    toJSON(this: { readonly node: Node.Node }) {
+    toJSON(this: Expr<never, unknown>) {
       return { _id: 'metakit/Expr', expr: key(nodeOf(this)) }
     },
     toString: shown,
@@ -205,7 +205,7 @@ export const literal = (value: unknown): Node.Lit => dataLiteral(value, outsideD
 
 /** Convert an `ExprInput` (either an `Expr` or a literal) to a `Node`. */
 export const toNode = <Env, A>(input: ExprInput<Env, A>): Node.Node =>
-  isExpr(input) ? input.node : literal(input)
+  isExpr(input) ? nodeOf(input) : literal(input)
 
 /**
  * `input` as an expression. A builder that writes an argument at two places of
@@ -227,7 +227,7 @@ type ScalarInput = Expr<never, unknown> | Scalar
 /** The node of an operand of an operator over scalars. */
 export const scalarNode = (input: ScalarInput): Node.Node => {
   refuseClaim(input)
-  if (isExpr(input)) return input.node
+  if (isExpr(input)) return nodeOf(input)
   if (isPathMember(input)) throw new Error(`[metakit] a literal ${ownNotField(input)}`)
   return scalar(input)
 }

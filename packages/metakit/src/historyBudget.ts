@@ -3,6 +3,7 @@
  * read-once, bounded, cycle-safe expression snapshotter shared by `verify`
  * (`historyReplay.ts`) and `encode` (`historySchema.ts`).
  */
+import { isExpr, nodeOf } from './term.js'
 import { BigDecimal, Option, type SchemaAST } from 'effect'
 import { isEffectDecimal, isEffectRedacted } from './effectValue.js'
 import { heldOption } from './heldOption.js'
@@ -268,7 +269,8 @@ export const makeSnapshotExpr = (
     if (typeof expr !== 'object' || expr === null) {
       throw new Error('history expression must be an object')
     }
-    const node = snapshotNode((expr as Readonly<Record<string, unknown>>).node)
+    // Histories also arrive as data, with an untrusted node to snapshot.
+    const node = snapshotNode(isExpr(expr) ? nodeOf(expr) : Reflect.get(expr, 'node'))
     return Object.freeze(wrap(node))
   }
 }

@@ -58,16 +58,16 @@ export const compose = <
     refuseOther('input', a.inputSchema, b.inputSchema)
   }
   const rawAlways: Record<string, Node.Node> = Object.create(null)
-  for (const [k, expr] of Object.entries(a.always)) rawAlways[k] = expr.node
+  for (const [k, expr] of Object.entries(a.always)) rawAlways[k] = Path.nodeOf(expr)
   for (const [k, expr] of Object.entries(b.always)) {
     if (Object.hasOwn(rawAlways, k)) {
-      if (!Node.sameTerm(rawAlways[k]!, expr.node)) {
+      if (!Node.sameTerm(rawAlways[k]!, Path.nodeOf(expr))) {
         throw new Error(
           `[metakit/policy] Policy.compose: colliding always rule "${k}" with different expressions`,
         )
       }
     } else {
-      rawAlways[k] = expr.node
+      rawAlways[k] = Path.nodeOf(expr)
     }
   }
   const rawA = rawRuleNodes(a)
@@ -165,12 +165,12 @@ export const restrict = <
   const { always, keep, rules } = config
 
   const rawAlways: Record<string, Node.Node> = Object.create(null)
-  for (const [k, expr] of Object.entries(policy.always)) rawAlways[k] = expr.node
+  for (const [k, expr] of Object.entries(policy.always)) rawAlways[k] = Path.nodeOf(expr)
   if (always !== undefined) {
     for (const [k, expr] of Object.entries(always(alwaysEnv))) {
       rawAlways[k] = Object.hasOwn(rawAlways, k)
-        ? Node.Call({ op: andOp, args: [rawAlways[k]!, expr.node] })
-        : expr.node
+        ? Node.Call({ op: andOp, args: [rawAlways[k]!, Path.nodeOf(expr)] })
+        : Path.nodeOf(expr)
     }
   }
 
@@ -204,7 +204,7 @@ export const restrict = <
     if (!keptNames.has(k)) {
       throw new Error(`[metakit/policy] Policy.restrict: rule "${k}" is not in keep`)
     }
-    extraNodes.set(k, expr.node)
+    extraNodes.set(k, Path.nodeOf(expr))
   }
 
   const baseRaw = rawRuleNodes(policy)

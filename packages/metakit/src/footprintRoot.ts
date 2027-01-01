@@ -123,11 +123,11 @@ export function readsOf<Shape extends Readonly<Record<string, Schema.Top>>>(
   expr: Expr<NoInfer<EnvOf<Shape>>, unknown>,
   over: Shape,
 ): Reads<'env'>
-export function readsOf(expr: { readonly node: Node.Node }, over: Over): Reads<Root> {
+export function readsOf(expr: Expr<never, unknown>, over: Over): Reads<Root> {
   const node = nodeOf(expr)
   return readsAt(node, rootOver('Graph.readsOf', node, over))
 }
 
 /** The root a path built over `over` is relative to, once checked as `readsOf` checks an expression. */
-export const pathRoot = (path: { readonly node: Node.Node }, over: Over): Root =>
-  rootOver('Graph.access', path.node, over)
+export const pathRoot = (path: Expr<never, unknown>, over: Over): Root =>
+  rootOver('Graph.access', nodeOf(path), over)

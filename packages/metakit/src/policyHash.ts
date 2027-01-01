@@ -10,7 +10,8 @@ import { takeArtifactRequest } from './artifactRequest.js'
 import type { EncodeOptions } from './artifactEncode.js'
 import type { EncodeError } from './artifactSchema.js'
 import { domains, type Digest, type Unhashable } from './hash.js'
-import type * as Node from './node.js'
+import { nodeOf } from './term.js'
+import type { Expr } from './path.js'
 import type { PolicyDisclosure } from './policyMake.js'
 import { interfaceOfAst } from './schemaInterface.js'
 import { hashed, type Hashed } from './transitionHash.js'
@@ -27,8 +28,8 @@ export interface PolicyDefinition {
   readonly rowSchema: Schema.Top
   readonly principalSchema: Schema.Top
   readonly inputSchema?: Schema.Top | undefined
-  readonly always: Readonly<Record<string, { readonly node: Node.Node }>>
-  readonly rules: Readonly<Record<string, { readonly node: Node.Node }>>
+  readonly always: Readonly<Record<string, Expr<never, unknown>>>
+  readonly rules: Readonly<Record<string, Expr<never, unknown>>>
   readonly disclosures: ReadonlyArray<PolicyDisclosure>
 }
 
@@ -49,7 +50,10 @@ export const policyExecutable = (
 
     const alwaysEntries = Object.entries(policy.always).sort(([a], [b]) => byCodeUnits(a, b))
     const ruleEntries = Object.entries(policy.rules).sort(([a], [b]) => byCodeUnits(a, b))
-    const nodes = [...alwaysEntries.map(([, e]) => e.node), ...ruleEntries.map(([, e]) => e.node)]
+    const nodes = [
+      ...alwaysEntries.map(([, e]) => nodeOf(e)),
+      ...ruleEntries.map(([, e]) => nodeOf(e)),
+    ]
     const hashes = nodes.length === 0 ? [] : yield* rootHashes(nodes, request.success)
 
     const always = alwaysEntries.map(([name], i) => [name, hashes[i]!] as const)

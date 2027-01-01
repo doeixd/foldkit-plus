@@ -60,8 +60,8 @@ export default [
     edits: [
       {
         file: '../src/policyCompose.ts',
-        find: `        ? Node.Call({ op: andOp, args: [rawAlways[k]!, expr.node] })`,
-        replace: `        ? expr.node`,
+        find: `        ? Node.Call({ op: andOp, args: [rawAlways[k]!, Path.nodeOf(expr)] })`,
+        replace: `        ? Path.nodeOf(expr)`,
       },
     ],
     tests,
@@ -72,7 +72,8 @@ export default [
       {
         file: '../src/policyCompose.ts',
         find: `    const extra = extraNodes.get(k)`,
-        replace: `    const extra = extraRules[k]?.node`,
+        replace: `    const inherited = extraRules[k]
+    const extra = inherited === undefined ? undefined : Path.nodeOf(inherited)`,
       },
     ],
     tests,

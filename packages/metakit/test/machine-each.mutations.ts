@@ -37,7 +37,7 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: '    then: toElement(transition.when.node),',
+        find: '    then: toElement(Path.nodeOf(transition.when)),',
         replace: '    then: Node.Lit({ value: true }),',
       },
     ],

@@ -50,7 +50,7 @@ export default [
     'rule 3: a way’s own reads are judged as any read',
     '../src/transitionWrites.ts',
     '    ...writes.flatMap(ownReadsLeft),',
-    '    ...transition.writes.flatMap(write => readsOf([write.value.node])),',
+    '    ...transition.writes.flatMap(write => readsOf([Path.nodeOf(write.value)])),',
   ),
   mutation(
     [...transitionTests, ...propertyTests],
@@ -210,7 +210,7 @@ export default [
     transitionTests,
     'insert appends a key already there',
     lists,
-    "return write(list, 'insert', Node.If({ cond, then: list.node, otherwise: made.node }))",
+    "return write(list, 'insert', Node.If({ cond, then: listNode, otherwise: made.node }))",
     "return write(list, 'insert', made.node)",
   ),
   mutation(

@@ -66,7 +66,7 @@ export default [
     edits: [
       {
         file: '../src/pathRoot.ts',
-        find: 'onNone: () => Option.fromUndefinedOr(path.node.root)',
+        find: 'onNone: () => Option.fromUndefinedOr(nodeOf(path).root)',
         replace: 'onNone: () => Option.none()',
       },
     ],
@@ -77,9 +77,9 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: 'end.value !== Option.getOrUndefined(path.ast)\n      ? { at: path.segments, ast: end.value }',
+        find: 'end.value !== Option.getOrUndefined(astOf(path))\n      ? { at: segments, ast: end.value }',
         replace:
-          'end.value !== Option.getOrUndefined(path.ast)\n      ? Option.getOrUndefined(startOf(path))',
+          'end.value !== Option.getOrUndefined(astOf(path))\n      ? Option.getOrUndefined(startOf(path))',
       },
     ],
     tests,
@@ -111,7 +111,7 @@ export default [
     edits: [
       {
         file: '../src/machineRecords.ts',
-        find: 'narrowed: [...checked, ...saidBy(when.node, reads)]',
+        find: 'narrowed: [...checked, ...saidBy(nodeOf(when), reads)]',
         replace: 'narrowed: checked',
       },
     ],

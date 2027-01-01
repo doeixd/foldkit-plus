@@ -4,6 +4,7 @@
  * its field expressions. A journal, a saga or an event store decodes a
  * record of unknown shape with it, with no handler written by hand.
  */
+import { nodeOf } from './term.js'
 import { Option, Schema } from 'effect'
 import { absenceOf } from './absence.js'
 import { caseNarrowings, narrowedRaw, readReach, type Narrowing } from './caseNarrowing.js'
@@ -151,7 +152,7 @@ const readsOf = <State, Input, Emit, Supplied>({
       }),
     narrowed: checked,
   }
-  return { ...reads, narrowed: [...checked, ...saidBy(when.node, reads)] }
+  return { ...reads, narrowed: [...checked, ...saidBy(nodeOf(when), reads)] }
 }
 
 const listMayBeAbsent = (node: Node.Node, reads: Reads): boolean => {

@@ -43,6 +43,7 @@ import { checkParts, predicateRefusals, writeOf, type Checked } from './bundleSl
 import { resultOf } from './logicalSchema.js'
 import type { ReadinessProfile } from './languageReadiness.js'
 import * as Node from './node.js'
+import { wrap } from './ops/core.js'
 import { format as formatPath } from './path.js'
 import { describedPath } from './pathReadOf.js'
 import { variantOf } from './variantWrite.js'
@@ -266,10 +267,10 @@ const checkTransitionBundle = (
     yield* checkMatchLabels(bundle.nodes, rootsOf(bundle), live, root)
     const at = (index: number) => live[index]!
     const terms = {
-      when: { node: at(bundle.when) },
+      when: wrap(at(bundle.when)),
       writes: bundle.writes.map(w => ({
         target: w.target,
-        value: { node: at(w.value) },
+        value: wrap(at(w.value)),
         variant: variantOf(Option.some(state.ast), w.target),
       })),
       emits: bundle.emits.map(e => ({

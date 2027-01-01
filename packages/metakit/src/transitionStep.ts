@@ -5,6 +5,7 @@
  * reader: `Transition.step` hands it evaluation, and a lifted child's opaque
  * term hands it the evaluator of whichever reader runs the term.
  */
+import { nodeOf } from './term.js'
 import { classWriteFailed, editRecord } from './stateCopyMarks.js'
 import { Data, Option, Result } from 'effect'
 import { beforeOf, refusesWrite, refusalAtTarget } from './absenceWrite.js'
@@ -19,7 +20,7 @@ import { admitting, StepAdmission } from './copyWalk.js'
 import type * as Stated from './stepWhy.js'
 import { formatPlace, type Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
-import { writeTakes } from './transitionPatch.js'
+import { fieldTakes } from './listEdit.js'
 import { placeEmit } from './placeEmit.js'
 import { destinationOf } from './transitionEmit.js'
 import { ownTransition } from './transitionMade.js'
@@ -196,7 +197,7 @@ const stages = <State, Input, Emit, Supplied>(
       }
       case 'Guard': {
         const { when } = transition
-        const refused = guardRefusal(evaluate(when.node, env))
+        const refused = guardRefusal(evaluate(nodeOf(when), env))
         if (refused !== undefined) return Result.fail(refused)
         break
       }
@@ -204,7 +205,8 @@ const stages = <State, Input, Emit, Supplied>(
         const { writes } = transition
         for (let at = 0; at < writes.length; at++) {
           const write = writes[at]!
-          add(computed, valueOf(write.value.node, writeTakes(write)))
+          const node = nodeOf(write.value)
+          add(computed, valueOf(node, fieldTakes(node, write.target)))
         }
         break
       }
@@ -239,7 +241,7 @@ const stages = <State, Input, Emit, Supplied>(
         }
         for (let index = 0; index < computed.length; index++) {
           const write = transition.writes[index]!
-          const written = writeOne(read, nextState, write, computed[index], write.value.node)
+          const written = writeOne(read, nextState, write, computed[index], nodeOf(write.value))
           if (Result.isFailure(written)) return Result.fail(written.failure)
           if (notices !== undefined && !same(nextState, written.success))
             add(notices, { write, before: nextState, after: written.success })

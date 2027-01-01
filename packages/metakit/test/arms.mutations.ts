@@ -74,8 +74,8 @@ export default [
   edit(
     'Policy.checkImplication takes any rule as its consequent',
     '../src/policyChecks.ts',
-    "const toRule = ruleOf(policy, to, 'Policy.checkImplication')",
-    'const toRule = to',
+    "const toRule = nodeOf(ruleOf(policy, to, 'Policy.checkImplication'))",
+    'const toRule = nodeOf(to)',
     policy,
   ),
   edit(

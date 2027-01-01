@@ -3,6 +3,7 @@
  * safe range shown by the facts, the parts of a term, a reordering, the fold
  * `Kept.fromExpr` keeps and a threshold the step moves toward one answer.
  */
+import { nodeOf } from './term.js'
 import { Option } from 'effect'
 import { integral } from './passes/shapeExact.js'
 import type { Written } from './changeRows.js'
@@ -122,7 +123,7 @@ export const isMembership = (place: Reads<'state'>['must'][number], length: numb
 
 /** A list written as a reordering of itself (`Transition.move`). */
 export const reorders = (write: Written): boolean => {
-  const { node } = write.value
+  const node = nodeOf(write.value)
   if (!Node.$is('Call')(node) || Node.isForeign(node.op) || node.op.id !== 'arr.move') return false
   const list = node.args[0]
   return (
@@ -161,7 +162,7 @@ export const rowWise = (write: Written, list: ReadonlyArray<string>): boolean =>
       Match: () => false,
       Opaque: () => false,
     })
-  return fromOwn(write.value.node)
+  return fromOwn(nodeOf(write.value))
 }
 
 /**
@@ -230,7 +231,7 @@ export const threshold = (
       text(side.segments) === text(write.target),
   )
   if (at < 0 || !unwritten(node.args[1 - at]!)) return Option.none()
-  const value = write.value.node
+  const value = nodeOf(write.value)
   if (!Node.$is('Call')(value) || value.args.length !== 2) return Option.none()
   const arithmetic = value.op
   if (Node.isForeign(arithmetic)) return Option.none()

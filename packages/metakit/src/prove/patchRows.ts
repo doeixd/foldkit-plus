@@ -5,6 +5,7 @@
  */
 import { withoutSlice } from '../readPlan.js'
 import { Option, Schema, SchemaAST } from 'effect'
+import { nodeOf } from '../term.js'
 import { project, replaceReads, rerooted, type Write } from '../abstract/readers.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
@@ -125,7 +126,7 @@ export const patchFits = (
   })
   // The row as the patch leaves it: a field it sets reads the written value. A rule that reads
   // the row whole, or through an opaque term, would read the row as it was.
-  if (rules.some(rule => opaqueIn(rule.expr.node))) throw undecided()
+  if (rules.some(rule => opaqueIn(nodeOf(rule.expr)))) throw undecided()
   const refuse = (): never => {
     throw undecided()
   }
@@ -136,7 +137,7 @@ export const patchFits = (
         rest.length === 0 ? value : project(value, rest, refuse),
       )
     })
-  const goals = [...fields, ...rules.map(rule => patched(Node.inSlice(rule.expr.node, [ROW])))]
+  const goals = [...fields, ...rules.map(rule => patched(Node.inSlice(nodeOf(rule.expr), [ROW])))]
   if (goals.length === 0) return []
   const where = asRow(
     Option.getOrElse(rows.where, () => lit(true)),
@@ -188,7 +189,7 @@ export const rowsMeetTheirRules = (
       Node.Rows({
         fold: everyFold,
         over: Node.RowsOver.List({ list: over.list }),
-        where: Option.some(all(rules.map(rule => each(rule.node)))),
+        where: Option.some(all(rules.map(rule => each(nodeOf(rule))))),
         value: Option.none(),
         set: [],
         binder,

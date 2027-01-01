@@ -55,7 +55,7 @@ export const replace = <State, Input, V, M, Supplied = NoSupplied>(
   const at = targetOf(target, 'replace')
   const where = Path.format(at)
   const held = Option.getOrThrowWith(
-    target.ast,
+    Path.astOf(target),
     () => new Error(`[metakit] Transition.replace: "${where}" has no Schema to replace a value of`),
   )
   if (Option.isSome(Path.optionInner(held))) {

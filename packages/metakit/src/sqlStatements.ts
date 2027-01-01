@@ -3,6 +3,7 @@
  * one condition, a predicate as a `WHERE`, and a transition for one input as
  * the columns it sets and its guard.
  */
+import { nodeOf } from './term.js'
 import { type AskedOptions, checkReaderOptions, givenOption } from './optionReads.js'
 import { madeApart } from './ops/passedOn.js'
 import { atNode, sourced } from './sqlSource.js'
@@ -121,7 +122,8 @@ export const lowerCheckPartial = (
   const builtins = collectBuiltinChecks(schema.ast)
   const rules: Array<Sql> = []
   for (const rule of schemaRules) {
-    const annotated = withSchemaAst(rule.expr.node, schema.ast)
+    const original = nodeOf(rule.expr)
+    const annotated = withSchemaAst(original, schema.ast)
     const entries = builtins.get(JSON.stringify(rule.at))
     if (entries !== undefined) {
       const { guards, core } = peelNullGuards(annotated)
@@ -144,8 +146,8 @@ export const lowerCheckPartial = (
         if (Option.isSome(upper)) {
           const nanSafe = lowerPgNanUpperBound(upper.value, guards, dialect)
           if (Result.isFailure(nanSafe))
-            return Result.fail(atNode(nanSafe.failure, rule.expr.node, annotated))
-          rules.push(sourced(nanSafe.success, rule.expr.node, annotated))
+            return Result.fail(atNode(nanSafe.failure, original, annotated))
+          rules.push(sourced(nanSafe.success, original, annotated))
           continue
         }
       }
@@ -159,9 +161,8 @@ export const lowerCheckPartial = (
       },
       'toCheck',
     )
-    if (Result.isFailure(lowered))
-      return Result.fail(atNode(lowered.failure, rule.expr.node, annotated))
-    rules.push(sourced(lowered.success, rule.expr.node, annotated))
+    if (Result.isFailure(lowered)) return Result.fail(atNode(lowered.failure, original, annotated))
+    rules.push(sourced(lowered.success, original, annotated))
   }
   const literals = literalRules(schema.ast)
   unread.push(...literals.omitted)
@@ -1428,7 +1429,7 @@ const writtenScreenOver = (
     )
   }
   const root = Option.some(schema.ast)
-  const prefix = options.rowPrefix.segments
+  const prefix = Path.segmentsOf(options.rowPrefix)
   const same = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
     a.length === b.length && Path.isPrefix(a, b)
   const termAt = (at: ReadonlyArray<string>): Option.Option<Node.Node> =>
@@ -1631,12 +1632,12 @@ const writtenScreenOver = (
     conditions.push(...each.success.conditions)
     pieces.push(...each.success.pieces)
   }
-  const prefixForms = Node.formsAlong(options.rowPrefix.node)
+  const prefixForms = Node.formsAlong(nodeOf(options.rowPrefix))
   for (const rule of rules) {
     if (written.some(column => same(column.at, rule.at))) continue
     let reads = false
     let through: Option.Option<ReadonlyArray<string>> = Option.none()
-    const overRow = Node.mapPaths(rule.expr.node, path => {
+    const overRow = Node.mapPaths(nodeOf(rule.expr), path => {
       if (Option.isSome(termAt(path.segments))) reads = true
       else if (written.some(column => Path.meets(path.segments, column.at))) {
         through = Option.some(path.segments)
@@ -1716,9 +1717,10 @@ export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
   if (Option.isSome(owed)) return Result.fail(unsupportedError(owedReason(owed.value)))
   // A step refuses where any value it computes does (`Transition.run`): each write's,
   // each emit's condition, and the fields of an emit whose condition holds.
+  const guardNode = nodeOf(transition.when)
   for (const node of [
-    transition.when.node,
-    ...transition.writes.map(write => write.value.node),
+    guardNode,
+    ...transition.writes.map(write => nodeOf(write.value)),
     ...transition.emits.flatMap(entry => [
       ...entry.fields.map(([, field]) => field),
       ...Option.toArray(entry.when),
@@ -1733,14 +1735,13 @@ export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
   // Each column the update writes, with the term it writes there, for the `Written` screen.
   const written: Array<WrittenColumn> = []
   const state = Option.map(transition.stateSchema, schema => schema.ast)
+  const prefix = Path.segmentsOf(options.rowPrefix)
   const prepare = (node: Node.Node): Node.Node => {
     const folded = runFront(front, node)
-    return Option.isSome(state)
-      ? withSchemaAst(folded, state.value, options.rowPrefix.segments)
-      : folded
+    return Option.isSome(state) ? withSchemaAst(folded, state.value, prefix) : folded
   }
   for (const write of transition.writes) {
-    const source = write.value.node
+    const source = nodeOf(write.value)
     if (write.holds !== undefined) {
       return Result.fail(
         unsupportedError(
@@ -1796,7 +1797,7 @@ export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
           return Result.fail(unsupportedError(`${operator}: ${part.failure}`, source))
         }
         const fieldNode = Option.isSome(state)
-          ? withSchemaAst(part.success, state.value, options.rowPrefix.segments)
+          ? withSchemaAst(part.success, state.value, prefix)
           : part.success
         const kept = lowerKept(fieldNode, options, operator)
         if (Result.isFailure(kept)) return failed(kept.failure)
@@ -1901,13 +1902,12 @@ export const lowerStep = <State, Input, Emit, Supplied, InputServices>(
       q`(${sqlIsTrue(options.dialect, sourced(fires.success, entry.when.value, when))} AND COALESCE((${fieldsRefused}), ${sqlBool(options.dialect, false)}))`,
     )
   }
-  const guard = prepare(transition.when.node)
+  const guard = prepare(guardNode)
   const lowered = lowerPredicate(guard, options, 'transition.when')
-  if (Result.isFailure(lowered))
-    return Result.fail(atNode(lowered.failure, transition.when.node, guard))
+  if (Result.isFailure(lowered)) return Result.fail(atNode(lowered.failure, guardNode, guard))
   return Result.succeed({
     sets,
-    when: sourced(lowered.success, transition.when.node, guard),
+    when: sourced(lowered.success, guardNode, guard),
     refused: joined(
       refusals.filter(each => each.length > 0),
       ' OR ',

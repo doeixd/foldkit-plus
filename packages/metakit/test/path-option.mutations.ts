@@ -11,7 +11,7 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: 'if (Option.isNone(path.ast) && Option.isNone(rootOf(path)))',
+        find: 'if (Option.isNone(astOf(path)) && Option.isNone(rootOf(path)))',
         replace: 'if (true)',
       },
     ],

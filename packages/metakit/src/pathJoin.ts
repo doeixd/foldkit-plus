@@ -3,6 +3,8 @@
  * make. A path relative to nothing says no Schema, so only here is what its place declares known,
  * and a place whose reads would mean two things is refused as the path from the Schema refuses it.
  */
+import type { AnyPath } from './path.js'
+import { astOf, pathNode } from './term.js'
 import { Option } from 'effect'
 import type { SchemaAST } from 'effect'
 import { resultOf } from './logicalSchema.js'
@@ -28,11 +30,12 @@ export interface Join {
   readonly within: (segments: ReadonlyArray<string>) => void
 }
 
-type Under = { readonly node: PathNode; readonly ast: PathNode['ast'] }
-
 /** Throws where a value at `segments`, which begin with those of `path`, could be read as two things by the Schema `path` is declared by. */
-export const refuseMixedUnder = (path: Under, segments: ReadonlyArray<string>): void => {
-  const start = Option.getOrElse(startOf(path), () => anchorOf(path, path.node))
+export const refuseMixedUnder = (
+  path: AnyPath | PathNode,
+  segments: ReadonlyArray<string>,
+): void => {
+  const start = Option.getOrElse(startOf(path), () => anchorOf(path))
   if (start === undefined) return
   refuseMixed(
     resolvePlace(start.ast, segments.slice(start.at.length)),
@@ -40,7 +43,9 @@ export const refuseMixedUnder = (path: Under, segments: ReadonlyArray<string>): 
   )
 }
 
-const standsFor = ({ node, ast }: Under, read: PathNode): boolean => {
+const standsFor = (path: AnyPath, read: PathNode): boolean => {
+  const node = pathNode(path)
+  const ast = astOf(path)
   if (Option.isNone(ast) || node.forms.terminal !== 'declared') return false
   if (endsAsPlace(read, ast.value)) return true
   const at = node.segments.length === 0 ? 'the root' : `"${node.segments.join('.')}"`
@@ -49,8 +54,8 @@ const standsFor = ({ node, ast }: Under, read: PathNode): boolean => {
   )
 }
 
-export const joinAt = (path: Under): Join => ({
-  anchor: anchorOf(path, path.node),
+export const joinAt = (path: AnyPath): Join => ({
+  anchor: anchorOf(path),
   resultOf,
   standsFor: read => standsFor(path, read),
   within: segments => refuseMixedUnder(path, segments),

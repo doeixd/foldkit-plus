@@ -398,10 +398,15 @@ export const machine = <
         })
         const allRedacted = [...stateRedacted, ...inputRedacted, ...suppliedRedacted]
 
-        assertNoRedactedRead(when.node, allRedacted, 'Migration.machine', `arm "${fromTag}" when`)
+        assertNoRedactedRead(
+          Path.nodeOf(when),
+          allRedacted,
+          'Migration.machine',
+          `arm "${fromTag}" when`,
+        )
         if (Option.isSome(toArm.inputSchema)) {
           assertNoRedactedLeak(
-            input.node,
+            Path.nodeOf(input),
             SchemaAST.toType(toArm.inputSchema.value.ast),
             allRedacted,
             'Migration.machine',
@@ -411,7 +416,7 @@ export const machine = <
         if (Option.isSome(toArm.suppliedSchema)) {
           if (Option.isSome(supplied)) {
             assertNoRedactedLeak(
-              supplied.value.node,
+              Path.nodeOf(supplied.value),
               SchemaAST.toType(toArm.suppliedSchema.value.ast),
               allRedacted,
               'Migration.machine',
@@ -432,7 +437,7 @@ export const machine = <
           schema: RuntimeArm['inputSchema'],
         ) =>
           Option.flatMap(Option.all({ term, schema }), each =>
-            carriedPlaces(each.term.node, SchemaAST.toType(each.schema.ast)),
+            carriedPlaces(Path.nodeOf(each.term), SchemaAST.toType(each.schema.ast)),
           )
         return Object.freeze({
           _tag: 'Upcast' as const,

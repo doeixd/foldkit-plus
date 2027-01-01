@@ -7,6 +7,8 @@
  * quantifier over the rows is asked: the rows the patch does not name keep
  * their parts of the sum.
  */
+import type { Expr } from './path.js'
+import { nodeOf } from './term.js'
 import { Option, type SchemaAST } from 'effect'
 import { absenceOf } from './absence.js'
 import { linearForm, sameForm, type LinearForm } from './changeLinear.js'
@@ -22,7 +24,7 @@ import * as Verdict from './verdict.js'
 /** One write of a transition, as the rules read it. */
 export interface Written {
   readonly target: ReadonlyArray<string>
-  readonly value: { readonly node: Node.Node }
+  readonly value: Expr<never, unknown>
 }
 
 const text = (segments: ReadonlyArray<string>): string => JSON.stringify(segments)
@@ -172,7 +174,7 @@ export const keptByKeys = (
   if (declared === undefined || declared.structured !== undefined || declared.field === field)
     return Option.none()
   const keyField = declared.field
-  const patch = write.value.node
+  const patch = nodeOf(write.value)
   const segments = ['state', ...list.segments]
   if (
     text(write.target) !== text(list.segments) ||

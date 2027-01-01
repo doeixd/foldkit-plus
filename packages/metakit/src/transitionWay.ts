@@ -7,6 +7,7 @@ import { andOp, notOp } from './ops/bool.js'
 import { isOp } from './ops/eq.js'
 import { addOp } from './ops/num.js'
 import type { WayOfWriting } from './ops/ways.js'
+import { nodeOf } from './term.js'
 import type { WriteEquation } from './transition.js'
 import { insertField, recordFields } from './recordFields.js'
 import { readsTargetOf } from './listEdit.js'
@@ -134,7 +135,7 @@ export const wayOf = (write: Write): Way => {
 
 const recognise = ({ target, value }: Write): Way => {
   const readsTarget = readsTargetOf(target)
-  const { node } = value
+  const node = nodeOf(value)
   const record = recordFields(node)
   if (Option.isSome(record)) return Way.replace({ fields: record.value })
   if (Node.$is('Call')(node)) {

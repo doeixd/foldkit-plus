@@ -22,6 +22,7 @@ import type { Expr, OfNoPath } from '../path.js'
 import * as Bool from './bool.js'
 import { joinBranches } from '../schemaJoin.js'
 import {
+  nodeOf,
   call,
   claimsTerm,
   isExpr,
@@ -197,8 +198,8 @@ const fold =
     return wrapOver(
       rowsOver(kind, source, {
         binder,
-        ...Option.match(test, { onNone: () => ({}), onSome: body => ({ where: body.node }) }),
-        ...Option.match(value, { onNone: () => ({}), onSome: body => ({ value: body.node }) }),
+        ...Option.match(test, { onNone: () => ({}), onSome: body => ({ where: nodeOf(body) }) }),
+        ...Option.match(value, { onNone: () => ({}), onSome: body => ({ value: nodeOf(body) }) }),
       }),
       [list, ...Option.toArray(test), ...Option.toArray(value)],
     )

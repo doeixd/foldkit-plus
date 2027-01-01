@@ -1,4 +1,5 @@
 /** Server-only planning over trusted definitions and a decoded state at one cut. */
+import { segmentsOf } from '../path.js'
 import { Data, Option, Result, SchemaAST, type Schema } from 'effect'
 import * as Expr from '../expr.js'
 import { ofState, readPaths, readsAt, Root, writePaths } from '../footprint.js'
@@ -197,7 +198,7 @@ export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
     const { root } = nodeOf(path)
     if (root?.ast !== machine.stateSchema.ast || root.at.length !== 0)
       throw new Error('resume: grant paths from the machine state Schema')
-    const at = path.segments
+    const at = segmentsOf(path)
     if (declared.some(other => contains(other, at) || contains(at, other)))
       throw new Error('resume: grant disjoint paths, each subtree has one rule')
     declared.push(at)
@@ -250,13 +251,13 @@ export const resume = <S, T extends Arms, P, R extends Rules<S, P>>(
         )
         // cast: project copies a subset of the decoded state's fields, preserving held values.
         const value = Expr.specialize(wrap<S, unknown>(term), known as Expr.PartialEnv<S>)
-        const rest = storage(bindingPaths(value.expr.node))
+        const rest = storage(bindingPaths(nodeOf(value.expr)))
         const hidden = denied(rest)
         if (hidden) return Result.fail(new PrivateOperand({ arm: name, path: hidden }))
         binding = { value, paths: rest }
         live.set(id, binding)
       }
-      code.push(binding.value.expr.node)
+      code.push(nodeOf(binding.value.expr))
       inputs.push(...binding.paths)
     }
     const kept = minimizePaths(inputs)

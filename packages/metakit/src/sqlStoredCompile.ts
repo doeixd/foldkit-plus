@@ -5,6 +5,7 @@
  * `input`, `whereId.value`, or `env` values), stored in the unified
  * `KeptOutput` envelope (`resolveKept`), and bound at call time via `bindSlots`.
  */
+import { nodeOf } from './term.js'
 import { Effect, Option, Result, Schema } from 'effect'
 import { fingerprint } from './artifactCanonical.js'
 import { evidenceKey, type EvidenceKey, type EvidenceKeyInput } from './artifactEvidence.js'
@@ -27,7 +28,7 @@ import type { LowerUnsupportedError } from './passes/error.js'
 import * as Front from './passes/front.js'
 import * as Pipeline from './passes/pipeline.js'
 import * as Target from './passes/target.js'
-import type * as Path from './path.js'
+import * as Path from './path.js'
 import { isTypedRelation, relationFingerprint } from './relationHash.js'
 import { schemaFingerprint } from './schemaInterface.js'
 import { toCheck, type SqlOptions } from './sql.js'
@@ -215,7 +216,9 @@ const exprTemplateKey = <D extends SqlDialect>(
     const { dialect, rowPrefix, table, relations, front, foreign, loweringIdentities, hasEnv } =
       request
     const effectiveRowPrefix = rowPrefix ?? defaultRowPrefix
-    const envSlots = hasEnv ? collectEnvSlotPaths(expr.node, effectiveRowPrefix.segments) : null
+    const envSlots = hasEnv
+      ? collectEnvSlotPaths(nodeOf(expr), Path.segmentsOf(effectiveRowPrefix))
+      : null
     const relationKeys = yield* Option.match(Option.fromUndefinedOr(relations), {
       onNone: () => Effect.succeed(null),
       onSome: list =>
@@ -234,7 +237,9 @@ const exprTemplateKey = <D extends SqlDialect>(
         statement,
         options: yield* canonicalOf(
           {
-            rowPrefix: rowPrefix?.segments ?? null,
+            rowPrefix: Option.getOrNull(
+              Option.map(Option.fromUndefinedOr(rowPrefix), Path.segmentsOf),
+            ),
             table: table ?? null,
             relations: relationKeys,
             envSlots,
@@ -284,7 +289,7 @@ export const storedWith = (compiler: SqlCompiler) => {
         schema: templateSchemaOf<D>(),
         ...(request.trust !== undefined ? { trust: request.trust } : {}),
         compute: Effect.fromResult(
-          lowerExprTemplate(expr.node, {
+          lowerExprTemplate(nodeOf(expr), {
             dialect: request.dialect,
             observe,
             rowPrefix: request.rowPrefix,

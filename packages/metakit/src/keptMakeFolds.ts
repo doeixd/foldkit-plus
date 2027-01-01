@@ -44,7 +44,7 @@ export const keptIncomplete = <A = never>(reason: string): KeptOutcome<A> => ({
 })
 
 /** The builder root, even if the term ignores its row. */
-export type Input = Pick<Path.AnyPath, 'node'>
+export type Input = Path.AnyPath
 
 /** A declared expression or a term extracted from a bound Rows body. */
 export interface RowTerm<in Row, out Out> {
@@ -373,7 +373,7 @@ export const fromAggregate = <S extends Schema.Top>(
       [KeptTypeId]: keptRecord,
       _tag: 'Sum',
       value: termFromExpr(input, contribution),
-      integerOnly: isIntegerNode(contribution.node),
+      integerOnly: isIntegerNode(nodeOf(contribution)),
     }),
     Count: ({ predicate }): FoldSpec<Row, number> => ({
       [KeptTypeId]: keptRecord,

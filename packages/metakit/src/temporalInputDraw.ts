@@ -3,6 +3,8 @@
  * Tier 1 exact finite enumeration (`Shape.valuesOf` + Option/Redacted wrappers),
  * Tier 2 guard-constant boundary harvesting, and Tier 3 redacted wrapper fallback.
  */
+import type { Expr } from './path.js'
+import { nodeOf } from './term.js'
 import { Option, Redacted, Schema, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
@@ -183,7 +185,7 @@ export const harvestArmLiterals = (
   root: 'input' | 'supplied',
 ): ReadonlyArray<HarvestedLiteral> => {
   const out: Array<HarvestedLiteral> = []
-  harvestFromNode(arm.when.node, root, out)
+  harvestFromNode(nodeOf(arm.when), root, out)
   if (
     'phaseEdges' in arm &&
     typeof arm.phaseEdges === 'object' &&
@@ -192,9 +194,9 @@ export const harvestArmLiterals = (
     Array.isArray(arm.phaseEdges.edges)
   ) {
     for (const edge of arm.phaseEdges.edges as ReadonlyArray<{
-      readonly when?: { readonly node: Node.Node }
+      readonly when?: Expr<never, unknown>
     }>) {
-      if (edge.when !== undefined) harvestFromNode(edge.when.node, root, out)
+      if (edge.when !== undefined) harvestFromNode(nodeOf(edge.when), root, out)
     }
   }
   return out

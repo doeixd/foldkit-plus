@@ -38,13 +38,13 @@ export const modelAddress = (segments: ReadonlyArray<string>): PathAddress => ({
 })
 
 /** The `PathAddress` of the Model `path` (`Path.forSchema(Model).todos`). */
-export const modelPath = (path: Path.AnyPath): PathAddress => modelAddress(path.segments)
+export const modelPath = (path: Path.AnyPath): PathAddress => modelAddress(Path.segmentsOf(path))
 
 /** The `PathAddress` of `path`, a field path of the row set `entity`. */
 export const rowPath = (entity: string, path: Path.AnyPath): PathAddress => ({
   kind: 'row',
   entity,
-  segments: path.segments,
+  segments: Path.segmentsOf(path),
 })
 
 /** Format a `PathAddress` for diagnostics and explanations. */

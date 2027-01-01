@@ -4,6 +4,7 @@
  * `fn.body` never refuses, satisfies `fn.returns` (if declared), and satisfies every `fn.ensures`.
  */
 import { Effect, identity, Option, Result, Schema } from 'effect'
+import { nodeOf } from '../term.js'
 import { holdsAnOption } from '../loweredOption.js'
 import type { Slice } from '../abstract/check.js'
 import { fnHashes } from '../definitionHash.js'
@@ -105,8 +106,8 @@ const proveFnNow = <P extends ParamSchemas, R>(
 ): Effect.Effect<Proof, SolverUnavailableError> => {
   const slices: ReadonlyArray<Slice> = [[['params'], fn.paramsSchema]]
   const shape = shapeOf(slices)
-  const bodyNode = Node.inSlice(fn.body.node, ['params'])
-  const given = fn.whereClauses.map(w => Node.inSlice(w.node, ['params']))
+  const bodyNode = Node.inSlice(nodeOf(fn.body), ['params'])
+  const given = fn.whereClauses.map(w => Node.inSlice(nodeOf(w), ['params']))
 
   // Always require well-definedness: `isNull(body) || !isNull(body)` holds iff `body` never refuses.
   const isNullBody = Node.Call({ op: isNullOp, args: [bodyNode] })
@@ -153,7 +154,7 @@ const proveFnNow = <P extends ParamSchemas, R>(
           ]
         },
       }),
-      ...Expr.refinementsOf(schema).map(rule => substituted(rule.node, [], schema.ast, value)),
+      ...Expr.refinementsOf(schema).map(rule => substituted(nodeOf(rule), [], schema.ast, value)),
     ]
   }
 
@@ -164,12 +165,12 @@ const proveFnNow = <P extends ParamSchemas, R>(
       Option.match(ob.schema, {
         onNone: () => [],
         onSome: schema => {
-          const when = Option.map(ob.when, w => Node.inSlice(w.node, ['params']))
+          const when = Option.map(ob.when, w => Node.inSlice(nodeOf(w), ['params']))
           return [
             {
               given: [...given, ...Option.toArray(when)],
               when,
-              value: Node.inSlice(ob.expr.node, ['params']),
+              value: Node.inSlice(nodeOf(ob.expr), ['params']),
               schema,
             },
           ]
@@ -205,7 +206,7 @@ const proveFnNow = <P extends ParamSchemas, R>(
   const goals: Array<Node.Node> = [definedGoal, ...neverRefused]
   try {
     for (const ob of fn.obligations) {
-      const obExpr = Node.inSlice(ob.expr.node, ['params'])
+      const obExpr = Node.inSlice(nodeOf(ob.expr), ['params'])
       const obGoals: Array<Node.Node> = []
       const isNullOb = Node.Call({ op: isNullOp, args: [obExpr] })
       obGoals.push(
@@ -218,9 +219,11 @@ const proveFnNow = <P extends ParamSchemas, R>(
         obGoals.push(...fitsGoals(ob.schema.value, obExpr))
       }
       for (const e of ob.ensures) {
-        obGoals.push(substituted(e.node, ['result'], declaredOf(ob.schema, obExpr, shape), obExpr))
+        obGoals.push(
+          substituted(nodeOf(e), ['result'], declaredOf(ob.schema, obExpr, shape), obExpr),
+        )
       }
-      const when = Option.map(ob.when, w => Node.inSlice(w.node, ['params']))
+      const when = Option.map(ob.when, w => Node.inSlice(nodeOf(w), ['params']))
       goals.push(...obGoals.map(g => guarded(when, g)))
     }
     if (Option.isSome(fn.returnSchema)) {
@@ -228,7 +231,7 @@ const proveFnNow = <P extends ParamSchemas, R>(
     }
     for (const e of fn.ensuresClauses) {
       goals.push(
-        substituted(e.node, ['result'], declaredOf(fn.returnSchema, bodyNode, shape), bodyNode),
+        substituted(nodeOf(e), ['result'], declaredOf(fn.returnSchema, bodyNode, shape), bodyNode),
       )
     }
   } catch (error) {
@@ -265,7 +268,7 @@ const proveFnNow = <P extends ParamSchemas, R>(
         return false
       }
       for (const w of fn.whereClauses) {
-        if (!holdsOf(w.node, paramsVal)) return false
+        if (!holdsOf(nodeOf(w), paramsVal)) return false
       }
       return Result.isFailure(runChecked(fn, inputForRun))
     }),

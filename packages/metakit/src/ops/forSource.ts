@@ -15,7 +15,7 @@ import * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import * as ArrIndex from './arrIndex.js'
-import { isExpr } from './core.js'
+import { nodeOf, isExpr } from './core.js'
 import { mayReadNone } from '../readsNone.js'
 
 export const ForRangeTypeId: unique symbol = Symbol('metakit/ForRange')
@@ -239,16 +239,18 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
   ? ForFields<Env, A>
   : never => {
   const path: Path.Path<never, Readonly<Record<string, unknown>>> = recordPath
-  if (!Path.isPath(path) || Option.isNone(path.ast)) {
+  const ast = Path.isPath(path) ? Path.astOf(path) : Option.none()
+  if (Option.isNone(ast)) {
     throw new Error('[metakit] For.fields: expected a Schema.Struct path')
   }
-  const rawAst = path.ast.value
+  const rawAst = ast.value
+  const label = Path.format(Path.segmentsOf(path))
   if (!SchemaAST.isObjects(rawAst) || rawAst.indexSignatures.length > 0) {
-    throw new Error(`[metakit] For.fields: "${Path.format(path.segments)}" is not a Schema.Struct`)
+    throw new Error(`[metakit] For.fields: "${label}" is not a Schema.Struct`)
   }
   if (mayReadNone(path, rawAst)) {
     throw new Error(
-      `[metakit] For.fields: a place above "${Path.format(path.segments)}" may hold no value. Narrow to a present Schema.Struct first`,
+      `[metakit] For.fields: a place above "${label}" may hold no value. Narrow to a present Schema.Struct first`,
     )
   }
   const structAst = rawAst
@@ -275,7 +277,7 @@ export const fields = <P extends Path.Path<never, Readonly<Record<string, unknow
     [ForFieldsTypeId]: undefined as never,
     path,
     entries: Object.freeze(entries),
-    label: `fields(${Path.format(path.segments)})`,
+    label: `fields(${label})`,
   })
   // cast: P is already constrained to Path<Env, A>, matching the conditional return type
   return result as never
@@ -329,14 +331,14 @@ export const resolveSource = (source: unknown, combination: ForCombination): Res
   if (isForFields(source)) {
     return {
       label: source.label,
-      source: ForOriginSource.Fields({ of: source.path.node }),
+      source: ForOriginSource.Fields({ of: nodeOf(source.path) }),
       items: source.entries.map(({ name, each }) => ({ key: name, each, arg: { name, each } })),
       nullableSource: Option.none(),
     }
   }
   if (isForTable(source)) return resolveTable(source.values, Option.some(source.name), combination)
   if (isExpr(source)) {
-    const node = source.node
+    const node = nodeOf(source)
     if (!Node.$is('Path')(node) || Option.isNone(node.ast)) {
       throw new Error(
         `[metakit] For.${combination}: expected a fixed Schema.Tuple. For dynamic lists use Arr.every or Arr.any`,
@@ -365,7 +367,7 @@ export const resolveSource = (source: unknown, combination: ForCombination): Res
       label: Path.format(node.segments),
       source: ForOriginSource.Tuple({ of: node }),
       items,
-      nullableSource: mayReadNone(Path.isPath(source) ? source : { node }, node.ast.value)
+      nullableSource: mayReadNone(Path.isPath(source) ? source : node, node.ast.value)
         ? Option.some(node)
         : Option.none(),
     }

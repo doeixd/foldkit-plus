@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: '../src/exprTerms.ts',
-        find: 'wrap(when(settled(left, nulls), { then: right, else: false }).node)',
-        replace: 'wrap(Bool.and(settled(left, nulls), right).node)',
+        find: 'wrap(nodeOf(when(settled(left, nulls), { then: right, else: false })))',
+        replace: 'wrap(nodeOf(Bool.and(settled(left, nulls), right)))',
       },
     ],
     tests,
@@ -39,8 +39,8 @@ export default [
     edits: [
       {
         file: '../src/exprTerms.ts',
-        find: 'wrap(when(settled(left, nulls), { then: true, else: right }).node)',
-        replace: 'wrap(Bool.or(settled(left, nulls), right).node)',
+        find: 'wrap(nodeOf(when(settled(left, nulls), { then: true, else: right })))',
+        replace: 'wrap(nodeOf(Bool.or(settled(left, nulls), right)))',
       },
     ],
     tests,
@@ -51,7 +51,7 @@ export default [
       {
         file: '../src/exprTerms.ts',
         find: 'Null: () => wrap<unknown, boolean | null>(toNode(left)),',
-        replace: 'Null: () => wrap<unknown, boolean | null>(Eq.is(left, true).node),',
+        replace: 'Null: () => wrap<unknown, boolean | null>(nodeOf(Eq.is(left, true))),',
       },
     ],
     tests,
@@ -61,8 +61,8 @@ export default [
     edits: [
       {
         file: '../src/exprTerms.ts',
-        find: 'wrap<unknown, boolean | null>(Eq.is(left, true).node),\n    True',
-        replace: 'wrap<unknown, boolean | null>(Eq.isNot(left, false).node),\n    True',
+        find: 'wrap<unknown, boolean | null>(nodeOf(Eq.is(left, true))),\n    True',
+        replace: 'wrap<unknown, boolean | null>(nodeOf(Eq.isNot(left, false))),\n    True',
       },
     ],
     tests,
@@ -72,8 +72,8 @@ export default [
     edits: [
       {
         file: '../src/exprTerms.ts',
-        find: 'True: () => wrap<unknown, boolean | null>(Eq.isNot(left, false).node),',
-        replace: 'True: () => wrap<unknown, boolean | null>(Eq.is(left, true).node),',
+        find: 'True: () => wrap<unknown, boolean | null>(nodeOf(Eq.isNot(left, false))),',
+        replace: 'True: () => wrap<unknown, boolean | null>(nodeOf(Eq.is(left, true))),',
       },
     ],
     tests,

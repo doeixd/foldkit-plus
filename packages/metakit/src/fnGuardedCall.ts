@@ -2,6 +2,7 @@
  * The guarded symbolic call of `@doeixd/metakit/fn`: substitutes arguments into a body and
  * states each parameter, `where`, obligation, `returns` and `ensures` check as a guard condition.
  */
+import { nodeOf } from './term.js'
 import { Option, SchemaAST, Schema } from 'effect'
 import { absenceOf } from './absence.js'
 import { rulesOfExact } from './exprRules.js'
@@ -183,17 +184,17 @@ export const buildCall = <P extends ParamSchemas, R>(
       conditions.push({ cond: evaluateStrict(argNode), contract })
     }
   }
-  const subBody = substituteArgNodes(parts.body.node, argNodes)
+  const subBody = substituteArgNodes(nodeOf(parts.body), argNodes)
 
   for (const w of parts.whereClauses) {
     conditions.push({
-      cond: substituteArgNodes(w.node, argNodes),
+      cond: substituteArgNodes(nodeOf(w), argNodes),
       contract: 'fn: where',
     })
   }
 
   for (const [index, ob] of parts.obligations.entries()) {
-    const obExpr = substituteArgNodes(ob.expr.node, argNodes)
+    const obExpr = substituteArgNodes(nodeOf(ob.expr), argNodes)
     const wrapWhen = (cond: Node.Node): Node.Node =>
       Option.match(ob.when, {
         onNone: () => cond,
@@ -201,7 +202,7 @@ export const buildCall = <P extends ParamSchemas, R>(
           Node.If({
             cond: Node.Call({
               op: coalesceOp,
-              args: [substituteArgNodes(whenExpr.node, argNodes), Node.Lit({ value: false })],
+              args: [substituteArgNodes(nodeOf(whenExpr), argNodes), Node.Lit({ value: false })],
             }),
             then: cond,
             otherwise: Node.Lit({ value: true }),
@@ -226,7 +227,7 @@ export const buildCall = <P extends ParamSchemas, R>(
     }
     for (const e of ob.ensures) {
       conditions.push({
-        cond: wrapWhen(substituteEnsuresCall(e.node, argNodes, obExpr, omittedParams)),
+        cond: wrapWhen(substituteEnsuresCall(nodeOf(e), argNodes, obExpr, omittedParams)),
         contract: `fn: ensures (${ob.label})`,
       })
     }
@@ -243,7 +244,7 @@ export const buildCall = <P extends ParamSchemas, R>(
 
   for (const e of parts.ensuresClauses) {
     conditions.push({
-      cond: substituteEnsuresCall(e.node, argNodes, subBody, omittedParams),
+      cond: substituteEnsuresCall(nodeOf(e), argNodes, subBody, omittedParams),
       contract: 'fn: ensures',
     })
   }

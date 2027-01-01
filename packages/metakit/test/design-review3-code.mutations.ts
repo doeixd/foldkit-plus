@@ -53,13 +53,13 @@ export default [
   edit(
     'one writer lets an append of a row outside the start state through',
     '../src/machineMake.ts',
-    'if (place.each && !appendsValidRows(write.value.node, place)) return true',
+    'if (place.each && !appendsValidRows(value, place)) return true',
     '',
   ),
   edit(
     'one writer lets any entry write initialize an each list',
     '../src/machineMake.ts',
-    "allowsAncestor(write.value.node, [], place, stateAst, 'entry')",
+    "allowsAncestor(value, [], place, stateAst, 'entry')",
     'true',
   ),
   edit(

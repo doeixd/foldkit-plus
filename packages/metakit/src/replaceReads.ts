@@ -58,7 +58,7 @@ const placed = (
   computed: Computed,
 ): Node.Node => {
   const rest = read.segments.slice(at)
-  if (rest.length > 0) refuseMixedUnder({ node: path, ast: path.ast }, [...path.segments, ...rest])
+  if (rest.length > 0) refuseMixedUnder(path, [...path.segments, ...rest])
   const outer = Node.formsAlong(path)
   const declared = projected(path.ast, rest)
   const put = (forms: ReadPlan, ast: Node.PathNode['ast']): Node.PathNode =>

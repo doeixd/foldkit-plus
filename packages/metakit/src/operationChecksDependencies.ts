@@ -11,20 +11,6 @@ import {
   type Implementation,
 } from './operation.js'
 
-const bodyNodeOf = (op: Implementable): Node.Node | undefined => {
-  if (!('definition' in op)) return undefined
-  const def = (op as { readonly definition?: unknown }).definition
-  if ((typeof def !== 'object' && typeof def !== 'function') || def === null || !('body' in def)) {
-    return undefined
-  }
-  const body = (def as { readonly body?: unknown }).body
-  if (typeof body !== 'object' || body === null || !('node' in body)) return undefined
-  const node = (body as { readonly node?: unknown }).node
-  return typeof node === 'object' && node !== null && '_tag' in node
-    ? (node as Node.Node)
-    : undefined
-}
-
 const derivedImplementationOf = (op: Implementable): Implementation | undefined =>
   'implementation' in op
     ? (op as { readonly implementation?: Implementation }).implementation
@@ -62,7 +48,7 @@ export const collectDependencies = (
       if (derivedImpl.requires !== undefined) {
         for (const depKey of Object.keys(derivedImpl.requires)) enqueueKey(depKey)
       }
-      const body = bodyNodeOf(targetOp)
+      const body = 'descriptor' in targetOp ? targetOp.descriptor.definition?.body : undefined
       if (body !== undefined) {
         const innerOps = new Set<Node.ForeignOp>()
         collectNodeOps(body, innerOps)

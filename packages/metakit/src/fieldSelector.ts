@@ -5,6 +5,7 @@
  * name is read off the path's one segment; the selector's type holds it too
  * (`Path.Field`).
  */
+import { nodeOf } from './term.js'
 import { Option, type SchemaAST } from 'effect'
 import { isPathMember, pathMemberName } from './made.js'
 import * as Node from './node.js'
@@ -34,8 +35,8 @@ const invalid = (name: string, extra = '') =>
   )
 
 const field = (part: unknown, binder: Node.Binder, name: string, extra?: string): string => {
-  if (Path.isPath(part) && part.segments.length === 1 && part.node.bound === binder)
-    return part.segments[0]!
+  if (Path.isPath(part) && Path.segmentsOf(part).length === 1 && nodeOf(part).bound === binder)
+    return Path.segmentsOf(part)[0]!
   if (isPathMember(part)) {
     const own = pathMemberName(part)
     throw new Error(

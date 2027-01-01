@@ -28,11 +28,11 @@ export default [
     edits: [
       {
         file: '../../metakit/src/transitionStep.ts',
-        find: 'add(computed, valueOf(write.value.node, writeTakes(write)))\n        }',
-        replace: `const value = valueOf(write.value.node, writeTakes(write))
+        find: 'add(computed, valueOf(node, fieldTakes(node, write.target)))\n        }',
+        replace: `const value = valueOf(node, fieldTakes(node, write.target))
           add(computed, value)
           if (!isRefusal(value)) {
-            const written = writeOne(read, env.state, write, value, write.value.node)
+            const written = writeOne(read, env.state, write, value, node)
             if (Result.isSuccess(written)) env = { ...env, state: written.success }
           }
         }

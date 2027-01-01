@@ -43,8 +43,8 @@ export default [
   change(
     'a written field is put in as it stands',
     'policyMake.ts',
-    '            held: node,\n            at: 2,\n            computed,\n            written: Option.none(),',
-    '            given: node,',
+    '            held: nodeOf(term),\n            at: 2,\n            computed,\n            written: Option.none(),',
+    '            given: nodeOf(term),',
   ),
   change(
     'a composition that is refused is a fault of the prover',

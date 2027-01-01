@@ -61,7 +61,7 @@ export default [
   edit(
     'an outcome that does not write a target writes null',
     phases,
-    '?.value ?? at(env.state, target).node',
+    '?.value ?? Path.nodeOf(at(env.state, target))',
     '?.value ?? Node.Lit({ value: null })',
   ),
   edit(

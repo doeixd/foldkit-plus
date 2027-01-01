@@ -152,7 +152,7 @@ export const opaque = <
   }
   // A written path's value before is read too: `run` is given it, and what it leaves there may rest on it.
   const reads = [
-    ...Array.from(config.reads(env), path => snapshotStrings(path.segments)),
+    ...Array.from(config.reads(env), path => snapshotStrings(Path.segmentsOf(path))),
     ...targets.map(target => ['state', ...target]),
   ]
   // One run per step: each written value reads its part of the same next state.

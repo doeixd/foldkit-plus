@@ -37,7 +37,7 @@ export default [
     edits: [
       {
         file: '../src/fnBuild.ts',
-        find: 'substituteEnsuresParams(e.node, fixedArgs, clauseName(index)),',
+        find: 'substituteEnsuresParams(nodeOf(e), fixedArgs, clauseName(index)),',
         replace: 'Node.Lit({ value: true }),',
       },
     ],
@@ -165,8 +165,8 @@ export default [
     edits: [
       {
         file: '../src/transitionLift.ts',
-        find: 'boolean | null>(movePost(post.node))',
-        replace: 'boolean | null>(Node.Lit({ value: true }))',
+        find: 'movePost(Path.nodeOf(post))',
+        replace: 'Node.Lit({ value: true })',
       },
     ],
     tests,

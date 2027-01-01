@@ -3,6 +3,7 @@
  * `EdgeKind`), `Certainty` lattice (`Exact | May | Unknown`), normalized path
  * helpers, and node edge/read walkers shared by `toolingRelations*.ts`.
  */
+import { nodeOf } from './term.js'
 import { Data, Match, Option, type SchemaAST } from 'effect'
 import { readsAt, segmentsOf, type Reads } from './footprint.js'
 import type { CollectionOpTop } from './keptMake.js'
@@ -10,7 +11,7 @@ import type { FoldSpecTop, RowTerm } from './keptMakeFolds.js'
 import { refs, type AnyRefs, type RefOf } from './kitRef.js'
 import * as Node from './node.js'
 import { cannotRefuse } from './ops/kind.js'
-import { format as formatPath } from './path.js'
+import { format as formatPath, type Expr } from './path.js'
 import { EVERY } from './pathSegments.js'
 import { Root } from './place.js'
 import type { DeclarationId, DependencyEdge } from './toolingDefinitions.js'
@@ -444,15 +445,15 @@ export const emitNodeReads = (
   )
 
 export const unconditionalTransitionNodes = (t: {
-  readonly when: { readonly node: Node.Node }
-  readonly writes: ReadonlyArray<{ readonly value: { readonly node: Node.Node } }>
+  readonly when: Expr<never, unknown>
+  readonly writes: ReadonlyArray<{ readonly value: Expr<never, unknown> }>
   readonly emits: ReadonlyArray<{
     readonly when: Option.Option<Node.Node>
     readonly fields: ReadonlyArray<readonly [string, Node.Node]>
   }>
 }): ReadonlyArray<Node.Node> => [
-  t.when.node,
-  ...t.writes.map(w => w.value.node),
+  nodeOf(t.when),
+  ...t.writes.map(w => nodeOf(w.value)),
   ...t.emits.flatMap(e =>
     Option.isSome(e.when) ? [e.when.value] : e.fields.map(([, field]) => field),
   ),

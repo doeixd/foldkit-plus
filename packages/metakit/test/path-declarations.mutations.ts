@@ -38,7 +38,7 @@ export default [
   change(
     'an empty suffix replaces a declared place with its logical read',
     'path',
-    'const identity = keepOuter(outer, along)',
+    'const identity = keepOuter({ ast: outerAst }, along)',
     'const identity = false',
   ),
   change(

@@ -3,6 +3,7 @@
  * decider's budget, and the one place the decider is asked, so that no more
  * questions are put, and none for longer, than the budget allows.
  */
+import { nodeOf } from './term.js'
 import { Duration, Effect, Option, type Schema } from 'effect'
 import { exact } from './passes/shapeExact.js'
 import { call, conjunctsOf, lit } from './changeRules.js'
@@ -92,7 +93,7 @@ export const stepOf = (
   transition: Authentic<AnyStep<any>>,
   facts: Option.Option<ReadonlyArray<FactSource<never>>>,
 ): Step => {
-  const conjuncts = conjunctsOf(transition.when.node)
+  const conjuncts = conjunctsOf(nodeOf(transition.when))
   return {
     transition,
     writes: ofState(footprintOf(transition)).writes,
@@ -174,7 +175,7 @@ export const ask = <R>(
 export const admission = <R>(batch: Batch<R>, step: Step, state: Schema.Top) =>
   Effect.gen(function* () {
     if (step.admission !== undefined) return step.admission
-    const guard = step.transition.when.node
+    const guard = nodeOf(step.transition.when)
     const refuted = Option.flatMap(step.untold, facts =>
       Option.fromUndefinedOr(facts.find(source => Verdict.isFalse(source.decide(guard)))),
     )

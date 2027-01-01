@@ -1,4 +1,5 @@
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
+import { nodeOf } from '../term.js'
 import type { Slice } from '../abstract/check.js'
 import {
   afterWrites,
@@ -402,7 +403,7 @@ export const recordFits = (
       const isSourceSet = (segs: ReadonlyArray<string>): boolean =>
         shape.paths.get(Path.format(segs))?.distinct === true
       const ruleGoals = rules.map(rule =>
-        substituteRecordRule(rule.expr.node, member, givenMap, isTargetSet, isSourceSet),
+        substituteRecordRule(nodeOf(rule.expr), member, givenMap, isTargetSet, isSourceSet),
       )
       const allGoals = [...emitted, ...goals, ...ruleGoals]
       return allGoals.length === 0
@@ -508,7 +509,7 @@ export const proveTransition = <State, Input, Emit, Supplied>(
     const { value: tier3, spentMs } = checked.success
     if (Option.isNone(ensuresOpt) && Verdict.isTrue(tier3.verdict)) {
       return Effect.map(
-        underFacts(tier3.verdict, slices, [tr.when.node], options, spentMs),
+        underFacts(tier3.verdict, slices, [nodeOf(tr.when)], options, spentMs),
         verdict => ({ verdict, replay: Option.none<Replay>() }),
       )
     }
@@ -844,12 +845,12 @@ const solveTransition = <State, Input, Emit, Supplied>(
   SolverUnavailableError
 > => {
   const ensuresOpt = tr.ensures
-  const rules = Expr.refinementsOf(stateSchema).map(rule => Node.inSlice(rule.node, ['state']))
+  const rules = Expr.refinementsOf(stateSchema).map(rule => Node.inSlice(nodeOf(rule), ['state']))
   const plain = shapeOf(slices)
   const isSetPath = (segments: ReadonlyArray<string>): boolean =>
     plain.paths.get(Path.format(segments))?.distinct === true
   const writes: ReadonlyArray<Write> = tr.writes.map(write => {
-    const value = write.value.node
+    const value = nodeOf(write.value)
     const deduplicates =
       isSetPath(['state', ...write.target]) && !isDistinctSetExpr(value, isSetPath)
     return deduplicates
@@ -930,10 +931,10 @@ const solveTransition = <State, Input, Emit, Supplied>(
           Rows: rows => Node.mapRows(rows, countWrittenPatches, countWrittenPatches),
         })
   const perRow = rowByRow(plain, writes, [
-    tr.when.node,
+    nodeOf(tr.when),
     ...rules,
     ...refused,
-    ...Option.toArray(Option.map(ensuresOpt, ({ node }) => nextAsState(node))),
+    ...Option.toArray(Option.map(ensuresOpt, e => nextAsState(nodeOf(e)))),
   ])
   const shape = perRow.size === 0 ? plain : shapeOf(slices, perRow)
   const fits = (): ReadonlyArray<Node.Node> =>
@@ -1063,7 +1064,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
   let replayed = Option.none<Replay>()
   const leavesDomain = outside(stateSchema)
   const withGiven = (additionalGiven: ReadonlyArray<Node.Node>): ReadonlyArray<Node.Node> =>
-    concatGiven([tr.when.node, ...rowsMeetTheirRules(writes, shape)], additionalGiven)
+    concatGiven([nodeOf(tr.when), ...rowsMeetTheirRules(writes, shape)], additionalGiven)
   const ask = (
     additionalGiven: ReadonlyArray<Node.Node>,
     stageGoals: ReadonlyArray<Node.Node>,
@@ -1124,7 +1125,8 @@ const solveTransition = <State, Input, Emit, Supplied>(
         const schemaOk = !leavesDomain(stepped.success)
         const ensuresOk = Option.match(ensuresOpt, {
           onNone: () => true,
-          onSome: e => holdsOf(e.node, { state: before, input, supplied, next: stepped.success }),
+          onSome: e =>
+            holdsOf(nodeOf(e), { state: before, input, supplied, next: stepped.success }),
         })
         if (schemaOk && ensuresOk) return false
         replayed = Option.some({
@@ -1156,7 +1158,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
         ...fits(),
         ...refused.map(neverTaken),
         ...(Option.isSome(ensuresOpt)
-          ? [countWrittenPatches(substituteNext(ensuresOpt.value.node))]
+          ? [countWrittenPatches(substituteNext(nodeOf(ensuresOpt.value)))]
           : []),
       ]
       // A step that goes through has evaluated each write's value, whole: `n + 1` it wrote is a safe integer.

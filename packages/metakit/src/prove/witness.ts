@@ -1,4 +1,5 @@
 import { Data, Option, Result, Schema, SchemaAST } from 'effect'
+import { nodeOf } from '../term.js'
 import type { Model } from 'z3-solver'
 import type { Slice } from '../abstract/check.js'
 import { covers, heldRead } from '../abstract/readers.js'
@@ -362,7 +363,7 @@ export const witnessReport = <State>(
       return { ...base, violated: ['candidate state unavailable'] }
     }
     const broken = Expr.refinementsOf(stateSchema)
-      .filter(rule => !holdsOf(rule.node, after.value))
+      .filter(rule => !holdsOf(nodeOf(rule), after.value))
       .map(rule => Expr.show(rule))
     return {
       ...base,

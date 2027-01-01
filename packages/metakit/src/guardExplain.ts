@@ -379,7 +379,7 @@ export const explainGuard = <State, Input, Emit, Supplied>(
   partial: NoInfer<Expr.PartialEnv<TransitionEnv<State, Input, Supplied>>>,
   options?: Expr.ReaderOptions,
 ): Explanation<TransitionEnv<State, Input, Supplied>> => {
-  return explainWith(transition.when.node, partial, options, transitionRoots(transition))
+  return explainWith(nodeOf(transition.when), partial, options, transitionRoots(transition))
 }
 
 /** Collect every failing field path of `value` against `check`, without quoting any runtime value. */
@@ -479,7 +479,7 @@ export const refusalGuard = <State, Input, Emit, Supplied>(
     }
   }
   const verdict = judgeNode(
-    transition.when.node,
+    nodeOf(transition.when),
     partial,
     opts.foreign,
     opts.rewritePolicy,
@@ -491,7 +491,7 @@ export const refusalGuard = <State, Input, Emit, Supplied>(
     Unknown: () => emptyRefusal('unknown'),
     False: (): PublicRefusal => {
       const decided = explainLabeledNode<TransitionEnv<State, Input, Supplied>>(
-        transition.when.node,
+        nodeOf(transition.when),
         partial,
         new Map(),
         settlerOf(opts, walk),

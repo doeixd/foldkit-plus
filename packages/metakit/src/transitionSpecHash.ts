@@ -10,7 +10,8 @@ import { takeArtifactRequest } from './artifactRequest.js'
 import type { EncodeOptions } from './artifactEncode.js'
 import type { EncodeError } from './artifactSchema.js'
 import { domains, type Digest, type Unhashable } from './hash.js'
-import type * as Node from './node.js'
+import { nodeOf } from './term.js'
+import type { Expr } from './path.js'
 import { interfaceOfAst } from './schemaInterface.js'
 import type { EmitSchemaEntry } from './transitionContract.js'
 import { hashed, type Hashed } from './transitionHash.js'
@@ -23,8 +24,8 @@ export interface TransitionSpecDefinition {
   readonly inputSchema: Schema.Top
   readonly suppliedSchema: Schema.Top
   readonly emitSchemas: Option.Option<ReadonlyArray<EmitSchemaEntry>>
-  readonly requiresClauses: ReadonlyArray<{ readonly node: Node.Node }>
-  readonly ensuresClauses: ReadonlyArray<{ readonly node: Node.Node }>
+  readonly requiresClauses: ReadonlyArray<Expr<never, unknown>>
+  readonly ensuresClauses: ReadonlyArray<Expr<never, unknown>>
 }
 
 /** The canonical payload and hash of a body-less transition contract (`metakit/transition-spec@1`). */
@@ -52,14 +53,14 @@ export const transitionSpec = (
       spec.requiresClauses.length === 0
         ? []
         : yield* rootHashes(
-            spec.requiresClauses.map(clause => clause.node),
+            spec.requiresClauses.map(clause => nodeOf(clause)),
             request.success,
           )
     const ensures =
       spec.ensuresClauses.length === 0
         ? []
         : yield* rootHashes(
-            spec.ensuresClauses.map(clause => clause.node),
+            spec.ensuresClauses.map(clause => nodeOf(clause)),
             request.success,
           )
     return yield* hashed(domains.transitionSpec, {

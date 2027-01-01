@@ -2,6 +2,7 @@
  * Cross-version journal migration (`Journal.migrate`), and the check that the
  * migrations at hand give the starts the log holds (`Journal.replayAcross`).
  */
+import { nodeOf } from './term.js'
 import { Effect, identity, Match, Option, Result, SchemaAST } from 'effect'
 import { compareHash, type HashAnswer } from './hashAnswer.js'
 import type { Digest } from './hash.js'
@@ -65,7 +66,7 @@ const secretRead = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
 ): Option.Option<ReadonlyArray<string>> => {
   const { transform } = mm.state
   const secrets = collectRedactedPaths(SchemaAST.toType(mm.from.stateSchema.ast), ['from'])
-  return findNonIdentityRedactedRead(transform.node, secrets)
+  return findNonIdentityRedactedRead(nodeOf(transform), secrets)
 }
 
 /** Migrate a stream across `mm`: its head's state begins a new segment, and any commands in flight are carried over. */

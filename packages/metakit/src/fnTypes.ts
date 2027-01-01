@@ -5,7 +5,6 @@
 import { Data } from 'effect'
 import type { Option, Pipeable, Result, Schema, Types } from 'effect'
 import type * as Expr from './expr.js'
-import type { Node } from './node.js'
 import type { EnvOfEach, ExprInput } from './ops/core.js'
 import type * as Path from './path.js'
 import type { Expr as ExprType, PathAccessor, SchemaOf } from './path.js'
@@ -252,9 +251,7 @@ export interface FnVariance<out P, out R> {
 export const fnRecord: never = undefined as never
 
 /** An expression a field of `Top` holds, over any environment. */
-interface Clause {
-  readonly node: Node
-}
+type Clause = ExprType<never, unknown>
 
 /**
  * Any function, as its readers read it (its hashes, the tooling, `Prove.fn`).

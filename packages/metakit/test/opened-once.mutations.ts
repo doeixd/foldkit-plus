@@ -172,8 +172,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partRead.ts',
-        find: '[nodeListAst(whole.node), astOf(whole)]',
-        replace: '[nodeListAst(whole.node)]',
+        find: '[nodeListAst(nodeOf(whole)), astOf(whole)]',
+        replace: '[nodeListAst(nodeOf(whole))]',
       },
     ],
     tests,
@@ -183,7 +183,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partRead.ts',
-        find: '[nodeListAst(whole.node), astOf(whole)]',
+        find: '[nodeListAst(nodeOf(whole)), astOf(whole)]',
         replace: '[astOf(whole)]',
       },
     ],

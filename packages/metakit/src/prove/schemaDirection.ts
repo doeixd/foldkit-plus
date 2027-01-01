@@ -4,6 +4,7 @@
  * check differences, kind mismatches, and genuinely unread checks as `Unknown`.
  */
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
+import { nodeOf } from '../term.js'
 import { absenceOf, checkKindOfId, wrap, type CheckKind } from '../build.js'
 import * as Expr from '../expr.js'
 import { flatChecks } from '../flatChecks.js'
@@ -313,10 +314,10 @@ export const schemaDirection = (
 
     const carrier = Schema.make<Schema.Top>(carrierResult.success)
     const beforeExpr = wrap<unknown, boolean | null>(
-      conjoinNodes([...beforeExtracted.rules.map(r => r.expr.node), ...extraBefore]),
+      conjoinNodes([...beforeExtracted.rules.map(r => nodeOf(r.expr)), ...extraBefore]),
     )
     const afterExpr = wrap<unknown, boolean | null>(
-      conjoinNodes([...afterExtracted.rules.map(r => r.expr.node), ...extraAfter]),
+      conjoinNodes([...afterExtracted.rules.map(r => nodeOf(r.expr)), ...extraAfter]),
     )
     return direction(carrier, beforeExpr, afterExpr, options)
   })

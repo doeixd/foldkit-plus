@@ -8,6 +8,7 @@
  * returns `keeps.to`'s isolated copy, and scrubs all failure paths at the first
  * redacted ancestor.
  */
+import { nodeOf } from './term.js'
 import { Option, Result, SchemaAST } from 'effect'
 import { refusesUnsaid } from './absenceWrite.js'
 import {
@@ -153,7 +154,7 @@ const checkGuardWithForeign = <From, To, Supplied>(
   if (Result.isFailure(supplied)) return Result.fail(supplied.failure)
 
   const env = { from: fromChecked.success, supplied: supplied.success }
-  const whenVal = evalNode(migration.when.node, env, foreign)
+  const whenVal = evalNode(nodeOf(migration.when), env, foreign)
   if (Node.isRefusal(whenVal)) return fail(MigrationWhy.GuardRefused({ refusal: whenVal }))
   if (whenVal === false || whenVal === null) return fail(MigrationWhy.Guard({ answer: whenVal }))
   if (whenVal !== true) return fail(MigrationWhy.Guard({ answer: false }))
@@ -171,7 +172,7 @@ const runWithForeign = <From, To, Supplied>(
   if (Result.isFailure(envResult)) return Result.fail(envResult.failure)
 
   const { carried, toHoldPlan } = migration.keeps
-  const rawOut = evalTerm(migration.transform.node, toHoldPlan, envResult.success, foreign)
+  const rawOut = evalTerm(nodeOf(migration.transform), toHoldPlan, envResult.success, foreign)
   if (Node.isRefusal(rawOut)) return fail(MigrationWhy.Evaluation({ refusal: rawOut }))
 
   const held = storeTerm(rawOut, carried, toHoldPlan, envResult.success, foreign)

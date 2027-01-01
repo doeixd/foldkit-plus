@@ -1,4 +1,5 @@
 /** Encoding of `Expr` into portable artifacts: its node table. */
+import { nodeOf } from './term.js'
 import { takeArtifactRequest, type EncodeOptions } from './artifactRequest.js'
 import { Effect, Result } from 'effect'
 import { nodeTable } from './artifactCalls.js'
@@ -35,7 +36,7 @@ export const encodeExpr = (
 ): Effect.Effect<PortableArtifact, EncodeError> => {
   const request = takeArtifactRequest(options)
   if (Result.isFailure(request)) return Effect.fail(request.failure)
-  return Effect.flatMap(nodeTable([expr.node], request.success), ({ entries }) => {
+  return Effect.flatMap(nodeTable([nodeOf(expr)], request.success), ({ entries }) => {
     const wrong = unreadableGuide(entries)
     return wrong === undefined
       ? Effect.succeed(artifactOf(entries))

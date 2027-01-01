@@ -1,5 +1,6 @@
 /** The law obligations a Language, Machine, Transition or Expr owes for its custom operations. */
-import { Option } from 'effect'
+import { nodeOf } from './term.js'
+import { Array as Arr, Option } from 'effect'
 import type { Language } from './language.js'
 import * as Node from './node.js'
 import {
@@ -60,8 +61,8 @@ export const lawObligations = (
   }
   const addTransition = (given: AnyTransition): void => {
     const t = ownTransition(given)
-    collectNodeOps(t.when.node, ops)
-    for (const w of t.writes) collectNodeOps(w.value.node, ops)
+    collectNodeOps(nodeOf(t.when), ops)
+    for (const w of t.writes) collectNodeOps(nodeOf(w.value), ops)
     for (const e of t.emits) {
       if (Option.isSome(e.when)) collectNodeOps(e.when.value, ops)
       for (const [, fieldNode] of e.fields) collectNodeOps(fieldNode, ops)
@@ -69,7 +70,7 @@ export const lawObligations = (
   }
 
   const source = 'operations' in from ? from.operations : from
-  if (Array.isArray(source)) {
+  if (Arr.isArray<typeof source>(source)) {
     for (const op of source) addOp(op.descriptor)
   } else if ('transitions' in source) {
     for (const t of Object.values(source.transitions)) {
@@ -79,7 +80,7 @@ export const lawObligations = (
   } else if ('writes' in source) {
     addTransition(source)
   } else {
-    collectNodeOps((source as Expr<never, unknown>).node, ops)
+    collectNodeOps(nodeOf(source), ops)
   }
 
   // Keyed by name, so two builds of one Schema owe one set of laws.

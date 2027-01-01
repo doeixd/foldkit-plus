@@ -38,9 +38,9 @@ export default [
     edits: [
       {
         file: make,
-        find: '              Node.Lit({ value: state }),\n            ],\n          }),\n          then: transition.when.node,',
+        find: '              Node.Lit({ value: state }),\n            ],\n          }),\n          then: Path.nodeOf(transition.when),',
         replace:
-          "              Node.Path({ segments: ['state', '_tag'], ast: Option.none() }),\n            ],\n          }),\n          then: transition.when.node,",
+          "              Node.Path({ segments: ['state', '_tag'], ast: Option.none() }),\n            ],\n          }),\n          then: Path.nodeOf(transition.when),",
       },
     ],
     tests: states,

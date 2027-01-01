@@ -4,6 +4,7 @@
  * the caller's facts says whether they admit anything.
  */
 import { Effect, Option } from 'effect'
+import { nodeOf } from '../term.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { ownNode } from '../nodeTree.js'
@@ -29,7 +30,7 @@ const unreproduced: Proof = Verdict.Unknown(
 
 const rulesOfSlices = (slices: ReadonlyArray<Slice>): ReadonlyArray<Node.Node> =>
   slices.flatMap(([under, schema]) =>
-    Expr.rulesOf(schema).map(rule => Node.inSlice(rule.expr.node, under)),
+    Expr.rulesOf(schema).map(rule => Node.inSlice(nodeOf(rule.expr), under)),
   )
 
 /**

@@ -216,8 +216,8 @@ export default [
   mutation(
     'an operator over scalars takes data that carries a term’s mark',
     '../src/ops/core.ts',
-    '  refuseClaim(input)\n  if (isExpr(input)) return input.node\n',
-    '  if (isExpr(input)) return input.node\n',
+    '  refuseClaim(input)\n  if (isExpr(input)) return nodeOf(input)\n',
+    '  if (isExpr(input)) return nodeOf(input)\n',
   ),
   mutation(
     'a term keeps a node nobody asked about',

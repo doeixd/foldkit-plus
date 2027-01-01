@@ -8,7 +8,9 @@ export default [
         file: '../src/transitionLift.ts',
         find: `    ensures: Option.map(transition.ensures, post => {
       const movePost = stateRewriter(outer, projected, POST_ROOTS)
-      return wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(movePost(post.node))
+      return wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(
+        movePost(Path.nodeOf(post)),
+      )
     }),`,
         replace: '    ensures: Option.none(),',
       },
@@ -20,8 +22,8 @@ export default [
     edits: [
       {
         file: '../src/transitionLift.ts',
-        find: 'wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(movePost(post.node))',
-        replace: 'wrap<TransitionPostEnv<Outer, Input, Supplied>, boolean | null>(move(post.node))',
+        find: 'movePost(Path.nodeOf(post))',
+        replace: 'move(Path.nodeOf(post))',
       },
     ],
     tests,

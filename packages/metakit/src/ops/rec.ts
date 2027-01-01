@@ -18,7 +18,7 @@ import { fieldPlace } from '../placeParts.js'
 import { madeBeside } from './madeBeside.js'
 import { refuseCollapsed } from '../collapsedAbsence.js'
 import * as Bool from './bool.js'
-import { wrap, wrapOver, type EnvOfEach, type ExprInput } from './core.js'
+import { nodeOf, wrap, wrapOver, type EnvOfEach, type ExprInput } from './core.js'
 import * as Opt from './opt.js'
 import { getOp } from './recGet.js'
 import { makeOp } from './recMake.js'
@@ -106,7 +106,7 @@ interface RecordInfo {
 const inspectRecord = (record: Expr<never, unknown>, caller: string): RecordInfo => {
   if (Path.isPath(record)) {
     const held = Option.getOrThrowWith(
-      record.ast,
+      Path.astOf(record),
       () => new Error(`[metakit] ${caller}: record path has no Schema`),
     )
     const ast = Option.getOrThrowWith(
@@ -114,21 +114,22 @@ const inspectRecord = (record: Expr<never, unknown>, caller: string): RecordInfo
       () => new Error(`[metakit] ${caller}: expected a struct record`),
     )
     const struct = Option.getOrElse(
-      Option.flatMap(rootOf(record), root => structFromRoot(root, record.segments)),
+      Option.flatMap(rootOf(record), root => structFromRoot(root, Path.segmentsOf(record))),
       () => structFromAst(ast),
     )
     const fields = new Map<string, Node.Node>()
     for (const prop of ast.propertySignatures) {
       if (typeof prop.name !== 'string') continue
-      fields.set(prop.name, Path.child(record, prop.name, prop.type).node)
+      fields.set(prop.name, nodeOf(Path.child(record, prop.name, prop.type)))
     }
     const presentCond = mayReadNone(record, held)
-      ? Option.some(Opt.isSome(record).node)
+      ? Option.some(nodeOf(Opt.isSome(record)))
       : Option.none()
     return { struct, ast, fields, presentCond }
   }
 
-  let innerNode: Node.Node = record.node
+  const outerNode = nodeOf(record)
+  let innerNode: Node.Node = outerNode
   let presentCond: Option.Option<Node.Node> = Option.none()
   if (
     Node.$is('If')(innerNode) &&
@@ -155,10 +156,10 @@ const inspectRecord = (record: Expr<never, unknown>, caller: string): RecordInfo
       if (typeof prop.name !== 'string') continue
       fields.set(
         prop.name,
-        Node.Call({ op: getOp, args: [record.node, Node.Lit({ value: prop.name })] }),
+        Node.Call({ op: getOp, args: [outerNode, Node.Lit({ value: prop.name })] }),
       )
     }
-    return { struct, ast, fields, presentCond: Option.some(Opt.isSome(record).node) }
+    return { struct, ast, fields, presentCond: Option.some(nodeOf(Opt.isSome(record))) }
   }
   const struct = carriedSchema(record) ?? Option.getOrUndefined(schemaOf(record))
   if (struct === undefined) {
@@ -422,7 +423,7 @@ export const merge: {
           onNone: () => Option.some(leftCond),
           onSome: rightCond =>
             Option.some(
-              Bool.and(wrap<unknown, boolean>(leftCond), wrap<unknown, boolean>(rightCond)).node,
+              nodeOf(Bool.and(wrap<unknown, boolean>(leftCond), wrap<unknown, boolean>(rightCond))),
             ),
         }),
     })

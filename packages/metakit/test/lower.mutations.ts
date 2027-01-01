@@ -280,7 +280,7 @@ export default [
     edits: [
       {
         file: lower,
-        find: '        const printed = printableHoldPlan(holdPlan, refuser(atScope, write.value.node), leaf)',
+        find: '        const printed = printableHoldPlan(holdPlan, refuser(atScope, source), leaf)',
         replace:
           "        const printed: import('./lowered.js').Plan = { _tag: 'Fields', fields: [] }",
       },

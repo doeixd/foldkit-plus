@@ -28,6 +28,7 @@ import { keepOuter } from './readFormsJoin.js'
 import { takenAst, takenSegments } from './nodeParts.js'
 import {
   assertPath,
+  astOf,
   ExprTypeId,
   isExpr,
   isPath,
@@ -120,11 +121,7 @@ export const segmentsOf = (path: AnyPath): OwnSegments => {
   return path.segments
 }
 
-/** The Schema declared at the path, which can differ from what its node reads. */
-export const astOf = (path: AnyPath): Option.Option<SchemaAST.AST> => {
-  assertPath(path)
-  return path.ast
-}
+export { astOf } from './term.js'
 
 declare const FieldTypeId: unique symbol
 declare const ElementTypeId: unique symbol
@@ -158,23 +155,23 @@ const pathProto = /*#__PURE__*/ (() => {
     pipe(this: unknown) {
       return Pipeable.pipeArguments(this, arguments)
     },
-    toJSON(this: { readonly segments: ReadonlyArray<string> }) {
-      return { _id: 'metakit/Path', path: format(this.segments) }
+    toJSON(this: AnyPath) {
+      return { _id: 'metakit/Path', path: format(segmentsOf(this)) }
     },
-    toString(this: { readonly segments: ReadonlyArray<string> }) {
-      return `Path(${format(this.segments)})`
+    toString(this: AnyPath) {
+      return `Path(${format(segmentsOf(this))})`
     },
     [Equal.symbol](this: AnyPath, that: unknown): boolean {
       if (!isExpr(that)) return false
       const left = pathNode(this)
-      const right = that.node
+      const right = nodeOf(that)
       return right._tag === 'Path' && pathTermKey(left) === pathTermKey(right)
     },
     [Hash.symbol](this: AnyPath): number {
       return Hash.string(pathTermKey(pathNode(this)))
     },
-    [Inspectable.NodeInspectSymbol](this: { readonly segments: ReadonlyArray<string> }) {
-      return `Path(${format(this.segments)})`
+    [Inspectable.NodeInspectSymbol](this: AnyPath) {
+      return `Path(${format(segmentsOf(this))})`
     },
   }
   for (const member of Object.values(members)) made('path-member', member)
@@ -288,7 +285,7 @@ export const child = <Env, A>(
 ): Path<Env, unknown> => {
   const node = pathNode(path)
   const read = Option.map(takenAst(Option.some(ast)), readOf)
-  const segments = [...path.segments, name]
+  const segments = [...segmentsOf(path), name]
   refuseMixedUnder(path, segments)
   return finished(
     carrier(
@@ -323,7 +320,8 @@ export function compose<Outer, Mid, Inner>(
     )
   const { forms } = Node.placedForms(Node.formsAlong(from), along.forms)
   // The declaration is a property of the place. The conversion belongs to the suffix.
-  const identity = keepOuter(outer, along)
+  const outerAst = astOf(outer)
+  const identity = keepOuter({ ast: outerAst }, along)
   // A root takes no step, so a place read by its Schema composed with one is that place.
   if (
     identity &&
@@ -331,13 +329,15 @@ export function compose<Outer, Mid, Inner>(
   )
     return outer
   const end = identity ? outer : inner
+  const declared = identity ? outerAst : astOf(inner)
+  const segments = [...segmentsOf(outer), ...segmentsOf(inner)]
   const join = joinAt(outer)
-  if (!identity) join.within([...outer.segments, ...inner.segments])
+  if (!identity) join.within(segments)
   return finished(
     withRoot(
       carrier<Outer, Inner>(
-        [...outer.segments, ...inner.segments],
-        Option.map(end.ast, ast => ({
+        segments,
+        Option.map(declared, ast => ({
           ast,
           rawAst: Option.getOrUndefined(rawAstOf(end)),
           option: holdsOption(end),
@@ -348,7 +348,7 @@ export function compose<Outer, Mid, Inner>(
         underOption(outer) || (!identity && (holdsOption(outer) || underOption(inner))),
         join.anchor,
         identity ? Option.getOrUndefined(startOf(outer)) : undefined,
-        join.resultOf(forms, end.ast),
+        join.resultOf(forms, declared),
       ),
       rootOf(outer),
     ),
@@ -370,8 +370,8 @@ export const get = <Env, A>(path: Path<Env, A>, env: Env): Option.Option<A> => {
     current = element.value
   }
   // cast: the value at a path of `A` is an `A`; the read walks storage, which has no type
-  if (Option.isNone(path.ast) && Option.isNone(rootOf(path)))
-    return readStored(path.segments, current) as Option.Option<A>
+  if (Option.isNone(astOf(path)) && Option.isNone(rootOf(path)))
+    return readStored(segmentsOf(path), current) as Option.Option<A>
   const read = readPresent(current, node)
   if (Option.isSome(read) && Node.isRefusal(read.value))
     throw new Error(`[metakit] Path.get: ${read.value.detail}`)
@@ -420,29 +420,30 @@ export const set = <Env, A, S = unknown>(
   env: Env,
   value: NoInfer<A | Held<S>>,
 ): Env => {
+  const segments = segmentsOf(path)
   if (pathNode(path).bound !== undefined) {
     throw new Error(
-      `[metakit] Path: "${format(path.segments)}" reads a fold's element, which is not a place to write`,
+      `[metakit] Path: "${format(segments)}" reads a fold's element, which is not a place to write`,
     )
   }
-  const logical = Option.isSome(path.ast)
+  const logical = Option.isSome(astOf(path))
   const option = holdsOption(path)
   if (logical) {
     let current: unknown = env
-    for (let index = 0; index < path.segments.length; index++) {
+    for (let index = 0; index < segments.length; index++) {
       if (isEffectOption(current)) {
         throw new Error(
-          `[metakit] Path: "${format(path.segments)}" is inside the Option at "${format(path.segments.slice(0, index))}": write the whole value`,
+          `[metakit] Path: "${format(segments)}" is inside the Option at "${format(segments.slice(0, index))}": write the whole value`,
         )
       }
-      if (index === path.segments.length - 1) break
-      const next = readStored([path.segments[index]!], current)
+      if (index === segments.length - 1) break
+      const next = readStored([segments[index]!], current)
       // An ancestor holding no value (its key left out, null, undefined, a none) is not built: a null
       // written beneath it is the value read there already, and any other write refuses.
       if (Option.isNone(next) || readable(next.value) === null || next.value === undefined) {
         if (value === null) return env
         throw new Error(
-          `[metakit] Path: "${format(path.segments)}" is beneath "${format(path.segments.slice(0, index + 1))}", which holds no value: write the whole value`,
+          `[metakit] Path: "${format(segments)}" is beneath "${format(segments.slice(0, index + 1))}", which holds no value: write the whole value`,
         )
       }
       current = next.value
@@ -451,19 +452,19 @@ export const set = <Env, A, S = unknown>(
   const root = rootOf(path)
   const rawAst = rawAstOf(path)
   if (Option.isSome(root) || Option.isSome(rawAst)) {
-    const prevOpt = path.segments.length === 0 ? Option.some(env) : readStored(path.segments, env)
+    const prevOpt = segments.length === 0 ? Option.some(env) : readStored(segments, env)
     // The writer's plan, as every door that writes runs it: from the root, which tells a variant's
     // field by the state's tag, else from the place's own Schema.
     const plan = Option.orElse(
-      Option.flatMap(root, ({ ast }) => writePlanOf(ast, path.segments)),
+      Option.flatMap(root, ({ ast }) => writePlanOf(ast, segments)),
       () => Option.flatMap(rawAst, ast => writePlanOf(ast, [])),
     )
     const held = Option.isSome(plan)
       ? plan.value.writeHolds.hold(value, beforeOf(prevOpt), env)
       : value
-    return storeHeld(path.segments, env, prevOpt, held)
+    return storeHeld(segments, env, prevOpt, held)
   }
-  if (path.segments.length === 0) {
+  if (segments.length === 0) {
     // cast: an empty path is the whole environment, so A and Env are the same type, which Path<Env, A> cannot say
     return Object.is(env, value) ? env : (value as unknown as Env)
   }
@@ -473,7 +474,7 @@ export const set = <Env, A, S = unknown>(
     return env
   }
   // cast: a write at a place copies `env`'s own shape with one value replaced
-  return storeAt(path.segments, env, stored) as Env
+  return storeAt(segments, env, stored) as Env
 }
 
 /**
@@ -543,7 +544,7 @@ declare const Stored: unique symbol
 export interface StoredAt<S> {
   readonly [Stored]?: S
   /** Every term has one: a term that says nothing of a place is still taken where one may say it. */
-  readonly node?: unknown
+  readonly [ExprTypeId]?: unknown
 }
 
 /** A place that holds a scalar holds what is read of it: its path says nothing more. */
@@ -747,26 +748,29 @@ export const reroot = <Env, A>(
   path: Path<Env, unknown>,
   ast: Option.Option<SchemaAST.AST>,
 ): PathAccessor<Env, A> => {
-  const { bound, root } = pathNode(path)
+  const node = pathNode(path)
+  const { bound, root } = node
+  const segments = segmentsOf(path)
+  const forms = Node.formsAlong(node)
   const end = takenAst(ast)
   const held = elementOf(path)
   const anchor =
     bound !== undefined
       ? undefined
-      : (root ?? (Option.isSome(end) ? { at: path.segments, ast: end.value } : undefined))
+      : (root ?? (Option.isSome(end) ? { at: segments, ast: end.value } : undefined))
   return rootedAccessor<Env, A>(
-    path.segments,
+    segments,
     Option.map(end, schemaOf),
     bound === undefined
       ? undefined
       : (held ?? heldElement({ binder: bound, open: () => true, name: 'Path' })),
     rootOf(path),
-    Node.formsAlong(path.node).slice(0, -1),
+    forms.slice(0, -1),
     anchor,
     // `ast` narrows what is read there (a variant), not how it is stored: an Option stays one.
-    Node.formsAlong(path.node).at(-1),
-    Option.isSome(end) && end.value !== Option.getOrUndefined(path.ast)
-      ? { at: path.segments, ast: end.value }
+    forms.at(-1),
+    Option.isSome(end) && end.value !== Option.getOrUndefined(astOf(path))
+      ? { at: segments, ast: end.value }
       : Option.getOrUndefined(startOf(path)),
   )
 }
@@ -932,11 +936,12 @@ export function at(path: object, name: string): AnyPath {
   const child: ((name: string) => AnyPath) | undefined = Reflect.get(path, ChildKey)
   if (child !== undefined) return child(name)
   // A path given with its Schema is read under as an accessor over that Schema is.
-  return Option.isSome(path.ast)
+  const declared = astOf(path)
+  return Option.isSome(declared)
     ? at(
         reroot(
           path,
-          Option.orElse(rawAstOf(path), () => path.ast),
+          Option.orElse(rawAstOf(path), () => declared),
         ),
         name as never,
       )

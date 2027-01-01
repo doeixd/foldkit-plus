@@ -1,4 +1,5 @@
 /** A structured keyed list held as one SQL table, with an indexed equality per key column. */
+import { nodeOf } from './term.js'
 import { atNode } from './sqlSource.js'
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { absenceOf, admission } from './build.js'
@@ -336,7 +337,7 @@ export const toKeyedUpdate = <
     return unsupported('a supplied value holds a symbol, which is not a value a column holds')
   }
   const { value, target } = transition.writes[0]!
-  const node = value.node
+  const node = nodeOf(value)
   if (
     !Node.$is('Rows')(node) ||
     node.fold.id !== 'patch' ||
@@ -395,9 +396,10 @@ export const toKeyedUpdate = <
   const match = predicate(table, held.value)
   if (Result.isFailure(match)) return Result.fail(atNode(match.failure, pin.value.value, held))
   const at = { dialect: declared.dialect, rowPrefix: defaultRowPrefix }
-  const when = runFront(front, transition.when.node)
+  const when = runFront(front, nodeOf(transition.when))
   const guard = lowerPredicate(when, at, 'transition.when')
-  if (Result.isFailure(guard)) return Result.fail(atNode(guard.failure, transition.when.node, when))
+  if (Result.isFailure(guard))
+    return Result.fail(atNode(guard.failure, nodeOf(transition.when), when))
   const { render, params } = tableRenderer(declared.dialect, options?.parameterLimit)
   const assignments: string[] = []
   const refusal: Sql[] = []
@@ -455,7 +457,7 @@ export const toKeyedUpdate = <
     declared.dialect,
   )
   return Result.map(
-    Result.mapError(render(where), error => atNode(error, transition.when.node, when)),
+    Result.mapError(render(where), error => atNode(error, nodeOf(transition.when), when)),
     text => ({
       text: `UPDATE ${declared.quotedTable} SET ${assignments.join(', ')} WHERE ${text}`,
       params,

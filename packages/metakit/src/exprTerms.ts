@@ -78,7 +78,7 @@ export const implies = <E1, E2, C extends boolean | null, T extends boolean | nu
   condition: ExprInput<E1, C>,
   then: ExprInput<E2, T>,
 ): ExprType<E1 & E2, boolean | NullIn<C> | NullIn<T>> =>
-  wrap(Node.Call({ op: Bool.orOp, args: [Bool.not(condition).node, toNode(then)] }))
+  wrap(Node.Call({ op: Bool.orOp, args: [nodeOf(Bool.not(condition)), toNode(then)] }))
 
 /** Two-way conditional expression; a null condition gives null. */
 export const when = <
@@ -127,8 +127,8 @@ const settled = (
 ): ExprType<unknown, boolean | null> =>
   NullAs.$match(nulls, {
     Null: () => wrap<unknown, boolean | null>(toNode(left)),
-    False: () => wrap<unknown, boolean | null>(Eq.is(left, true).node),
-    True: () => wrap<unknown, boolean | null>(Eq.isNot(left, false).node),
+    False: () => wrap<unknown, boolean | null>(nodeOf(Eq.is(left, true))),
+    True: () => wrap<unknown, boolean | null>(nodeOf(Eq.isNot(left, false))),
   })
 
 /**
@@ -151,7 +151,7 @@ export const andThen = <
   right: ExprInput<E2, R>,
   nulls: P,
 ): ExprType<E1 & E2, R | false | NullKept<L, P>> =>
-  wrap(when(settled(left, nulls), { then: right, else: false }).node)
+  wrap(nodeOf(when(settled(left, nulls), { then: right, else: false })))
 
 /**
  * JavaScript's `||` for booleans (Ada's `or else`): `right` is evaluated only where `left` is
@@ -172,7 +172,7 @@ export const orElse = <
   right: ExprInput<E2, R>,
   nulls: P,
 ): ExprType<E1 & E2, R | true | NullKept<L, P>> =>
-  wrap(when(settled(left, nulls), { then: true, else: right }).node)
+  wrap(nodeOf(when(settled(left, nulls), { then: true, else: right })))
 
 /**
  * First-class escape hatch for arbitrary JavaScript logic.
@@ -196,7 +196,7 @@ export const opaque = <Env, A>(
       reads:
         options.reads === undefined
           ? Option.none()
-          : Option.some(options.reads.map(p => p.segments)),
+          : Option.some(options.reads.map(p => Path.segmentsOf(p))),
       run: env => run(env as Env),
     }),
   )
@@ -241,7 +241,7 @@ export const lift = <Outer, Inner, A>(
 ): ExprType<Outer, A> => {
   const child = nodeOf(expr)
   const node = pathNode(path)
-  return wrap(prefixAt(child, { node, ast: path.ast, ...joinAt(path) }))
+  return wrap(prefixAt(child, { node, ast: Path.astOf(path), ...joinAt(path) }))
 }
 
 /**

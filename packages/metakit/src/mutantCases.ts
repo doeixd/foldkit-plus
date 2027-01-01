@@ -7,6 +7,7 @@
  * is the only alternative); a case is replaced there by that shape.
  */
 import { Option } from 'effect'
+import { nodeOf } from './term.js'
 import * as Node from './node.js'
 import { phaseEdgesOf } from './machinePhaseGraph.js'
 import { Taken } from './machinePhaseTypes.js'
@@ -35,7 +36,7 @@ export const casesOf = (arm: unknown): ReadonlyArray<ChooseCase> =>
             {
               index,
               to: edge.to.name,
-              condition: condition.node,
+              condition: nodeOf(condition),
               site: (node: Node.Node) => (edges.length === 1 ? node : isTrue(node)),
             },
           ],

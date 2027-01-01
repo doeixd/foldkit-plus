@@ -230,8 +230,8 @@ export default [
   each(
     'opaque asks a list for its own map of what is read',
     'transitionOpaque',
-    'Array.from(config.reads(env), path => snapshotStrings(path.segments))',
-    'config.reads(env).map(path => snapshotStrings(path.segments))',
+    'Array.from(config.reads(env), path => snapshotStrings(Path.segmentsOf(path)))',
+    'config.reads(env).map(path => snapshotStrings(Path.segmentsOf(path)))',
   ),
   each(
     'opaque reads what is read by index alone',

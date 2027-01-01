@@ -10,7 +10,7 @@ export default [
     edits: [
       {
         file: '../src/readsNone.ts',
-        find: 'wayMayMiss(ast, path.node.segments.slice(at.length))',
+        find: 'wayMayMiss(ast, (isPath(path) ? pathNode(path) : path).segments.slice(at.length))',
         replace: 'false && wayMayMiss(ast, at)',
       },
     ],

@@ -10,11 +10,20 @@ import * as Node from '../node.js'
 import { nodeListAst } from '../nodeListAst.js'
 import { editTable } from '../pathStore.js'
 import { isList, isTable, readerOf, isPart, PARTIAL_LIST, termWrite } from '../loweredTable.js'
-import { isPath, optionInner, reroot, type AnyPath, type Expr, type Read } from '../path.js'
+import {
+  astOf as pathAstOf,
+  isPath,
+  optionInner,
+  reroot,
+  type AnyPath,
+  type Expr,
+  type Read,
+} from '../path.js'
 import { schemaOf } from '../pathReadOf.js'
 import { oneOfAsts, refuseMixed } from '../pathSchema.js'
 import { positionOf } from '../listElement.js'
 import {
+  nodeOf,
   call,
   termOf,
   toNode,
@@ -217,11 +226,12 @@ const checkPosition = (list: Node.Node, index: unknown, name: string): void => {
 const position = (path: AnyPath, index: number): Option.Option<AnyPath> => {
   // A fraction, a negative or an unsafe index names no field; `String(-0)` is "0", as `arr.at` reads -0.
   const name = String(index)
-  if (Option.isNone(path.ast)) return Option.none()
-  const place = schemaOf(path.ast.value).field(name)
+  const ast = pathAstOf(path)
+  if (Option.isNone(ast)) return Option.none()
+  const place = schemaOf(ast.value).field(name)
   refuseMixed(place, name)
   if (place.kind !== 'declared') return Option.none()
-  return Option.some(reroot<never, ReadonlyArray<unknown>>(path, path.ast)[name as never])
+  return Option.some(reroot<never, ReadonlyArray<unknown>>(path, ast)[name as never])
 }
 
 /**
@@ -248,7 +258,8 @@ export const at: {
   ): Expr<EL & EnvOfInput<I>, ItemAt<L, I>> => {
     const indexNode = toNode<never, unknown>(index)
     const term = termOf(list)
-    checkPosition(term.node, Node.$is('Lit')(indexNode) ? indexNode.value : index, 'Arr.at')
+    const node = nodeOf(term)
+    checkPosition(node, Node.$is('Lit')(indexNode) ? indexNode.value : index, 'Arr.at')
     if (isPath(list) && Node.$is('Lit')(indexNode) && typeof indexNode.value === 'number') {
       const read = position(list, indexNode.value)
       // cast: the position's path reads what `ItemAt` types: that position of the tuple
@@ -256,7 +267,7 @@ export const at: {
     }
     const known = Node.$is('Lit')(indexNode) ? indexNode.value : undefined
     // Only a path says what stands at a position of the tuple it reads.
-    if (!Node.$is('Path')(term.node)) refuseRowsApart(term, 'Arr.at')
+    if (!Node.$is('Path')(node)) refuseRowsApart(term, 'Arr.at')
     refuseElement(term, 'Arr.at', typeof known === 'number' ? known : undefined)
     return call(atOp, [term, index])
   },

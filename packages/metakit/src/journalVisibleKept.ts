@@ -1,6 +1,7 @@
 /**
  * Internal `Change` plan and `Kept` pipeline maintenance helpers for `VisibleModel`.
  */
+import { nodeOf } from './term.js'
 import { Effect, Match, Option } from 'effect'
 import type { Authentic } from './made.js'
 import * as Change from './change.js'
@@ -85,7 +86,7 @@ export const resolveKept = (spec: DerivedSpec<any, any>): KeptBinding | undefine
     try {
       sourcePath = keptFromExpr(spec.expr).sourcePath
     } catch {
-      sourcePath = findRowsSourcePath(spec.expr.node)
+      sourcePath = findRowsSourcePath(nodeOf(spec.expr))
     }
     return sourcePath === undefined ? undefined : { sourcePath, pipeline: spec.kept }
   }
@@ -170,7 +171,7 @@ export const evalDerivedAll = <S, Specs extends Readonly<Record<string, DerivedS
         continue
       }
     }
-    putOwn(out, k, evalNode(specs[k]!.expr.node, state, foreign))
+    putOwn(out, k, evalNode(nodeOf(specs[k]!.expr), state, foreign))
   }
   return Object.freeze(out) as DerivedValues<Specs>
 }

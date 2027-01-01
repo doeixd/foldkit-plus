@@ -3,6 +3,7 @@
  * reachability (`Temporal.reach`), emitting branded `History.Witness<M>` and
  * `History.Generated<M>` values via `@doeixd/metakit/history`'s checked doors.
  */
+import { nodeOf } from './term.js'
 import { Effect, Option, Schema } from 'effect'
 import * as History from './history.js'
 import { hasOnlyCoreOps } from './historySchema.js'
@@ -140,7 +141,7 @@ export const reach = <M extends History.AnyMachine>(
 > => {
   const statePaths = Path.from(machine.stateSchema as Schema.Codec<History.StateOf<M>>)
   const targetExpr = target(statePaths)
-  if (!hasOnlyCoreOps(targetExpr.node)) {
+  if (!hasOnlyCoreOps(nodeOf(targetExpr))) {
     throw new Error('[metakit] Temporal.reach: target predicate must use core operators only')
   }
   const prepEffect = prepareExploration(machine, options, 'Temporal.reach', 'refused')

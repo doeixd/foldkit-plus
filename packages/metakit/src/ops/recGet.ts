@@ -13,7 +13,7 @@ import { fieldOfHeld, openedWhole } from '../termValue.js'
 import type * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { isPlainObject } from '../platform.js'
-import { wrapOver } from './core.js'
+import { nodeOf, wrapOver } from './core.js'
 import { refuseField } from './partRead.js'
 import { schemaOf, structFromAst, unwrapSchema, withRecordSchema } from './recSchema.js'
 import { structAstOf } from './termAst.js'
@@ -80,7 +80,7 @@ export const get: {
     const expr = wrapOver(
       Node.Call({
         op: getOp,
-        args: [record.node, Node.Lit({ value: fieldName })],
+        args: [nodeOf(record), Node.Lit({ value: fieldName })],
       }),
       [record],
     )

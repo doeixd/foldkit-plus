@@ -23,7 +23,7 @@ import { givenField, givenFields } from '../recordFields.js'
 import { flatUnion } from '../schemaUnion.js'
 import { setElementOf } from '../setElement.js'
 import { isObject } from '../stateCopyMarks.js'
-import { isExpr } from './core.js'
+import { nodeOf, isExpr } from './core.js'
 import {
   absences,
   absentOtherwise,
@@ -172,7 +172,10 @@ export const refuseMadeApart = (
   at: string,
 ): void => {
   // A literal a residual made of a record is copied on its way here.
-  if (isExpr(input) && input.node !== node) refuseMade(place, input.node, at)
+  if (isExpr(input)) {
+    const given = nodeOf(input)
+    if (given !== node) refuseMade(place, given, at)
+  }
   passed(
     place,
     node,

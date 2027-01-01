@@ -29,7 +29,7 @@ import type {
 } from './fnTypes.js'
 import * as Node from './node.js'
 import * as Bool from './ops/bool.js'
-import { wrap, type ExprInput } from './ops/core.js'
+import { nodeOf, wrap, type ExprInput } from './ops/core.js'
 import { coalesceOp } from './ops/optOps.js'
 import { readForms } from './pathReadOf.js'
 import type { Expr as ExprType, SchemaOf } from './path.js'
@@ -57,7 +57,7 @@ const guardObligation = <Env>(ob: FnObligation<Env>, guardNode: Node.Node): FnOb
     wrap<Env, boolean | null>(
       Option.isNone(ob.when)
         ? guardNode
-        : Node.Call({ op: Bool.andOp, args: [guardNode, ob.when.value.node] }),
+        : Node.Call({ op: Bool.andOp, args: [guardNode, nodeOf(ob.when.value)] }),
     ),
   ),
 })
@@ -97,14 +97,14 @@ export const contramap = <P extends ParamSchemas, R, P2 extends ParamSchemas>(
   return buildFn({
     params: newParams,
     paramsSchema: Schema.Struct(newParams),
-    body: wrap<ParamValues<P2>, R>(substituteArgNodes(f.body.node, argNodes)),
+    body: wrap<ParamValues<P2>, R>(substituteArgNodes(nodeOf(f.body), argNodes)),
     whereClauses: f.whereClauses.map(w =>
-      wrap<ParamValues<P2>, boolean | null>(substituteArgNodes(w.node, argNodes)),
+      wrap<ParamValues<P2>, boolean | null>(substituteArgNodes(nodeOf(w), argNodes)),
     ),
     returnSchema: f.returnSchema,
     ensuresClauses: f.ensuresClauses.map((e, index) =>
       wrap<EnsuresEnv<P2, R>, boolean | null>(
-        substituteEnsuresParams(e.node, argNodes, clauseName(index)),
+        substituteEnsuresParams(nodeOf(e), argNodes, clauseName(index)),
       ),
     ),
     obligations: [
@@ -128,7 +128,7 @@ export const not = <P extends ParamSchemas, R extends boolean | null>(
     params: f.params,
     paramsSchema: f.paramsSchema,
     body: wrap<ParamValues<P>, boolean | (null extends R ? null : never)>(
-      Node.Call({ op: Bool.notOp, args: [f.body.node] }),
+      Node.Call({ op: Bool.notOp, args: [nodeOf(f.body)] }),
     ),
     whereClauses: f.whereClauses,
     returnSchema: Option.none(),
@@ -151,7 +151,7 @@ export const and = <
     params: merged,
     paramsSchema: Schema.Struct(merged),
     body: wrap<ParamValues<P1 & P2>, boolean | (null extends R1 | R2 ? null : never)>(
-      Node.Call({ op: Bool.andOp, args: [f.body.node, g.body.node] }),
+      Node.Call({ op: Bool.andOp, args: [nodeOf(f.body), nodeOf(g.body)] }),
     ),
     whereClauses: [
       ...(f.whereClauses as ReadonlyArray<ExprType<ParamValues<P1 & P2>, boolean | null>>),
@@ -185,7 +185,7 @@ export const or = <
     params: merged,
     paramsSchema: Schema.Struct(merged),
     body: wrap<ParamValues<P1 & P2>, boolean | (null extends R1 | R2 ? null : never)>(
-      Node.Call({ op: Bool.orOp, args: [f.body.node, g.body.node] }),
+      Node.Call({ op: Bool.orOp, args: [nodeOf(f.body), nodeOf(g.body)] }),
     ),
     whereClauses: [
       ...(f.whereClauses as ReadonlyArray<ExprType<ParamValues<P1 & P2>, boolean | null>>),
@@ -235,16 +235,17 @@ export const ifElse = <
 ): Fn<PC & PT & PF, RT | RF | (null extends RC ? null : never)> => {
   type Merged = PC & PT & PF
   const merged = mergeParamSchemas([cond.params, onTrue.params, onFalse.params]) as Merged
-  const trueGuard = isTrueGuard(cond.body.node)
-  const falseGuard = isFalseGuard(cond.body.node)
+  const condition = nodeOf(cond.body)
+  const trueGuard = isTrueGuard(condition)
+  const falseGuard = isFalseGuard(condition)
   const guardedTrue = onTrue.whereClauses.map(w =>
     wrap<ParamValues<Merged>, boolean | null>(
-      Node.If({ cond: trueGuard, then: w.node, otherwise: Node.Lit({ value: true }) }),
+      Node.If({ cond: trueGuard, then: nodeOf(w), otherwise: Node.Lit({ value: true }) }),
     ),
   )
   const guardedFalse = onFalse.whereClauses.map(w =>
     wrap<ParamValues<Merged>, boolean | null>(
-      Node.If({ cond: falseGuard, then: w.node, otherwise: Node.Lit({ value: true }) }),
+      Node.If({ cond: falseGuard, then: nodeOf(w), otherwise: Node.Lit({ value: true }) }),
     ),
   )
   const trueObligations = [
@@ -263,7 +264,7 @@ export const ifElse = <
     params: merged,
     paramsSchema: Schema.Struct(merged),
     body: wrap<ParamValues<Merged>, RT | RF | (null extends RC ? null : never)>(
-      Node.If({ cond: cond.body.node, then: onTrue.body.node, otherwise: onFalse.body.node }),
+      Node.If({ cond: condition, then: nodeOf(onTrue.body), otherwise: nodeOf(onFalse.body) }),
     ),
     whereClauses: [
       ...(cond.whereClauses as ReadonlyArray<ExprType<ParamValues<Merged>, boolean | null>>),
@@ -341,7 +342,7 @@ export const iterate = <K extends string, S extends SchemaOf>(
       f as Fn<Readonly<Record<K, S>>, S['Type']> &
         ([S['Type']] extends [ReturnCarrier<S['Type']>] ? unknown : never),
     )
-    if (countNodesCapped(acc.body.node, maxNodes) > maxNodes) {
+    if (countNodesCapped(nodeOf(acc.body), maxNodes) > maxNodes) {
       throw new RangeError(
         `[metakit/fn] Fn.iterate expansion exceeded budget of ${maxNodes} nodes at step ${i + 1}`,
       )

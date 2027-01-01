@@ -61,7 +61,7 @@ const insideState = (
               Node.Lit({ value: state }),
             ],
           }),
-          then: transition.when.node,
+          then: Path.nodeOf(transition.when),
           otherwise: Node.Lit({ value: false }),
         }),
       ),
@@ -93,7 +93,7 @@ const isOptionalMember = (member: Member): boolean =>
   Schema.isSchema(member) && absenceOf(member.ast).forms.omitted
 
 const pathDeclaresField = (path: Path.AnyPath, field: string): boolean =>
-  Option.match(path.ast, {
+  Option.match(Path.astOf(path), {
     onNone: () => true,
     onSome: ast => {
       const structs = membersDroppingChecks(ast).filter(SchemaAST.isObjects)
@@ -432,7 +432,7 @@ const makeStates: States<StateShape, StatesSpec>[typeof lowerStates] = (given, m
         } else if (
           'when' in arm &&
           impossibleInState(
-            (arm as { readonly when: { readonly node: Node.Node } }).when.node,
+            Path.nodeOf((arm as { readonly when: Path.Expr<never, unknown> }).when),
             entry.state.name,
           )
         ) {

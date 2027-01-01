@@ -10,6 +10,7 @@
  * Schemas and the evaluator before it is called a counterexample.
  */
 import { Effect, Result, Schema } from 'effect'
+import { nodeOf } from './term.js'
 import type { Slice } from './abstract/check.js'
 import { invariantUnder } from './abstract/readers.js'
 import type * as Expr from './expr.js'
@@ -121,8 +122,9 @@ export const invariant = <S extends Schema.Top>(
     const { value: tier3, spentMs } = checked.success
     const slices: ReadonlyArray<Slice> = [[[], schema]]
     if (Verdict.isTrue(tier3)) return underFacts(tier3, slices, [], frontedOptions, spentMs)
+    const goalNode = nodeOf(goal)
     return Effect.map(
-      refute(slices, [], [goal.node], frontedOptions, env => !holdsOf(goal.node, env), spentMs),
+      refute(slices, [], [goalNode], frontedOptions, env => !holdsOf(goalNode, env), spentMs),
       ({ verdict }) => verdict,
     )
   })

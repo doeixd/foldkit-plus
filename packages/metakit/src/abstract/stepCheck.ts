@@ -3,6 +3,7 @@
  * apart from `check.ts` (whose every export is public) so the prover can read
  * which facts of the state or result Schema it could not show.
  */
+import { nodeOf } from '../term.js'
 import type { AskedOptions } from '../optionReads.js'
 import { Data, Option, Result, Schema, type SchemaAST } from 'effect'
 import { membersOf } from '../absenceShape.js'
@@ -114,7 +115,7 @@ export const rulesUnder = (schema: Schema.Top, under: Node.SliceAt): ReadonlyArr
   const nanUppers = nanUpperBoundsOf(schema.ast, under)
   return [
     ...rules.flatMap(rule => {
-      const prefixed = Node.inSlice(rule.expr.node, under)
+      const prefixed = Node.inSlice(nodeOf(rule.expr), under)
       return takeNanUpperRule(prefixed, nanUppers) ? [] : [prefixed]
     }),
     ...unread
@@ -182,7 +183,7 @@ export const stepState = <S extends Schema.Top, I, Emit, Sup>(
     return info !== undefined && isSetSchema(info.ast)
   }
   const writes: ReadonlyArray<Write> = transition.writes.map(eq => {
-    const value = normalize(eq.value.node)
+    const value = normalize(nodeOf(eq.value))
     const targetInfo = fields.get(pathKey(['state', ...eq.target]))
     const deduplicates =
       targetInfo !== undefined &&
@@ -216,7 +217,7 @@ export const stepState = <S extends Schema.Top, I, Emit, Sup>(
   const hypotheses = [
     ...preInvariants.filter(inv => !Node.$is('Opaque')(inv)),
     ...otherInvariants.filter(inv => !Node.$is('Opaque')(inv)),
-    transition.when.node,
+    nodeOf(transition.when),
     ...extra,
     ...preInvariants.filter(Node.$is('Opaque')),
     ...otherInvariants.filter(Node.$is('Opaque')),
@@ -471,7 +472,7 @@ const recordFits = (
       for (const rule of Expr.rulesOf(Schema.make<Schema.Top>(member))) {
         const substituted = normalize(
           substituteRecordRule(
-            rule.expr.node,
+            nodeOf(rule.expr),
             member,
             givenMap,
             unreadable,
@@ -678,7 +679,7 @@ export const checkTransitionGaps = <S extends Schema.Top, I, Emit, Sup>(
       verdict:
         gap !== undefined && Verdict.isUnknown(verdict)
           ? gap
-          : namingUnreadGuardCalls(verdict, transition.when.node, asked),
+          : namingUnreadGuardCalls(verdict, nodeOf(transition.when), asked),
       state,
       gaps: state.gaps,
       refused,

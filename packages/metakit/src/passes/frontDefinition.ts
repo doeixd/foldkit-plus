@@ -5,6 +5,7 @@
  * what rewrites a transition holds the one constructor of transitions, which a
  * page of terms has no use for. Published as `Compile.Front`.
  */
+import { nodeOf } from '../term.js'
 import { mapEmit } from '../transitionEmit.js'
 import { Option } from 'effect'
 import { copied } from '../copiedWith.js'
@@ -154,10 +155,10 @@ export const transition = <T extends AnyTransition>(front: Front, definition: T)
 export const transitionTerms = (definition: AnyTransition): ReadonlyArray<Node.Node> => {
   const { when, writes, emits, ensures } = ownTransition(definition)
   return [
-    when.node,
+    nodeOf(when),
     ...writes.flatMap(write => {
       const terms: Array<Node.Node> = []
-      writeTerms(write.target, write.value.node, node => {
+      writeTerms(write.target, nodeOf(write.value), node => {
         terms.push(node)
         return node
       })
@@ -167,7 +168,7 @@ export const transitionTerms = (definition: AnyTransition): ReadonlyArray<Node.N
       ...entry.fields.map(field => field[1]),
       ...Option.toArray(entry.when),
     ]),
-    ...Option.toArray(Option.map(ensures, post => post.node)),
+    ...Option.toArray(Option.map(ensures, post => nodeOf(post))),
   ]
 }
 

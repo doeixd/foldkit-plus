@@ -7,6 +7,7 @@
  * enforce the full `toSchema` fit screen (non-nullability, `kindRule`,
  * `literalRules`, and `Expr.rulesOfExact(rebuilt(toSchema))`) atomically.
  */
+import { nodeOf } from './term.js'
 import { type AskedOptions } from './optionReads.js'
 import { Option, Result, type Schema } from 'effect'
 import * as Expr from './expr.js'
@@ -139,7 +140,7 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
       ? collectRedactedPaths(suppliedRebuilt.value.ast, ['supplied'])
       : []),
   ]
-  const whenRedacted = nodeReadsRedacted(migration.when.node, sourceRedacted)
+  const whenRedacted = nodeReadsRedacted(nodeOf(migration.when), sourceRedacted)
   if (Option.isSome(whenRedacted)) {
     return Result.fail(
       unsupportedError(
@@ -147,7 +148,7 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
       ),
     )
   }
-  const leak = findRedactedFlowViolation(migration.transform.node, toRebuilt.ast, sourceRedacted)
+  const leak = findRedactedFlowViolation(nodeOf(migration.transform), toRebuilt.ast, sourceRedacted)
   if (Option.isSome(leak)) {
     return Result.fail(
       unsupportedError(
@@ -155,7 +156,7 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
       ),
     )
   }
-  const transformRedacted = nodeReadsRedacted(migration.transform.node, sourceRedacted)
+  const transformRedacted = nodeReadsRedacted(nodeOf(migration.transform), sourceRedacted)
   if (Option.isSome(transformRedacted)) {
     return Result.fail(
       unsupportedError(
@@ -202,8 +203,8 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
   const collected = collectStructColumns(toRebuilt.ast, [], targetColumns, context, structs)
   if (Result.isFailure(collected)) return Result.fail(collected.failure)
 
-  const preparedWhen = prepareNode(migration.when.node)
-  const preparedTransform = prepareNode(migration.transform.node)
+  const preparedWhen = prepareNode(nodeOf(migration.when))
+  const preparedTransform = prepareNode(nodeOf(migration.transform))
 
   const whenFold = foldRefusalIn(preparedWhen)
   if (Option.isSome(whenFold)) return Result.fail(whenFold.value)
@@ -278,7 +279,7 @@ const prepareMigration = <From, To, Supplied, D extends SqlDialect>(
   }
 
   for (const rule of toRules) {
-    const substituted = substituteToRule(rule.expr.node, colByKey)
+    const substituted = substituteToRule(nodeOf(rule.expr), colByKey)
     if (Result.isFailure(substituted)) {
       toOmitted.push({ at: rule.at, id: Option.none(), describe: substituted.failure })
       continue

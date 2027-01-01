@@ -7,7 +7,7 @@ import type * as Node from '../node.js'
 import { $is, isForeign, type AnyOp } from '../node.js'
 import { listedCount } from '../recordFields.js'
 import type { Expr } from '../path.js'
-import { call as callNode, isExpr, type ExprInput } from './core.js'
+import { nodeOf, call as callNode, isExpr, type ExprInput } from './core.js'
 
 const recordFormExpected = (
   op: Node.Op,
@@ -17,7 +17,12 @@ const recordFormExpected = (
   const base = coreArity[op.id]
   const raw = args[base - 1]
   if (raw === undefined) return undefined
-  const fields = isExpr(raw) ? ($is('Lit')(raw.node) ? raw.node.value : undefined) : raw
+  let fields: unknown = raw
+  if (isExpr(raw)) {
+    const node = nodeOf(raw)
+    if (!$is('Lit')(node)) return undefined
+    fields = node.value
+  }
   return Option.getOrUndefined(Option.map(listedCount(fields), count => base + count))
 }
 

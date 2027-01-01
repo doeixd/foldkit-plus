@@ -11,7 +11,7 @@ export default [
     })),
     tests,
   },
-  ...['Node.termKey(when)', 'Node.termKey(w.value.node)', 'Node.termKey(e.node)'].map(find => ({
+  ...['Node.termKey(when)', 'Node.termKey(nodeOf(w.value))', 'onSome: Node.termKey'].map(find => ({
     name: 'ignore transition read at ' + find,
     edits: [{ file: '../src/mutantTransition.ts', find, replace: find.replace('termKey', 'key') }],
     tests,

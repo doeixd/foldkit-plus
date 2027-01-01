@@ -45,7 +45,7 @@ export default [
   change(
     'an expression`s rows are not known',
     'sqlPipeline.ts',
-    'rowsOfTerm(node, rowPrefix.segments)',
+    'rowsOfTerm(node, Path.segmentsOf(rowPrefix))',
     '[]',
   ),
   change(
@@ -75,13 +75,13 @@ export default [
   change(
     'a stored expression`s rows are not known',
     'sqlTemplate.ts',
-    'rowsOfTerm(prepared, rowPrefix.segments)',
+    'rowsOfTerm(prepared, Path.segmentsOf(rowPrefix))',
     '[]',
   ),
   change(
     'an aggregate`s rows are not known',
     'aggregatesSql.ts',
-    'rowsOfTerm(expr.node, [])',
+    'rowsOfTerm(nodeOf(expr), [])',
     '[]',
   ),
   change(
@@ -111,7 +111,7 @@ export default [
   change(
     'readiness does not know the rows',
     'graph/readiness.ts',
-    'rowsOfTerm(residual.node, rowPrefix.segments)',
+    'rowsOfTerm(remaining, prefix)',
     '[]',
   ),
 ]

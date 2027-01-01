@@ -222,11 +222,14 @@ const buildTagMatch = <Env>(
   >,
   otherwise: Option.Option<ExprInput<never, unknown>>,
 ): readonly [match: Node.Node, arms: ReadonlyArray<unknown>] => {
-  const { discriminant, variants, tagAst, nullable } = taggedVariantsOf(name, nodeOf(on), on.ast)
+  const subject = nodeOf(on)
+  const ast = Path.astOf(on)
+  const segments = Path.segmentsOf(on)
+  const { discriminant, variants, tagAst, nullable } = taggedVariantsOf(name, subject, ast)
   const exhaustive = Option.isNone(otherwise)
   if (exhaustive && nullable) {
     throw new Error(
-      `[metakit] Expr.${name}: cannot exhaustively match nullable ${readText(on.node)}`,
+      `[metakit] Expr.${name}: cannot exhaustively match nullable ${readText(subject)}`,
     )
   }
   const entries = Object.entries(cases).filter(
@@ -237,7 +240,7 @@ const buildTagMatch = <Env>(
   )
   checkTagCases(
     name,
-    nodeOf(on),
+    subject,
     variants,
     entries.map(([tag]) => tag),
     exhaustive,
@@ -245,18 +248,17 @@ const buildTagMatch = <Env>(
   // The tag is read from the subject's root, as a read in a case is, so a reader that walks a
   // read from the Schema it is anchored at (`Compile`'s held forms) can place it with no case's help.
   const root =
-    on.node.bound !== undefined
+    subject.bound !== undefined
       ? undefined
-      : (on.node.root ??
-        (Option.isSome(on.ast) ? { at: on.segments, ast: on.ast.value } : undefined))
+      : (subject.root ?? (Option.isSome(ast) ? { at: segments, ast: ast.value } : undefined))
   // The tag is read through the subject as the subject reads it: a subject's undeclared
   // Option is refused here too, and a decoder checking the forms against its Schema finds them.
   const tagNode = Node.Path({
-    segments: [...on.segments, discriminant],
+    segments: [...segments, discriminant],
     ast: tagAst,
-    ...(on.node.bound === undefined ? {} : { bound: on.node.bound }),
+    ...(subject.bound === undefined ? {} : { bound: subject.bound }),
     ...(root === undefined ? {} : { root }),
-    ...joinedReadForms(Node.formsAlong(on.node), [discriminant], tagAst),
+    ...joinedReadForms(Node.formsAlong(subject), [discriminant], tagAst),
   })
   const arms = entries.map(
     ([tag, handler]) =>

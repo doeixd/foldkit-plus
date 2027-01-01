@@ -60,7 +60,7 @@ export default [
   mutation(
     'a compiled step holds a patched list against the list before it',
     'compileLower.ts',
-    'patchesInPlace(write.value.node) && !rowLocal(holdPlan)',
+    'patchesInPlace(source) && !rowLocal(holdPlan)',
     'false',
   ),
   mutation(

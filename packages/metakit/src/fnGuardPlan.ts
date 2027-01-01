@@ -6,7 +6,7 @@ import * as Node from './node.js'
 import { bodyOf, rowsOver } from './ops/arr.js'
 import { everyFold } from './ops/folds.js'
 import { andOp, notOp } from './ops/bool.js'
-import { toNode, wrap } from './ops/core.js'
+import { nodeOf, toNode, wrap } from './ops/core.js'
 import { remOp } from './ops/divRem.js'
 import { inOp, isOp } from './ops/eq.js'
 import { membersDroppingChecks } from './absenceShape.js'
@@ -400,7 +400,7 @@ const planAst = (declared: SchemaAST.AST, taggedMember = false): GuardPlan => {
     conditions: (target, terms, at) => {
       if (unread !== undefined) throw new UnstatedCheck(unread.describe, at, unread.id)
       return [
-        ...exact.rules.map(rule => terms.project(rule.expr.node, target)),
+        ...exact.rules.map(rule => terms.project(nodeOf(rule.expr), target)),
         ...shape(target, terms, at),
         ...(integer ? terms.integer(target, at) : []),
       ]

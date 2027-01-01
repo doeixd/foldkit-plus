@@ -35,7 +35,7 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '      Option.flatMap(root, ({ ast }) => writePlanOf(ast, path.segments)),\n',
+        find: '      Option.flatMap(root, ({ ast }) => writePlanOf(ast, segments)),\n',
         replace: '      Option.none(),\n',
       },
     ],

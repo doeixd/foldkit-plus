@@ -1,15 +1,13 @@
 import { Option } from 'effect'
-import { fieldTakes, readsTargetOf } from './listEdit.js'
+import { readsTargetOf } from './listEdit.js'
 import type * as Node from './node.js'
+import { nodeOf } from './term.js'
 import type { WriteEquation } from './transition.js'
 
 type Write = Pick<WriteEquation<never, never, unknown, never>, 'target' | 'value'>
 
 export const readsList = (rows: Node.Rows, readsTarget: (node: Node.Node) => boolean): boolean =>
   rows.over._tag === 'List' && readsTarget(rows.over.list)
-
-export const writeTakes = ({ target, value: { node } }: Write): Node.OpaqueGives['kind'] =>
-  fieldTakes(node, target)
 
 /**
  * The fields a write sets of the rows it patches, or `undefined` for any other write. It is the
@@ -18,8 +16,9 @@ export const writeTakes = ({ target, value: { node } }: Write): Node.OpaqueGives
  */
 export const patchedFields = ({
   target,
-  value: { node },
+  value,
 }: Write): ReadonlyArray<readonly [string, Node.Node]> | undefined => {
+  const node = nodeOf(value)
   if (
     node._tag === 'Rows' &&
     node.fold.id === 'patch' &&

@@ -90,7 +90,7 @@ export default [
     edits: [
       {
         file: prover,
-        find: '(goal: Expr<any, any>) => [goal.node]',
+        find: '(goal: Expr<any, any>) => [nodeOf(goal)]',
         replace: '() => []',
       },
     ],

@@ -7,6 +7,7 @@
  * sampled `CandidateFact`s from reached states with two-layer redaction
  * exclusion.
  */
+import { nodeOf } from './term.js'
 import { Data, Effect, Match, Option, Result, Schema } from 'effect'
 import type { Authentic } from './made.js'
 import { covers } from './abstract/readers.js'
@@ -135,7 +136,7 @@ const deriveClaim = <M extends History.AnyMachine>(
   const nextState = res.success.state
   if (Option.isSome(tr.ensures)) {
     const val = evalNode(
-      tr.ensures.value.node,
+      nodeOf(tr.ensures.value),
       { state: before, next: nextState, input, supplied },
       foreignImpls,
     )
@@ -145,7 +146,7 @@ const deriveClaim = <M extends History.AnyMachine>(
   }
 
   for (const inv of invariants) {
-    const val = evalNode(inv.node, nextState, foreignImpls)
+    const val = evalNode(nodeOf(inv), nextState, foreignImpls)
     if (val === false || val === null || isRefusal(val)) {
       return Option.some({ _tag: 'Predicate', expr: inv })
     }

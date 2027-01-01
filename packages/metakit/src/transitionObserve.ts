@@ -6,6 +6,7 @@
  * list, string and number evaluators. A page that only runs `Transition.step`
  * never reads the way of a write, so it must not load them.
  */
+import { nodeOf } from './term.js'
 import { Option, Result } from 'effect'
 import type { Schema } from 'effect'
 import { isEffectOption } from './effectValue.js'
@@ -231,8 +232,8 @@ export const stepObserving = <State, Input, Emit, Supplied>(
       const prior = readable(beforeRaw)
       const next = readable(latest)
       const observed =
-        isHeldList(prior) && isHeldList(next) && rewritesTarget(target, write.value.node)
-          ? prior.structured?.observe(target, write.value.node, prior, next, valueOf)
+        isHeldList(prior) && isHeldList(next) && rewritesTarget(target, nodeOf(write.value))
+          ? prior.structured?.observe(target, nodeOf(write.value), prior, next, valueOf)
           : undefined
       for (const change of observed ??
         observeWrite(target, wayOf(write), prior, next, latest, valueOf)) {

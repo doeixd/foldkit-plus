@@ -9,6 +9,7 @@ export default [
     'substitute the term result for the path declaration',
     'return path.ast',
     'return path.node.ast',
+    'term.ts',
   ),
   edit('lose the marked segments', 'return path.segments', 'return path.node.segments'),
   edit('read an unstamped node', 'if (!isExpr(expr)) throw', 'if (false) throw', 'term.ts'),
@@ -24,6 +25,7 @@ export default [
       `read an unstamped path's ${key}`,
       `assertPath(path)\n  return path.${key}`,
       `return path.${key}`,
+      key === 'ast' ? 'term.ts' : 'path.ts',
     ),
   ),
 ]

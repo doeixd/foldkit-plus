@@ -4,6 +4,7 @@
  * (`insertDelta`, `deleteDelta`, `updateDelta`, `replaceTotal`, `apply`) or a
  * semilattice value by `insertStep`.
  */
+import { nodeOf } from './term.js'
 import { Match, Option } from 'effect'
 import type { Any, Count, Every, Max, Min, Sum } from './aggregatesMake.js'
 import type * as Expr from './expr.js'
@@ -76,22 +77,22 @@ const kernelFold = (
 
 const foldOf = <Row>(aggregate: Runnable<Row>): ((rows: ReadonlyArray<unknown>) => unknown) =>
   Match.valueTags(aggregate, {
-    Sum: ({ contribution }) => kernelFold(sumFold, { value: contribution.node }),
+    Sum: ({ contribution }) => kernelFold(sumFold, { value: nodeOf(contribution) }),
     Count: ({ predicate }) =>
       kernelFold(
         countFold,
-        Option.match(predicate, { onNone: () => ({}), onSome: p => ({ where: p.node }) }),
+        Option.match(predicate, { onNone: () => ({}), onSome: p => ({ where: nodeOf(p) }) }),
       ),
     Min: ({ expr }) => {
-      const of = kernelFold(minFold, { value: expr.node })
+      const of = kernelFold(minFold, { value: nodeOf(expr) })
       return (rows: ReadonlyArray<unknown>) => Option.fromNullOr(of(rows))
     },
     Max: ({ expr }) => {
-      const of = kernelFold(maxFold, { value: expr.node })
+      const of = kernelFold(maxFold, { value: nodeOf(expr) })
       return (rows: ReadonlyArray<unknown>) => Option.fromNullOr(of(rows))
     },
-    Every: ({ expr }) => kernelFold(everyFold, { where: expr.node }),
-    Any: ({ expr }) => kernelFold(anyFold, { where: expr.node }),
+    Every: ({ expr }) => kernelFold(everyFold, { where: nodeOf(expr) }),
+    Any: ({ expr }) => kernelFold(anyFold, { where: nodeOf(expr) }),
   })
 
 // The fold node is built once per aggregate, on its first evaluation.
@@ -179,7 +180,7 @@ const exactTotal = (
 
 // SQL `SUM` skips a null; a missing contribution moves nothing.
 const contributionOf = <Row, A extends number>(aggregate: Group<Row, A>, row: Row): A => {
-  const value = evalNode(aggregate.contribution.node, row)
+  const value = evalNode(nodeOf(aggregate.contribution), row)
   if (Node.isRefusal(value)) throw value
   if (isMissing(value)) return aggregate.identity
   // cast: a non-missing, non-refused contribution is a number in `A`

@@ -3,6 +3,7 @@
  * every definition's hashes, kind, references and canonical form, and a separate
  * table from names to hashes.
  */
+import { nodeOf } from './term.js'
 import { Effect, Match, Option, Result } from 'effect'
 import { derivedCallsOf, hashTable } from './artifactCalls.js'
 import { mapChildren } from './artifactEntry.js'
@@ -292,7 +293,7 @@ const computeTransition = (transition: TransitionDefinition): Effect.Effect<Comp
 const computeEntry = (entry: DefinitionEntry): Effect.Effect<Computed, Failure> =>
   Match.valueTags(entry, {
     Expr: ({ expr }) =>
-      Effect.map(hashTable([expr.node]), (table): Computed => {
+      Effect.map(hashTable([nodeOf(expr)]), (table): Computed => {
         const root = table.roots[0]!
         const executable = {
           tag: domains.expr.tag,
@@ -306,7 +307,7 @@ const computeEntry = (entry: DefinitionEntry): Effect.Effect<Computed, Failure> 
           nodes: table.entries.map((_, index) =>
             textOf({ tag: domains.expr.tag, payload: payloadOf(table, index) }),
           ),
-          referents: callsOf([expr.node]),
+          referents: callsOf([nodeOf(expr)]),
         }
       }),
     Transition: ({ transition }) => computeTransition(ownTransition(transition)),

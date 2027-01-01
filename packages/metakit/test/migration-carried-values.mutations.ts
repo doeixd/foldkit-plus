@@ -51,8 +51,8 @@ export default [
     edits: [
       {
         file: '../src/historyMigrate.ts',
-        find: 'evalTerm(up.input.node, up.toInputHoldPlan, env, foreign)',
-        replace: 'evalNode(up.input.node, env, foreign)',
+        find: 'evalTerm(nodeOf(up.input), up.toInputHoldPlan, env, foreign)',
+        replace: 'evalNode(nodeOf(up.input), env, foreign)',
       },
     ],
     tests,

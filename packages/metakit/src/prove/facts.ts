@@ -3,6 +3,7 @@
  * reported in `ProofEvidence.assumptions` and keyed in `EvidenceStore`.
  */
 import { Effect, Match } from 'effect'
+import { nodeOf } from '../term.js'
 import { fingerprint } from '../artifactCanonical.js'
 import { show } from '../expr.js'
 import * as Node from '../node.js'
@@ -81,7 +82,7 @@ export const snapshotFact = <Env>(fact: ProveFact<Env>): ProveFact<Env> =>
       const relation = f.relation
       return Object.freeze({
         _tag: 'WholeSlot' as const,
-        of: wrap<Env, object | null>(of.node),
+        of: wrap<Env, object | null>(nodeOf(of)),
         relation,
       })
     },
@@ -96,7 +97,7 @@ export const snapshotFact = <Env>(fact: ProveFact<Env>): ProveFact<Env> =>
       }
       return Object.freeze({
         _tag: 'Assumed' as const,
-        expr: wrap<Env, boolean | null>(expr.node),
+        expr: wrap<Env, boolean | null>(nodeOf(expr)),
         evidence,
         ...(reason === undefined ? {} : { reason }),
       })
@@ -110,8 +111,8 @@ export const relatedSlotKey = (of: Node.Node, relation: Node.RelationRef): strin
 /** Prefix every environment read inside `fact` with `under`. */
 export const prefixFact = (fact: ProveFact<any>, under: Node.SliceAt): ProveFact<any> =>
   matchFact<any, ProveFact<any>>(fact, {
-    WholeSlot: f => ({ ...f, of: wrap(Node.inSlice(f.of.node, under)) }),
-    Assumed: f => ({ ...f, expr: wrap(Node.inSlice(f.expr.node, under)) }),
+    WholeSlot: f => ({ ...f, of: wrap(Node.inSlice(nodeOf(f.of), under)) }),
+    Assumed: f => ({ ...f, expr: wrap(Node.inSlice(nodeOf(f.expr), under)) }),
   })
 
 /** Rewrite the expression inside `fact` through `frontExpr`. */
@@ -154,10 +155,10 @@ export const partitionFacts = (
     assumptions.push(formatFact(fact))
     matchFact(fact, {
       WholeSlot: f => {
-        wholeSlots.push(relatedSlotKey(f.of.node, f.relation))
+        wholeSlots.push(relatedSlotKey(nodeOf(f.of), f.relation))
       },
       Assumed: f => {
-        assumedNodes.push(f.expr.node)
+        assumedNodes.push(nodeOf(f.expr))
       },
     })
   }

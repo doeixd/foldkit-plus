@@ -11,6 +11,7 @@
  * 4. Emit contract compatibility (`verifyEmits`).
  */
 import { Effect, Option, Result, type Schema } from 'effect'
+import { nodeOf } from '../term.js'
 import type { Slice } from '../abstract/check.js'
 import { checkImplies } from '../abstract/readers.js'
 import * as Node from '../node.js'
@@ -242,7 +243,7 @@ export const proveImplements = <
       [['supplied'], pC],
     ]
 
-    const reqNode = conjoinNodes(contract.requiresClauses.map(c => c.node))
+    const reqNode = conjoinNodes(contract.requiresClauses.map(nodeOf))
     const reqExpr = wrap<TransitionEnv<State, Input, Supplied>, boolean | null>(reqNode)
 
     // Obligation 2: Guard refinement (contract.requires => transition.when)
@@ -250,11 +251,9 @@ export const proveImplements = <
     if (leftForGuard <= 0) return budgetExhausted()
     const guardOpts = optsFor(leftForGuard)
     const invPipeline = frontPipelines(options?.front ?? Front.standard).invariant
-    const ant = fronted(invPipeline, reqExpr)
-    const cons = fronted(invPipeline, transition.when)
-    const guardTier3 = beforeSolver(guardOpts, () =>
-      checkImplies(contractSlices, ant.node, cons.node),
-    )
+    const ant = nodeOf(fronted(invPipeline, reqExpr))
+    const cons = nodeOf(fronted(invPipeline, transition.when))
+    const guardTier3 = beforeSolver(guardOpts, () => checkImplies(contractSlices, ant, cons))
     if (Result.isFailure(guardTier3)) {
       noteUnknown(guardTier3.failure)
     } else if (Verdict.isTrue(guardTier3.success.value)) {
@@ -271,11 +270,11 @@ export const proveImplements = <
             }
       const { verdict: guardVerdict } = yield* refute(
         contractSlices,
-        [ant.node],
-        [cons.node],
+        [ant],
+        [cons],
         frontedGuardOpts,
         env => {
-          if (!holdsOf(ant.node, env) || holdsOf(cons.node, env)) return false
+          if (!holdsOf(ant, env) || holdsOf(cons, env)) return false
           const before = at(env, ['state']) as State
           const input = at(env, ['input']) as Input
           const supplied = (at(env, ['supplied']) ?? {}) as Supplied
@@ -300,12 +299,12 @@ export const proveImplements = <
         ? Option.none()
         : Option.some(
             wrap<TransitionPostEnv<State, Input, Supplied>, boolean | null>(
-              conjoinNodes(contract.ensuresClauses.map(c => c.node)),
+              conjoinNodes(contract.ensuresClauses.map(nodeOf)),
             ),
           )
 
     const sameGuardAndInputs =
-      Node.sameTerm(reqNode, transition.when.node) &&
+      Node.sameTerm(reqNode, nodeOf(transition.when)) &&
       inputCheck.success.matched &&
       suppliedCheck.success.matched
 
@@ -332,7 +331,7 @@ export const proveImplements = <
       if (Option.isSome(invShort)) return invShort.value
       if (Option.isSome(ensuresOpt)) {
         const narrowedWhen = wrap<TransitionEnv<State, Input, Supplied>, boolean | null>(
-          conjoinNodes([reqNode, transition.when.node]),
+          conjoinNodes([reqNode, nodeOf(transition.when)]),
         )
         const postView = withProofView(transition, {
           inputSchema: Option.some(iC),
@@ -350,7 +349,7 @@ export const proveImplements = <
       const emitShort = yield* verifyEmits({
         stateAst: sC.ast,
         contractSlices,
-        reqFronted: ant.node,
+        reqFronted: ant,
         declared: contract.emitSchemas.value,
         transition,
         options,

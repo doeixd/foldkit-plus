@@ -9,12 +9,11 @@ import { Option, Result, type SchemaAST } from 'effect'
 import { enter } from '../enter.js'
 import * as Node from '../node.js'
 import { openedAt, placedEntry } from '../logicalGuide.js'
-import type { Expr } from '../path.js'
 import { placeGuideOf } from '../placeGuideData.js'
 import { readTextOf, SCALARS } from '../readText.js'
 import { readTwice } from '../readTwice.js'
 import { writtenBeside } from './writtenBeside.js'
-import { isExpr } from './core.js'
+import { nodeOf, isExpr } from './core.js'
 import { astOf } from './termAst.js'
 
 const holdsSet = (place: SchemaAST.AST): boolean =>
@@ -55,11 +54,15 @@ const readAs = (node: Node.Node, place: SchemaAST.AST, at: string): Node.Node =>
 }
 
 /** Whether `value` is a record or a list a constructor made by the Schema of `place`, or by one that reads alike. */
-const madeAs = (value: unknown, place: SchemaAST.AST): boolean =>
-  isExpr(value) &&
-  Node.$is('Call')(value.node) &&
-  value.node.op.id === 'rec.make' &&
-  Option.exists(astOf(value as Expr<never, unknown>), own => readTwice(own, place).first)
+const madeAs = (value: unknown, place: SchemaAST.AST): boolean => {
+  if (!isExpr(value)) return false
+  const node = nodeOf(value)
+  return (
+    Node.$is('Call')(node) &&
+    node.op.id === 'rec.make' &&
+    Option.exists(astOf(value), own => readTwice(own, place).first)
+  )
+}
 
 /** The node of `value`, given to the constructor `at` for a part whose place is `place`. */
 export const madeBeside = (

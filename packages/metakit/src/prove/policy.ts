@@ -1,4 +1,5 @@
 import { Effect, Option, type Schema } from 'effect'
+import { nodeOf } from '../term.js'
 import * as Expr from '../expr.js'
 import type * as Node from '../node.js'
 import type * as Path from '../path.js'
@@ -22,17 +23,19 @@ export const policy = <Shape extends Readonly<Record<string, Schema.Top>>>(
   options?: ProveOptions & {
     readonly hypotheses?: ReadonlyArray<Expr.Expr<Path.EnvOf<Shape>, boolean>>
   },
-): Effect.Effect<Proof, SolverUnavailableError> =>
-  Effect.map(
+): Effect.Effect<Proof, SolverUnavailableError> => {
+  const goalNode = nodeOf(goal)
+  return Effect.map(
     refute(
       Object.entries(shape).map(([slice, schema]): Slice => [[slice], schema]),
-      (options?.hypotheses ?? []).map(hypothesis => hypothesis.node),
-      [goal.node],
+      (options?.hypotheses ?? []).map(nodeOf),
+      [goalNode],
       options,
-      env => !holdsOf(goal.node, env),
+      env => !holdsOf(goalNode, env),
     ),
     ({ verdict }) => verdict,
   )
+}
 
 const policySlices = <Row, Principal, Input>(
   pol: {
@@ -78,13 +81,15 @@ export const policyImplies = <
   // Tier 3 checks that both are rules of `pol`.
   const tier3 = Policy.checkImplication(pol, from, to, asked)
   if (Verdict.isTrue(tier3)) return Effect.succeed(tier3)
+  const fromNode = nodeOf(from)
+  const toNode = nodeOf(to)
   return Effect.map(
     refute(
-      policySlices(pol, [from.node, to.node]),
-      [from.node],
-      [to.node],
+      policySlices(pol, [fromNode, toNode]),
+      [fromNode],
+      [toNode],
       options,
-      env => !holdsOf(to.node, env),
+      env => !holdsOf(toNode, env),
     ),
     ({ verdict }) => verdict,
   )
@@ -127,11 +132,12 @@ const consistentUnder = <
   const tier3 = Policy.checkConsistent(pol, rule, asked)
   if (Verdict.isFalse(tier3)) return Effect.succeed(Verdict.False(Option.none()))
   // An environment where the rule holds refutes "nothing satisfies it".
-  const falseNode = Expr.lit(false).node
+  const ruleNode = nodeOf(rule)
+  const falseNode = nodeOf(Expr.lit(false))
   return Effect.map(
     refute(
-      policySlices(pol, [rule.node]),
-      [rule.node],
+      policySlices(pol, [ruleNode]),
+      [ruleNode],
       [falseNode],
       options,
       env => !holdsOf(falseNode, env),

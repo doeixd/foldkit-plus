@@ -27,7 +27,6 @@ export const warnings: Readonly<Record<string, Reason>> = {
   '/#Expr.opaque :: options :: extreme Path': 'step6',
   '/#For.fields :: <P> :: extreme Path': 'step6',
   '/#Path.reroot :: path :: extreme Path': 'step6',
-  '/#Transition.assertLiftablePath :: path :: extreme Path': 'step6',
   '/#Transition.can :: transition :: defaulted Transition': 'step4',
   '/#Transition.evaluateStep :: transition :: defaulted Transition': 'step4',
   '/#Transition.explain :: transition :: defaulted Transition': 'step4',

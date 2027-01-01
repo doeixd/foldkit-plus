@@ -3,7 +3,8 @@
  * operations (`rec.ts`, `recGet.ts`).
  */
 import { Option, Schema, SchemaAST } from 'effect'
-import { carriedRecords, wrapOver } from './core.js'
+import { nodeOf, carriedRecords, wrapOver } from './core.js'
+import type * as Node from '../node.js'
 import * as Path from '../path.js'
 import type { Expr } from '../path.js'
 import { rootOf } from '../pathRoot.js'
@@ -99,33 +100,39 @@ export const structFromRoot = (
 
 /** `expr`, known by `struct`, still carrying what it carried for the nodes inside it. */
 export const withRecordSchema = <Env, A>(expr: Expr<Env, A>, struct: StructSchema): Expr<Env, A> =>
-  wrapOver(expr.node, [expr], struct)
+  wrapOver(nodeOf(expr), [expr], struct)
 
 /** The Schema `record` carries for the node `ast` was read of: the one it was given, or one made of their join. */
-const schemaFor = (record: Expr<never, unknown>, ast: SchemaAST.Objects): StructSchema =>
-  carriedRecords(record).find(
-    ([node, schema]) => node === record.node && schema.ast === ast,
-  )?.[1] ?? structFromAst(ast)
+const schemaFor = (
+  record: Expr<never, unknown>,
+  target: Node.Node,
+  ast: SchemaAST.Objects,
+): StructSchema =>
+  carriedRecords(record).find(([node, schema]) => node === target && schema.ast === ast)?.[1] ??
+  structFromAst(ast)
 
 export const carriedSchema = (record: Expr<never, unknown>): StructSchema | undefined => {
-  const known = knownIn(record)(record.node)
-  return known === undefined ? undefined : schemaFor(record, known)
+  const node = nodeOf(record)
+  const known = knownIn(record)(node)
+  return known === undefined ? undefined : schemaFor(record, node, known)
 }
 
 /** The `Schema.Struct` carried by a `Rec` expression or a struct-yielding expression, when known. */
 export const schemaOf = (record: Expr<never, unknown>): Option.Option<StructSchema> => {
   const known = knownIn(record)
-  const carried = known(record.node)
-  if (carried !== undefined) return Option.some(schemaFor(record, carried))
-  if (Path.isPath(record) && Option.isSome(record.ast)) {
-    const ast = structAstOf(record.ast.value)
-    if (Option.isNone(ast)) return Option.none()
-    return Option.orElse(
-      Option.flatMap(rootOf(record), root => structFromRoot(root, record.segments)),
-      () => Option.some(structFromAst(ast.value)),
-    )
+  const node = nodeOf(record)
+  const carried = known(node)
+  if (carried !== undefined) return Option.some(schemaFor(record, node, carried))
+  if (Path.isPath(record)) {
+    const declared = Path.astOf(record)
+    if (Option.isSome(declared)) {
+      const ast = structAstOf(declared.value)
+      if (Option.isNone(ast)) return Option.none()
+      return Option.orElse(
+        Option.flatMap(rootOf(record), root => structFromRoot(root, Path.segmentsOf(record))),
+        () => Option.some(structFromAst(ast.value)),
+      )
+    }
   }
-  return Option.flatMap(astOfNode(record.node, known), ast =>
-    Option.map(structAstOf(ast), structFromAst),
-  )
+  return Option.flatMap(astOfNode(node, known), ast => Option.map(structAstOf(ast), structFromAst))
 }

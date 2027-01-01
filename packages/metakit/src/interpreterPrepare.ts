@@ -1,4 +1,5 @@
 /** Evidence-gated prepared execution: an expression compiled once into a closure tree, no `eval()` (`@doeixd/metakit/interpreter`). */
+import { nodeOf } from './term.js'
 import { applyForeign, foreignEntry } from './implementationTable.js'
 import { isAuthentic } from './made.js'
 import { reading, type Copying } from './copyWalk.js'
@@ -179,7 +180,7 @@ export const prepare = <Env, A>(
 
     // A key names everything the answer depends on: the evaluator, the backend, and an
     // identified implementation, in the effective table, of every operation that can run.
-    const runs = foreignRun(expr.node)
+    const runs = foreignRun(nodeOf(expr))
     const key: Option.Option<Artifact.EvidenceKey> = Option.isSome(fp)
       ? yield* Artifact.evidenceKey({
           fingerprint: fp.value,
@@ -201,7 +202,7 @@ export const prepare = <Env, A>(
         ? key
         : Option.none()
 
-    const { fn, hybrid } = compileNode(expr.node, backend.foreign)
+    const { fn, hybrid } = compileNode(nodeOf(expr), backend.foreign)
     const evaluateSync = (env: Env): A | null | Node.Refusal =>
       fn(env, reading()) as A | null | Node.Refusal
     const evaluate = (env: Env): Effect.Effect<A | null, Node.Refusal> =>

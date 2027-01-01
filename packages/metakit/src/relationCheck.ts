@@ -36,7 +36,7 @@ export const fieldAst = (
 ): Option.Option<SchemaAST.AST> =>
   Option.flatMap(ast, cur => {
     const c: unknown = Reflect.get(Path.accessor([], Option.some(cur)), name)
-    return Path.isPath(c) ? c.ast : Option.none()
+    return Path.isPath(c) ? Path.astOf(c) : Option.none()
   })
 
 export const assertDeclared = (

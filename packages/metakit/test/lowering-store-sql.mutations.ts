@@ -50,7 +50,7 @@ export default [
     edits: [
       {
         file: compileFile,
-        find: '            rowPrefix: rowPrefix?.segments ?? null,',
+        find: '            rowPrefix: Option.getOrNull(\n              Option.map(Option.fromUndefinedOr(rowPrefix), Path.segmentsOf),\n            ),',
         replace: '            rowPrefix: null,',
       },
     ],

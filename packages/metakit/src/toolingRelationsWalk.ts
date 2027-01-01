@@ -3,6 +3,7 @@
  * Enforces all `Certainty.Exact` vs `May` vs `Unknown` soundness rules across
  * all 11 indexed definition kinds.
  */
+import { nodeOf } from './term.js'
 import { Match, Option, type SchemaAST } from 'effect'
 import { armsOf } from './definitionHash.js'
 import { of as footprintOf, readsAt, segmentsOf, type Reads } from './footprint.js'
@@ -99,9 +100,9 @@ export const analyzeEntryRelations = (
 
   Match.valueTags(entry, {
     Expr: ({ expr }) => {
-      const rootAsts = collectPathRootAsts([expr.node])
-      emitNodeReads(expr.node, rootAsts, Option.none(), false, Option.none(), facts)
-      walkNodeEdges(expr.node, true, tables, edges)
+      const rootAsts = collectPathRootAsts([nodeOf(expr)])
+      emitNodeReads(nodeOf(expr), rootAsts, Option.none(), false, Option.none(), facts)
+      walkNodeEdges(nodeOf(expr), true, tables, edges)
     },
     Transition: ({ transition, implements: implRef }) => {
       const rootAsts = collectPathRootAsts(transitionParts(transition).map(p => p.node))
@@ -119,7 +120,7 @@ export const analyzeEntryRelations = (
           pushFact(facts, FactKind.WritesPath, norm.display, cert, undefined, norm)
         }
       }
-      if (!isTrivialTrue(transition.when.node)) guardFact(facts, 'when')
+      if (!isTrivialTrue(nodeOf(transition.when))) guardFact(facts, 'when')
       for (const emit of transition.emits) {
         pushFact(
           facts,
@@ -132,10 +133,10 @@ export const analyzeEntryRelations = (
           walkNodeEdges(field, Option.isNone(emit.when), tables, edges)
         }
       }
-      walkNodeEdges(transition.when.node, true, tables, edges)
-      for (const write of transition.writes) walkNodeEdges(write.value.node, true, tables, edges)
+      walkNodeEdges(nodeOf(transition.when), true, tables, edges)
+      for (const write of transition.writes) walkNodeEdges(nodeOf(write.value), true, tables, edges)
       if (Option.isSome(transition.ensures)) {
-        const ens = transition.ensures.value.node
+        const ens = nodeOf(transition.ensures.value)
         emitNodeReads(ens, rootAsts, stateAst, true, Option.some('ensures'), facts)
         walkNodeEdges(ens, false, tables, edges)
       }
@@ -153,8 +154,8 @@ export const analyzeEntryRelations = (
       }
     },
     TransitionContract: ({ contract }) => {
-      const reqNodes = contract.requiresClauses.map(c => c.node)
-      const ensNodes = contract.ensuresClauses.map(c => c.node)
+      const reqNodes = contract.requiresClauses.map(c => nodeOf(c))
+      const ensNodes = contract.ensuresClauses.map(c => nodeOf(c))
       const rootAsts = collectPathRootAsts([...reqNodes, ...ensNodes])
       const stateAst = Option.some(contract.stateSchema.ast)
       for (const n of reqNodes) {
@@ -183,14 +184,14 @@ export const analyzeEntryRelations = (
     },
     Fn: ({ fn }) =>
       analyzeCallLike(
-        fn.whereClauses.map(c => c.node),
+        fn.whereClauses.map(nodeOf),
         fn.obligations.flatMap(o => [
-          ...Option.toArray(Option.map(o.when, g => g.node)),
-          o.expr.node,
-          ...o.ensures.map(e => e.node),
+          ...Option.toArray(Option.map(o.when, nodeOf)),
+          nodeOf(o.expr),
+          ...o.ensures.map(nodeOf),
         ]),
-        fn.body.node,
-        fn.ensuresClauses.map(c => c.node),
+        nodeOf(fn.body),
+        fn.ensuresClauses.map(nodeOf),
         tables,
         facts,
         edges,
@@ -301,13 +302,13 @@ export const analyzeEntryRelations = (
     Migration: ({ migration }) => {
       const rootAsts = collectPathRootAsts(migrationParts(migration).map(p => p.node))
       const fromAst = Option.some(migration.fromSchema.ast)
-      emitNodeReads(migration.when.node, rootAsts, fromAst, false, Option.none(), facts)
-      walkNodeEdges(migration.when.node, true, tables, edges)
-      if (!isTrivialTrue(migration.when.node)) guardFact(facts, 'when')
-      emitNodeReads(migration.transform.node, rootAsts, fromAst, false, Option.none(), facts)
-      walkNodeEdges(migration.transform.node, true, tables, edges)
+      emitNodeReads(nodeOf(migration.when), rootAsts, fromAst, false, Option.none(), facts)
+      walkNodeEdges(nodeOf(migration.when), true, tables, edges)
+      if (!isTrivialTrue(nodeOf(migration.when))) guardFact(facts, 'when')
+      emitNodeReads(nodeOf(migration.transform), rootAsts, fromAst, false, Option.none(), facts)
+      walkNodeEdges(nodeOf(migration.transform), true, tables, edges)
       if (Option.isSome(migration.ensures)) {
-        const ens = migration.ensures.value.node
+        const ens = nodeOf(migration.ensures.value)
         emitNodeReads(ens, rootAsts, fromAst, true, Option.some('ensures'), facts)
         walkNodeEdges(ens, false, tables, edges)
       }
@@ -341,31 +342,33 @@ export const analyzeEntryRelations = (
       const alwaysEntries = Object.entries(policy.always)
       const ruleEntries = Object.entries(policy.rules)
       const rootAsts = collectPathRootAsts([
-        ...alwaysEntries.map(([, e]) => e.node),
-        ...ruleEntries.map(([, e]) => e.node),
+        ...alwaysEntries.map(([, e]) => nodeOf(e)),
+        ...ruleEntries.map(([, e]) => nodeOf(e)),
       ])
       const rowAst = Option.some(policy.rowSchema.ast)
       const alwaysMust = new Set<string>()
       let alwaysUncond = true
       for (const [, expr] of alwaysEntries) {
-        const r = readsAt(expr.node, Root.Env)
-        const exact = alwaysUncond ? collectExactReadDisplays([expr.node]) : new Set<string>()
+        const node = nodeOf(expr)
+        const r = readsAt(node, Root.Env)
+        const exact = alwaysUncond ? collectExactReadDisplays([node]) : new Set<string>()
         for (const p of r.must) {
           const norm = normalizePath(segmentsOf(p), rootAsts, rowAst)
           if (!norm.hasWildcard && exact.has(norm.display)) alwaysMust.add(norm.display)
         }
         emitReads(r, rootAsts, rowAst, !alwaysUncond, Option.none(), facts, exact)
-        walkNodeEdges(expr.node, alwaysUncond, tables, edges)
-        if (!isTrivialTrue(expr.node)) alwaysUncond = false
+        walkNodeEdges(node, alwaysUncond, tables, edges)
+        if (!isTrivialTrue(node)) alwaysUncond = false
       }
       const ruleExactSets: Array<ReadonlySet<string>> = []
       const ruleDetails: Array<{ readonly ruleName: string; readonly reads: Reads<Root> }> = []
       for (const [ruleName, expr] of ruleEntries) {
-        const r = readsAt(expr.node, Root.Env)
-        const exact = alwaysUncond ? collectExactReadDisplays([expr.node]) : new Set<string>()
+        const node = nodeOf(expr)
+        const r = readsAt(node, Root.Env)
+        const exact = alwaysUncond ? collectExactReadDisplays([node]) : new Set<string>()
         ruleExactSets.push(exact)
         ruleDetails.push({ ruleName, reads: r })
-        walkNodeEdges(expr.node, false, tables, edges)
+        walkNodeEdges(node, false, tables, edges)
       }
       for (const { ruleName, reads } of ruleDetails) {
         for (const place of reads.must) {

@@ -38,13 +38,13 @@ export default [
   policy(
     'the Zone proves an implication over a number that may be NaN',
     '../src/policyChecks.ts',
-    'return ordered(verdict, slices, [fromRule.node, toRule.node])',
+    'return ordered(verdict, slices, [fromRule, toRule])',
     'return verdict',
   ),
   policy(
     'the Zone calls dead a rule that NaN passes',
     '../src/policyChecks.ts',
-    'ordered(Verdict.False<never>(), slices, [target.node])',
+    'ordered(Verdict.False<never>(), slices, [targetNode])',
     'Verdict.False<never>()',
   ),
   policy(

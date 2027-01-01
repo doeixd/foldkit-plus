@@ -8,6 +8,7 @@
  * Z3 counterexample through `Migration.run`.
  */
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
+import { nodeOf } from '../term.js'
 import type { Slice } from '../abstract/check.js'
 import {
   declaredUnder,
@@ -164,7 +165,7 @@ export const fitGoalsForTarget = (
           ]
         })()
   const refinements = Expr.refinementsOf(targetSchema).map(rule =>
-    readOff(rule.node, [], targetSchema, valueNode),
+    readOff(nodeOf(rule), [], targetSchema, valueNode),
   )
   return [...fitParts, ...refinements]
 }
@@ -218,14 +219,16 @@ export const migration = <From, To, Supplied>(
     let refutation: Verdict.Verdict<never> | undefined
     const neverRefused: Array<Node.Node> = []
 
-    if (!isRecordWrite(m.transform.node, [])) {
+    const transform = nodeOf(m.transform)
+    const when = nodeOf(m.when)
+    if (!isRecordWrite(transform, [])) {
       const paramsFields: Record<string, Schema.Top> = { from: fromRebuilt }
       if (Option.isSome(suppliedRebuilt)) paramsFields['supplied'] = suppliedRebuilt.value
       const paramsSchema = Schema.Struct(paramsFields)
       const fit = resultFit(
         paramsSchema,
-        [Node.inSlice(m.when.node, ['params'])],
-        Node.inSlice(m.transform.node, ['params']),
+        [Node.inSlice(when, ['params'])],
+        Node.inSlice(transform, ['params']),
         toRebuilt,
       )
       ResultFit.$match(fit, {
@@ -249,17 +252,17 @@ export const migration = <From, To, Supplied>(
 
     let goals: ReadonlyArray<Node.Node>
     try {
-      const fitGoals = fitGoalsForTarget(toRebuilt, m.transform.node, shape, ['to'])
+      const fitGoals = fitGoalsForTarget(toRebuilt, transform, shape, ['to'])
       const ensuresGoals = Option.isSome(m.ensures)
-        ? [readOff(m.ensures.value.node, ['to'], toRebuilt, m.transform.node)]
+        ? [readOff(nodeOf(m.ensures.value), ['to'], toRebuilt, transform)]
         : []
-      goals = [...wellDefinedGoals(m.transform.node), ...fitGoals, ...neverRefused, ...ensuresGoals]
+      goals = [...wellDefinedGoals(transform), ...fitGoals, ...neverRefused, ...ensuresGoals]
     } catch (error) {
       return undecided(error)
     }
 
     return Effect.map(
-      refute(slices, [m.when.node], goals, options, env => {
+      refute(slices, [when], goals, options, env => {
         const fromVal = at(env, ['from']) as From
         const supVal = (at(env, ['supplied']) ?? {}) as Supplied
         const ran = runWithOptionalSupplied(m, fromVal, supVal)
@@ -267,7 +270,7 @@ export const migration = <From, To, Supplied>(
           return breaksClaim('MigrationNeverRefuses', ran.failure.why)
         }
         if (Option.isSome(m.ensures)) {
-          return !holdsOf(m.ensures.value.node, {
+          return !holdsOf(nodeOf(m.ensures.value), {
             from: fromVal,
             supplied: supVal,
             to: ran.success,
@@ -381,7 +384,7 @@ const proveOneWayRoundTrip = <From, To, S1, S2>(
   Effect.suspend(() => {
     const fromRebuilt = rebuilt(first.fromSchema)
     const eqResult: Result.Result<Node.Node, string> = Option.match(equivalence, {
-      onSome: e => Result.succeed(e.node),
+      onSome: e => Result.succeed(nodeOf(e)),
       onNone: () => buildDefaultEquivalence(fromRebuilt.ast, []),
     })
     if (Result.isFailure(eqResult)) {
@@ -400,10 +403,10 @@ const proveOneWayRoundTrip = <From, To, S1, S2>(
     if (Option.isSome(sup1Rebuilt)) slices.push([['suppliedUp'], sup1Rebuilt.value])
     if (Option.isSome(sup2Rebuilt)) slices.push([['suppliedDown'], sup2Rebuilt.value])
 
-    const firstWhen = renameRoot(first.when.node, 'supplied', 'suppliedUp')
-    const firstTransform = renameRoot(first.transform.node, 'supplied', 'suppliedUp')
-    const secondWhenRaw = renameRoot(second.when.node, 'supplied', 'suppliedDown')
-    const secondTransformRaw = renameRoot(second.transform.node, 'supplied', 'suppliedDown')
+    const firstWhen = renameRoot(nodeOf(first.when), 'supplied', 'suppliedUp')
+    const firstTransform = renameRoot(nodeOf(first.transform), 'supplied', 'suppliedUp')
+    const secondWhenRaw = renameRoot(nodeOf(second.when), 'supplied', 'suppliedDown')
+    const secondTransformRaw = renameRoot(nodeOf(second.transform), 'supplied', 'suppliedDown')
 
     let goals: ReadonlyArray<Node.Node>
     try {

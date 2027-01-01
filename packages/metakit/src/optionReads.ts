@@ -5,6 +5,7 @@
  * where this copy of the package made them (`made.ts`); any other is refused
  * by name, before any of the term is read.
  */
+import { nodeOf } from './term.js'
 import { UNMADE_POLICY, UNMADE_TABLE } from './implementationTable.js'
 import { type Authentic, isAuthentic, madeAs, type MadeKind } from './made.js'
 import * as Node from './node.js'
@@ -293,7 +294,7 @@ export const assumedNodes = (options: unknown): ReadonlyArray<Node.Node> => {
   try {
     return positions(list, value => {
       if (!isExpr(value)) throw new Error()
-      return value.node
+      return nodeOf(value)
     })
   } catch {
     throw new Node.Refusal({

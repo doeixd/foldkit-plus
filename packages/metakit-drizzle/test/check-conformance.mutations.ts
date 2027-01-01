@@ -30,9 +30,9 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlStatements.ts',
-        find: '    rules.push(sourced(lowered.success, rule.expr.node, annotated))\n  }\n  const literals',
+        find: '    rules.push(sourced(lowered.success, original, annotated))\n  }\n  const literals',
         replace:
-          '    if (rules.length === 0) rules.push(sourced(lowered.success, rule.expr.node, annotated))\n  }\n  const literals',
+          '    if (rules.length === 0) rules.push(sourced(lowered.success, original, annotated))\n  }\n  const literals',
       },
     ],
     tests,

@@ -37,7 +37,7 @@ export default [
     edits: [
       {
         file: '../../metakit/src/sqlLowering.ts',
-        find: '        const rowPrefix = options.rowPrefix.segments\n',
+        find: '        const rowPrefix = Path.segmentsOf(options.rowPrefix)\n',
         replace: '        const rowPrefix: ReadonlyArray<string> = []\n',
       },
     ],
@@ -48,7 +48,7 @@ export default [
     edits: [
       {
         file: '../../metakit/src/graph/readiness.ts',
-        find: '!isLiteralPrefix(rowPrefix.segments, segs)',
+        find: '!isLiteralPrefix(prefix, segs)',
         replace: '!isLiteralPrefix([], segs)',
       },
     ],
@@ -59,8 +59,8 @@ export default [
     edits: [
       {
         file: '../../metakit/src/graph/structure.ts',
-        find: 'modelAddress(path.segments)',
-        replace: 'modelAddress(path.segments.slice(0, 1))',
+        find: 'modelAddress(Path.segmentsOf(path))',
+        replace: 'modelAddress(Path.segmentsOf(path).slice(0, 1))',
       },
     ],
     tests: ['packages/metakit/test/graph.test.ts', 'packages/metakit/test/graph-overlaps.test.ts'],
@@ -70,7 +70,7 @@ export default [
     edits: [
       {
         file: '../../metakit/src/graph/structure.ts',
-        find: '  entity,\n  segments: path.segments,',
+        find: '  entity,\n  segments: Path.segmentsOf(path),',
         replace: '  entity,\n  segments: [],',
       },
     ],

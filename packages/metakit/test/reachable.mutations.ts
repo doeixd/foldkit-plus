@@ -59,7 +59,7 @@ export default [
   edit(
     'drop affected expressions from the code',
     resume,
-    'code.push(binding.value.expr.node)',
+    'code.push(nodeOf(binding.value.expr))',
     'void binding',
     list,
   ),

@@ -1,4 +1,6 @@
 /** Reads and writes described as paths, with list elements named by key, index or wildcard. */
+import { segmentsOf as pathSegments } from './path.js'
+import { nodeOf } from './term.js'
 import { Data, Option, Result, SchemaAST, type Schema } from 'effect'
 import { absenceOf } from './absence.js'
 import {
@@ -229,9 +231,9 @@ export const of = <State, Input, Emit, Supplied, InputServices>(
     }
     visit(node, true)
   }
-  admitted(transition.when.node)
+  admitted(nodeOf(transition.when))
   for (const write of transition.writes) {
-    const { node } = write.value
+    const node = nodeOf(write.value)
     // An in-place patch or filter carries the untouched fields through.
     if (
       Node.$is('Rows')(node) &&
@@ -395,7 +397,7 @@ export function access<R extends Root, Shape extends Readonly<Record<string, Sch
 ): Access
 export function access(reads: Reads<Root>, path: Path<never, unknown>, over: Over): Access {
   refuseMixed('Graph.access', reads.root, pathRoot(path, over))
-  const target = path.segments
+  const target = pathSegments(path)
   if (reads.must.some(place => meetAccess(place, target))) return Access.Must()
   if (
     Option.getOrElse(reads.may, (): ReadonlyArray<Place> => []).some(place =>

@@ -80,7 +80,7 @@ export default [
   // D10: no update by rows where the list is replaced whole.
   edit(
     'a list replaced whole is updated by its rows',
-    '  return fromOwn(write.value.node)',
+    '  return fromOwn(nodeOf(write.value))',
     '  return true',
     '../src/changeRules.ts',
   ),

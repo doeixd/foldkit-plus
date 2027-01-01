@@ -5,6 +5,7 @@
  * (`metakit/target@1`), and static mode (`clientOnly` for `machineClient`),
  * with zero instance data in the key.
  */
+import { nodeOf } from './term.js'
 import { Effect, Option, Schema } from 'effect'
 import * as Artifact from './artifact.js'
 import * as Compile from './compile.js'
@@ -190,7 +191,7 @@ export const storedWith = (compiler: JsCompiler) => {
           key,
           pipeline,
           compiler.target.endings.print,
-          expression.node,
+          nodeOf(expression),
           options?.trust,
         )
       }),

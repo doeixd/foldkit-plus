@@ -28,13 +28,13 @@ export default [
   one(
     'a position of a tuple no path reads is not asked',
     'arrIndex.ts',
-    "if (!Node.$is('Path')(term.node)) refuseRowsApart(term, 'Arr.at')",
+    "if (!Node.$is('Path')(node)) refuseRowsApart(term, 'Arr.at')",
     '',
   ),
   one(
     'a position a path reads is refused too',
     'arrIndex.ts',
-    "if (!Node.$is('Path')(term.node)) refuseRowsApart(term, 'Arr.at')",
+    "if (!Node.$is('Path')(node)) refuseRowsApart(term, 'Arr.at')",
     "refuseRowsApart(term, 'Arr.at')",
   ),
   one(

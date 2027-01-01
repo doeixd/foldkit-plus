@@ -3,6 +3,7 @@
  * `runBfs`, `reconstructTrace`) backing `Temporal.explore`, `Temporal.reach`,
  * and `Temporal.generate`.
  */
+import { nodeOf } from './term.js'
 import { Effect, Option, Result, Schema } from 'effect'
 import { givenImplementations } from './historyForeign.js'
 import { hosted } from './historyRecord.js'
@@ -198,7 +199,7 @@ export const prepareExploration = <M extends History.AnyMachine>(
   const invariants: Array<History.StatePredicate<M>> = []
   for (const [idx, buildInv] of invList.entries()) {
     const expr = buildInv(statePaths)
-    if (!hasOnlyCoreOps(expr.node)) {
+    if (!hasOnlyCoreOps(nodeOf(expr))) {
       throw new Error(`[metakit] ${readerName}: invariant[${idx}] must use core operators only`)
     }
     invariants.push(expr)
@@ -340,7 +341,7 @@ const traverse = <M extends History.AnyMachine>(
   let hitStepCap = false
 
   const evalFailed = (expr: History.StatePredicate<M>, state: History.StateOf<M>): boolean => {
-    const val = evalNode(expr.node, state, prep.foreignImpls)
+    const val = evalNode(nodeOf(expr), state, prep.foreignImpls)
     return val === false || val === null || isRefusal(val)
   }
 
@@ -374,7 +375,7 @@ const traverse = <M extends History.AnyMachine>(
     }
 
     if (options.target !== undefined) {
-      const hit = evalNode(options.target.node, start, prep.foreignImpls)
+      const hit = evalNode(nodeOf(options.target), start, prep.foreignImpls)
       if (hit === true) {
         return {
           nodes,
@@ -476,7 +477,7 @@ const traverse = <M extends History.AnyMachine>(
 
         if (stopOnDefect && Option.isSome(tr.ensures)) {
           const ensVal = evalNode(
-            tr.ensures.value.node,
+            nodeOf(tr.ensures.value),
             { state: node.state, next: nextState, input: cand.input, supplied: cand.supplied },
             prep.foreignImpls,
           )
@@ -529,7 +530,7 @@ const traverse = <M extends History.AnyMachine>(
 
         const nextDepth = node.depth + 1
         if (options.target !== undefined) {
-          const hit = evalNode(options.target.node, nextState, prep.foreignImpls)
+          const hit = evalNode(nodeOf(options.target), nextState, prep.foreignImpls)
           if (hit === true) {
             const targetIdx = nodes.length
             nodes.push({

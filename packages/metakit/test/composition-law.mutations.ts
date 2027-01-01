@@ -75,8 +75,8 @@ export default [
     edits: [
       {
         file: '../src/machineEach.ts',
-        find: `  if (keyDeclarationOfNode(list.node)?.structured !== undefined) {`,
-        replace: `  if (false && keyDeclarationOfNode(list.node)?.structured !== undefined) {`,
+        find: `  if (keyDeclarationOfNode(source)?.structured !== undefined) {`,
+        replace: `  if (false && keyDeclarationOfNode(source)?.structured !== undefined) {`,
       },
     ],
     tests,

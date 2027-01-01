@@ -18,13 +18,14 @@ import type {
 } from './bundleSchema.js'
 import { inadmissibleText, readiness, type ReadinessProfile } from './languageReadiness.js'
 import * as Node from './node.js'
+import { nodeOf } from './term.js'
 import { wrap } from './ops/core.js'
-import { format as formatPath, optionInner } from './path.js'
+import { format as formatPath, optionInner, type Expr } from './path.js'
 import { wayMayMiss } from './pathSchema.js'
 import { isIntCheck } from './intCheck.js'
 import { mayHold } from './mayHold.js'
 import { astOperandKind, joinKinds, ofValue, type OperandKind } from './passes/shapeKind.js'
-import { wayOfTerm, type TransitionPart } from './transitionHash.js'
+import { wayOfTerm, type TransitionPart, type TransitionTerms } from './transitionHash.js'
 import type { VariantWrite } from './transitionShape.js'
 import { taggedUnion } from './variantWrite.js'
 import { HoldPlan } from './writeHolds.js'
@@ -210,7 +211,7 @@ export const checkParts = (
 
 export interface WriteTerm {
   readonly target: ReadonlyArray<string>
-  readonly value: { readonly node: Node.Node }
+  readonly value: TransitionTerms['writes'][number]['value']
   /** What the state must hold for the write to go (`TransitionWrite.variant`). */
   readonly variant: Result.Result<VariantWrite, string>
 }
@@ -342,7 +343,7 @@ const kindProblem = (
 export const predicateRefusals = (
   root: SchemaAST.AST,
   terms: {
-    readonly when: { readonly node: Node.Node }
+    readonly when: Expr<never, unknown>
     readonly emits: ReadonlyArray<{
       readonly tag: string
       readonly when: Option.Option<Node.Node>
@@ -350,7 +351,7 @@ export const predicateRefusals = (
   },
 ): ReadonlyArray<Refusal> =>
   [
-    ['when', terms.when.node] as const,
+    ['when', nodeOf(terms.when)] as const,
     ...terms.emits.flatMap(e =>
       Option.toArray(e.when).map(node => [`emit:${e.tag}:when`, node] as const),
     ),
@@ -396,7 +397,7 @@ export const writeOf = (
   return Result.match(slotOf(root, place), {
     onFailure: refuse,
     onSuccess: ({ kind }) => {
-      const wrong = kindProblem(root, write.value.node, kind, true)
+      const wrong = kindProblem(root, nodeOf(write.value), kind, true)
       if (Option.isSome(wrong)) return refuse(wrong.value)
       return Result.match(requirementsOf(root, write), {
         onFailure: refuse,

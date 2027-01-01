@@ -2,6 +2,7 @@
  * `History.passed`, `History.projectBundleOutcome`, and verification helper
  * routines (comparison, taint tracking, witness claim checks).
  */
+import { nodeOf } from './term.js'
 import { Match, Option, Redacted, Result, Schema, SchemaAST } from 'effect'
 import { isEffectRedacted } from './effectValue.js'
 import { optionInner } from './absenceShape.js'
@@ -367,11 +368,11 @@ export const checkWitnessClaim = <M extends AnyMachine>(
         input: lastCommand.input,
         supplied: lastCommand.supplied,
       }
-      return Result.map(evalBool(tr.ensures.value.node, env, lastIdx), ok => !ok)
+      return Result.map(evalBool(nodeOf(tr.ensures.value), env, lastIdx), ok => !ok)
     },
     Predicate: ({ expr }) =>
       Match.valueTags(lastAnswer, {
-        Admitted: ({ next }) => Result.map(evalBool(expr.node, next, lastIdx), ok => !ok),
+        Admitted: ({ next }) => Result.map(evalBool(nodeOf(expr), next, lastIdx), ok => !ok),
         Refused: () => Result.succeed(false),
       }),
   })

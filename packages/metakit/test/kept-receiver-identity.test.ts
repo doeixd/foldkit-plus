@@ -136,12 +136,12 @@ it('rejects a forged path without invoking getter claims', () => {
     ...req,
     predicate: {
       ...req.predicate,
-      input: {
-        get node(): never {
+      input: new Proxy(req.predicate.input!, {
+        get() {
           reads++
           throw new Error('getter')
         },
-      },
+      }),
     },
   }
   expect(() => Kept.evaluatePipeline(Kept.pipe(Rows, project, forged), entries)).toThrow(/path/)

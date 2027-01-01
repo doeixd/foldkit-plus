@@ -8,6 +8,7 @@
  * emitted records.
  */
 import { Effect, Option, Result, type SchemaAST } from 'effect'
+import { nodeOf } from '../term.js'
 import type { Slice } from '../abstract/check.js'
 import {
   declaredCheck,
@@ -159,7 +160,7 @@ export const verifyEmits = <State, Input, Supplied>(
     const isSetPath = (segments: ReadonlyArray<string>): boolean =>
       plain.paths.get(Path.format(segments))?.distinct === true
     const writes: ReadonlyArray<Write> = frontedTr.writes.map(write => {
-      const value = write.value.node
+      const value = nodeOf(write.value)
       const deduplicates =
         isSetPath(['state', ...write.target]) && !isDistinctSetExpr(value, isSetPath)
       return deduplicates
@@ -168,7 +169,7 @@ export const verifyEmits = <State, Input, Supplied>(
     })
     const perRow = rowByRow(plain, writes, [
       reqFronted,
-      frontedTr.when.node,
+      nodeOf(frontedTr.when),
       ...frontedTr.emits.flatMap(e => [
         ...Option.toArray(e.when),
         ...e.fields.map(([, node]) => node),
@@ -178,7 +179,7 @@ export const verifyEmits = <State, Input, Supplied>(
 
     let stepGiven: ReadonlyArray<Node.Node>
     try {
-      stepGiven = buildStepGiven(stateAst, writes, shape, reqFronted, frontedTr.when.node)
+      stepGiven = buildStepGiven(stateAst, writes, shape, reqFronted, nodeOf(frontedTr.when))
     } catch (error) {
       if (!(error instanceof LowerUnsupportedError)) throw error
       const detail = explain(error)

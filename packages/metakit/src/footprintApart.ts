@@ -1,4 +1,5 @@
 /** Tri-valued footprint apartness via existing readers (`settleNode`, `specialize`, `FactSource`). */
+import { nodeOf } from './term.js'
 import { Option, Schema, type SchemaAST } from 'effect'
 import { specialize } from './exprRead.js'
 import { refuseMixed, type Reads, type SameRoot, type Writes } from './footprint.js'
@@ -64,11 +65,12 @@ const decideFalse = (node: Node.Node, facts?: FactSources): ApartResult => {
     })
   }
   const { expr, receipt } = specializeWith(node, facts)
-  if (Node.$is('Lit')(expr.node)) {
-    if (expr.node.value === false) {
+  const specialized = nodeOf(expr)
+  if (Node.$is('Lit')(specialized)) {
+    if (specialized.value === false) {
       return { verdict: Verdict.True(Option.some(evidenceFromReceipt(receipt))), receipt }
     }
-    if (expr.node.value !== true) return unknownImprecise('non-boolean specialization')
+    if (specialized.value !== true) return unknownImprecise('non-boolean specialization')
     // Facts decide over an approximation: they meet only where it settles without them.
     return receipt.applied.some(Applied.$is('Fact')) ? decideFalse(node) : meetsFalse
   }
@@ -506,7 +508,7 @@ export const regionGuard = <W extends Root, R extends Root>(
   const raw = listTerms.length === 1 ? listTerms[0]! : Node.Call({ op: andOp, args: listTerms })
   const sim = specializeWith(raw, facts)
   return Option.some({
-    when: sim.expr.node,
+    when: nodeOf(sim.expr),
     receipt: mergeReceipts(receipt, sim.receipt),
     list,
     writeKeys: Array.from(keys.values()),

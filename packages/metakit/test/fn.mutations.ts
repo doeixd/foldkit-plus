@@ -198,8 +198,8 @@ export default [
     edits: [
       {
         file: '../src/fnBuild.ts',
-        find: '    if (Option.isSome(Node.unbound(part.node))) {',
-        replace: '    if (false && Option.isSome(Node.unbound(part.node))) {',
+        find: '    if (Option.isSome(Node.unbound(node))) {',
+        replace: '    if (false && Option.isSome(Node.unbound(node))) {',
       },
     ],
     tests: ['packages/metakit/test/binders.test.ts'],
@@ -254,8 +254,8 @@ export default [
     edits: [
       {
         file: '../src/fnCombinators.ts',
-        find: '    if (countNodesCapped(acc.body.node, maxNodes) > maxNodes) {',
-        replace: '    if (false && countNodesCapped(acc.body.node, maxNodes) > maxNodes) {',
+        find: '    if (countNodesCapped(nodeOf(acc.body), maxNodes) > maxNodes) {',
+        replace: '    if (false && countNodesCapped(nodeOf(acc.body), maxNodes) > maxNodes) {',
       },
     ],
     tests: ['packages/metakit/test/fn.test.ts'],

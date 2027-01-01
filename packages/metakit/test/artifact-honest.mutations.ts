@@ -135,9 +135,9 @@ export default [
     edits: [
       {
         file: '../src/ops/rec.ts',
-        find: 'Path.child(record, prop.name, prop.type).node',
+        find: 'nodeOf(Path.child(record, prop.name, prop.type))',
         replace:
-          'Path.make([...record.segments, prop.name], Option.some(prop.type), record.node.bound).node',
+          'nodeOf(Path.make([...Path.segmentsOf(record), prop.name], Option.some(prop.type), nodeOf(record).bound))',
       },
     ],
     tests,

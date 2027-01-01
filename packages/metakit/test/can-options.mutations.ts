@@ -11,7 +11,7 @@ export default [
   edit(
     'Transition.can drops the rewrite policy',
     `judgeNode(
-        transition.when.node,
+        nodeOf(transition.when),
         partial,
         checked.foreign,
         checked.rewritePolicy,
@@ -19,7 +19,7 @@ export default [
         walk,
       )`,
     `judgeNode(
-        transition.when.node,
+        nodeOf(transition.when),
         partial,
         checked.foreign,
         undefined,

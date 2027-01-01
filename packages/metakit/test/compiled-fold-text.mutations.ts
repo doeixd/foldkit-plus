@@ -28,7 +28,7 @@ export default [
   change(
     'read surviving storage as a new term',
     'compileLower.ts',
-    'writeTakes(write)',
+    'fieldTakes(source, write.target)',
     'undefined',
   ),
   change(

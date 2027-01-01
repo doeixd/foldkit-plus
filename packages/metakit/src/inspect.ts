@@ -5,6 +5,7 @@
  * Reads Effect `SchemaAST`, `Expr.refinementsOf` and `Domain.domainOf`
  * directly — no interpreter interface in between.
  */
+import { nodeOf } from './term.js'
 import { Match, Option, Schema, SchemaAST } from 'effect'
 import { DOMAIN_ANNOTATION_KEY, domainOfAst, type DomainMetadata } from './domain/annotation.js'
 import * as Expr from './expr.js'
@@ -132,7 +133,7 @@ const boundsAt = (
 }
 
 const ruleNodes = (schema: Schema.Top): ReadonlyArray<Node.Node> =>
-  Expr.refinementsOf(schema).map(r => r.node)
+  Expr.refinementsOf(schema).map(r => nodeOf(r))
 
 const scalarLiteral = (ast: SchemaAST.AST): Option.Option<string | number | boolean> =>
   SchemaAST.isLiteral(ast) &&

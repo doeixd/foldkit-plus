@@ -88,12 +88,12 @@ export default [
     edits: [
       {
         file: '../src/compileLower.ts',
-        find: "if (at.setDeclared) refuse(atScope, 'a write to a declared set', write.value.node)",
+        find: "if (at.setDeclared) refuse(atScope, 'a write to a declared set', source)",
         replace: "if (at.setDeclared) refuse(atScope, 'a write to a declared set')",
       },
       {
         file: '../src/compileLower.ts',
-        find: 'held.write(write, refuser(atScope, write.value.node))',
+        find: 'held.write(write, refuser(atScope, source))',
         replace: 'held.write(write, refuser(atScope))',
       },
     ],
@@ -106,7 +106,7 @@ export default [
         file: '../src/compileLower.ts',
         find: "onNone: () => refuse(scope(at), 'a check that has no plain form'),",
         replace:
-          "onNone: () => refuse(scope(at), 'a check that has no plain form', transition.when.node),",
+          "onNone: () => refuse(scope(at), 'a check that has no plain form', nodeOf(transition.when)),",
       },
     ],
     tests: [test],

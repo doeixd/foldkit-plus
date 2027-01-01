@@ -144,7 +144,7 @@ export function make(
 }
 
 interface ArmShape {
-  readonly when?: { readonly node: Node.Node }
+  readonly when?: Path.Expr<never, unknown>
   readonly writes?: ReadonlyArray<WriteEquationLike>
 }
 
@@ -152,7 +152,8 @@ interface ArmShape {
 const mayRunInState = (arm: ArmShape, placeState: Option.Option<string>): boolean =>
   Option.match(placeState, {
     onNone: () => true,
-    onSome: stateName => arm.when === undefined || !impossibleInState(arm.when.node, stateName),
+    onSome: stateName =>
+      arm.when === undefined || !impossibleInState(Path.nodeOf(arm.when), stateName),
   })
 
 const containsOpaque = (node: Node.Node): boolean =>
@@ -440,6 +441,7 @@ export const oneWriter = (
     const shape = arm as ArmShape
     const writes = shape.writes ?? []
     for (const write of writes) {
+      const value = Path.nodeOf(write.value)
       const inside = places.find(place => {
         if (
           Option.exists(own, mine => samePlacement(mine, place)) ||
@@ -450,24 +452,24 @@ export const oneWriter = (
         if (
           write.target.length < place.at.length &&
           isPrefix(write.target, place.at) &&
-          (containsOpaque(write.value.node) ||
-            !allowsAncestor(write.value.node, write.target, place, stateAst, 'preserve')) &&
+          (containsOpaque(value) ||
+            !allowsAncestor(value, write.target, place, stateAst, 'preserve')) &&
           !(
             write.target.length === 0 &&
             Option.isSome(place.state) &&
             !mayRunInState(shape, place.state) &&
-            !containsOpaque(write.value.node) &&
-            allowsAncestor(write.value.node, [], place, stateAst, 'entry')
+            !containsOpaque(value) &&
+            allowsAncestor(value, [], place, stateAst, 'entry')
           )
         ) {
           return true
         }
         if (!isPrefix(place.at, write.target)) return false
         if (write.target.length > place.at.length) return true
-        if (place.each && !appendsValidRows(write.value.node, place)) return true
+        if (place.each && !appendsValidRows(value, place)) return true
         return place.each
-          ? !preservesEachList(write.value.node, place.at)
-          : !isAuthorizedChildWrite(write.value.node, place, stateAst)
+          ? !preservesEachList(value, place.at)
+          : !isAuthorizedChildWrite(value, place, stateAst)
       })
       if (inside !== undefined) {
         const where = Option.match(inside.state, {
@@ -498,7 +500,7 @@ export const oneWriter = (
 
 interface WriteEquationLike {
   readonly target: ReadonlyArray<string>
-  readonly value: { readonly node: Node.Node }
+  readonly value: Path.Expr<never, unknown>
 }
 
 const sameAt = (left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean =>
@@ -904,7 +906,7 @@ export const lift = <Outer, Place, Child, Transitions extends Readonly<Record<st
   assertLiftablePath(path)
   ownMachine('Machine.lift', machine)
   const placement: Placement = {
-    at: path.segments,
+    at: Path.segmentsOf(path),
     state: Option.none(),
     machine: machine as Machine<unknown, Readonly<Record<string, unknown>>>,
     tag: '',

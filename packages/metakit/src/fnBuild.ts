@@ -37,7 +37,7 @@ import type {
 } from './fnTypes.js'
 import { FnTypeId, UnstatedGuard, fnRecord } from './fnTypes.js'
 import * as Node from './node.js'
-import { toNode, wrap, type ExprInput } from './ops/core.js'
+import { nodeOf, toNode, wrap, type ExprInput } from './ops/core.js'
 import { refuseCallsApart, refuseMadeApart, refusePassedApart } from './ops/passedOn.js'
 import type { Expr as ExprType, SchemaOf } from './path.js'
 import { descriptorOf, hasOwn, isPlainObject, ownKeys, put } from './platform.js'
@@ -45,24 +45,26 @@ import { aliases, copying, isStop } from './stateCopy.js'
 import { copyUnder } from './stateCopyForms.js'
 
 export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, R> => {
-  for (const part of [parts.body, ...parts.whereClauses, ...parts.ensuresClauses]) {
-    if (Option.isSome(Node.unbound(part.node))) {
+  const nodes = [parts.body, ...parts.whereClauses, ...parts.ensuresClauses].map(part =>
+    nodeOf(part),
+  )
+  for (const node of nodes) {
+    if (Option.isSome(Node.unbound(node))) {
       throw new Error(
         '[metakit/fn] a function reads the element of a fold body it is not inside; build what reads the element inside that body',
       )
     }
   }
-  for (const part of [parts.body, ...parts.whereClauses, ...parts.ensuresClauses])
-    refuseCallsApart(part.node)
+  for (const node of nodes) refuseCallsApart(node)
   // A result is given to the Schema that declares it as a write gives a place a value.
   for (const { label, expr, schema } of [
     { label: 'Fn.returns', expr: parts.body, schema: parts.returnSchema },
     ...parts.obligations.map(ob => ({ ...ob, label: `Fn ${ob.label}` })),
   ])
-    if (Option.isSome(schema)) refusePassedApart(schema.value.ast, expr.node, expr, label)
+    if (Option.isSome(schema)) refusePassedApart(schema.value.ast, nodeOf(expr), expr, label)
   // What one function gives another is only checked; the result alone is stored by its Schema.
   Option.map(parts.returnSchema, ({ ast }) =>
-    refuseMadeApart(ast, parts.body.node, parts.body, 'Fn.returns'),
+    refuseMadeApart(ast, nodeOf(parts.body), parts.body, 'Fn.returns'),
   )
   const paramNames = Object.keys(parts.params)
   const optionalNames = new Set(
@@ -75,7 +77,7 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
   const bare = <Args extends ArgInputs<P>>(
     args: Args,
   ): ExprType<MergedArgEnv<Args>, ReturnCarrier<R>> =>
-    wrap(substituteArgNodes(parts.body.node, argumentNodes(paramNames, args, optionalNames)))
+    wrap(substituteArgNodes(nodeOf(parts.body), argumentNodes(paramNames, args, optionalNames)))
 
   const callSymbolic = <Args extends GuardedArgInputs<P>>(
     args: Args,
@@ -124,7 +126,7 @@ export const buildFn = <P extends ParamSchemas, R>(parts: FnParts<P, R>): Fn<P, 
   ): ExprType<MergedArgEnv<Args>, boolean | null> => {
     if (parts.whereClauses.length === 0) return wrap(conjoin([]))
     const nodes = argumentNodes(paramNames, args, optionalNames)
-    return wrap(conjoin(parts.whereClauses.map(w => substituteArgNodes(w.node, nodes))))
+    return wrap(conjoin(parts.whereClauses.map(w => substituteArgNodes(nodeOf(w), nodes))))
   }
 
   const self: Fn<P, R> = Object.assign(callSymbolic, {
@@ -256,13 +258,13 @@ export function compose<P extends ParamSchemas, R, P2 extends ParamSchemas, R2>(
   }
 
   const gArgNodes = argumentNodes(gParamKeys, gArgs)
-  const body = wrap<ParamValues<P>, R2>(substituteArgNodes(g.body.node, gArgNodes))
+  const body = wrap<ParamValues<P>, R2>(substituteArgNodes(nodeOf(g.body), gArgNodes))
   const gWheres = g.whereClauses.map(w =>
-    wrap<ParamValues<P>, boolean | null>(substituteArgNodes(w.node, gArgNodes)),
+    wrap<ParamValues<P>, boolean | null>(substituteArgNodes(nodeOf(w), gArgNodes)),
   )
   const gEnsures = g.ensuresClauses.map((e, index) =>
     wrap<EnsuresEnv<P, R2>, boolean | null>(
-      substituteEnsuresParams(e.node, gArgNodes, clauseName(index)),
+      substituteEnsuresParams(nodeOf(e), gArgNodes, clauseName(index)),
     ),
   )
   const gParamObligations: Array<FnObligation<ParamValues<P>>> = gParamKeys.map(key => ({
@@ -338,14 +340,14 @@ export const partial = <P extends ParamSchemas, R, const Fixed extends Partial<P
   return buildFn<Remaining, R>({
     params: rem,
     paramsSchema: Schema.Struct(rem),
-    body: wrap<ParamValues<Remaining>, R>(sub(f.body.node)),
+    body: wrap<ParamValues<Remaining>, R>(sub(nodeOf(f.body))),
     whereClauses: f.whereClauses.map(w =>
-      wrap<ParamValues<Remaining>, boolean | null>(sub(w.node)),
+      wrap<ParamValues<Remaining>, boolean | null>(sub(nodeOf(w))),
     ),
     returnSchema: f.returnSchema,
     ensuresClauses: f.ensuresClauses.map((e, index) =>
       wrap<EnsuresEnv<Remaining, R>, boolean | null>(
-        substituteEnsuresParams(e.node, fixedArgs, clauseName(index)),
+        substituteEnsuresParams(nodeOf(e), fixedArgs, clauseName(index)),
       ),
     ),
     obligations: f.obligations.map(ob =>

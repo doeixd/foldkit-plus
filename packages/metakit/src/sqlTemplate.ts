@@ -6,6 +6,7 @@
  * options — never on `input`, `whereId.value`, or `env` values — so one
  * `EvidenceKey` serves every call of the same transition or expression.
  */
+import { nodeOf } from './term.js'
 import { Option, Result, type SchemaAST } from 'effect'
 import type * as Node from './node.js'
 import type { ForeignLowerings } from './operationSql.js'
@@ -140,8 +141,8 @@ export const lowerUpdateTemplate = <D extends SqlDialect = SqlDialect>(
   const isParameterPath = (read: Node.PathNode): boolean => Option.isSome(parameterSchema(read))
 
   const allNodes: ReadonlyArray<Node.Node> = [
-    transition.when.node,
-    ...transition.writes.map(write => write.value.node),
+    nodeOf(transition.when),
+    ...transition.writes.map(write => nodeOf(write.value)),
     ...transition.emits.flatMap(entry => [
       ...entry.fields.map(([, field]) => field),
       ...Option.toArray(entry.when),
@@ -245,7 +246,9 @@ export const lowerExprTemplate = <D extends SqlDialect = SqlDialect>(
   const rowPrefix = options.rowPrefix ?? defaultRowPrefix
   const front = options.front ?? Front.standard
   const isEnvPath = (read: Node.PathNode): boolean =>
-    options.hasEnv && !Path.isPrefix(rowPrefix.segments, read.segments) && read.segments.length > 0
+    options.hasEnv &&
+    !Path.isPrefix(Path.segmentsOf(rowPrefix), read.segments) &&
+    read.segments.length > 0
 
   const specChecked = checkNoValueSpecialization(node, isEnvPath)
   if (Result.isFailure(specChecked)) return Result.fail(specChecked.failure)
@@ -270,7 +273,7 @@ export const lowerExprTemplate = <D extends SqlDialect = SqlDialect>(
   const { slots, render } = templateRenderer({
     dialect: options.dialect,
     column: options.column ?? defaultColumn,
-    rows: rowsOfTerm(prepared, rowPrefix.segments),
+    rows: rowsOfTerm(prepared, Path.segmentsOf(rowPrefix)),
     foreign: options.foreign,
     table: options.table,
     relations: options.relations,

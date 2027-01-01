@@ -2,6 +2,7 @@
  * Secret-flow validation, write-place validation, and start-state taint
  * discovery for MetaKit histories.
  */
+import { nodeOf } from './term.js'
 import { Option, Result, Schema, SchemaAST } from 'effect'
 import { optionInner } from './absenceShape.js'
 import { absenceOf } from './absence.js'
@@ -107,7 +108,7 @@ export const checkMachineSecretFlow = (
     }
 
     for (const write of arm.writes) {
-      const checked = checkWrite(write.target, write.value.node)
+      const checked = checkWrite(write.target, nodeOf(write.value))
       if (Result.isFailure(checked)) return checked
     }
 

@@ -1,3 +1,4 @@
+import { nodeOf } from './term.js'
 import { enteringEntries, enteringRow, type Enter } from './keptIngress.js'
 /**
  * Persistent state, initialization, reading, and reference evaluation for a
@@ -47,11 +48,11 @@ export const joinPathsOf = <Parent, Child, Out>(spec: JoinOp<Parent, Child, Out>
   const made = madePaths.get(spec)
   if (made !== undefined) return made
   const paths: JoinPaths = {
-    parent: spec.parentKeyFields.map(
-      name => Path.make([name], fieldPlace(rowAst(relation.to), name)).node,
+    parent: spec.parentKeyFields.map(name =>
+      nodeOf(Path.make([name], fieldPlace(rowAst(relation.to), name))),
     ),
-    child: spec.foreignKeyFields.map(
-      name => Path.make([name], fieldPlace(rowAst(relation.from), name)).node,
+    child: spec.foreignKeyFields.map(name =>
+      nodeOf(Path.make([name], fieldPlace(rowAst(relation.from), name))),
     ),
   }
   madePaths.set(spec, paths)

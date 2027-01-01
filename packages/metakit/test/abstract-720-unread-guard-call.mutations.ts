@@ -12,7 +12,7 @@ export default [
     edits: [
       {
         file: '../src/abstract/stepCheck.ts',
-        find: '          : namingUnreadGuardCalls(verdict, transition.when.node, asked),\n',
+        find: '          : namingUnreadGuardCalls(verdict, nodeOf(transition.when), asked),\n',
         replace: '          : verdict,\n',
       },
     ],

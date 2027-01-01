@@ -13,8 +13,8 @@ export default [
   edit(
     'the logical suffix inherits an unproved storage Schema',
     '../src/path.ts',
-    'resultOf(forms, end.ast)',
-    'end.ast',
+    'resultOf(forms, declared)',
+    'declared',
   ),
   edit(
     'a declared suffix becomes logical on placement',

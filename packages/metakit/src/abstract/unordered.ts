@@ -1,3 +1,4 @@
+import { nodeOf } from '../term.js'
 import { Option, Schema, SchemaAST } from 'effect'
 import { absenceOf, mayHold } from '../build.js'
 import * as Expr from '../expr.js'
@@ -87,7 +88,7 @@ const unorderedRead = (
   }
   for (const [under, schema] of slices)
     for (const refinement of Expr.refinementsOf(schema))
-      visit(Node.inSlice(refinement.node, under), false)
+      visit(Node.inSlice(nodeOf(refinement), under), false)
   for (const node of nodes) visit(node, false)
   return Option.map(found, path =>
     Verdict.Unknown(

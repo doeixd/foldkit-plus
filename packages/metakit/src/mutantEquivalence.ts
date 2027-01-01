@@ -9,6 +9,7 @@
  * the proof goals or declined to `Verdict.Unknown`.
  */
 import { Effect, Option, Result, type Schema } from 'effect'
+import { nodeOf } from './term.js'
 import type { Slice } from './abstract/check.js'
 import {
   afterWrites,
@@ -123,14 +124,16 @@ export const proveExprEquivalent = <S extends Schema.Top, A>(
   options?: Omit<ProveOptions, 'facts'>,
 ): Effect.Effect<Proof, SolverUnavailableError> =>
   Effect.suspend(() => {
-    if (usesSetAbstractedOp(original.node) || usesSetAbstractedOp(mutant.node)) {
+    const originalNode = nodeOf(original)
+    const mutantNode = nodeOf(mutant)
+    if (usesSetAbstractedOp(originalNode) || usesSetAbstractedOp(mutantNode)) {
       return Effect.succeed(
         unknown('set-abstracted array operation cannot be proved equivalent on plain arrays'),
       )
     }
     const pipeline = frontPipelines(options?.front ?? Front.standard).invariant
-    const e1 = fronted(pipeline, original).node
-    const e2 = fronted(pipeline, mutant).node
+    const e1 = nodeOf(fronted(pipeline, original))
+    const e2 = nodeOf(fronted(pipeline, mutant))
     if (usesSetAbstractedOp(e1) || usesSetAbstractedOp(e2)) {
       return Effect.succeed(
         unknown('set-abstracted array operation cannot be proved equivalent on plain arrays'),
@@ -144,8 +147,8 @@ export const proveExprEquivalent = <S extends Schema.Top, A>(
       )
     }
     if (
-      hasUnclearText(original.node) ||
-      hasUnclearText(mutant.node) ||
+      hasUnclearText(originalNode) ||
+      hasUnclearText(mutantNode) ||
       hasUnclearText(e1) ||
       hasUnclearText(e2)
     ) {
@@ -159,7 +162,7 @@ export const proveExprEquivalent = <S extends Schema.Top, A>(
         [],
         [defined(e1), defined(e2), exactEq(e1, e2)],
         stripFacts(options),
-        env => !sameAnswer(evalNode(original.node, env), evalNode(mutant.node, env)),
+        env => !sameAnswer(evalNode(originalNode, env), evalNode(mutantNode, env)),
       ),
       ({ verdict }) => requireUnconditional(verdict),
     )
@@ -216,13 +219,13 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
         Option.isSome(mutant.ensures)
       ) {
         return !sameAnswer(
-          evalNode(original.ensures.value.node, {
+          evalNode(nodeOf(original.ensures.value), {
             state: before,
             input,
             supplied,
             next: r1.success.state,
           }),
-          evalNode(mutant.ensures.value.node, {
+          evalNode(nodeOf(mutant.ensures.value), {
             state: before,
             input,
             supplied,
@@ -234,30 +237,27 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
     }
 
     // 1. Guard well-definedness and equivalence (unconditional over all Schema-admitted envs).
-    if (usesSetAbstractedOp(t1.when.node) || usesSetAbstractedOp(t2.when.node)) {
+    const guard1 = nodeOf(t1.when)
+    const guard2 = nodeOf(t2.when)
+    if (usesSetAbstractedOp(guard1) || usesSetAbstractedOp(guard2)) {
       return unknown('guard uses set-abstracted array operation')
     }
-    if (
-      !Node.sameTerm(t1.when.node, t2.when.node) &&
-      (hasUnclearText(t1.when.node) || hasUnclearText(t2.when.node))
-    ) {
+    if (!Node.sameTerm(guard1, guard2) && (hasUnclearText(guard1) || hasUnclearText(guard2))) {
       return unknown('guard uses lone-surrogate or U+FFFD text literal')
     }
     const guardEq =
-      fidelity === 'full'
-        ? exactEq(t1.when.node, t2.when.node)
-        : exactEq(isTrue(t1.when.node), isTrue(t2.when.node))
+      fidelity === 'full' ? exactEq(guard1, guard2) : exactEq(isTrue(guard1), isTrue(guard2))
     const guardCheck = yield* refute(
       slices,
       [],
-      [defined(t1.when.node), defined(t2.when.node), guardEq],
+      [defined(guard1), defined(guard2), guardEq],
       proveOpts,
       replayDiffers,
     )
     const guardVerdict = requireUnconditional(guardCheck.verdict)
     if (!Verdict.isTrue(guardVerdict)) return guardVerdict
 
-    // 2. Build step-body goals under `given = [t1.when.node]`.
+    // 2. Build step-body goals under the first guard.
     const stepGoals: Array<Node.Node> = []
     const extraConditionalChecks: Array<{
       readonly given: ReadonlyArray<Node.Node>
@@ -265,8 +265,8 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
     }> = []
 
     // 2a. Every write RHS in both `t1` and `t2` must be well-defined under `t1.when`.
-    for (const w of t1.writes) stepGoals.push(defined(w.value.node))
-    for (const w of t2.writes) stepGoals.push(defined(w.value.node))
+    for (const w of t1.writes) stepGoals.push(defined(nodeOf(w.value)))
+    for (const w of t2.writes) stepGoals.push(defined(nodeOf(w.value)))
 
     // 2b. Effective state writes equivalence across `targets(t1) ∪ targets(t2)`.
     const w1 = toDeduplicatingWrites(t1.writes, shape)
@@ -351,7 +351,7 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
         const fieldDefs = e.fields.map(([, fNode]) => defined(fNode))
         if (Option.isSome(e.when)) {
           if (fieldDefs.length > 0) {
-            extraConditionalChecks.push({ given: [t1.when.node, e.when.value], goals: fieldDefs })
+            extraConditionalChecks.push({ given: [guard1, e.when.value], goals: fieldDefs })
           }
         } else {
           stepGoals.push(...fieldDefs)
@@ -382,7 +382,7 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
             const dropped = t1.emits[droppedIdx]!
             stepGoals.push(
               Option.match(dropped.when, {
-                onNone: () => call(notOp, isTrue(t1.when.node)),
+                onNone: () => call(notOp, isTrue(guard1)),
                 onSome: w => call(notOp, isTrue(w)),
               }),
             )
@@ -416,7 +416,7 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
               if (fieldGoals.length > 0) {
                 if (Option.isSome(a.when)) {
                   extraConditionalChecks.push({
-                    given: [t1.when.node, a.when.value],
+                    given: [guard1, a.when.value],
                     goals: fieldGoals,
                   })
                 } else {
@@ -434,8 +434,8 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
       if (Option.isSome(t1.ensures) && Option.isSome(t2.ensures)) {
         const sub = (node: Node.Node, ws: ReadonlyArray<Write>): Node.Node =>
           nextAfter(node, stateSchema.ast, ws, refuseUnfollowable)
-        const p1 = sub(t1.ensures.value.node, w1)
-        const p2 = sub(t2.ensures.value.node, w2)
+        const p1 = sub(nodeOf(t1.ensures.value), w1)
+        const p2 = sub(nodeOf(t2.ensures.value), w2)
         if (!Node.sameTerm(p1, p2)) {
           if (usesSetAbstractedOp(p1) || usesSetAbstractedOp(p2)) {
             return unknown('ensures uses set-abstracted array op')
@@ -452,7 +452,7 @@ export const proveTransitionEquivalent = <State, Input, Emit, Supplied>(
     }
 
     if (stepGoals.length > 0) {
-      const res = yield* refute(slices, [t1.when.node], stepGoals, proveOpts, replayDiffers)
+      const res = yield* refute(slices, [guard1], stepGoals, proveOpts, replayDiffers)
       const v = requireUnconditional(res.verdict)
       if (!Verdict.isTrue(v)) return v
     }

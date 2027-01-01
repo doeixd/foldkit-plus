@@ -156,7 +156,7 @@ export default [
   mutation(
     'H11: For.* drops null guard on nullable tuple Path',
     'ops/forSource.ts',
-    'mayReadNone(Path.isPath(source) ? source : { node }, node.ast.value)',
+    'mayReadNone(Path.isPath(source) ? source : node, node.ast.value)',
     'false',
   ),
   // H12: Num.toInt(0) and Num.abs symmetry
@@ -169,7 +169,7 @@ export default [
   mutation(
     'H12: Num.abs skips mul(value, 1) on non-negative branch',
     'ops/num.ts',
-    '      otherwise: mul(value, 1).node,',
+    '      otherwise: nodeOf(mul(value, 1)),',
     '      otherwise: scalarNode(value),',
   ),
   // H13: Build.call accepts rec.make and arr.append record forms

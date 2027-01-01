@@ -227,7 +227,7 @@ const onNextNode = (node: Node.Node): Node.Node =>
 /** Rebind `row.*` reads (including `Node.Opaque`) in `expr` to `next.*`. */
 export const onNext = <Row, Rest, A>(
   expr: Expr.Expr<{ readonly row: Row } & Rest, A>,
-): Expr.Expr<{ readonly next: Row } & Rest, A> => wrap(onNextNode(expr.node))
+): Expr.Expr<{ readonly next: Row } & Rest, A> => wrap(onNextNode(nodeOf(expr)))
 
 /** Replace `next.<field>` reads with their proposed expressions (unwritten fields fall back to `row.<field>`). */
 export const substituteNext = <Row, Rest, A>(
@@ -272,7 +272,7 @@ export const substituteNext = <Row, Rest, A>(
       }
       return o
     },
-  )(expr.node)
+  )(nodeOf(expr))
   const wholeNext = (path: Node.PathNode): Node.Node => {
     if (
       Option.isNone(path.ast) ||
@@ -284,7 +284,7 @@ export const substituteNext = <Row, Rest, A>(
       )
     }
     const rowPath = Path.make(['row'], path.ast)
-    return Rec.with(rowPath as never, Object.fromEntries(activeWrites) as never).node
+    return nodeOf(Rec.with(rowPath as never, Object.fromEntries(activeWrites) as never))
   }
   return wrap(
     replaceReads(unwritten, path => {
@@ -297,8 +297,8 @@ export const substituteNext = <Row, Rest, A>(
       }
       return whole(path)
         ? Option.some({ held: wholeNext(path), at: 1, computed })
-        : Option.map(written(path), ({ node }) => ({
-            held: node,
+        : Option.map(written(path), term => ({
+            held: nodeOf(term),
             at: 2,
             computed,
             written: Option.none(),
@@ -443,7 +443,7 @@ export const rawRuleNodes = (policy: {
   const raw = rawRulesOf.get(policy)
   if (raw !== undefined) return raw
   const out = nullMap<Node.Node>()
-  for (const [k, r] of Object.entries(policy.rules)) out[k] = r.node
+  for (const [k, r] of Object.entries(policy.rules)) out[k] = nodeOf(r)
   return out
 }
 

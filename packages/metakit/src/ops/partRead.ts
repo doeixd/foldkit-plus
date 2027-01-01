@@ -3,6 +3,7 @@
  * nothing in two ways a read gives alike. A path asks it of the place it ends at; a term that reads a part
  * of a value no path names (a field of a record that may be one of several, an element at an index) asks it here.
  */
+import { nodeOf } from '../term.js'
 import { Option, SchemaAST } from 'effect'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { refuseCollapsed } from '../collapsedAbsence.js'
@@ -15,7 +16,7 @@ import { astOf } from './termAst.js'
 
 /** The Schema of each record or list `whole` may be, where one says. */
 const mayBeOf = (whole: Expr<never, unknown>): ReadonlyArray<SchemaAST.AST> =>
-  Option.match(Option.firstSomeOf([nodeListAst(whole.node), astOf(whole)]), {
+  Option.match(Option.firstSomeOf([nodeListAst(nodeOf(whole)), astOf(whole)]), {
     onNone: () => [],
     onSome: membersDroppingChecks,
   })

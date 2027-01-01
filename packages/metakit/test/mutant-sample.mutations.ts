@@ -79,8 +79,8 @@ export default [
     edits: [
       {
         file: '../src/mutantTransition.ts',
-        find: 'replaceTerm(write.value.node, term, next),',
-        replace: 'write.value.node,',
+        find: 'replaceTerm(nodeOf(write.value), term, next),',
+        replace: 'nodeOf(write.value),',
       },
     ],
     tests,

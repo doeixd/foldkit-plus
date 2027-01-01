@@ -147,6 +147,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     'historyWitness.ts': 'it checks the claim of a witness once it is read, and writes none',
     'journalSame.ts': 'it compares two values; what the text holds is what came to it',
     'loweredStep.ts': 'it says which arm a raw command goes to, as the step does that runs it',
+    ...terms('term.ts'),
   },
   'codec-journal': {
     ...spelling,
@@ -169,6 +170,7 @@ export const outside: Readonly<Record<string, Outside>> = {
       'it finds the lists of a Schema whose secrets `journalRedactNormalize.ts` takes out',
     'journalTypes.ts': 'it holds the errors, and the shapes of a log in memory',
     'schemaInterface.ts': 'the hash of a Schema says its own version (`hash-schema`)',
+    ...terms('term.ts'),
   },
   loadable: {
     ...hashing,
@@ -231,7 +233,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     'portable.ts':
       'it writes a lone surrogate of a literal as U+FFFD (`wellFormed`), which a term built here holds already',
     ...authentic('made.ts', 'keptSchemas.ts'),
-    ...terms('nodeOps.ts', 'readPlan.ts', 'readPlanTaken.ts'),
+    ...terms('nodeOps.ts', 'readPlan.ts', 'readPlanTaken.ts', 'term.ts'),
     'loweredOption.ts': 'how a read is run once it is decoded: the evaluation version holds it',
   },
   'codec-batch': {
@@ -254,6 +256,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     'platform.ts': 'intrinsic operations for reading data descriptors and dates on live input',
     'storedSame.ts':
       'compares round-tripped states and writes for the host law and writes no batch',
+    ...terms('term.ts'),
   },
   'codec-manifest': {
     ...hashing,
@@ -268,7 +271,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...under('hash-transition', ['transitionHash.ts']),
     ...under('hash-transition-spec', ['transitionSpecHash.ts']),
     ...bounds('portable.ts', 'wireLimits.ts', 'wireTake.ts'),
-    ...terms('node.ts', 'ops/core.ts', 'path.ts'),
+    ...terms('node.ts', 'ops/core.ts', 'path.ts', 'term.ts'),
     ...authentic('transitionMade.ts'),
     ...each('it serves the report of an index, which no manifest holds', [
       'artifact.ts',
@@ -292,7 +295,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...inInterface,
     ...under('hash-relation', ['relationHash.ts']),
     ...bounds('artifactLimits.ts', 'artifactRequest.ts', 'termLimits.ts', 'wireTake.ts'),
-    ...terms('node.ts', 'nodeTree.ts', 'readPlan.ts'),
+    ...terms('node.ts', 'nodeTree.ts', 'readPlan.ts', 'term.ts'),
     ...each('it refuses what an artifact cannot say', [
       'artifactGuide.ts',
       'build.ts',
@@ -321,7 +324,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ]),
     ...bounds('artifactLimits.ts', 'artifactRequest.ts', 'optionReads.ts'),
     ...authentic('transitionMade.ts', 'effectValue.ts'),
-    ...terms('node.ts', 'nodeOps.ts', 'ops/core.ts', 'readPlan.ts', 'term.ts'),
+    ...terms('node.ts', 'nodeOps.ts', 'readPlan.ts', 'term.ts'),
     ...each(
       'a bundle`s hash is the hash of its transition (test/a3-bundle.test.ts), so what it states of a write is no second source',
       ['bundleSlots.ts'],
@@ -360,6 +363,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...under('hash-expr', ['artifactCalls.ts', 'artifactTable.ts']),
     ...bounds('artifactRequest.ts'),
     'transitionHash.ts': 'it takes a digest and keeps the text beside it (`hashed`)',
+    ...terms('term.ts'),
   },
   'hash-definitions': {
     ...ofOrder,
@@ -373,7 +377,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...under('hash-relation', ['relationHash.ts']),
     ...under('hash-transition', ['transitionHash.ts']),
     ...under('hash-transition-spec', ['transitionSpecHash.ts']),
-    ...terms('node.ts', 'ops/core.ts', 'path.ts'),
+    ...terms('node.ts', 'ops/core.ts', 'path.ts', 'term.ts'),
     ...authentic('operationDefine.ts', 'transitionMade.ts', 'transitionRecorded.ts'),
     ...each('it serves the report of an index, which is in no hash', [
       'artifact.ts',
@@ -393,7 +397,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...under('hash-relation', ['relationHash.ts']),
     ...under('hash-transition', ['transitionHash.ts']),
     ...under('hash-transition-spec', ['transitionSpecHash.ts']),
-    ...terms('node.ts', 'path.ts'),
+    ...terms('node.ts', 'path.ts', 'term.ts'),
     ...authentic('operationDefine.ts', 'transitionMade.ts'),
     'toolingDefinitions.ts': 'the shapes of an entry, and its errors',
   },
@@ -407,7 +411,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...under('hash-policy', ['policyHash.ts']),
     ...under('hash-transition', ['transitionHash.ts']),
     ...under('hash-transition-spec', ['transitionSpecHash.ts']),
-    ...terms('node.ts'),
+    ...terms('node.ts', 'term.ts'),
     ...authentic('transitionMade.ts'),
     'toolingDefinitions.ts': 'the shapes of an entry, and its errors',
   },
@@ -416,12 +420,14 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...under('hash-expr', ['artifactCalls.ts', 'artifactCanonical.ts']),
     ...under('hash-definitions', ['definitionHash.ts']),
     'transitionHash.ts': 'it takes a digest and keeps the text beside it (`hashed`)',
+    ...terms('term.ts'),
   },
   'hash-policy': {
     ...ofInterface,
     ...under('hash-expr', ['artifactCalls.ts']),
     ...bounds('artifactRequest.ts'),
     'transitionHash.ts': 'it takes a digest and keeps the text beside it (`hashed`)',
+    ...terms('term.ts'),
   },
   'hash-kept': {
     ...ofInterface,
@@ -445,7 +451,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...ofInterface,
     ...under('hash-expr', ['artifactCalls.ts']),
     ...authentic('transitionMade.ts'),
-    ...terms('node.ts'),
+    ...terms('node.ts', 'term.ts'),
     ...ofDefinitions,
   },
   'hash-schema': ofInterface,

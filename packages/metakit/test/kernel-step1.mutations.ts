@@ -359,7 +359,7 @@ const transitions = [
     suppliedTests,
     'Transition.add sets the amount',
     '../src/transitionMake.ts',
-    'value: wrap(Node.Call({ op: addOp, args: [target.node, toNode(amount)] })),',
+    'value: wrap(Node.Call({ op: addOp, args: [nodeOf(target), toNode(amount)] })),',
     'value: wrap(toNode(amount)),',
   ),
   mutation(

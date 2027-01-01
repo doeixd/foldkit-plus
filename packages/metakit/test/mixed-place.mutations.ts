@@ -10,7 +10,7 @@ export default [
   mutation(
     'compose joins a raw path without asking',
     'path.ts',
-    'if (!identity) join.within([...outer.segments, ...inner.segments])',
+    'if (!identity) join.within(segments)',
     '',
   ),
   mutation('child takes the Schema it is given', 'path.ts', 'refuseMixedUnder(path, segments)', ''),
@@ -18,8 +18,8 @@ export default [
   mutation(
     'a row is no place',
     'pathJoin.ts',
-    'Option.getOrElse(startOf(path), () => anchorOf(path, path.node))',
-    'anchorOf(path, path.node)',
+    'Option.getOrElse(startOf(path), () => anchorOf(path))',
+    'anchorOf(path)',
   ),
   mutation(
     'a position of a tuple is read as an element where its place is refused',

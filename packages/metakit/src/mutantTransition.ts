@@ -7,6 +7,7 @@
  * validation failures as `InvalidMutant`.
  */
 import { Option } from 'effect'
+import { nodeOf } from './term.js'
 import { givenBound } from './givenBound.js'
 import { emitCanonicalKey } from './mutantEmit.js'
 import * as Node from './node.js'
@@ -42,16 +43,16 @@ const transitionKey = (
   when: Node.Node,
   writes: ReadonlyArray<{
     readonly target: ReadonlyArray<string>
-    readonly value: { readonly node: Node.Node }
+    readonly value: Path.Expr<never, unknown>
   }>,
   emits: ReadonlyArray<EmitSpec>,
-  ensures: Option.Option<{ readonly node: Node.Node }>,
+  ensures: Option.Option<Node.Node>,
 ): string =>
   JSON.stringify([
     Node.termKey(when),
-    writes.map(w => [w.target, Node.termKey(w.value.node)]),
+    writes.map(w => [w.target, Node.termKey(nodeOf(w.value))]),
     emits.map(emitCanonicalKey),
-    Option.match(ensures, { onNone: () => null, onSome: e => Node.termKey(e.node) }),
+    Option.match(ensures, { onNone: () => null, onSome: Node.termKey }),
   ])
 
 const findOutsideRoot = (
@@ -123,8 +124,10 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
   const kindSet = options?.kinds === undefined ? undefined : new Set<MutantKind>(options.kinds)
   const allowed = (kind: MutantKind): boolean => kindSet === undefined || kindSet.has(kind)
 
+  const when = nodeOf(transition.when)
+  const ensures = Option.map(transition.ensures, nodeOf)
   const seenKeys = new Set<string>([
-    transitionKey(transition.when.node, transition.writes, transition.emits, transition.ensures),
+    transitionKey(when, transition.writes, transition.emits, ensures),
   ])
   const mutants: Array<GeneratedMutant<Transition<State, Input, Emit, Supplied, InputServices>>> =
     []
@@ -162,7 +165,7 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
     const wrappedEnsures = Option.map(parts.ensures, node =>
       wrap<TransitionPostEnv<State, Input, Supplied>, boolean | null>(node),
     )
-    const key = transitionKey(parts.when, parts.writes, parts.emits, wrappedEnsures)
+    const key = transitionKey(parts.when, parts.writes, parts.emits, parts.ensures)
     if (seenKeys.has(key)) return
     seenKeys.add(key)
     if (mutants.length >= generationLimit) {
@@ -215,7 +218,7 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
 
   // 1. Guard (`when`); a `choose` arm's cases are mutated on their own, below
   const cases = casesOf(transition)
-  const { masked, restore } = maskCases(transition.when.node, cases)
+  const { masked, restore } = maskCases(when, cases)
   const whenMutants = mutantsOfNode(masked, {
     maxMutants: remainingBudget(),
     maxDepth,
@@ -234,7 +237,7 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
           when: restored,
           writes: transition.writes,
           emits: transition.emits,
-          ensures: Option.map(transition.ensures, e => e.node),
+          ensures,
         },
         validateNode(restored, STEP_ROOTS, true),
       )
@@ -255,7 +258,7 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
     for (const m of caseMutants.mutants) {
       if (GeneratedMutant.$is('Mutant')(m)) {
         const next = found.site(m.definition)
-        const nextWhen = replaceTerm(transition.when.node, term, next)
+        const nextWhen = replaceTerm(when, term, next)
         pushMutant(
           m.kind,
           m.location,
@@ -265,11 +268,11 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
             writes: transition.writes.map(write => ({
               ...write,
               value: wrap<TransitionEnv<State, Input, Supplied>, unknown>(
-                replaceTerm(write.value.node, term, next),
+                replaceTerm(nodeOf(write.value), term, next),
               ),
             })),
             emits: transition.emits,
-            ensures: Option.map(transition.ensures, e => e.node),
+            ensures,
           },
           validateNode(nextWhen, STEP_ROOTS, true),
         )
@@ -288,19 +291,20 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
         MutantLocation.Write({ target: write.target, index: i, nodePath: [] }),
         `drop write #${i} to ${Path.format(write.target)}`,
         {
-          when: transition.when.node,
+          when,
           writes: nextWrites,
           emits: transition.emits,
-          ensures: Option.map(transition.ensures, e => e.node),
+          ensures,
         },
         Option.none(),
       )
     }
-    const writeMutants = mutantsOfNode(write.value.node, {
+    const value = nodeOf(write.value)
+    const writeMutants = mutantsOfNode(value, {
       maxMutants: remainingBudget(),
       maxDepth,
       ...(options?.kinds === undefined ? {} : { kinds: options.kinds }),
-      booleanRoot: Option.contains(kindOf(write.value.node), 'boolean'),
+      booleanRoot: Option.contains(kindOf(value), 'boolean'),
       wrapLocation: nodePath => MutantLocation.Write({ target: write.target, index: i, nodePath }),
     })
     for (const m of writeMutants.mutants) {
@@ -314,10 +318,10 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
           m.location,
           m.description,
           {
-            when: transition.when.node,
+            when,
             writes: transition.writes.map((w, idx) => (idx === i ? nextWrite : w)),
             emits: transition.emits,
-            ensures: Option.map(transition.ensures, e => e.node),
+            ensures,
           },
           validateNode(m.definition, STEP_ROOTS, false),
         )
@@ -335,10 +339,10 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
         MutantLocation.EmitWhen({ tag: emit.tag, index: i, nodePath: [] }),
         `drop emit #${i} "${emit.tag}"`,
         {
-          when: transition.when.node,
+          when,
           writes: transition.writes,
           emits: transition.emits.filter((_, idx) => idx !== i),
-          ensures: Option.map(transition.ensures, e => e.node),
+          ensures,
         },
         Option.none(),
       )
@@ -359,10 +363,10 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
             m.location,
             m.description,
             {
-              when: transition.when.node,
+              when,
               writes: transition.writes,
               emits: transition.emits.map((e, idx) => (idx === i ? nextEmit : e)),
-              ensures: Option.map(transition.ensures, e => e.node),
+              ensures,
             },
             validateNode(m.definition, STEP_ROOTS, true),
           )
@@ -393,10 +397,10 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
             m.location,
             m.description,
             {
-              when: transition.when.node,
+              when,
               writes: transition.writes,
               emits: transition.emits.map((e, idx) => (idx === i ? nextEmit : e)),
-              ensures: Option.map(transition.ensures, e => e.node),
+              ensures,
             },
             validateNode(m.definition, STEP_ROOTS, false),
           )
@@ -407,14 +411,14 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
   }
 
   // 4. Postcondition (`ensures`)
-  if (includeEnsures && Option.isSome(transition.ensures)) {
+  if (includeEnsures && Option.isSome(ensures)) {
     if (allowed('drop-ensures')) {
       pushMutant(
         'drop-ensures',
         MutantLocation.Ensures({ nodePath: [] }),
         'drop ensures postcondition',
         {
-          when: transition.when.node,
+          when,
           writes: transition.writes,
           emits: transition.emits,
           ensures: Option.none(),
@@ -422,7 +426,7 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
         Option.none(),
       )
     }
-    const ensuresMutants = mutantsOfNode(transition.ensures.value.node, {
+    const ensuresMutants = mutantsOfNode(ensures.value, {
       maxMutants: remainingBudget(),
       maxDepth,
       ...(options?.kinds === undefined ? {} : { kinds: options.kinds }),
@@ -436,7 +440,7 @@ export const mutantsOfTransition = <State, Input, Emit, Supplied, InputServices>
           m.location,
           m.description,
           {
-            when: transition.when.node,
+            when,
             writes: transition.writes,
             emits: transition.emits,
             ensures: Option.some(m.definition),

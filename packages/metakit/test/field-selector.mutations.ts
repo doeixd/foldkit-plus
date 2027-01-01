@@ -17,10 +17,10 @@ export default [
   mutation(
     'a path of another root with one segment passes as a field',
     selector,
-    ' && part.node.bound === binder',
+    ' && nodeOf(part).bound === binder',
     '',
   ),
-  mutation('a field under a field passes', selector, 'part.segments.length === 1 &&', ''),
+  mutation('a field under a field passes', selector, 'Path.segmentsOf(part).length === 1 &&', ''),
   mutation(
     'an empty tuple passes',
     selector,
@@ -49,7 +49,7 @@ export default [
   mutation(
     'Machine.each keys by id whatever the list declares',
     '../src/machineEach.ts',
-    '    declaredKeyOfNode(list.node),',
+    '    declaredKeyOfNode(source),',
     "    Option.some('id'),",
   ),
   mutation(

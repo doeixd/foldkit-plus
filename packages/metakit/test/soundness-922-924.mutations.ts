@@ -11,8 +11,8 @@ export default [
   edit(
     '#922 Abstract: hoist perWriteParents globally into hypotheses before write 0',
     '../src/abstract/stepCheck.ts',
-    '    transition.when.node,\n    ...extra,',
-    '    transition.when.node,\n    ...perWriteParents.flat(),\n    ...extra,',
+    '    nodeOf(transition.when),\n    ...extra,',
+    '    nodeOf(transition.when),\n    ...perWriteParents.flat(),\n    ...extra,',
   ),
   edit(
     '#922 Abstract: !reachedAll overwrites earlier write Unknown with vacuous True',

@@ -2,6 +2,7 @@
  * Scoped related-row fold constructors (`Policy.readable`, `Policy.allRows`).
  * Pure value module (no reader imports).
  */
+import { nodeOf } from './term.js'
 import { Match } from 'effect'
 import type * as Expr from './expr.js'
 import {
@@ -46,7 +47,8 @@ export const readable = <
 ): ScopedRelation<To, From, EL & Omit<EnvOfExpr<R>, 'row'>> => {
   const relationName = unscopedRelationName(source, 'Policy.readable')
   const checked = ruleOf(targetPolicy, rule, 'Policy.readable')
-  if (readsNext(checked.node) || readsSlice(checked.node, 'input')) {
+  const readRule = nodeOf(checked)
+  if (readsNext(readRule) || readsSlice(readRule, 'input')) {
     throw new Error(
       `[metakit/policy] Policy.readable: rule "${checked.name}" reads "next" or "input" (or uses an opaque without declared reads), which a related-row read rule cannot read`,
     )
@@ -59,7 +61,7 @@ export const readable = <
       _tag: 'Readable',
       relation: relationName,
       policyRule: checked.name,
-      readRule: checked.node,
+      readRule,
     },
   }
 }

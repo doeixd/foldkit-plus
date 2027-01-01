@@ -5,7 +5,7 @@
 import { Option } from 'effect'
 import type { Schema } from 'effect'
 import * as Node from './node.js'
-import { isExpr, wrap } from './ops/core.js'
+import { nodeOf, isExpr, wrap } from './ops/core.js'
 import { dataValues } from './literalValue.js'
 import { type ReadReplacement, replaceReads } from './replaceReads.js'
 import * as Path from './path.js'
@@ -155,7 +155,7 @@ export const readArguments = (args: object) => {
     if (!hasOwn(field, 'value'))
       throw new Error(`[metakit/fn] expected a data property for argument "${name}"`)
     const value: unknown = field.value
-    return isExpr(value) ? value.node : Node.Lit({ value: take(value, name) })
+    return isExpr(value) ? nodeOf(value) : Node.Lit({ value: take(value, name) })
   }
 }
 
@@ -287,12 +287,12 @@ export const substituteObligation = <EnvFrom, EnvTo>(
 ): FnObligation<EnvTo> => ({
   kind: ob.kind,
   label: ob.label,
-  when: Option.map(ob.when, w => wrap<EnvTo, boolean | null>(subExpr(w.node))),
-  expr: wrap<EnvTo, unknown>(subExpr(ob.expr.node)),
+  when: Option.map(ob.when, w => wrap<EnvTo, boolean | null>(subExpr(nodeOf(w)))),
+  expr: wrap<EnvTo, unknown>(subExpr(nodeOf(ob.expr))),
   schema: ob.schema,
   ensures: ob.ensures.map((e, index) =>
     wrap<{ readonly params: EnvTo; readonly result: unknown }, boolean | null>(
-      subEnsures(e.node, clauseName(index, ob.label)),
+      subEnsures(nodeOf(e), clauseName(index, ob.label)),
     ),
   ),
 })

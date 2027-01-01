@@ -85,7 +85,7 @@ export default [
   mutation(
     'H2: compileLower drops declaresSet refusal check',
     'compileLower.ts',
-    `    if (at.setDeclared) refuse(atScope, 'a write to a declared set', write.value.node)`,
+    `    if (at.setDeclared) refuse(atScope, 'a write to a declared set', source)`,
     `    void at`,
     SET_REFUSED_BY_PLAN,
   ),

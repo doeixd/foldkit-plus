@@ -4,6 +4,7 @@
  * enforce schema, arm, mode, redaction, and claim invariants, pin used arms and
  * foreign identities, and brand the result as `Generated<M>` or `Witness<M>`.
  */
+import { nodeOf } from './term.js'
 import { Effect, Match, Option, Result } from 'effect'
 import { givenForeign } from './historyForeign.js'
 import type { Authentic } from './made.js'
@@ -265,7 +266,7 @@ export const witnessTrace = <M extends AnyMachine>(
       return yield* new WitnessError({ reason: 'no-witness', arm: '<empty>' })
     }
     yield* Effect.fromResult(getMachineCodecs(machine))
-    if (claim._tag === 'Predicate' && !hasOnlyCoreOps(claim.expr.node)) {
+    if (claim._tag === 'Predicate' && !hasOnlyCoreOps(nodeOf(claim.expr))) {
       return yield* new HistoryEncodeError({
         phase: 'expr',
         detail: 'witness Predicate claim may use core operators only',
@@ -311,7 +312,7 @@ export const witnessTrace = <M extends AnyMachine>(
               Ensures: ({ arm: claimArm }) => {
                 if (claimArm !== lastTag || Option.isNone(lastTr.ensures)) return false
                 const val = evalNode(
-                  lastTr.ensures.value.node,
+                  nodeOf(lastTr.ensures.value),
                   {
                     state: prevState,
                     next: lastState,
@@ -323,7 +324,7 @@ export const witnessTrace = <M extends AnyMachine>(
                 return val === false || val === null || isRefusal(val)
               },
               Predicate: ({ expr }) => {
-                const val = evalNode(expr.node, lastState, foreign)
+                const val = evalNode(nodeOf(expr), lastState, foreign)
                 return val === false || val === null || isRefusal(val)
               },
             }),

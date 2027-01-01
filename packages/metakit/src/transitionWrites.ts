@@ -60,7 +60,7 @@ const setBodies = (set: ReadonlyArray<readonly [string, Node.Node]>) =>
  */
 const ownReadsLeft = (write: AnyWrite): ReadonlyArray<Segments> =>
   Way.$match(write.way, {
-    set: () => readsOf([write.value.node]),
+    set: () => readsOf([Path.nodeOf(write.value)]),
     add: ({ amount }) => readsOf([amount]),
     combine: ({ value }) => readsOf([value]),
     append: ({ element }) => readsOf(element),
@@ -119,7 +119,7 @@ export const stateReads = (
   writes: ReadonlyArray<AnyWrite>,
 ): ReadonlyArray<Segments> =>
   [
-    ...readsOf([transition.when.node]),
+    ...readsOf([Path.nodeOf(transition.when)]),
     ...readsOf(
       transition.emits.flatMap(entry => [
         ...Option.toArray(entry.when),
@@ -135,7 +135,7 @@ export const stateReads = (
 
 const valueOf = (write: AnyWrite): Option.Option<Node.Node> =>
   Way.$match(write.way, {
-    set: () => Option.some(write.value.node),
+    set: () => Option.some(Path.nodeOf(write.value)),
     include: ({ value }) => Option.some(value),
     exclude: ({ value }) => Option.some(value),
     add: () => Option.none(),
@@ -184,7 +184,7 @@ const unwrapSuspend = (ast: SchemaAST.AST): SchemaAST.AST => {
 
 /** The Schema of field `key` of the elements of the list a write changes, where the list's Schema says it. */
 const elementField = (write: AnyWrite, key: string): Option.Option<SchemaAST.AST> => {
-  const { node } = write.value
+  const node = Path.nodeOf(write.value)
   if (!Node.$is('Rows')(node)) return Option.none()
   return Option.flatMap(elementAst(Node.rowsSource(node.over)), rawElement => {
     const element = unwrapSuspend(rawElement)
@@ -293,7 +293,7 @@ const postTestSteady = (
 
 /** Whether a row patch write leaves every declared (or unknown) key field of its target list untouched. */
 const preservesDeclaredKey = (write: AnyWrite): boolean => {
-  const { node } = write.value
+  const node = Path.nodeOf(write.value)
   if (Node.$is('Rows')(node)) {
     if (EACH_PATCH_KEY in node.fold) return false
     const declared = declaredKeyOfList(Node.rowsSource(node.over))

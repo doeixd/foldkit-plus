@@ -6,6 +6,7 @@
  * Lives in `@doeixd/metakit/history` so `@doeixd/metakit/migration` imports
  * zero `history*` modules.
  */
+import { nodeOf } from './term.js'
 import { Data, Effect, Match, Option, Result, SchemaAST } from 'effect'
 import { evalNode, type ForeignImplementations } from './build.js'
 import type { Digest } from './hash.js'
@@ -185,7 +186,7 @@ export const crossSegment = <M1 extends AnyMachine, M2 extends AnyMachine, Suppl
     normalizeRedactedMarkers(marked, mm.from.stateSchema.ast, [], markerPaths)
 
     const prefixedMarkers = markerPaths.map(p => ['from', ...p])
-    const badRead = findNonIdentityRedactedRead(mm.state.transform.node, prefixedMarkers)
+    const badRead = findNonIdentityRedactedRead(nodeOf(mm.state.transform), prefixedMarkers)
     if (Option.isSome(badRead)) {
       return yield* new CrossSegmentError({
         reason: 'redacted-read',
@@ -363,7 +364,7 @@ const applyUpcast = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
     Keep: keep => finishSent(keep.toTag, recorded(inputCopy), recorded(suppliedCopy), keep),
     Upcast: up => {
       const env = { state: stateCopy, input: inputCopy, supplied: suppliedCopy }
-      const whenVal = evalNode(up.when.node, env, foreign)
+      const whenVal = evalNode(nodeOf(up.when), env, foreign)
       if (Node.isRefusal(whenVal)) {
         return Result.fail(
           new UpcastRefused({
@@ -390,7 +391,7 @@ const applyUpcast = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
         (value: TermGave, carried: Option.Option<CarriedPlaces>): Part =>
         plan =>
           storeTerm(value, carried, plan, env, foreign)
-      const rawInput = evalTerm(up.input.node, up.toInputHoldPlan, env, foreign)
+      const rawInput = evalTerm(nodeOf(up.input), up.toInputHoldPlan, env, foreign)
       if (Node.isRefusal(rawInput)) {
         return Result.fail(
           new UpcastRefused({
@@ -404,7 +405,7 @@ const applyUpcast = <M1 extends AnyMachine, M2 extends AnyMachine, Supplied>(
       }
       let sentSupplied = recorded(suppliedCopy)
       if (Option.isSome(up.supplied)) {
-        const evalSup = evalTerm(up.supplied.value.node, up.toSuppliedHoldPlan, env, foreign)
+        const evalSup = evalTerm(nodeOf(up.supplied.value), up.toSuppliedHoldPlan, env, foreign)
         if (Node.isRefusal(evalSup)) {
           return Result.fail(
             new UpcastRefused({

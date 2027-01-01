@@ -1,4 +1,5 @@
 /** `History.verify`: reruns a history against any `Runner` with finite budget and taint tracking. */
+import { nodeOf } from './term.js'
 import { Effect, Match, Option, Result } from 'effect'
 import { storedByGuess } from './historySpelling.js'
 import { ownHistoryRunner } from './historyRunnerInput.js'
@@ -187,7 +188,7 @@ export const verify = <M extends AnyMachine, R = never>(
 
     const checkInvariants = (entry: 'start' | number): Option.Option<VerificationRun> => {
       for (let idx = 0; idx < meta.invariants.length; idx++) {
-        const node = meta.invariants[idx]!.node
+        const node = nodeOf(meta.invariants[idx]!)
         if (nodeReadsTainted(node, tainted)) {
           passOver(entry, 'tainted')
           continue
@@ -427,7 +428,7 @@ export const verify = <M extends AnyMachine, R = never>(
                   return execCmd satisfies never
               }
               for (let pIdx = 0; pIdx < predicates.length; pIdx++) {
-                const pNode = predicates[pIdx]!.node
+                const pNode = nodeOf(predicates[pIdx]!)
                 if (nodeReadsPostTainted(pNode, tainted)) {
                   passOver(i, 'tainted')
                   continue
@@ -493,7 +494,7 @@ export const verify = <M extends AnyMachine, R = never>(
 
     if (Option.isSome(meta.claim)) {
       const claim = meta.claim.value
-      if (claim._tag === 'Predicate' && nodeReadsTainted(claim.expr.node, tainted)) {
+      if (claim._tag === 'Predicate' && nodeReadsTainted(nodeOf(claim.expr), tainted)) {
         passOver(h.entries.length === 0 ? 'start' : h.entries.length - 1, 'tainted')
         return yield* finishRun(partialRun())
       }

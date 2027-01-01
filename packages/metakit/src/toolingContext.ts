@@ -3,6 +3,7 @@
  * summarizes a definition's contract, attached histories, derived facts,
  * dependencies & dependents (each with `Certainty`), diagnostics, and unknown reasons.
  */
+import { nodeOf } from './term.js'
 import { Data, type Effect, Match, Option } from 'effect'
 import type * as Artifact from './artifact.js'
 import { armsOf } from './definitionHash.js'
@@ -197,7 +198,7 @@ const summarizeContract = (
       }),
     Transition: ({ transition }) =>
       ContractSummary.Transition({
-        hasGuard: !isTrivialTrue(transition.when.node),
+        hasGuard: !isTrivialTrue(nodeOf(transition.when)),
         writes: info.writes,
         emits: uniqueSorted(transition.emits.map(e => e.tag)),
         hasEnsures: Option.isSome(transition.ensures),
@@ -234,7 +235,7 @@ const summarizeContract = (
       }),
     Migration: ({ migration }) =>
       ContractSummary.Migration({
-        hasGuard: !isTrivialTrue(migration.when.node),
+        hasGuard: !isTrivialTrue(nodeOf(migration.when)),
       }),
     Relation: ({ relation }) => {
       const typed = isTypedRelation(relation as unknown)

@@ -20,19 +20,19 @@ export default [
   change(
     'compose asks again for the argument of the body',
     'fnBuild',
-    'substituteArgNodes(g.body.node, gArgNodes)',
-    'substituteArgNodes(g.body.node, argumentNodes(gParamKeys, gArgs))',
+    'substituteArgNodes(nodeOf(g.body), gArgNodes)',
+    'substituteArgNodes(nodeOf(g.body), argumentNodes(gParamKeys, gArgs))',
   ),
   change(
     'contramap asks again for the argument of the body',
     'fnCombinators',
-    'substituteArgNodes(f.body.node, argNodes)',
-    'substituteArgNodes(f.body.node, argumentNodes(fKeys, mapped))',
+    'substituteArgNodes(nodeOf(f.body), argNodes)',
+    'substituteArgNodes(nodeOf(f.body), argumentNodes(fKeys, mapped))',
   ),
   change(
     'each precondition reads the arguments anew',
     'fnBuild',
-    'substituteArgNodes(w.node, nodes)',
-    'substituteArgNodes(w.node, argumentNodes(paramNames, args, optionalNames))',
+    'substituteArgNodes(nodeOf(w), nodes)',
+    'substituteArgNodes(nodeOf(w), argumentNodes(paramNames, args, optionalNames))',
   ),
 ]

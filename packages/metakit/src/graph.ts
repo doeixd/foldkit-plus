@@ -5,6 +5,7 @@
  * Browser code that only needs path matching should import `@doeixd/metakit/graph/match`
  * (which imports only `path.ts` and never loads `ops/residualize` or `sqlLowering`).
  */
+import { nodeOf } from './term.js'
 import { Option } from 'effect'
 import type * as Expr from './expr.js'
 import {
@@ -156,7 +157,7 @@ export const analyze = <
 
   const readers: Array<ReaderNode<keyof Bindings & string>> = []
   for (const id of bindingIds) {
-    const paths = readPaths(readsAt(bindings[id]!.node, Root.State))
+    const paths = readPaths(readsAt(nodeOf(bindings[id]!), Root.State))
     bindingReadsMap[id] = paths
     readers.push({ id, kind: 'binding', reads: readEdges(paths) })
   }

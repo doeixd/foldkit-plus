@@ -13,7 +13,7 @@ import { unionAst } from '../schemaJoin.js'
 import { setElementOf } from '../setElement.js'
 import { heldAs } from '../pathSchemaLists.js'
 import { flatUnion } from '../schemaUnion.js'
-import { carriedRecords } from './core.js'
+import { nodeOf, carriedRecords } from './core.js'
 import { mayBe } from './shapes.js'
 
 export const structAstOf = (ast: SchemaAST.AST): Option.Option<SchemaAST.Objects> => {
@@ -133,7 +133,7 @@ const sameBranchAst = (
 
 /** The Schema of what `term` gives, when known. */
 export const astOf = (term: Expr<never, unknown>): Option.Option<SchemaAST.AST> =>
-  astOfNode(term.node, knownIn(term))
+  astOfNode(nodeOf(term), knownIn(term))
 
 /**
  * The Schema of the place `term` holds: a path's, a constructed record's, or that of the branches of
@@ -142,7 +142,7 @@ export const astOf = (term: Expr<never, unknown>): Option.Option<SchemaAST.AST> 
  * keyed list has the Schema of the list it reads: here, of what is held there (`heldAs`).
  */
 export const heldAstOf = (term: Expr<never, unknown>): Option.Option<SchemaAST.AST> =>
-  Option.map(astOfNode(term.node, knownIn(term), true), read => {
+  Option.map(astOfNode(nodeOf(term), knownIn(term), true), read => {
     const members = flatUnion(read)
     return members.some(member => heldAs(member) !== member)
       ? members.map(heldAs).reduce((left, right) => unionAst(left, right))

@@ -4,6 +4,7 @@
  * Schema preservation, and computes each shared arm's guard `ChangeDirection`.
  */
 import { Effect, Match, Option, Schema } from 'effect'
+import { nodeOf } from '../term.js'
 import type { Slice } from '../abstract/check.js'
 import { declaredUnder, heldRead, outside, replaceReads } from '../abstract/readers.js'
 import { wrap } from '../build.js'
@@ -115,10 +116,10 @@ export const machineMigration = <M1 extends AnyMachine, M2 extends AnyMachine, S
             disposition: 'Upcast' as const,
             toTag: u.toTag,
             commutes: u.commutes,
-            upcastGiven: [u.when.node] as ReadonlyArray<Node.Node>,
-            inputExpr: u.input.node,
+            upcastGiven: [nodeOf(u.when)] as ReadonlyArray<Node.Node>,
+            inputExpr: nodeOf(u.input),
             suppliedExpr: Option.isSome(u.supplied)
-              ? u.supplied.value.node
+              ? nodeOf(u.supplied.value)
               : (heldRead(['supplied']) as Node.Node),
             hasCustomSupplied: Option.isSome(u.supplied),
           }),
@@ -189,7 +190,7 @@ export const machineMigration = <M1 extends AnyMachine, M2 extends AnyMachine, S
             )
           : Option.none<Proof>()
 
-      const stateMigrated = renameRoot(mm.state.transform.node, 'from', 'state')
+      const stateMigrated = renameRoot(nodeOf(mm.state.transform), 'from', 'state')
       const given: ReadonlyMap<string, Node.Node> = new Map([
         ['state', stateMigrated],
         ['input', inputExpr],
@@ -205,7 +206,7 @@ export const machineMigration = <M1 extends AnyMachine, M2 extends AnyMachine, S
           try {
             // All at once: what stands for one may itself read another, of the machine before.
             const toWhen = replaceReads(
-              toArm.when.node,
+              nodeOf(toArm.when),
               [],
               givenSchema.ast,
               refuseUnfollowable,
@@ -226,7 +227,7 @@ export const machineMigration = <M1 extends AnyMachine, M2 extends AnyMachine, S
             )
             return direction(
               sliceShape,
-              wrap<Record<string, unknown>, boolean | null>(fromArm.when.node),
+              wrap<Record<string, unknown>, boolean | null>(nodeOf(fromArm.when)),
               wrap<Record<string, unknown>, boolean | null>(toWhen),
               options,
             )

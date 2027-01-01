@@ -448,7 +448,9 @@ const makeContract = <
         const { when: guard, apply, emits: records } = config
         const when =
           guard === undefined
-            ? wrap<Env, boolean | null>(conjoinNodes(requiresClauses.map(clause => clause.node)))
+            ? wrap<Env, boolean | null>(
+                conjoinNodes(requiresClauses.map(clause => Path.nodeOf(clause))),
+              )
             : wrap<Env, boolean | null>(closed(toNode(guard(env)), 'its guard'))
         const writes = checkedWrites(apply(env))
         const entries = checkedEmits(records?.(env) ?? [])
@@ -460,7 +462,7 @@ const makeContract = <
             ? Option.none<ExprType<PostEnv, boolean | null>>()
             : Option.some(
                 wrap<PostEnv, boolean | null>(
-                  conjoinNodes(ensuresClauses.map(clause => clause.node)),
+                  conjoinNodes(ensuresClauses.map(clause => Path.nodeOf(clause))),
                 ),
               )
         return assemble({

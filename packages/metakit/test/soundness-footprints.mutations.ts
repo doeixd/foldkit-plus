@@ -95,13 +95,13 @@ export default [
   edit(
     'H5: stepObserved skips rewritesTarget guard before calling observeStructured',
     '../src/transitionObserve.ts',
-    'isHeldList(prior) && isHeldList(next) && rewritesTarget(target, write.value.node)',
+    'isHeldList(prior) && isHeldList(next) && rewritesTarget(target, nodeOf(write.value))',
     'isHeldList(prior) && isHeldList(next)',
   ),
   edit(
     'H5: rewritesTarget disables structured observation even for in-place target writes',
     '../src/transitionObserve.ts',
-    'isHeldList(prior) && isHeldList(next) && rewritesTarget(target, write.value.node)',
+    'isHeldList(prior) && isHeldList(next) && rewritesTarget(target, nodeOf(write.value))',
     'false',
   ),
 

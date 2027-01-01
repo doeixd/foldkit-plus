@@ -1,4 +1,5 @@
 /** Two-ended typed relations (`@doeixd/metakit/relation`): pure value module (no reader imports). */
+import { nodeOf } from './term.js'
 import { Match, Option, Pipeable } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
 import { fieldsOf } from './fieldSelector.js'
@@ -408,7 +409,7 @@ const foldOverList = <To, From, EL>(
   })
   const rowsNode = Node.Rows({
     fold,
-    over: Node.RowsOver.List({ list: list.node }),
+    over: Node.RowsOver.List({ list: nodeOf(list) }),
     where: Option.some(whereNode),
     value: Option.map(Option.fromUndefinedOr(parts.value), build),
     set: [],

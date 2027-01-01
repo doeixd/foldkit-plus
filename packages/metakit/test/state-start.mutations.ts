@@ -17,7 +17,7 @@ export default [
       {
         file: '../src/can.ts',
         find: `    ? judgeNode(
-        transition.when.node,
+        nodeOf(transition.when),
         partial,
         checked.foreign,
         checked.rewritePolicy,

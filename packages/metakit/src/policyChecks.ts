@@ -5,6 +5,7 @@
  * declared). They read a policy; building one (`policyMake.ts`) reaches none
  * of the checker.
  */
+import { nodeOf } from './term.js'
 import { Option, type Schema } from 'effect'
 import { fieldsOf, type Slice } from './abstract/check.js'
 import { AbstractState, ordered, rulesUnder } from './abstract/readers.js'
@@ -59,21 +60,21 @@ export const checkImplication = <
   options?: Expr.ReaderOptions,
 ): Verdict.Verdict<never> => {
   const asked = readerOptions(options)
-  const fromRule = ruleOf(policy, from, 'Policy.checkImplication')
-  const toRule = ruleOf(policy, to, 'Policy.checkImplication')
-  const slices = slicesOf(policy, [fromRule.node, toRule.node])
+  const fromRule = nodeOf(ruleOf(policy, from, 'Policy.checkImplication'))
+  const toRule = nodeOf(ruleOf(policy, to, 'Policy.checkImplication'))
+  const slices = slicesOf(policy, [fromRule, toRule])
   const fields = fieldsOf(slices)
-  const hypotheses: Array<Node.Node> = [...schemaHypotheses(slices), fromRule.node]
-  const state = new AbstractState([...hypotheses, toRule.node], fields, undefined, asked)
+  const hypotheses: Array<Node.Node> = [...schemaHypotheses(slices), fromRule]
+  const state = new AbstractState([...hypotheses, toRule], fields, undefined, asked)
   for (const h of hypotheses) state.assume(h)
-  const verdict = state.entails(toRule.node)
+  const verdict = state.entails(toRule)
   // Refuting a consequent under assumed facts does not establish a reachable antecedent.
   if (Verdict.isFalse(verdict))
     return Verdict.Unknown(
       'a counterexample requires a reachable allow rule',
       Option.some({ kind: 'imprecise', detail: 'a reachable allow rule' }),
     )
-  return ordered(verdict, slices, [fromRule.node, toRule.node])
+  return ordered(verdict, slices, [fromRule, toRule])
 }
 
 /**
@@ -98,20 +99,21 @@ export const checkConsistent = <
 ): Verdict.Verdict<never> => {
   const asked = readerOptions(options)
   const target = ruleOf(policy, rule, 'Policy.checkConsistent')
-  const slices = slicesOf(policy, [target.node])
+  const targetNode = nodeOf(target)
+  const slices = slicesOf(policy, [targetNode])
   const fields = fieldsOf(slices)
   const baseHypotheses = schemaHypotheses(slices)
-  const hypotheses: Array<Node.Node> = [...baseHypotheses, target.node]
+  const hypotheses: Array<Node.Node> = [...baseHypotheses, targetNode]
   const state = new AbstractState(hypotheses, fields, undefined, asked)
   for (const h of hypotheses) state.assume(h)
-  const dead = () => ordered(Verdict.False<never>(), slices, [target.node])
+  const dead = () => ordered(Verdict.False<never>(), slices, [targetNode])
   if (!state.propagate()) {
     return dead()
   }
-  const notTarget = Bool.not(target)
-  const base = new AbstractState([...baseHypotheses, notTarget.node], fields, undefined, asked)
+  const notTarget = nodeOf(Bool.not(target))
+  const base = new AbstractState([...baseHypotheses, notTarget], fields, undefined, asked)
   for (const h of baseHypotheses) base.assume(h)
-  if (Verdict.isTrue(base.entails(notTarget.node))) {
+  if (Verdict.isTrue(base.entails(notTarget))) {
     return dead()
   }
   return Verdict.Unknown(

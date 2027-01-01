@@ -6,6 +6,7 @@
  * `Schema.decodeUnknownSync(Schema.toCodecJson(History.schema(M)))` can
  * produce an installable history.
  */
+import { nodeOf } from './term.js'
 import { Effect, Option, Result, Schema } from 'effect'
 import { encodeExpr } from './artifactEncode.js'
 import type { Hashable } from './hash.js'
@@ -175,7 +176,7 @@ export const encodeExprCore = (
       }),
     )
   }
-  const node = snapped.node
+  const node = nodeOf(snapped)
   if (!hasOnlyCoreOps(node)) {
     return Effect.fail(
       new HistoryEncodeError({

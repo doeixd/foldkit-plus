@@ -7,6 +7,7 @@
  * supports opt-in prover refutation and equivalence proving.
  */
 import { Effect, Match, Option, Result, type Schema } from 'effect'
+import { nodeOf } from './term.js'
 import { givenBound, givenMillis } from './givenBound.js'
 import type * as Expr from './expr.js'
 import * as History from './history.js'
@@ -188,7 +189,8 @@ export const checkExprMutants = <S extends Schema.Top, A>(
     const warnings =
       options.envs.length === 0 ? ['no environments supplied for expression evaluation'] : []
     const baseline: MutantBaseline = { ok: true, failedIndices: [], warnings }
-    const origAnswers = options.envs.map(env => evalNode(expr.node, env))
+    const original = nodeOf(expr)
+    const origAnswers = options.envs.map(env => evalNode(original, env))
 
     const proofBudget = proofBudgetOf(options.prove)
     const entries: Array<MutantEntry<Expr.Expr<S['Type'], A>>> = []
@@ -206,9 +208,10 @@ export const checkExprMutants = <S extends Schema.Top, A>(
         continue
       }
       let status: Option.Option<MutantStatus> = Option.none()
+      const mutated = nodeOf(m.definition)
       for (let i = 0; i < options.envs.length; i++) {
         const env = options.envs[i]!
-        const mutAns = evalNode(m.definition.node, env)
+        const mutAns = evalNode(mutated, env)
         if (!sameAnswer(origAnswers[i], mutAns)) {
           status = Option.some(
             MutantStatus.Killed({

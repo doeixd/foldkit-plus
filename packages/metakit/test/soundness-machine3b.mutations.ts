@@ -22,8 +22,8 @@ export default [
   edit(
     'H4: compileLower skips hold on scalar keyed writes',
     '../src/compileLower.ts',
-    '        const printed = printableHoldPlan(holdPlan, refuser(atScope, write.value.node), leaf)',
-    "        if (holdPlan._tag === 'Keyed' && !holdPlan.structured) return value\n        const printed = printableHoldPlan(holdPlan, refuser(atScope, write.value.node), leaf)",
+    '        const printed = printableHoldPlan(holdPlan, refuser(atScope, source), leaf)',
+    "        if (holdPlan._tag === 'Keyed' && !holdPlan.structured) return value\n        const printed = printableHoldPlan(holdPlan, refuser(atScope, source), leaf)",
   ),
 
   // H8: observed replay follows the plan, never sniffs `{ _id: 'Option' }`, and escapes plain user records

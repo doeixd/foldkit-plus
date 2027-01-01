@@ -439,7 +439,7 @@ const lowering = (options: LoweringOptions, scopes: ReadonlyArray<Node.Binder>) 
     ...(options.check === true ? { check: true } : {}),
     ...(options.total === undefined ? {} : { total: options.total }),
     ...(options.claim === undefined ? {} : { claim: options.claim }),
-    rowPrefix: options.rowPrefix.segments,
+    rowPrefix: Path.segmentsOf(options.rowPrefix),
     scopes,
     lower: (child, childObserve = 'value') => lowerAt(child, childObserve, covered),
     lowerCovered: (child, childObserve = 'value') => lowerAt(child, childObserve, true),
@@ -468,7 +468,7 @@ const lowering = (options: LoweringOptions, scopes: ReadonlyArray<Node.Binder>) 
             ? unsupported(structRead(segments), current)
             : Result.succeed(sourced(eachPiece(segments, scopes.length - 1 - idx), current))
         }
-        const rowPrefix = options.rowPrefix.segments
+        const rowPrefix = Path.segmentsOf(options.rowPrefix)
         if (!Path.isPrefix(rowPrefix, segments)) {
           if (options.resolveParam !== undefined) {
             const slot = options.resolveParam(read)

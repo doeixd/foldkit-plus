@@ -269,7 +269,7 @@ const placesOf = (transition: AnyTransition, write: AnyWrite): ReadonlyArray<Pla
     }))
   }
   return Way.$match(write.way, {
-    set: () => whole(valuePasses(transition, write.value.node)),
+    set: () => whole(valuePasses(transition, Path.nodeOf(write.value))),
     combine: ({ op }) =>
       whole(
         ast =>

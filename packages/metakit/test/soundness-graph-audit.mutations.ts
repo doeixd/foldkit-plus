@@ -21,8 +21,8 @@ export default [
     edits: [
       {
         file: '../src/graph/prune.ts',
-        find: `      put(staticValues, id, residual.node.value)`,
-        replace: `      staticValues[id] = residual.node.value`,
+        find: `      put(staticValues, id, node.value)`,
+        replace: `      staticValues[id] = node.value`,
       },
     ],
     tests,

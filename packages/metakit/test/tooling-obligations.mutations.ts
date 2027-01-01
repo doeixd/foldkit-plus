@@ -68,7 +68,7 @@ export default [
     edits: [
       {
         file: analysisFile,
-        find: '...contract.ensuresClauses.map((clause, i) => ({\n        label: `ensures:${i}`,\n        node: clause.node,\n      })),',
+        find: '...contract.ensuresClauses.map((clause, i) => ({\n        label: `ensures:${i}`,\n        node: nodeOf(clause),\n      })),',
         replace: '',
       },
     ],

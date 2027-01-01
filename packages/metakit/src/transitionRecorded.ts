@@ -12,7 +12,7 @@ import { isAuthentic, made, type Authentic } from './made.js'
 import * as Path from './path.js'
 import type { Expr as ExprType } from './path.js'
 import { descriptorOf, facts, freeze, marks, ownKeys } from './platform.js'
-import { type Node, ownNode } from './nodeTree.js'
+import { ownNode } from './nodeTree.js'
 import { nodeOf } from './term.js'
 import { FORGED } from './transitionMade.js'
 import { bindDestination, destinationOf } from './transitionEmit.js'
@@ -51,7 +51,7 @@ export interface TransitionParts<State, Input, Supplied = NoSupplied, InputServi
 }
 
 /** `term` itself, once it is found to be one this copy made; throws for any other value. */
-const ownTerm = <T extends { readonly node: Node }>(term: T): T => {
+const ownTerm = <T extends ExprType<never, unknown>>(term: T): T => {
   nodeOf(term)
   return term
 }

@@ -625,6 +625,6 @@ describe('H15: Path.forEnv defines "__proto__" as an own property without mutati
     const env = Path.forEnv(shape)
     expect(Object.hasOwn(env, '__proto__')).toBe(true)
     expect(Object.getPrototypeOf(env)).toBe(Object.prototype)
-    expect(env['__proto__']?.segments).toEqual(['__proto__'])
+    expect(Path.segmentsOf(env['__proto__']!)).toEqual(['__proto__'])
   })
 })

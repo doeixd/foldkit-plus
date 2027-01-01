@@ -158,7 +158,7 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '    Node.formsAlong(path.node).at(-1),',
+        find: '    forms.at(-1),',
         replace: '    undefined,',
       },
     ],
@@ -237,8 +237,9 @@ export default [
     edits: [
       {
         file: '../src/exprTerms.ts',
-        find: 'prefixAt(child, { node, ast: path.ast, ...joinAt(path) })',
-        replace: "Node.prefix(child, path.segments, Node.formsAlong(node).map(() => 'storage'))",
+        find: 'prefixAt(child, { node, ast: Path.astOf(path), ...joinAt(path) })',
+        replace:
+          "Node.prefix(child, Path.segmentsOf(path), Node.formsAlong(node).map(() => 'storage'))",
       },
     ],
     tests: ['packages/metakit/test/item67-read.test.ts'],

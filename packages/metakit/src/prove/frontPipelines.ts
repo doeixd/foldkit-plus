@@ -1,4 +1,5 @@
 import { Result } from 'effect'
+import { nodeOf } from '../term.js'
 import type { Expr } from '../path.js'
 import type { Transition } from '../transitionShape.js'
 import * as Front from '../passes/front.js'
@@ -10,7 +11,7 @@ import * as Pipeline from '../passes/pipeline.js'
 type AnyTransition = Transition<any, any, any, any, any>
 
 const pipelinesFor = (front: Front.Front) => ({
-  invariant: over(front, Front.expr<any, any>, (goal: Expr<any, any>) => [goal.node]),
+  invariant: over(front, Front.expr<any, any>, (goal: Expr<any, any>) => [nodeOf(goal)]),
   transition: over(
     front,
     DefinitionFront.transition<AnyTransition>,

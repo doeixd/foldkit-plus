@@ -103,9 +103,9 @@ export default [
     'H11(1): oneWriter skips whole-child write check at place.at',
     'machineMake.ts',
     `        return place.each
-          ? !preservesEachList(write.value.node, place.at)
-          : !isAuthorizedChildWrite(write.value.node, place, stateAst)`,
-    '        return place.each && !preservesEachList(write.value.node, place.at)',
+          ? !preservesEachList(value, place.at)
+          : !isAuthorizedChildWrite(value, place, stateAst)`,
+    '        return place.each && !preservesEachList(value, place.at)',
   ),
   mutation(
     'H11(1): isAuthorizedChildWrite accepts arbitrary Lit values at place.at',
@@ -122,9 +122,9 @@ export default [
   mutation(
     'H11(1): oneWriter skips non-opaque ancestor overwrite check',
     'machineMake.ts',
-    `          (containsOpaque(write.value.node) ||
-            !allowsAncestor(write.value.node, write.target, place, stateAst, 'preserve'))`,
-    '          containsOpaque(write.value.node)',
+    `          (containsOpaque(value) ||
+            !allowsAncestor(value, write.target, place, stateAst, 'preserve'))`,
+    '          containsOpaque(value)',
   ),
   mutation(
     'H11(2): preservesEachList accepts arbitrary non-empty Lit array replacements',
