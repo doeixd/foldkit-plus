@@ -191,7 +191,10 @@ describe('a value that spells an Entity, a Selection, a query or an order term',
     expect(() => readingOf([], [passed(spelled)])).toThrow(notMade)
     const node = { _tag: 'Path', segments: ['row', 'owner'] }
     expect(() => body.pipe(Query.where(passed({ node })))).toThrow(/did not make/)
-    expect(() => body.pipe(Query.where(passed(term)))).toThrow(/did not make/)
+    // Ownership also accepts order terms. Check the predicate before that walk can read another entity.
+    for (const order of [term, Order.asc(User.fields.id)]) {
+      expect(() => body.pipe(Query.where(passed(order)))).toThrow(/did not make/)
+    }
     expect(() => readingOf([passed({ node })])).toThrow(/did not make/)
     expect(() => Expr.and(passed({ node }))).toThrow(/every operand is a predicate/)
   })

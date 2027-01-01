@@ -61,7 +61,7 @@ export default [
     'exprs.map(expr => expr.node)',
   ),
   edit(
-    'query: a predicate not made here is kept',
+    'query: inspect ownership before checking the predicate',
     'expr/query.ts',
     '    predicates.forEach(nodeOf)\n',
     '',
