@@ -4,14 +4,14 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Node, Num, Opt, Ord, type Path, Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Node, Num, Opt, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Prove from '@doeixd/metakit/prove'
 
-const asInt = <Env>(value: { readonly node: Node.Node }): Expr.Expr<Env, number> =>
-  Expr.fromNode<Env, number>(value.node)
+const asInt = <Env>(value: Expr.Expr<never, unknown>): Expr.Expr<Env, number> =>
+  Expr.fromNode<Env, number>(Path.nodeOf(value))
 
 const whyTag = (stepped: Result.Result<unknown, Transition.Refused>): string =>
   Result.isSuccess(stepped) ? 'ok' : stepped.failure.why._tag
@@ -238,7 +238,10 @@ describe('#922 (H3): record-then-narrow across writes in Abstract and Prove', ()
       input: NullableBoxInput,
       when: ({ state }) => Opt.isNone(state.r),
       apply: ({ state, input }) => [
-        Transition.set(state.box, Expr.fromNode<unknown, typeof ParentStruct.Type>(input.box.node)),
+        Transition.set(
+          state.box,
+          Expr.fromNode<unknown, typeof ParentStruct.Type>(Path.nodeOf(input.box)),
+        ),
         Transition.set(state.r.x, 1),
       ],
     })

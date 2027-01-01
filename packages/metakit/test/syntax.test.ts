@@ -86,7 +86,7 @@ describe('metakit/syntax (#647 P0/P1)', () => {
     const P = Syntax.dualLanguage(PricingLang)
     const Cart = Schema.Struct({ subtotal: Schema.Int })
     const expr = Expr.in({ cart: Cart }, ({ cart }) =>
-      cart.subtotal.pipe(P.pricing.discount(1000), P.pricing.clamp(500, 10000)),
+      pipe(cart.subtotal, P.pricing.discount(1000), P.pricing.clamp(500, 10000)),
     )
 
     expect(Expr.evaluate(expr, { cart: { subtotal: 2000 } }, { foreign: pricingImpls })).toBe(1800)
@@ -114,7 +114,7 @@ describe('metakit/syntax (#647 P0/P1)', () => {
             env: { cart: Cart },
             result: Schema.Int,
             expr: Expr.in({ cart: Cart }, ({ cart }) =>
-              cart.subtotal.pipe(P.pricing.discount(cart.bps), P.pricing.clamp(100, 5000)),
+              pipe(cart.subtotal, P.pricing.discount(cart.bps), P.pricing.clamp(100, 5000)),
             ),
             samples: [
               { cart: { subtotal: 1000, bps: 1000 } },

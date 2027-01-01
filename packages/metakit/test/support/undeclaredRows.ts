@@ -1,5 +1,5 @@
 import { Option, Schema } from 'effect'
-import { Arr, Eq, type Node, Opt, Path } from '@doeixd/metakit'
+import { Arr, Eq, type Expr, Opt, Path } from '@doeixd/metakit'
 
 const { Array: List, Int, Option: Optional, Struct, Tuple } = Schema
 const scalar = Struct({ rows: List(Int) })
@@ -24,7 +24,7 @@ export const rowReads = [Option.some(7), Option.none<number>()].flatMap(held => 
     label: string,
     schema: Schema.Top,
     env: { readonly rows: ReadonlyArray<unknown>; readonly index?: number },
-    { node }: { readonly node: Node.Node },
+    term: Expr.Expr<never, unknown>,
     expected:
       | typeof undeclared
       | number
@@ -32,7 +32,7 @@ export const rowReads = [Option.some(7), Option.none<number>()].flatMap(held => 
       | null
       | Option.Option<number>
       | { readonly n: Option.Option<number> | number | null },
-  ) => ({ label: `${label} with ${held._tag}`, schema, env, node, expected })
+  ) => ({ label: `${label} with ${held._tag}`, schema, env, node: Path.nodeOf(term), expected })
   const one = { rows: [held] }
   const { rows } = Path.forSchema(scalar)
   const options = Path.forSchema(declared).rows

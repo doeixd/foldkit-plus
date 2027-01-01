@@ -46,7 +46,7 @@ const ask = (
   held: unknown,
 ) => {
   const env: unknown = { a: put(held) }
-  const { node } = pathAt(Path.forSchema(Struct({ a: declared })), ['a', ...segments])
+  const node = Path.nodeOf(pathAt(Path.forSchema(Struct({ a: declared })), ['a', ...segments]))
   const term = Expr.fromNode<unknown, unknown>(of(node))
   const left = Expr.residualize(term, env)
   return { evaluated: Expr.evalResult(term, env), left, ofLeft: Expr.evalResult(left, env) }
@@ -67,7 +67,8 @@ describe.each(places)('%s', (...place) => {
   })
 
   it('leaves the read of an inner Option, and a literal of any other value', () => {
-    const isLiteral = (held: unknown) => Node.$is('Lit')(ask(place, read => read, held).left.node)
+    const isLiteral = (held: unknown) =>
+      Node.$is('Lit')(Path.nodeOf(ask(place, read => read, held).left))
     expect(isLiteral(some(some(0)))).toBe(false)
     for (const held of [some(0), some([1]), none]) expect(isLiteral(held)).toBe(true)
   })

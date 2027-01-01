@@ -368,7 +368,8 @@ goal ${Expr.show(goal)}`,
         },
         onSome: expected => {
           counts[expected ? 'trues' : 'falses']++
-          if (goal.node._tag === 'Call' && goal.node.op.id.startsWith('bool.')) counts.compound++
+          const node = Path.nodeOf(goal)
+          if (node._tag === 'Call' && node.op.id.startsWith('bool.')) counts.compound++
           const wrong = g.runs.find(([state]) => !evaluatesTo(goal, state, expected))
           if (wrong !== undefined) {
             failures.push(

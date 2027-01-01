@@ -63,8 +63,9 @@ describe('Path', () => {
     const model = { account: acct }
 
     expect(Path.get(composed, model)).toEqual(Option.some(100))
-    expect(Path.isPrefix(['account'], composed.segments)).toBe(true)
-    expect(Path.isPrefix(['other'], composed.segments)).toBe(false)
+    const segments = Path.segmentsOf(composed)
+    expect(Path.isPrefix(['account'], segments)).toBe(true)
+    expect(Path.isPrefix(['other'], segments)).toBe(false)
 
     const same = Path.set(composed, model, 100)
     expect(same).toBe(model)
@@ -231,22 +232,27 @@ describe('Partial evaluation (residualize & judge)', () => {
       }),
     )
     const pruned = Expr.residualize(View, { model: { featureFlag: false } })
-    expect(pruned.node._tag).toBe('Lit')
+    expect(Path.nodeOf(pruned)._tag).toBe('Lit')
     expect(Expr.reads(pruned)).toEqual(Option.some([]))
   })
 
   it('applies declarative op.laws generically in residualize', () => {
     const $ = Path.forSchema(Account)
     // Null minus null, and null times zero, are null: neither folds to 0.
-    expect(Expr.residualize(Num.sub($.balance, $.balance), {}).node._tag).toBe('Call')
-    expect(Expr.residualize(Num.mul(0, $.balance), {}).node._tag).toBe('Call')
-    expect(Expr.residualize(Num.add($.balance, 0), {}).node).toEqual($.balance.node)
-    expect(Expr.residualize(Num.neg(Num.neg($.balance)), {}).node).toEqual($.balance.node)
-    expect(Expr.residualize(Expr.not(Expr.not(Eq.is($.status, 'open'))), {}).node).toEqual(
-      Eq.is($.status, 'open').node,
+    expect(Path.nodeOf(Expr.residualize(Num.sub($.balance, $.balance), {}))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Num.mul(0, $.balance), {}))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Num.add($.balance, 0), {}))).toEqual(Path.nodeOf($.balance))
+    expect(Path.nodeOf(Expr.residualize(Num.neg(Num.neg($.balance)), {}))).toEqual(
+      Path.nodeOf($.balance),
     )
-    expect(Expr.residualize(Eq.in($.status, []), {}).node).toEqual({ _tag: 'Lit', value: false })
-    const singleton = Expr.residualize(Eq.in($.status, ['open']), {}).node
+    expect(Path.nodeOf(Expr.residualize(Expr.not(Expr.not(Eq.is($.status, 'open'))), {}))).toEqual(
+      Path.nodeOf(Eq.is($.status, 'open')),
+    )
+    expect(Path.nodeOf(Expr.residualize(Eq.in($.status, []), {}))).toEqual({
+      _tag: 'Lit',
+      value: false,
+    })
+    const singleton = Path.nodeOf(Expr.residualize(Eq.in($.status, ['open']), {}))
     expect(singleton._tag).toBe('Call')
     if (singleton._tag === 'Call') expect(singleton.op.id).toBe('eq.is')
   })

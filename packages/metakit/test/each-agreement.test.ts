@@ -119,8 +119,12 @@ describe("a fold's test that asks the rest of the pinned row alone", () => {
       const asked = Arr.any(cart.lines, each =>
         Expr.when(Eq.is(each.id, 'id1'), { then: Ord.gt(each.qty, 0), else: whenOther }),
       )
-      if (!Node.$is('Rows')(asked.node)) throw new Error('Arr.any must build a fold')
-      return Option.map(lines.pinOf(asked.node), ({ field, negated }) => ({ field, negated }))
+      const node = Path.nodeOf(asked)
+      if (!Node.$is('Rows')(node)) throw new Error('Arr.any must build a fold')
+      return Option.map(lines.pinOf(node), ({ field, negated }) => ({
+        field,
+        negated,
+      }))
     }
     expect(pinOf(false)).toEqual(Option.some({ field: 'id', negated: false }))
     expect(pinOf(true)).toEqual(Option.none())

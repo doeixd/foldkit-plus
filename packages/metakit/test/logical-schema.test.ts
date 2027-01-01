@@ -163,7 +163,7 @@ describe('who asks it', () => {
   })
 
   it('a decoder admits a converted read that carries the Schema of what it gives', async () => {
-    const { node: typed } = Path.from(Env).row.on
+    const typed = Path.nodeOf(Path.from(Env).row.on)
     if (!Node.$is('Path')(typed)) throw new Error('not a path')
     const forms = { ...typed.forms, terminal: 'logical' } as const
     const node = describedPath({
@@ -175,7 +175,7 @@ describe('who asks it', () => {
     const read = await Effect.runPromise(
       Artifact.decodeExpr(wire, { env: Env.fields, result: Schema.Boolean }),
     )
-    expect(Node.key(read.node)).toBe(Node.key(node))
+    expect(Node.key(Path.nodeOf(read))).toBe(Node.key(node))
   })
 
   it('and one of a record that holds an Option, which answers as the typed read does', async () => {
@@ -212,13 +212,15 @@ describe('who asks it', () => {
     const read = await Effect.runPromise(
       Artifact.decodeExpr(wire, { env: Env.fields, result: Schema.Boolean }),
     )
-    expect(Node.key(read.node)).toBe(Node.key(term.node))
+    expect(Node.key(Path.nodeOf(read))).toBe(Node.key(Path.nodeOf(term)))
   })
 
   it('a whole read placed at a place read by its Schema is the read of that place', () => {
     const { row } = Path.from(Env)
-    const at = (term: Expr.Expr<typeof Env.Type, unknown>) =>
-      Node.$is('Path')(term.node) ? term.node.ast : undefined
+    const at = (term: Expr.Expr<typeof Env.Type, unknown>) => {
+      const node = Path.nodeOf(term)
+      return Node.$is('Path')(node) ? node.ast : undefined
+    }
     expect(at(Expr.lift(row.on, Path.root<boolean>()))).toEqual(Option.some(Schema.Boolean.ast))
     expect(at(Path.compose(row, Path.root<Row>()))).toEqual(Option.some(Env.fields.row.ast))
     expect(() => Expr.lift(row, Path.root<Row>())).toThrow('is read by its Schema')
@@ -235,10 +237,11 @@ describe('who asks it', () => {
       { state: Option.some(Env.fields.row), input: Option.none(), supplied: Option.none() },
     )
     const schemaOf = (node: Node.Node) => (Node.$is('Path')(node) ? node.ast : undefined)
-    const [read] = Node.$is('Call')(step.when.node) ? step.when.node.args : []
+    const when = Path.nodeOf(step.when)
+    const [read] = Node.$is('Call')(when) ? when.args : []
     expect(read && schemaOf(read)).toEqual(Option.some(Schema.Boolean.ast))
     expect(
-      step.writes.map(({ value }) => Option.isSome(schemaOf(value.node) ?? Option.none())),
+      step.writes.map(({ value }) => Option.isSome(schemaOf(Path.nodeOf(value)) ?? Option.none())),
     ).toEqual([true, false])
   })
 })
@@ -368,8 +371,8 @@ it('a statement asks a struct for its presence by its place, whatever the read g
   expect(Result.isSuccess(declared)).toBe(true)
   expect(Sql.toWhere(Opt.isNone(Path.compose(p, Path.root<unknown>())), options)).toEqual(declared)
   // A read that converts carries no Schema, and still knows its place by its root.
-  if (!Node.$is('Path')(p.node)) throw new Error('not a path')
-  const free = describedPath({ ...p.node, ast: Option.none(), forms: freeRead(1) })
+  if (!Node.$is('Path')(Path.nodeOf(p))) throw new Error('not a path')
+  const free = describedPath({ ...Path.nodeOf(p), ast: Option.none(), forms: freeRead(1) })
   expect(Sql.toWhere(Expr.fromNode(Node.Call({ op: isNullOp, args: [free] })), options)).toEqual(
     declared,
   )

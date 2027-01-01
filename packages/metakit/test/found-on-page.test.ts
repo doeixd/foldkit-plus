@@ -112,11 +112,11 @@ const tail = Arr.find(
 )
 const projected = (
   label: string,
-  { node }: Expr.Expr<never, unknown>,
+  term: Expr.Expr<never, unknown>,
   expected: number | typeof undeclared,
 ) => ({
   label,
-  node,
+  node: Path.nodeOf(term),
   env: { rows: [Option.some({ id: 1, at: Option.none() })] },
   expected,
 })
@@ -126,13 +126,13 @@ it.each([
   ...folds,
   {
     label: 'the last place after two misses',
-    node: tail.node,
+    node: Path.nodeOf(tail),
     env: { rows: [1, 2, Option.some(7)] },
     expected: 7,
   },
   {
     label: 'an undeclared Option in the repeating part before the last place',
-    node: tail.node,
+    node: Path.nodeOf(tail),
     env: { rows: [1, Option.some(2), Option.some(7)] },
     expected: undeclared,
   },

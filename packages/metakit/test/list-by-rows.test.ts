@@ -45,12 +45,13 @@ const bad = {
 const valueOrReason = (answer: unknown) => (Node.isRefusal(answer) ? answer.reason : answer)
 
 /** What each reader answers over a whole environment: the value, or the reason it refuses. */
-const answers = (term: { readonly node: Node.Node }, env: unknown): Record<string, unknown> => {
-  const plan = Effect.runSync(prepare(Expr.fromNode<unknown, unknown>(term.node)))
+const answers = (term: Expr.Expr<never, unknown>, env: unknown): Record<string, unknown> => {
+  const node = Path.nodeOf(term)
+  const plan = Effect.runSync(prepare(Expr.fromNode<unknown, unknown>(node)))
   return {
-    evaluated: valueOrReason(Build.evalNode(term.node, env)),
+    evaluated: valueOrReason(Build.evalNode(node, env)),
     prepared: valueOrReason(plan.evaluateSync(env)),
-    specialized: valueOrReason(Build.evalNode(Build.residualizeNode(term.node, env), env)),
+    specialized: valueOrReason(Build.evalNode(Build.residualizeNode(node, env), env)),
   }
 }
 
@@ -116,9 +117,9 @@ describe.each(Object.entries(bad))('a list with a row that holds %s', (_, row) =
 
   it.each(forms)('$form: the judge never contradicts evaluation', ({ ask, hold }) => {
     const env = { xs: hold(rows) }
-    expect.soft(Build.judgeNode(ask.isTwo.node, env)._tag).not.toBe('False')
-    expect.soft(Build.judgeNode(ask.isThree.node, env)._tag).not.toBe('True')
-    expect.soft(Build.judgeNode(ask.anyFirst.node, env)._tag).not.toBe('False')
+    expect.soft(Build.judgeNode(Path.nodeOf(ask.isTwo), env)._tag).not.toBe('False')
+    expect.soft(Build.judgeNode(Path.nodeOf(ask.isThree), env)._tag).not.toBe('True')
+    expect.soft(Build.judgeNode(Path.nodeOf(ask.anyFirst), env)._tag).not.toBe('False')
   })
 
   it('a compiled fold answers as evaluation does', () => {
@@ -195,9 +196,11 @@ it('the independent specification answers as evaluation does', () => {
       : 'reason' in answer.failure && answer.failure.reason
   }
   const { count, isEmpty, first, second, third } = ofPlain
-  for (const { node } of [count, isEmpty, first, second, third])
+  for (const term of [count, isEmpty, first, second, third]) {
+    const node = Path.nodeOf(term)
     expect.soft(told(node)).toEqual(valueOrReason(Build.evalNode(node, env)))
-  expect(told(second.node)).toBe('unsupported')
+  }
+  expect(told(Path.nodeOf(second))).toBe('unsupported')
 })
 
 it('the row given back is converted as the list`s own read converts it', () => {
@@ -310,8 +313,8 @@ describe('the rows an operator opens do not grow with the list', () => {
       [ask.isEmpty, 0],
       [ask.far, 1],
     ] as const) {
-      const plan = Effect.runSync(prepare(Expr.fromNode<unknown, unknown>(term.node)))
-      expect.soft(opens(hold, env => Build.evalNode(term.node, env))).toBe(most)
+      const plan = Effect.runSync(prepare(Expr.fromNode<unknown, unknown>(Path.nodeOf(term))))
+      expect.soft(opens(hold, env => Build.evalNode(Path.nodeOf(term), env))).toBe(most)
       expect.soft(opens(hold, plan.evaluateSync)).toBe(most)
     }
   })
@@ -320,7 +323,7 @@ describe('the rows an operator opens do not grow with the list', () => {
     const compiled = Compile.expr(ofHeld.anyFirst)
     const hold = (rows: ReadonlyArray<Item>) => Keyed.make(Rows, rows)
     expect
-      .soft(opens(hold, env => Build.evalNode(ofHeld.anyFirst.node, env)))
+      .soft(opens(hold, env => Build.evalNode(Path.nodeOf(ofHeld.anyFirst), env)))
       .toBeLessThanOrEqual(1)
     const opened = new Set<object>()
     const env = {

@@ -82,7 +82,7 @@ const at =
 const inForm =
   (expr: Expr.Expr<any, any>) =>
   ({ position, terminal, ast }: Form): any => {
-    const { node } = expr
+    const node = Path.nodeOf(expr)
     if (node._tag !== 'Path') throw new Error('not a read')
     const positions = [...node.forms.positions.slice(0, -1), position]
     return Expr.fromNode(
@@ -382,7 +382,9 @@ const places: Readonly<Record<string, Place>> = {
 const asked = {
   equal: (l: any, r: any): Claim =>
     Opt.getOrElse(
-      Expr.fromNode<any, boolean | null>(Node.Call({ op: Eq.isOp, args: [l.node, r.node] })),
+      Expr.fromNode<any, boolean | null>(
+        Node.Call({ op: Eq.isOp, args: [Path.nodeOf(l), Path.nodeOf(r)] }),
+      ),
       true,
     ),
   absent: (l: any, r: any): Claim => Eq.is(Opt.isNone(l), Opt.isNone(r)),
@@ -391,9 +393,9 @@ const asked = {
 describe('a read that is replaced gives the value held, or the claim is not proved', () => {
   // A later proof may be undecided for unrelated reasons. Check the substitution itself.
   it('only replaces a storage read when the replacement gives the same form', () => {
-    const held = at('input')(declaredAs('storage')).node
+    const held = Path.nodeOf(at('input')(declaredAs('storage')))
     const replaced = (form: Form, declared: Declared) => {
-      const read = at('result')(form).node
+      const read = Path.nodeOf(at('result')(form))
       return (
         replaceReads(
           read,

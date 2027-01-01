@@ -7,6 +7,7 @@ import {
   Expr,
   foldProperties,
   foldPropertiesOf,
+  Node,
   Ord,
   Path,
   reduceProperties,
@@ -151,12 +152,13 @@ describe('Arr.reduce', () => {
     expect(addProps.invertible).toEqual({ over: 'all' })
 
     const orExpr = Arr.reduce($.roles, flagsOr, each => each.bits)
-    const orRows = orExpr.node._tag === 'Rows' ? orExpr.node : undefined
-    const orProps = orRows === undefined ? undefined : foldPropertiesOf(orRows, trusted)
-    expect(orProps?.identity).toEqual({ value: 0 })
-    expect(orProps?.commutative).toEqual({ over: 'all' })
-    expect(orProps?.associative?.unlessRefused).toBe(false)
-    expect(orProps?.invertible).toBeUndefined()
+    const orRows = Path.nodeOf(orExpr)
+    if (!Node.$is('Rows')(orRows)) throw new Error('expected a reduce fold')
+    const orProps = foldPropertiesOf(orRows, trusted)
+    expect(orProps.identity).toEqual({ value: 0 })
+    expect(orProps.commutative).toEqual({ over: 'all' })
+    expect(orProps.associative?.unlessRefused).toBe(false)
+    expect(orProps.invertible).toBeUndefined()
 
     // With no policy the row keeps only its identity, the fold's definition.
     expect(reduceProperties(customAdd.descriptor)).toEqual({
@@ -170,7 +172,7 @@ describe('Arr.reduce', () => {
         Conformance.checkOperation(flagsOr, impls).evidence,
       ),
     }
-    expect(orRows === undefined ? undefined : foldPropertiesOf(orRows, verified)).toEqual(orProps)
+    expect(foldPropertiesOf(orRows, verified)).toEqual(orProps)
     expect(reduceProperties(customAdd.descriptor, verified).commutative).toBeUndefined()
   })
 

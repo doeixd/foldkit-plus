@@ -93,7 +93,7 @@ describe('a field named as a path`s own member', () => {
   describe.each(Object.entries(places))('of %s', (_, at) => {
     it.each(inherited)('%s is the field', name => {
       const read: unknown = Reflect.get(Object(at(name)), name)
-      expect(Path.isPath(read) && read.segments.at(-1)).toBe(name)
+      expect(Path.isPath(read) && Path.segmentsOf(read).at(-1)).toBe(name)
     })
 
     it.each(own)('%s is the path`s own, which every operand refuses by name', name => {
@@ -121,7 +121,7 @@ describe('a field named as a path`s own member', () => {
   it.each(own)('%s, held as an Option, is read as its value or null', name => {
     const { row } = Path.forEnv({ row: Schema.Struct({ [name]: Schema.Option(Schema.Int) }) })
     const read = Path.at(row, name)
-    expect(Option.isSome(read.ast)).toBe(true)
+    expect(Option.isSome(Path.astOf(read))).toBe(true)
     const held = (value: Option.Option<number>) => ({ row: Object.fromEntries([[name, value]]) })
     expect(Expr.evaluate(Eq.equals(read, 7), held(Option.some(7)))).toBe(true)
     expect(Expr.evaluate(Eq.equals(read, 7), held(Option.none()))).toBe(null)
@@ -155,6 +155,8 @@ describe('a field named as a path`s own member', () => {
   })
 
   it('takes a list equal to a path`s segments, which is the caller`s own', () => {
-    expect(Expr.show(Arr.has([...typed.n.segments], 'row'))).toBe('arr.has(["row","n"], "row")')
+    expect(Expr.show(Arr.has([...Path.segmentsOf(typed.n)], 'row'))).toBe(
+      'arr.has(["row","n"], "row")',
+    )
   })
 })

@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Num, Ord, Rec, Sets, Str, Transition } from '../src/index.js'
+import { Arr, Bool, Eq, Expr, Num, Ord, Path, Rec, Sets, Str, Transition } from '../src/index.js'
 import * as Compile from '../src/compile.js'
 import { unkeyedPlan } from '../src/compileScope.js'
 import * as Keyed from '../src/keyed.js'
@@ -1102,6 +1102,7 @@ describe('a lowered expression agrees with evaluation', () => {
       ),
     ],
   ] as const)('%s', async (_, expression) => {
+    const node = Path.nodeOf(expression)
     const compiled = Compile.expr(expression as never)
     const lowered = await printed(compiled)
     for (const seed of SEEDS) {
@@ -1119,7 +1120,7 @@ describe('a lowered expression agrees with evaluation', () => {
         }
         const got = (lowered as typeof compiled)(env as never)
         expect(got, `seed ${seed} step ${n}`).toEqual(compiled(env as never))
-        const evaluated = evalNode((expression as { readonly node: Node.Node }).node, env)
+        const evaluated = evalNode(node, env)
         const expected = Node.isRefusal(evaluated)
           ? {
               ok: false,

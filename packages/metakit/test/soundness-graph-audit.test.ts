@@ -194,7 +194,9 @@ describe('B1: single-snapshot authorization and projection in graph/resume', () 
         },
       ),
     )
-    expect(plan.bindings.label?.expr.node).toMatchObject({ _tag: 'Path', segments: ['note'] })
+    const { label } = plan.bindings
+    if (!label) throw new Error('missing label binding')
+    expect(Path.nodeOf(label.expr)).toMatchObject({ _tag: 'Path', segments: ['note'] })
   })
 
   it('refuses getter-backed bindings so specialized terms cannot bypass isSpecialized', () => {
@@ -371,7 +373,7 @@ describe('B6: guarded single observation in graph/readiness', () => {
   ])('leaves a term over %s it could not read whole undecided', (_name, expr, params) => {
     const readiness = queryReadiness(expr, { params })
     expect(readiness.ready).toBe(false)
-    expect(readiness.residual.node).toEqual(expr.node)
+    expect(Path.nodeOf(readiness.residual)).toEqual(Path.nodeOf(expr))
   })
 
   it('leaves an unreadable list missing before checking its other elements for symbols', () => {

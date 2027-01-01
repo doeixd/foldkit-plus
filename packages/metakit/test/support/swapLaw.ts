@@ -91,7 +91,7 @@ const swapInTerms = async (
   pairs: ReturnType<typeof pairsAt>,
 ): Promise<ReadonlyArray<SwapTerm>> => {
   const state = stateOf(place)
-  const x = Path.forSchema(state).x.node
+  const x = Path.nodeOf(Path.forSchema(state).x)
   const terms = swapTerms(x, place.values)
   const firsts = new Set<string>()
   const refusals = new Set<string>()
@@ -117,7 +117,7 @@ const swapInTerms = async (
     }
     if (!term.sampled && !sampleRefusal) continue
     for (const { name, eval: made } of await prepareReaders(state, paths =>
-      term.over(pathAt(paths, ['x']).node),
+      term.over(Path.nodeOf(pathAt(paths, ['x']))),
     )) {
       if (name === 'reference') continue
       if (Result.isFailure(made)) {
@@ -180,25 +180,25 @@ type SwapStep = Transition.Transition<Held, Given, unknown, By>
 const seats = [
   {
     name: 'state.x',
-    node: ($: Paths) => $.state.x.node,
+    node: ($: Paths) => Path.nodeOf($.state.x),
     start: (at: unknown, y: unknown): Start => startOf(at, y, y, y),
   },
   {
     name: 'input.v',
-    node: ($: Paths) => $.input.v.node,
+    node: ($: Paths) => Path.nodeOf($.input.v),
     start: (at: unknown, y: unknown): Start => startOf(y, y, at, y),
   },
   {
     name: 'supplied.w',
-    node: ($: Paths) => $.supplied.w.node,
+    node: ($: Paths) => Path.nodeOf($.supplied.w),
     start: (at: unknown, y: unknown): Start => startOf(y, y, y, at),
   },
 ] as const
 
 interface Paths {
-  readonly state: { readonly x: { readonly node: Node.Node } }
-  readonly input: { readonly v: { readonly node: Node.Node } }
-  readonly supplied: { readonly w: { readonly node: Node.Node } }
+  readonly state: { readonly x: Expr.Expr<never, unknown> }
+  readonly input: { readonly v: Expr.Expr<never, unknown> }
+  readonly supplied: { readonly w: Expr.Expr<never, unknown> }
 }
 
 const startOf = (x: unknown, y: unknown, v: unknown, w: unknown): Start => ({
@@ -252,7 +252,7 @@ const stepsOver = (
   })
   const input: Schema.Codec<Given> = Schema.Struct({ v: place.schema })
   const supplied = { w: place.schema }
-  const x = Path.forSchema(stateOf(place)).x.node
+  const x = Path.nodeOf(Path.forSchema(stateOf(place)).x)
   const guards = terms
     .filter(
       term => term.sampled && typeof answerOf(term.over(x), { x: place.values[0] }) === 'boolean',

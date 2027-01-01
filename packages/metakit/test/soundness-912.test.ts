@@ -6,7 +6,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Node, Num, Opt, Ord, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, Eq, Expr, Node, Num, Opt, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Prove from '@doeixd/metakit/prove'
@@ -14,8 +14,8 @@ import { constantWriteOf, generateTransitions } from './support/generateTransiti
 import { refusedInvalid } from './support/refusedInvalid.js'
 import { under } from './support/witness.js'
 
-const asOut = <Out>(value: { readonly node: Node.Node }): Expr.Expr<unknown, Out> =>
-  Expr.fromNode<unknown, Out>(value.node)
+const asOut = <Out>(value: Expr.Expr<never, unknown>): Expr.Expr<unknown, Out> =>
+  Expr.fromNode<unknown, Out>(Path.nodeOf(value))
 
 const litAs = <Out>(value: unknown): Expr.Expr<unknown, Out> =>
   Expr.fromNode<unknown, Out>(Node.Lit({ value }))

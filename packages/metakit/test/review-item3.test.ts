@@ -7,7 +7,7 @@
  */
 import { Effect, Layer, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, type Node, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Change from '@doeixd/metakit/change'
 import * as Prove from '@doeixd/metakit/prove'
@@ -62,10 +62,10 @@ describe('exact arithmetic is integer by Schema evidence', () => {
   const w$ = Path.from(Wide)
   /** `field` read as a number: none of these Schemas is a number type. */
   const read = (field: keyof typeof Wide.fields) =>
-    Expr.fromNode<typeof Wide.Type, number | null>(w$[field].node)
+    Expr.fromNode<typeof Wide.Type, number | null>(Path.nodeOf(w$[field]))
   /** Its value read as a number, doubled. */
-  const twice = (path: { readonly node: Node.Node }) =>
-    Num.mul(Expr.fromNode<never, number | null>(path.node), 2)
+  const twice = (path: Expr.Expr<never, unknown>) =>
+    Num.mul(Expr.fromNode<never, number | null>(Path.nodeOf(path)), 2)
   const doublings = {
     unknown: Transition.make({
       state: Wide,
@@ -81,13 +81,15 @@ describe('exact arithmetic is integer by Schema evidence', () => {
       state: Wide,
       input: NoInput,
       apply: ({ state }) => [
-        Transition.set(state.fraction, Expr.fromNode(twice(state.fraction).node)),
+        Transition.set(state.fraction, Expr.fromNode(Path.nodeOf(twice(state.fraction)))),
       ],
     }),
     even: Transition.make({
       state: Wide,
       input: NoInput,
-      apply: ({ state }) => [Transition.set(state.even, Expr.fromNode(twice(state.even).node))],
+      apply: ({ state }) => [
+        Transition.set(state.even, Expr.fromNode(Path.nodeOf(twice(state.even)))),
+      ],
     }),
   }
 

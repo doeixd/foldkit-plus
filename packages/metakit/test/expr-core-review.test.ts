@@ -146,7 +146,7 @@ describe('H2: a prefixed read of a declared set, and Option for Opaque', () => {
     const WrapOptS = Schema.Struct({ sub: Schema.Option(SubS) })
     const $wo = Path.from(WrapOptS)
     const opSub = Expr.opaque({ name: 'readX', reads: [Path.from(SubS).x] }, env => env.x + 1)
-    const subPath = Path.make<typeof WrapOptS.Type, typeof SubS.Type>(['sub'], $wo.sub.ast)
+    const subPath = Path.make<typeof WrapOptS.Type, typeof SubS.Type>(['sub'], Path.astOf($wo.sub))
     const lifted = Expr.lift(subPath, opSub)
     expect(Expr.evaluate(lifted, { sub: Option.some({ x: 10 }) })).toBe(11)
     expect(Expr.evaluate(lifted, { sub: Option.none() })).toBeNull()
@@ -226,14 +226,14 @@ describe('H3: held-value hooks survive Rec.get, Arr.at, Arr.find, Option(Array) 
 
   it('reads a declared set as a list over Option(Array) and Arr.keep', () => {
     const overOpt = Arr.any($.optList, each => {
-      expect(Option.isSome(each.tags.ast)).toBe(true)
+      expect(Option.isSome(Path.astOf(each.tags))).toBe(true)
       return Sets.has(each.tags, 'a')
     })
     expect(Expr.evaluate(overOpt, base)).toBe(true)
     const overKeep = Arr.any(
       Arr.keep($.rows, e => Ord.gt(e.n, 0)),
       each => {
-        expect(Option.isSome(each.tags.ast)).toBe(true)
+        expect(Option.isSome(Path.astOf(each.tags))).toBe(true)
         return Sets.has(each.tags, 'a')
       },
     )
@@ -779,8 +779,10 @@ describe('H11: For.* over nullable tuples agrees with Arr.*', () => {
   it('preserves Data.TaggedEnum prototype and Equal.equals on 1-element For expansion', () => {
     const single = For.sum(For.range(1, 1), ({ each }) => Expr.lit(each))
     const lit = Expr.lit(1)
-    expect(Object.getPrototypeOf(single.node)).toBe(Object.getPrototypeOf(lit.node))
-    expect(Equal.equals(single.node, lit.node)).toBe(true)
+    const singleNode = Path.nodeOf(single)
+    const litNode = Path.nodeOf(lit)
+    expect(Object.getPrototypeOf(singleNode)).toBe(Object.getPrototypeOf(litNode))
+    expect(Equal.equals(singleNode, litNode)).toBe(true)
   })
 })
 
@@ -1010,15 +1012,16 @@ describe('H13, M1, M3, M4, M5, M6, M7, M9, M10, L3, L5', () => {
 
   it('M9: Facts.isIntegerTerm and isAlwaysInteger unwrap Schema.Option(Schema.Int)', () => {
     const $ = Path.from(Schema.Struct({ x: Schema.Option(Schema.Int) }))
-    expect(Build.Facts.isIntegerTerm($.x.node)).toBe(true)
-    expect(Build.Facts.isAlwaysInteger($.x.node)).toBe(true)
+    const xNode = Path.nodeOf($.x)
+    expect(Build.Facts.isIntegerTerm(xNode)).toBe(true)
+    expect(Build.Facts.isAlwaysInteger(xNode)).toBe(true)
   })
 
   it('M10: str.endsWithOp, str.upperAsciiOp, str.concatOp declare total: { over: "text" }', () => {
     const $ = Path.from(Schema.Struct({ text: Text.wellFormed }))
-    expect(Build.Facts.cannotRefuse(Str.endsWith($.text, 'x').node)).toBe(true)
-    expect(Build.Facts.cannotRefuse(Str.upperAscii($.text).node)).toBe(true)
-    expect(Build.Facts.cannotRefuse(Str.concat($.text, 'x').node)).toBe(true)
+    expect(Build.Facts.cannotRefuse(Path.nodeOf(Str.endsWith($.text, 'x')))).toBe(true)
+    expect(Build.Facts.cannotRefuse(Path.nodeOf(Str.upperAscii($.text)))).toBe(true)
+    expect(Build.Facts.cannotRefuse(Path.nodeOf(Str.concat($.text, 'x')))).toBe(true)
   })
 })
 
@@ -1095,7 +1098,7 @@ describe('Seeded agreement: keyed lists and declared sets read as their elements
       const patchedK = Build.evalNode(
         Node.Rows({
           fold: patchFold,
-          over: Node.RowsOver.List({ list: $k.rows.node }),
+          over: Node.RowsOver.List({ list: Path.nodeOf($k.rows) }),
           where: Option.some(
             Node.Call({
               op: Eq.isOp,
@@ -1114,7 +1117,7 @@ describe('Seeded agreement: keyed lists and declared sets read as their elements
       const patchedA = Build.evalNode(
         Node.Rows({
           fold: patchFold,
-          over: Node.RowsOver.List({ list: $a.rows.node }),
+          over: Node.RowsOver.List({ list: Path.nodeOf($a.rows) }),
           where: Option.some(
             Node.Call({
               op: Eq.isOp,
@@ -1135,11 +1138,11 @@ describe('Seeded agreement: keyed lists and declared sets read as their elements
       // Append
       const fresh = { id: `new_${trial}`, tag: 'fresh', score: 99 }
       const appendedK = Build.evalNode(
-        Node.Call({ op: Arr.appendOp, args: [$k.rows.node, Node.Lit({ value: fresh })] }),
+        Node.Call({ op: Arr.appendOp, args: [Path.nodeOf($k.rows), Node.Lit({ value: fresh })] }),
         kEnv,
       )
       const appendedA = Build.evalNode(
-        Node.Call({ op: Arr.appendOp, args: [$a.rows.node, Node.Lit({ value: fresh })] }),
+        Node.Call({ op: Arr.appendOp, args: [Path.nodeOf($a.rows), Node.Lit({ value: fresh })] }),
         aEnv,
       )
       expect(appendedK).toEqual(appendedA)
@@ -1150,7 +1153,7 @@ describe('Seeded agreement: keyed lists and declared sets read as their elements
         Node.Call({
           op: Arr.moveOp,
           args: [
-            $k.rows.node,
+            Path.nodeOf($k.rows),
             Node.Lit({ value: 'id' }),
             Node.Lit({ value: needle }),
             Node.Lit({ value: toIdx }),
@@ -1162,7 +1165,7 @@ describe('Seeded agreement: keyed lists and declared sets read as their elements
         Node.Call({
           op: Arr.moveOp,
           args: [
-            $a.rows.node,
+            Path.nodeOf($a.rows),
             Node.Lit({ value: 'id' }),
             Node.Lit({ value: needle }),
             Node.Lit({ value: toIdx }),
@@ -1217,7 +1220,7 @@ describe('Seeded agreement: keyed lists and declared sets read as their elements
         Build.evalNode(
           Node.Call({
             op: Arr.hasOp,
-            args: [Path.make(['opts']).node, Node.Lit({ value: needle })],
+            args: [Path.nodeOf(Path.make(['opts'])), Node.Lit({ value: needle })],
           }),
           { opts: optIds },
         ),
@@ -1231,7 +1234,7 @@ describe('Seeded agreement: keyed lists and declared sets read as their elements
         Build.evalNode(
           Node.Call({
             op: Eq.inOp,
-            args: [Node.Lit({ value: null }), Path.make(['xs']).node],
+            args: [Node.Lit({ value: null }), Path.nodeOf(Path.make(['xs']))],
           }),
           { xs: sparse },
         ),

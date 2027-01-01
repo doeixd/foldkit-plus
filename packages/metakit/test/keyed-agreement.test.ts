@@ -205,11 +205,11 @@ describe('a keyed list agrees with the array of its rows', () => {
   const seeds = Array.from({ length: 80 }, (_, i) => i + 1)
 
   it.each(Object.entries(folds))('%s', (_, expr) =>
-    agree(expr.node, ({ input, lines }) => ({ input, lines }), seeds),
+    agree(Path.nodeOf(expr), ({ input, lines }) => ({ input, lines }), seeds),
   )
 
   it.each(Object.entries(writes))('the write %s', (_, transition) => {
-    const { node } = transition.writes[0]!.value
+    const node = Path.nodeOf(transition.writes[0]!.value)
     const given = (input: typeof Input.Type) => ({
       ...input,
       id: input.id ?? 'z',
@@ -248,11 +248,14 @@ describe('a keyed list agrees with the array of its rows', () => {
     })
     const fold = Node.Rows({
       fold: keepFold,
-      over: Node.RowsOver.List({ list: $.lines.node }),
+      over: Node.RowsOver.List({ list: Path.nodeOf($.lines) }),
       where: Option.some(
         Node.Call({
           op: Bool.andOp,
-          args: [Node.Call({ op: Eq.isOp, args: [each.id.node, $.input.id.node] }), each.qty.node],
+          args: [
+            Node.Call({ op: Eq.isOp, args: [Path.nodeOf(each.id), Path.nodeOf($.input.id)] }),
+            Path.nodeOf(each.qty),
+          ],
         }),
       ),
       value: Option.none(),
@@ -361,8 +364,8 @@ describe('a structured keyed list agrees with the array and the lowered step', (
     for (const seed of structuredSeeds) {
       const { rows, input } = drawStructured(seed)
       const held = Keyed.make(TupleRows, rows)
-      expect(seen(evalNode(expr.node, { rows: held, input })), `seed ${seed}`).toEqual(
-        seen(evalNode(expr.node, { rows, input })),
+      expect(seen(evalNode(Path.nodeOf(expr), { rows: held, input })), `seed ${seed}`).toEqual(
+        seen(evalNode(Path.nodeOf(expr), { rows, input })),
       )
     }
   })
@@ -376,7 +379,7 @@ describe('a structured keyed list agrees with the array and the lowered step', (
     })
     const fold = Node.Rows({
       fold: keepFold,
-      over: Node.RowsOver.List({ list: $t.rows.node }),
+      over: Node.RowsOver.List({ list: Path.nodeOf($t.rows) }),
       where: Option.some(
         Node.Call({
           op: Bool.andOp,
@@ -384,11 +387,17 @@ describe('a structured keyed list agrees with the array and the lowered step', (
             Node.Call({
               op: Bool.andOp,
               args: [
-                Node.Call({ op: Eq.isOp, args: [each.tenant.node, $t.input.key[0].node] }),
-                Node.Call({ op: Eq.isOp, args: [each.product.node, $t.input.key[1].node] }),
+                Node.Call({
+                  op: Eq.isOp,
+                  args: [Path.nodeOf(each.tenant), Path.nodeOf($t.input.key[0])],
+                }),
+                Node.Call({
+                  op: Eq.isOp,
+                  args: [Path.nodeOf(each.product), Path.nodeOf($t.input.key[1])],
+                }),
               ],
             }),
-            each.qty.node,
+            Path.nodeOf(each.qty),
           ],
         }),
       ),
@@ -415,8 +424,8 @@ describe('a structured keyed list agrees with the array and the lowered step', (
       const held = Keyed.make(StructRows, rows)
       const key = { tenant: input.key[0], sku: input.key[1] }
       for (const expr of [byStruct, countStruct]) {
-        expect(seen(evalNode(expr.node, { rows: held, key })), `seed ${seed}`).toEqual(
-          seen(evalNode(expr.node, { rows, key })),
+        expect(seen(evalNode(Path.nodeOf(expr), { rows: held, key })), `seed ${seed}`).toEqual(
+          seen(evalNode(Path.nodeOf(expr), { rows, key })),
         )
       }
     }
@@ -491,7 +500,10 @@ describe('a structured keyed list agrees with the array and the lowered step', (
                 Keyed.toArray(stepped.success.state.rows),
               )
             }
-            const plain = evalNode(definition.writes[0]!.value.node, { state: { rows }, input })
+            const plain = evalNode(Path.nodeOf(definition.writes[0]!.value), {
+              state: { rows },
+              input,
+            })
             expect(Keyed.toArray(stepped.success.state.rows), `seed ${seed}`).toEqual(plain)
           } else {
             const why = stepped.failure.why

@@ -204,14 +204,16 @@ describe('Operation.define with structs and tagged unions (#724)', () => {
     const isHomeHref = Eq.is(routeHref($.route), '/')
 
     // Residualize folds when the route is known, and keeps the call when unknown
-    const folded = Expr.residualize(isHomeHref, { route: { _tag: 'Home' } }, { foreign: impls })
-    expect(folded.node._tag).toBe('Lit')
-    if (folded.node._tag === 'Lit') {
-      expect(folded.node.value).toBe(true)
+    const folded = Path.nodeOf(
+      Expr.residualize(isHomeHref, { route: { _tag: 'Home' } }, { foreign: impls }),
+    )
+    expect(folded._tag).toBe('Lit')
+    if (folded._tag === 'Lit') {
+      expect(folded.value).toBe(true)
     }
 
     const partial = Expr.residualize(isHomeHref, {}, { foreign: impls })
-    expect(partial.node._tag).toBe('Call')
+    expect(Path.nodeOf(partial)._tag).toBe('Call')
 
     // Judge settles when known and stays Unknown when missing
     expect(

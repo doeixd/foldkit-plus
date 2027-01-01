@@ -69,7 +69,8 @@ it('makes no term of an operator, a fold or an operation of another copy of the 
     'the fold "any"': Arr.any(Expr.lit([1]), each => Ord.gt(each, 0)),
   }
   const one = second.index.Node.Lit({ value: 1 })
-  for (const [part, { node }] of Object.entries(parts)) {
+  for (const [part, term] of Object.entries(parts)) {
+    const node = first.index.Path.nodeOf(term)
     expect(() => second.build.wrap(node)).toThrow('a node this copy')
     // Nor does a node of the second copy hold the part itself.
     if (first.index.Node.$is('Rows')(node))

@@ -167,10 +167,11 @@ describe('mutantsOfExpr', () => {
     const mulMut = mulSet.mutants[0]!
     expect(GeneratedMutant.$is('Mutant')(mulMut)).toBe(true)
     if (GeneratedMutant.$is('Mutant')(mulMut)) {
-      expect(Node.$is('Call')(mulMut.definition.node)).toBe(true)
-      if (Node.$is('Call')(mulMut.definition.node)) {
-        expect(mulMut.definition.node.op.id).toBe('num.div')
-        expect(mulMut.definition.node.args).toHaveLength(4)
+      const node = Path.nodeOf(mulMut.definition)
+      expect(Node.$is('Call')(node)).toBe(true)
+      if (Node.$is('Call')(node)) {
+        expect(node.op.id).toBe('num.div')
+        expect(node.args).toHaveLength(4)
       }
       expect(Expr.eval(mulMut.definition, { x: 7, y: 2 })).toBe(3)
     }
@@ -181,10 +182,11 @@ describe('mutantsOfExpr', () => {
     expect(divSet.mutants).toHaveLength(1)
     const divMut = divSet.mutants[0]!
     if (GeneratedMutant.$is('Mutant')(divMut)) {
-      expect(Node.$is('Call')(divMut.definition.node)).toBe(true)
-      if (Node.$is('Call')(divMut.definition.node)) {
-        expect(divMut.definition.node.op.id).toBe('num.mul')
-        expect(divMut.definition.node.args).toHaveLength(2)
+      const node = Path.nodeOf(divMut.definition)
+      expect(Node.$is('Call')(node)).toBe(true)
+      if (Node.$is('Call')(node)) {
+        expect(node.op.id).toBe('num.mul')
+        expect(node.args).toHaveLength(2)
       }
       expect(Expr.eval(divMut.definition, { x: 7, y: 2 })).toBe(14)
     }
@@ -229,8 +231,10 @@ describe('mutantsOfExpr', () => {
     // MAX_SAFE_INTEGER + 1 is unsafe, so only -1 and 0 are emitted
     expect(maxSet.mutants).toHaveLength(2)
     for (const m of maxSet.mutants) {
-      if (GeneratedMutant.$is('Mutant')(m) && Node.$is('Call')(m.definition.node)) {
-        const arg1 = m.definition.node.args[1]!
+      if (!GeneratedMutant.$is('Mutant')(m)) continue
+      const node = Path.nodeOf(m.definition)
+      if (Node.$is('Call')(node)) {
+        const arg1 = node.args[1]!
         if (Node.$is('Lit')(arg1)) {
           expect(Number.isSafeInteger(arg1.value)).toBe(true)
         }
@@ -668,7 +672,7 @@ describe('Rule 24 equivalence proving', () => {
     // A literal is the set it declares once built, so the write is of a value computed.
     const twice = (tags: Expr.Expr<any, ReadonlyArray<number>>) =>
       Expr.fromNode<any, ReadonlyArray<number>>(
-        Node.Call({ op: Arr.appendOp, args: [tags.node, Node.Lit({ value: 1 })] }),
+        Node.Call({ op: Arr.appendOp, args: [Path.nodeOf(tags), Node.Lit({ value: 1 })] }),
       )
     const h2Ens1 = Transition.make({
       state: TagsState,
@@ -986,7 +990,7 @@ describe('Rule 24 equivalence proving', () => {
       writeSafetyGoals(
         KeyedState as Schema.Codec<unknown, unknown, unknown, unknown>,
         [],
-        m2T2.writes.map(w => ({ target: w.target, value: w.value.node })),
+        m2T2.writes.map(w => ({ target: w.target, value: Path.nodeOf(w.value) })),
         m2Shape,
       ),
     ).toThrow(/key-distinct/)
@@ -1228,7 +1232,7 @@ describe('calibrateLawRuns (JavaScript & SQL)', () => {
       pass: Compile.jsTarget.capabilities.lowerExpr(),
       toCases: e => [
         {
-          input: e.node,
+          input: Path.nodeOf(e),
           envs: [
             { x: 3, y: 4 },
             { x: 0, y: 5 },
@@ -1262,7 +1266,7 @@ describe('calibrateLawRuns (JavaScript & SQL)', () => {
       original: expr,
       mutants: generated.mutants,
       pass: decliningPass,
-      toCases: e => [{ input: e.node, envs: [{ x: 3, y: 4 }] }],
+      toCases: e => [{ input: Path.nodeOf(e), envs: [{ x: 3, y: 4 }] }],
       reference: (orig, _in, env) => Expr.evalResult(orig, env),
       execute: (_tree, env) => Expr.evalResult(expr, env),
       equal: sameOutcome,

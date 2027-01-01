@@ -640,7 +640,7 @@ describe('each part given is read once', () => {
     const reads = new Map<string, number>()
     const { row } = Path.from(Schema.Struct({ row: Row }))
     const node = {
-      ...row.node,
+      ...Path.nodeOf(row),
       forms: { positions: watched(['storage', 'storage'], 'form', reads), terminal: 'declared' },
     }
     const given = new Proxy(row, {
@@ -669,7 +669,12 @@ describe('each part given is read once', () => {
     })
     expect(opaque.writes.map(({ target }) => target)).toEqual([['b']])
     expect(opaque.emits.map(({ tag }) => tag)).toEqual(['Told'])
-    expect(opaque.writes.map(({ value: { node } }) => $is('Opaque')(node) && node.reads)).toEqual([
+    expect(
+      opaque.writes.map(({ value }) => {
+        const node = Path.nodeOf(value)
+        return $is('Opaque')(node) && node.reads
+      }),
+    ).toEqual([
       Option.some([
         ['state', 'a'],
         ['state', 'b'],
@@ -756,10 +761,10 @@ describe('each part given is read once', () => {
     const [write] = loaded.writes
     const [emit] = loaded.emits
     // cast: copies written by hand, which the types refuse
-    const node = { ...write!.value.node } as Node
+    const node = { ...Path.nodeOf(write!.value) } as Node
     const forged = { ...write!.value, node } as unknown as typeof loaded.when
     // And of a term, though the node it holds is one made here.
-    const copied = { ...loaded.when, node: loaded.when.node } as typeof loaded.when
+    const copied = { ...loaded.when, node: Path.nodeOf(loaded.when) } as typeof loaded.when
     const refused = /made/
     expect(() => Transition.assemble({ ...beside, when: forged })).toThrow(refused)
     expect(() => Transition.assemble({ ...beside, when: copied })).toThrow(refused)

@@ -139,7 +139,7 @@ it('round-trips a 40,000-element literal list at its exact node budget', async (
   const limits = { maxNodes: 40_001 }
   const encoded = await Effect.runPromise(Artifact.encodeExpr(expr, { limits }))
   const decoded = await Effect.runPromise(Artifact.decodeExpr(encoded, { ...options, limits }))
-  expect(decoded.node).toEqual(expr.node)
+  expect(Path.nodeOf(decoded)).toEqual(Path.nodeOf(expr))
 })
 
 it('counts each literal once in an expression at the exact node bound and refuses one node over (#744)', async () => {
@@ -220,7 +220,7 @@ it('bounds path segments independently of expression depth and node count', asyn
   const decodeOptions = { schema: root, result: Schema.Int, limits }
   expect(await Effect.runPromise(Artifact.encodeExpr(expr, { limits }))).toEqual(raw)
   expect(
-    (await Effect.runPromise(Artifact.decodeForSchema(raw, decodeOptions))).node,
+    Path.nodeOf(await Effect.runPromise(Artifact.decodeForSchema(raw, decodeOptions))),
   ).toMatchObject({ segments })
 
   const tighter = { ...limits, maxDepth: 99 }
@@ -354,8 +354,9 @@ const doubled = (levels: number): Artifact.PortableArtifact => ({
 it('decodes a shared term once at each node, to the depth limit and no deeper', async () => {
   const depth = Artifact.DEFAULT_LIMITS.maxDepth
   const decoded = await Effect.runPromise(Artifact.decodeExpr(doubled(depth), options))
-  if (!Node.$is('Call')(decoded.node)) throw new Error('not a call')
-  expect(decoded.node.args[0]).toBe(decoded.node.args[1])
+  const node = Path.nodeOf(decoded)
+  if (!Node.$is('Call')(node)) throw new Error('not a call')
+  expect(node.args[0]).toBe(node.args[1])
   expect(await failure(Artifact.decodeExpr(doubled(depth + 1), options))).toMatchObject({
     _tag: 'ArtifactLimitError',
     kind: 'depth',

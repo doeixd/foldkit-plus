@@ -175,7 +175,9 @@ describe('a read that may find nothing on the way is known to give null', () => 
       Schema.TaggedStruct('A', { f: Schema.suspend(() => Schema.optionalKey(Schema.Int)) }),
       Schema.TaggedStruct('B', { f: Schema.String }),
     ])
-    expect(Option.map(Path.from(Two).f.node.ast, SchemaAST.isOptional)).toEqual(Option.some(false))
+    expect(Option.map(Path.nodeOf(Path.from(Two).f).ast, SchemaAST.isOptional)).toEqual(
+      Option.some(false),
+    )
     expect(Schema.is(Two)({ _tag: 'A' })).toBe(false)
   })
 
@@ -288,15 +290,17 @@ describe('a read that may find nothing on the way is known to give null', () => 
       Schema.TaggedStruct('A', { r: Leaf }),
       Schema.TaggedStruct('B', {}),
     ])
-    for (const { node } of [
+    for (const term of [
       Expr.matchTags(Path.from(Holds), { A: ({ r }) => Rec.pick(r, leaf => [leaf.n]) }, null),
       Expr.matchTags(
         Path.forEnv({ at: Holds }).at,
         { A: ({ r }) => Rec.pick(r, leaf => [leaf.n]) },
         null,
       ),
-    ])
+    ]) {
+      const node = Path.nodeOf(term)
       expect(Node.$is('Match')(node) && node.cases.map(([, arm]) => arm._tag)).toEqual(['Call'])
+    }
     // The case says its variant is there, and nothing of a place below it.
     const Below = Schema.Union([
       Schema.TaggedStruct('A', { r: Schema.NullOr(Schema.Struct({ s: Leaf })) }),

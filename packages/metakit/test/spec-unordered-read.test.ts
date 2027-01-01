@@ -21,7 +21,8 @@ const answers = (node: Node.Node) => [
 
 it.each(Object.entries({ direct, nested, open }))(
   'refuses %s unordered set equality before null',
-  (_, { node: value }) => {
+  (_, path) => {
+    const value = Path.nodeOf(path)
     const nil = Node.Lit({ value: null })
     for (const args of [
       [value, nil],
@@ -35,7 +36,8 @@ it.each(Object.entries({ direct, nested, open }))(
 
 it.each(Object.entries({ direct, nested }))(
   'screens the %s unordered needle only when eq.among has a candidate',
-  (_, { node }) => {
+  (_, path) => {
+    const node = Path.nodeOf(path)
     for (const { value, expected } of [
       { value: null, expected: Result.succeed(null) },
       { value: [], expected: Result.succeed(false) },
@@ -48,11 +50,14 @@ it.each(Object.entries({ direct, nested }))(
 )
 
 it('distinguishes a nested set from a list of patterns', () => {
-  for (const value of [open.node, nested.node]) {
+  for (const value of [Path.nodeOf(open), Path.nodeOf(nested)]) {
     const same = Node.Call({ op: coreOps['eq.is'], args: [value, value] })
     for (const answer of answers(same))
       expect(answer).toMatchObject({ failure: { reason: 'unsupported', at: 'eq.is' } })
   }
-  const same = Node.Call({ op: coreOps['eq.is'], args: [ordinary.node, ordinary.node] })
+  const same = Node.Call({
+    op: coreOps['eq.is'],
+    args: [Path.nodeOf(ordinary), Path.nodeOf(ordinary)],
+  })
   for (const answer of answers(same)) expect(answer).toMatchObject(Result.succeed(true))
 })

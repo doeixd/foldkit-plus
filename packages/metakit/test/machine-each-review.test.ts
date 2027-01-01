@@ -18,8 +18,8 @@ import * as Node from '../src/node.js'
 import type { Refused } from '../src/transitionStep.js'
 
 const opaqueTerms = (transition: {
-  readonly when: { readonly node: Node.Node }
-  readonly writes: ReadonlyArray<{ readonly value: { readonly node: Node.Node } }>
+  readonly when: Expr.Expr<never, unknown>
+  readonly writes: ReadonlyArray<{ readonly value: Expr.Expr<never, unknown> }>
   readonly emits: ReadonlyArray<{
     readonly fields: ReadonlyArray<readonly [string, Node.Node]>
     readonly when: Option.Option<Node.Node>
@@ -42,8 +42,8 @@ const opaqueTerms = (transition: {
         found.push(name)
       },
     })
-  visit(transition.when.node)
-  transition.writes.forEach(write => visit(write.value.node))
+  visit(Path.nodeOf(transition.when))
+  transition.writes.forEach(write => visit(Path.nodeOf(write.value)))
   for (const entry of transition.emits) {
     entry.fields.forEach(([, node]) => visit(node))
     Option.map(entry.when, visit)

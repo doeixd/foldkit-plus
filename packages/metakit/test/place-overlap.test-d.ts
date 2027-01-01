@@ -26,8 +26,8 @@ it('a key no field names may be undefined', () => {
   const $ = Path.forSchema(State)
   expectTypeOf<undefined>().toExtend<typeof $.other>()
   // @ts-expect-error a key of the record may not be there
-  void $.other.node
-  void $.other?.node
+  Path.nodeOf($.other)
+  if ($.other) Path.nodeOf($.other)
 })
 
 it('a key of a pattern has the value of its own signature, and may be undefined', () => {

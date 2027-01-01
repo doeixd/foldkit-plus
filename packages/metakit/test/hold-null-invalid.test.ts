@@ -8,7 +8,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, type Node, Transition } from '@doeixd/metakit'
+import { Expr, Path, Transition } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Prove from '@doeixd/metakit/prove'
 import * as Compile from '@doeixd/metakit/compile'
@@ -23,8 +23,8 @@ type State = typeof State.Type
 const Input = Schema.Struct({ v: Schema.NullOr(Schema.Int) })
 
 /** `value`, typed as never null: how a term the types cannot see is null (`Num.div`'s `onZero`) reaches an `Int`. */
-const asInt = <Env>(value: { readonly node: Node.Node }): Expr.Expr<Env, number> =>
-  Expr.fromNode<Env, number>(value.node)
+const asInt = <Env>(value: Expr.Expr<never, unknown>): Expr.Expr<Env, number> =>
+  Expr.fromNode<Env, number>(Path.nodeOf(value))
 
 const NullOntoInt = Transition.make({
   state: State,

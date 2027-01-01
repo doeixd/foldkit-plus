@@ -323,7 +323,7 @@ describe('a secret fixed by Fn.partial', () => {
       Fn.make({ b: field as any, c: Int }, ({ b }: any) => body(b)),
       { b },
     )
-    const { node } = fixed.body
+    const node = Path.nodeOf(fixed.body)
     const hashes = await Effect.runPromise(Effect.exit(fnHashes(fixed)))
     const texts = [
       Expr.show(fixed.body),

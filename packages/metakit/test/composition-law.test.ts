@@ -10,7 +10,7 @@
  * row is drawn a counted number of times (rule 24).
  */
 import { inspect } from 'node:util'
-import { Effect, Match, Option, Redacted, Result, Schema } from 'effect'
+import { Effect, Match, Option, pipe, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Expr, Num, Opt, Ord, Path, Rec, Transition, Verdict } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
@@ -435,15 +435,20 @@ describe('W12 item 69 phase 0b: the composition shapes', () => {
             const fallback = Rec.make(Address, { city: 'Austin', zip: p.ship.zip })
             const chosen = pick([
               () =>
-                Expr.when(p.same, { then: p.ship, else: Opt.getOrElse(p.bill, p.ship) }).pipe(
+                pipe(
+                  Expr.when(p.same, { then: p.ship, else: Opt.getOrElse(p.bill, p.ship) }),
                   Rec.with({ zip: 'Z' }),
                 ),
-              () => Opt.getOrElse(p.maybe, p.ship).pipe(Rec.with({ city: 'GB' })),
-              () => Opt.getOrElse(p.bill, fallback).pipe(Rec.with({ zip: 'MX' })),
+              () => pipe(Opt.getOrElse(p.maybe, p.ship), Rec.with({ city: 'GB' })),
+              () => pipe(Opt.getOrElse(p.bill, fallback), Rec.with({ zip: 'MX' })),
               () =>
-                Opt.map(p.bill, b => Rec.with(b, { city: 'Boston' })).pipe(Rec.with({ zip: 'FR' })),
+                pipe(
+                  Opt.map(p.bill, b => Rec.with(b, { city: 'Boston' })),
+                  Rec.with({ zip: 'FR' }),
+                ),
               () =>
-                Expr.when(p.same, { then: fallback, else: p.ship }).pipe(
+                pipe(
+                  Expr.when(p.same, { then: fallback, else: p.ship }),
                   Rec.with({ city: 'Denver' }),
                 ),
             ])()

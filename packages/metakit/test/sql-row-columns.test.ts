@@ -287,9 +287,13 @@ describe.each(dialects)('columns of a row on %s', dialect => {
   it('is not ready where a relation says no Schema of its rows', () => {
     const { row } = Path.forEnv({ row: Parent })
     const known = Relation.any(row, Relation.make('Row.parent', Small), each => Ord.gt(each.n, 0))
-    if (!Node.$is('Rows')(known.node)) throw new Error('expected a fold over rows')
-    const over = Node.RowsOver.Related({ of: row.node, relation: Node.relationRef('Row.parent') })
-    const bare = Expr.fromNode<unknown, boolean | null>(Node.Rows({ ...known.node, over }))
+    const node = Path.nodeOf(known)
+    if (!Node.$is('Rows')(node)) throw new Error('expected a fold over rows')
+    const over = Node.RowsOver.Related({
+      of: Path.nodeOf(row),
+      relation: Node.relationRef('Row.parent'),
+    })
+    const bare = Expr.fromNode<unknown, boolean | null>(Node.Rows({ ...node, over }))
     expect(queryReadiness(known, {}).ready).toBe(true)
     const answer = queryReadiness(bare, {})
     expect(answer).toMatchObject({ ready: false })

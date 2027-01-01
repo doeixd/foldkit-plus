@@ -55,11 +55,11 @@ describe('Rows holds its fold (decision 30)', () => {
 
   it('judgeNode from /build judges an Arr.any node directly without Expr.judge or Transition.can', () => {
     const anyOk = Arr.any($.items, item => item.ok)
-    expect(Verdict.isTrue(judgeNode(anyOk.node, { items: [{ ok: false }, { ok: true }] }))).toBe(
-      true,
-    )
-    expect(Verdict.isFalse(judgeNode(anyOk.node, { items: [{ ok: false }] }))).toBe(true)
-    expect(Verdict.isUnknown(judgeNode(anyOk.node, {}))).toBe(true)
+    expect(
+      Verdict.isTrue(judgeNode(Path.nodeOf(anyOk), { items: [{ ok: false }, { ok: true }] })),
+    ).toBe(true)
+    expect(Verdict.isFalse(judgeNode(Path.nodeOf(anyOk), { items: [{ ok: false }] }))).toBe(true)
+    expect(Verdict.isUnknown(judgeNode(Path.nodeOf(anyOk), {}))).toBe(true)
   })
 
   it('every fold in the table is filed under its own id', () => {
@@ -139,14 +139,15 @@ describe('Rows holds its fold (decision 30)', () => {
         allowUntypedReads: true,
       }),
     )
-    expect(Node.$is('Rows')(decoded.node) && decoded.node.fold).toBe(anyFold)
-    expect(Node.key(decoded.node)).toBe(Node.key(live))
+    const restored = Path.nodeOf(decoded)
+    expect(Node.$is('Rows')(restored) && restored.fold).toBe(anyFold)
+    expect(Node.key(restored)).toBe(Node.key(live))
     expect(Node.key(live)).toMatch(/^rows\.any\(/)
-    expect(evalNode(decoded.node, { rows: [{ selected: false }, { selected: true }] })).toBe(true)
-    expect(evalNode(decoded.node, { rows: [{ selected: false }] })).toBe(false)
+    expect(evalNode(restored, { rows: [{ selected: false }, { selected: true }] })).toBe(true)
+    expect(evalNode(restored, { rows: [{ selected: false }] })).toBe(false)
     // A path written with no Schema is decoded with none, so judging it answers as the original does.
     const selected = { rows: [{ selected: true }] }
-    expect(judgeNode(decoded.node, selected)).toEqual(judgeNode(live, selected))
-    expect(Verdict.isUnknown(judgeNode(decoded.node, {}))).toBe(true)
+    expect(judgeNode(restored, selected)).toEqual(judgeNode(live, selected))
+    expect(Verdict.isUnknown(judgeNode(restored, {}))).toBe(true)
   })
 })

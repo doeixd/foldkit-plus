@@ -233,7 +233,7 @@ describe('C1: immutable authoritative policy rules', () => {
     })
     const rules = Object.entries({ ...pol.rules, staff: pol.always.staff })
     expect(rules).toHaveLength(3)
-    expect(rules.flatMap(([name, rule]) => unfrozenIn(rule.node, name))).toEqual([])
+    expect(rules.flatMap(([name, rule]) => unfrozenIn(Path.nodeOf(rule), name))).toEqual([])
   })
 
   it('freezes the operator a rule names, so a denial cannot be re-pointed at another operator', () => {
@@ -243,7 +243,7 @@ describe('C1: immutable authoritative policy rules', () => {
       rules: () => ({ read: Bool.and(Expr.lit(true), Expr.lit(false)) }),
     })
     const env = { row: { secret: 'x', count: 1 }, principal: { role: 'u', staff: false } }
-    const { node } = pol.rules.read
+    const node = Path.nodeOf(pol.rules.read)
     if (node._tag !== 'Call') throw new Error('expected a call')
     expect(Reflect.set(node.op, 'evaluate', () => true)).toBe(false)
     expect(Policy.allow(pol, pol.rules.read, env)).toBe(false)
@@ -271,16 +271,17 @@ describe('C1: immutable authoritative policy rules', () => {
     expect(Object.isFrozen(pol.rules)).toBe(true)
     expect(Object.isFrozen(pol.always)).toBe(true)
     expect(Object.isFrozen(pol.rules.read)).toBe(true)
-    expect(Object.isFrozen(pol.rules.read.node)).toBe(true)
+    expect(Object.isFrozen(Path.nodeOf(pol.rules.read))).toBe(true)
 
     // Attempting to swap rule.node fails
-    expect(Reflect.set(pol.rules.read, 'node', Expr.lit(true).node)).toBe(false)
+    expect(Reflect.set(pol.rules.read, 'node', Path.nodeOf(Expr.lit(true)))).toBe(false)
     // Attempting to swap policy.rules fails
     expect(Reflect.set(pol, 'rules', { read: Expr.lit(true) })).toBe(false)
     // Attempting to mutate Call.args fails
-    if (pol.rules.read.node._tag === 'Call') {
-      expect(Object.isFrozen(pol.rules.read.node.args)).toBe(true)
-      expect(Reflect.set(pol.rules.read.node.args, 0, Expr.lit(true).node)).toBe(false)
+    const node = Path.nodeOf(pol.rules.read)
+    if (node._tag === 'Call') {
+      expect(Object.isFrozen(node.args)).toBe(true)
+      expect(Reflect.set(node.args, 0, Path.nodeOf(Expr.lit(true)))).toBe(false)
     }
 
     // All policy readers still enforce the original denying rule and hash

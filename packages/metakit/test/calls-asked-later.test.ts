@@ -69,7 +69,9 @@ beforeEach(() => {
 
 describe('an operation whose argument would lose what the term says', () => {
   it('is built where nothing makes or stores a value', async () => {
-    expect((await callOf())().node._tag).toBe('Call')
+    const term = (await callOf())()
+    const Path = await import('../src/path.js')
+    expect(Path.nodeOf(term)._tag).toBe('Call')
   })
   it('is refused at the call once a record was made', async () => {
     const Rec: any = await import('../src/ops/rec.js')

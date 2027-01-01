@@ -144,7 +144,7 @@ it('reads the narrower way from a key-only patchWhere, and a boolean test as rem
 
 it('reads a keep by a negated key comparison not made with true as set', () => {
   const removal = Transition.remove(state.items, input.id)
-  const { node } = removal.value
+  const node = Path.nodeOf(removal.value)
   if (!Node.$is('Rows')(node) || Option.isNone(node.where)) throw new Error('Expected a removal')
   const negation = node.where.value
   if (!Node.$is('Call')(negation)) throw new Error('Expected a negation')
@@ -184,10 +184,10 @@ it('keeps insert with a computed record key after lifting', () => {
 })
 
 it('does not recognise an insert whose guard checks a different key from the appended one', () => {
-  const inserted = Transition.insert(state.items, input).value.node
+  const inserted = Path.nodeOf(Transition.insert(state.items, input).value)
   const appended = Transition.append(state.items, { id: 'other', title: input.title, done: false })
   if (!Node.$is('If')(inserted)) throw new Error('Expected an insertion condition')
-  const value = wrap(Node.If({ ...inserted, otherwise: appended.value.node }))
+  const value = wrap(Node.If({ ...inserted, otherwise: Path.nodeOf(appended.value) }))
   expect(Transition.wayOf({ target: appended.target, value })).toEqual(Transition.Way.set())
 })
 
@@ -233,7 +233,7 @@ const reads = (field: string, binder: Node.Binder) =>
 /** An insert by `input.id`, rebuilt by hand so a test can change one node of it. */
 const insertParts = () => {
   const write = Transition.insert(state.items, { id: input.id, title: input.title, done: false })
-  const { node } = write.value
+  const node = Path.nodeOf(write.value)
   if (!Node.$is('If')(node)) throw new Error('Expected an insertion condition')
   const { cond, otherwise } = node
   if (!Node.$is('Call')(cond) || !Node.$is('Call')(otherwise)) throw new Error('Expected calls')
@@ -294,7 +294,7 @@ it('does not let a patch commute with a removal whose test reads the field it se
 
 it('does not recognise a patch of the elements whose key is not the value as a keyed patch', () => {
   const patched = Transition.patch(state.items, input.id, () => ({ title: input.title }))
-  const { node } = patched.value
+  const node = Path.nodeOf(patched.value)
   if (!Node.$is('Rows')(node) || Option.isNone(node.where)) throw new Error('Expected a patch')
   const others = Node.Rows({
     ...node,

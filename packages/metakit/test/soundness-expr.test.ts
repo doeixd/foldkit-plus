@@ -49,7 +49,7 @@ describe('H5: readHeld, readHeldPath, textIdentity and Eq.is canonicalize Sets w
 
     const eqNode = freshNode.Call({
       op: freshEq.isOp,
-      args: [freshPath.make(['a']).node, freshPath.make(['b']).node],
+      args: [freshPath.nodeOf(freshPath.make(['a'])), freshPath.nodeOf(freshPath.make(['b']))],
     })
     expect(
       freshEval.evalNode(eqNode, {
@@ -267,7 +267,7 @@ describe('H7: patchFold gives plain rows, with an own "__proto__"', () => {
     }
     const pNode = Node.Rows({
       fold: patchFold,
-      over: Node.RowsOver.List({ list: Path.make(['rows']).node }),
+      over: Node.RowsOver.List({ list: Path.nodeOf(Path.make(['rows'])) }),
       where: Option.some(Node.Lit({ value: true })),
       value: Option.none(),
       set: [
@@ -299,7 +299,7 @@ describe('H7: patchFold gives plain rows, with an own "__proto__"', () => {
     const State = Schema.Struct({ rows: Schema.Array(Row) })
     const patched = Node.Rows({
       fold: patchFold,
-      over: Node.RowsOver.List({ list: Path.from(State).rows.node }),
+      over: Node.RowsOver.List({ list: Path.nodeOf(Path.from(State).rows) }),
       where: Option.some(Node.Lit({ value: true })),
       value: Option.none(),
       set: [
@@ -335,13 +335,13 @@ describe('H8: Keyed folds agree with plain arrays on non-boolean cannotRefuse co
     const where = Node.Call({
       op: Bool.andOp,
       args: [
-        Node.Call({ op: Eq.isOp, args: [each.id.node, Node.Lit({ value: 'a' })] }),
-        each.n.node,
+        Node.Call({ op: Eq.isOp, args: [Path.nodeOf(each.id), Node.Lit({ value: 'a' })] }),
+        Path.nodeOf(each.n),
       ],
     })
     const fold = Node.Rows({
       fold: keepFold,
-      over: Node.RowsOver.List({ list: Path.make(['rows']).node }),
+      over: Node.RowsOver.List({ list: Path.nodeOf(Path.make(['rows'])) }),
       where: Option.some(where),
       value: Option.none(),
       set: [],
@@ -374,16 +374,16 @@ describe('H8: Keyed folds agree with plain arrays on non-boolean cannotRefuse co
         Node.Call({
           op: Bool.andOp,
           args: [
-            Node.Call({ op: Eq.isOp, args: [each.a.node, Node.Lit({ value: 'y' })] }),
-            Node.Call({ op: Eq.isOp, args: [each.b.node, Node.Lit({ value: 1 })] }),
+            Node.Call({ op: Eq.isOp, args: [Path.nodeOf(each.a), Node.Lit({ value: 'y' })] }),
+            Node.Call({ op: Eq.isOp, args: [Path.nodeOf(each.b), Node.Lit({ value: 1 })] }),
           ],
         }),
-        each.n.node,
+        Path.nodeOf(each.n),
       ],
     })
     const fold = Node.Rows({
       fold: keepFold,
-      over: Node.RowsOver.List({ list: Path.make(['rows']).node }),
+      over: Node.RowsOver.List({ list: Path.nodeOf(Path.make(['rows'])) }),
       where: Option.some(where),
       value: Option.none(),
       set: [],
@@ -466,32 +466,32 @@ describe('H11: arr.has unwraps Option elements through readHeld', () => {
 
     expect(
       Build.evalNode(
-        Node.Call({ op: Arr.hasOp, args: [$.opts.node, Node.Lit({ value: 5 })] }),
+        Node.Call({ op: Arr.hasOp, args: [Path.nodeOf($.opts), Node.Lit({ value: 5 })] }),
         env,
       ),
     ).toBe(true)
     expect(
       Build.evalNode(
-        Node.Call({ op: Arr.hasOp, args: [$.opts.node, Node.Lit({ value: 9 })] }),
+        Node.Call({ op: Arr.hasOp, args: [Path.nodeOf($.opts), Node.Lit({ value: 9 })] }),
         env,
       ),
     ).toBe(false)
     expect(
       Build.evalNode(
-        Node.Call({ op: Arr.hasOp, args: [$.strOpts.node, Node.Lit({ value: '\uFFFD' })] }),
+        Node.Call({ op: Arr.hasOp, args: [Path.nodeOf($.strOpts), Node.Lit({ value: '\uFFFD' })] }),
         env,
       ),
     ).toBe(true)
     expect(
       Build.evalNode(
-        Node.Call({ op: Arr.hasOp, args: [$.numOpts.node, Node.Lit({ value: 0 })] }),
+        Node.Call({ op: Arr.hasOp, args: [Path.nodeOf($.numOpts), Node.Lit({ value: 0 })] }),
         env,
       ),
     ).toBe(true)
 
     expectNodeRefusal(
       Build.evalNode(
-        Node.Call({ op: Arr.hasOp, args: [$.strOpts.node, Node.Lit({ value: 'a' })] }),
+        Node.Call({ op: Arr.hasOp, args: [Path.nodeOf($.strOpts), Node.Lit({ value: 'a' })] }),
         {
           ...env,
           strOpts: [Option.some('bad\u0000')],
@@ -500,10 +500,13 @@ describe('H11: arr.has unwraps Option elements through readHeld', () => {
       'unportable',
     )
     expectNodeRefusal(
-      Build.evalNode(Node.Call({ op: Arr.hasOp, args: [$.numOpts.node, Node.Lit({ value: 1 })] }), {
-        ...env,
-        numOpts: [Option.some(Number.NaN)],
-      }),
+      Build.evalNode(
+        Node.Call({ op: Arr.hasOp, args: [Path.nodeOf($.numOpts), Node.Lit({ value: 1 })] }),
+        {
+          ...env,
+          numOpts: [Option.some(Number.NaN)],
+        },
+      ),
       'non-finite',
     )
   })
@@ -562,7 +565,10 @@ describe('H13: eq.in treats sparse array holes as null, matching eq.among and Ro
     sparse[1] = 5
     expect(
       Build.evalNode(
-        Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: null }), Path.make(['xs']).node] }),
+        Node.Call({
+          op: Eq.inOp,
+          args: [Node.Lit({ value: null }), Path.nodeOf(Path.make(['xs']))],
+        }),
         { xs: sparse },
       ),
     ).toMatchObject({ _tag: 'Refusal', reason: 'unsupported', at: 'path' })

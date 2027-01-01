@@ -68,9 +68,10 @@ const fixture = <S extends Schema.Top, R extends Schema.Top>(
 it('an extra field on another variant can reach the leaf with the wrong type', async () => {
   const other = { tag: 'N', arg: { nested: { id: 'extra' } } }
   expect(Schema.is(Variant)(other)).toBe(true)
-  expect(evalNode(variant.node, present)).toBe(7)
-  expect(evalNode(variant.node, { tag: 'N' })).toBeNull()
-  expect(evalNode(variant.node, other)).toBe('extra')
+  const variantNode = Path.nodeOf(variant)
+  expect(evalNode(variantNode, present)).toBe(7)
+  expect(evalNode(variantNode, { tag: 'N' })).toBeNull()
+  expect(evalNode(variantNode, other)).toBe('extra')
   const wire: unknown = JSON.parse(
     JSON.stringify(await Effect.runPromise(Artifact.encodeExpr(variant))),
   )
@@ -170,7 +171,7 @@ it('an empty suffix keeps the declared write form without a root Schema to recov
 it('an untyped place can still take its first declaration from an empty suffix', () => {
   const joined = Path.compose(Path.root<typeof Optional.Type>(), Path.forSchema(Optional))
   expect(Option.getOrThrow(rawAstOf(joined))).toBe(Optional.ast)
-  expect(joined.node.forms).toEqual(Path.forSchema(Optional).node.forms)
+  expect(Path.nodeOf(joined).forms).toEqual(Path.nodeOf(Path.forSchema(Optional)).forms)
 })
 
 it.each([
@@ -197,7 +198,8 @@ it.each([
         Reflect.set(value, 'open', () => true)
     }
   }
-  for (const path of escaped) expect(() => path.node).toThrow(/element of a body that has returned/)
+  for (const path of escaped)
+    expect(() => Path.nodeOf(path)).toThrow(/element of a body that has returned/)
 })
 
 it('a bound suffix cannot be written through the outer place, even at the row root', () => {
@@ -215,11 +217,11 @@ it('a path takes its lifetime once without freezing the supplied element', () =>
   let active = true
   const source = { binder: Node.binder(), open: () => active, name: 'original' }
   const path = Path.accessor([], Option.some(Optional.ast), source)
-  expect(path.node.bound).toBe(source.binder)
+  expect(Path.nodeOf(path).bound).toBe(source.binder)
   active = false
   source.open = () => true
   source.name = 'replacement'
-  expect(() => path.node).toThrow(/original.*body that has returned/)
+  expect(() => Path.nodeOf(path)).toThrow(/original.*body that has returned/)
 })
 
 it('a required integer at the end does not determine whether the way can miss', () => {
@@ -228,7 +230,8 @@ it('a required integer at the end does not determine whether the way can miss', 
     [Nullable, Path.forSchema(Nullable).arg.nested.id, true],
     [Variant, variant, true],
   ] as const) {
-    expect(resolveRawSegments(schema.ast, path.segments)).toEqual(Option.some(Schema.Int.ast))
-    expect(wayMayMiss(schema.ast, path.segments)).toBe(missing)
+    const segments = Path.segmentsOf(path)
+    expect(resolveRawSegments(schema.ast, segments)).toEqual(Option.some(Schema.Int.ast))
+    expect(wayMayMiss(schema.ast, segments)).toBe(missing)
   }
 })

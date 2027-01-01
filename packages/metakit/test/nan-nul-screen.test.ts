@@ -58,10 +58,10 @@ describe('equality refuses NaN before null decides', () => {
     expect(Verdict.isFalse(verdict) && Option.map(verdict.witness, r => r.reason)).toEqual(
       Option.some('non-finite'),
     )
-    const residual = Expr.residualize(expr, row(overrides))
-    expect(Node.$is('Lit')(residual.node) && Node.isRefusal(residual.node.value)).toBe(true)
-    if (Node.$is('Lit')(residual.node) && Node.isRefusal(residual.node.value)) {
-      expect(residual.node.value.reason).toBe('non-finite')
+    const residual = Path.nodeOf(Expr.residualize(expr, row(overrides)))
+    expect(Node.$is('Lit')(residual) && Node.isRefusal(residual.value)).toBe(true)
+    if (Node.$is('Lit')(residual) && Node.isRefusal(residual.value)) {
+      expect(residual.value.reason).toBe('non-finite')
     }
   })
 
@@ -86,8 +86,8 @@ describe('Match refuses a subject holding a NUL', () => {
       expect(result.failure.reason).toBe('unportable')
       expect(result.failure.at).toBe('match')
     }
-    const residual = Expr.residualize(matched, { s: 'a\u0000' })
-    expect(Node.$is('Lit')(residual.node) && Node.isRefusal(residual.node.value)).toBe(true)
+    const residual = Path.nodeOf(Expr.residualize(matched, { s: 'a\u0000' }))
+    expect(Node.$is('Lit')(residual) && Node.isRefusal(residual.value)).toBe(true)
   })
 
   it('takes the fallback for a non-matching non-NUL subject and for null', () => {
@@ -114,17 +114,17 @@ describe('readers agree on NaN equality and NUL Match', () => {
     expect(Verdict.isTrue(Expr.judge(plainEq, {}))).toBe(false)
     expect(Verdict.isFalse(Expr.judge(plainNeq, {}))).toBe(false)
     expect(Verdict.isFalse(Expr.judge(plainInEmpty, {}))).toBe(false)
-    expect(Expr.residualize(plainEq, {}).node._tag).toBe('Call')
-    expect(Expr.residualize(plainNeq, {}).node._tag).toBe('Call')
-    expect(Expr.residualize(plainInEmpty, {}).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(plainEq, {}))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(plainNeq, {}))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(plainInEmpty, {}))._tag).toBe('Call')
   })
 
   it('judge and residualize still fold reflexive equality over Schema.Int and Schema.Finite', () => {
     expect(Verdict.isTrue(Expr.judge(Eq.is($.i, $.i), {}))).toBe(true)
     expect(Verdict.isTrue(Expr.judge(Eq.is($.f, $.f), {}))).toBe(true)
-    expect(Expr.residualize(Eq.is($.i, $.i), {}).node).toEqual({ _tag: 'Lit', value: true })
-    expect(Expr.residualize(Eq.is($.f, $.f), {}).node).toEqual({ _tag: 'Lit', value: true })
-    expect(Expr.residualize(Eq.in($.i, []), {}).node).toEqual({ _tag: 'Lit', value: false })
+    expect(Path.nodeOf(Expr.residualize(Eq.is($.i, $.i), {}))).toEqual({ _tag: 'Lit', value: true })
+    expect(Path.nodeOf(Expr.residualize(Eq.is($.f, $.f), {}))).toEqual({ _tag: 'Lit', value: true })
+    expect(Path.nodeOf(Expr.residualize(Eq.in($.i, []), {}))).toEqual({ _tag: 'Lit', value: false })
   })
 
   it('Abstract stays Unknown on Match with a NUL literal or arbitrary string subject', () => {

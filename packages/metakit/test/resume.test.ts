@@ -124,7 +124,9 @@ it('closes over mutable operands of affected bindings and reports only the code 
   expect(change!.folds).toEqual(expect.arrayContaining(['patch', 'sum']))
   expect(price!.operators).toContain('num.add')
   expect(price!.paths).toEqual([['price'], ['lines']])
-  expect(evalNode(plan.bindings.total!.expr.node, { lines: start.lines, price: 5 })).toBe(20)
+  expect(evalNode(Path.nodeOf(plan.bindings.total!.expr), { lines: start.lines, price: 5 })).toBe(
+    20,
+  )
 })
 
 it('finds text in Set and Map members, which JSON does not show', () => {
@@ -135,21 +137,22 @@ it('finds text in Set and Map members, which JSON does not show', () => {
 })
 
 it('specializes only public, stable inputs and leaks no sentinel in the slice, residual or receipt', () => {
-  expect(holdsText(total.node, sentinel)).toBe(true)
+  expect(holdsText(Path.nodeOf(total), sentinel)).toBe(true)
   const plan = Result.getOrThrow(resume(machine, start, page))
   expect(Object.keys(plan.bindings)).toEqual(['total'])
   expect(plan.state).toEqual({ lines: start.lines, limit: 8, audit: { stamp: 'v1' } })
   const residual = plan.bindings.total!
-  expect(evalNode(residual.expr.node, plan.state)).toBe(12)
+  const residualNode = Path.nodeOf(residual.expr)
+  expect(evalNode(residualNode, plan.state)).toBe(12)
   expect(residual.receipt.leftAlone.length).toBeGreaterThan(0)
-  for (const part of [plan, plan.state, residual.expr.node, residual.receipt])
+  for (const part of [plan, plan.state, residualNode, residual.receipt])
     expect(holdsText(part, sentinel)).toBe(false)
 })
 
 it('refuses a binding specialized under a private value, even inside another term', () => {
   const caption = Expr.when(Ord.gt(fields.price, 0), { then: fields.audit.secret, else: '' })
   const server = Expr.specialize(caption, { audit: { secret: sentinel } })
-  expect(holdsText(server.expr.node, sentinel)).toBe(true)
+  expect(holdsText(Path.nodeOf(server.expr), sentinel)).toBe(true)
   const residual = Expr.residualize(caption, { audit: { secret: sentinel } })
   const wrapped = Expr.when(Ord.gt(fields.limit, 0), { then: server.expr, else: '' })
   expect([caption, server.expr, residual, wrapped].map(Expr.isSpecialized)).toEqual([
@@ -161,7 +164,7 @@ it('refuses a binding specialized under a private value, even inside another ter
   // A residual that is a part of its input holds no value of the environment, and marks none.
   const pick = Expr.when(Ord.gt(fields.price, 0), { then: fields.limit, else: 0 })
   const branch = Expr.specialize(pick, { price: 3 }).expr
-  expect(branch.node).toBe(fields.limit.node)
+  expect(Path.nodeOf(branch)).toBe(Path.nodeOf(fields.limit))
   expect([pick, branch].map(Expr.isSpecialized)).toEqual([false, false])
   for (const term of [server.expr, residual, wrapped]) {
     // Reprice writes the price, so the term is affected and would ship.
@@ -191,8 +194,10 @@ it('keeps a relation slot open without embedding the parent Schema in its receip
       grants: [...grants, { path, rule: policy.rules.public }],
     }),
   )
-  expect(plan.paths).toContainEqual(path.segments)
-  expect(evalNode(plan.bindings.cost!.expr.node, plan.state)).toEqual(evalNode(cost.node, start))
+  expect(plan.paths).toContainEqual(Path.segmentsOf(path))
+  expect(evalNode(Path.nodeOf(plan.bindings.cost!.expr), plan.state)).toEqual(
+    evalNode(Path.nodeOf(cost), start),
+  )
   expect(holdsText(plan.bindings.cost!, sentinel)).toBe(false)
 })
 
@@ -236,7 +241,7 @@ it('rejects a grant for the root of a narrower Schema', () => {
 it('checks authorization before a binding can turn a private operand into a literal', () => {
   const caption = Expr.when(Ord.gt(total, 0), { then: fields.audit.secret, else: '' })
   const unsafe = Expr.specialize(caption, { audit: { secret: sentinel } })
-  expect(evalNode(unsafe.expr.node, { lines: start.lines, price: 3 })).toBe(sentinel)
+  expect(evalNode(Path.nodeOf(unsafe.expr), { lines: start.lines, price: 3 })).toBe(sentinel)
   expect(Expr.reads(unsafe.expr)).not.toEqual(Expr.reads(caption))
   const denied = resume(machine, start, {
     ...page,
@@ -331,8 +336,8 @@ it('covers every keyed walk and resumes every suffix with the same outcomes and 
           full = expected.success.state
           local = result.state
           expect(local).toEqual(project(full, plan.paths))
-          expect(evalNode(plan.bindings.total!.expr.node, local)).toEqual(
-            evalNode(total.node, full),
+          expect(evalNode(Path.nodeOf(plan.bindings.total!.expr), local)).toEqual(
+            evalNode(Path.nodeOf(total), full),
           )
         }
         const unread = plan.paths.map(path => path.join('.')).filter(path => !reads.has(path))

@@ -419,8 +419,8 @@ describe('H3 + H4: records over a union with an Option and over lists of structu
     const EnvSchema = Schema.Struct({ row: Input })
     const E = Path.from(EnvSchema)
     const expr = Rec.make(Target, {
-      xs: Build.wrap<typeof EnvSchema.Type, Path.Read<typeof ListA.Type>>(E.row.rawA.node),
-      ys: Build.wrap<typeof EnvSchema.Type, Path.Read<typeof ListB.Type>>(E.row.rawB.node),
+      xs: Build.wrap<typeof EnvSchema.Type, Path.Read<typeof ListA.Type>>(Path.nodeOf(E.row.rawA)),
+      ys: Build.wrap<typeof EnvSchema.Type, Path.Read<typeof ListB.Type>>(Path.nodeOf(E.row.rawB)),
     })
     const wire = await run(Artifact.encodeExpr(expr))
     const decoded = await run(Artifact.decodeForSchema(wire, { schema: EnvSchema, result: Target }))
@@ -608,9 +608,10 @@ describe('H5 + H6 + M4: Match narrowing coupled claims, raw forms, and PathNode.
     )
     const wire = await run(Artifact.encodeExpr(expr))
     const decoded = await run(Artifact.decodeExpr(wire, { env: Env, result: Schema.Boolean }))
-    expect(Node.$is('Match')(decoded.node)).toBe(true)
-    if (Node.$is('Match')(decoded.node)) {
-      const armA = decoded.node.cases.find(([label]) => label === 'A')![1]
+    const node = Path.nodeOf(decoded)
+    expect(Node.$is('Match')(node)).toBe(true)
+    if (Node.$is('Match')(node)) {
+      const armA = node.cases.find(([label]) => label === 'A')![1]
       expect(Node.$is('Call')(armA)).toBe(true)
       if (Node.$is('Call')(armA)) {
         const pathA = armA.args[0]!
@@ -745,7 +746,7 @@ describe('H8 + H9: array/set op kind inference and list/set check enforcement', 
     const cases = [
       Expr.in(ListEnv, ({ row }) =>
         Build.wrap<unknown, ReadonlyArray<number>>(
-          Node.Call({ op: Arr.appendOp, args: [row.xs.node, Node.Lit({ value: 9 })] }),
+          Node.Call({ op: Arr.appendOp, args: [Path.nodeOf(row.xs), Node.Lit({ value: 9 })] }),
         ),
       ),
       Expr.in(ListEnv, ({ row }) => Sets.include(row.xs, 9)),
@@ -755,7 +756,7 @@ describe('H8 + H9: array/set op kind inference and list/set check enforcement', 
           Node.Call({
             op: Arr.moveOp,
             args: [
-              row.xs.node,
+              Path.nodeOf(row.xs),
               Node.Lit({ value: 'id' }),
               Node.Lit({ value: 0 }),
               Node.Lit({ value: 1 }),
@@ -805,7 +806,7 @@ describe('H8 + H9: array/set op kind inference and list/set check enforcement', 
       Artifact.encodeExpr(
         Expr.in({ row: Schema.Struct({ xs: Max2 }) }, ({ row }) =>
           Build.wrap<unknown, ReadonlyArray<number>>(
-            Node.Call({ op: Arr.appendOp, args: [row.xs.node, Node.Lit({ value: 9 })] }),
+            Node.Call({ op: Arr.appendOp, args: [Path.nodeOf(row.xs), Node.Lit({ value: 9 })] }),
           ),
         ),
       ),
@@ -886,7 +887,7 @@ describe('H8 + H9: array/set op kind inference and list/set check enforcement', 
             Node.Call({
               op: Arr.moveOp,
               args: [
-                row.xs.node,
+                Path.nodeOf(row.xs),
                 Node.Lit({ value: 'id' }),
                 Node.Lit({ value: 0 }),
                 Node.Lit({ value: 1 }),

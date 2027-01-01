@@ -424,7 +424,9 @@ describe('a literal', () => {
       reached.add(value)
       Reflect.ownKeys(value).forEach(key => reach(Reflect.get(value, key)))
     }
-    reach((board.node as Node.Lit).value) // cast: the row's literal
+    const literal = Path.nodeOf(board)
+    if (!Node.$is('Lit')(literal)) throw Error('expected a literal')
+    reach(literal.value)
     // A row, what it holds under a relation and the list there, twice, and the last row.
     expect(reached.size).toBe(7)
     expect([...reached].every(Object.isFrozen)).toBe(true)
@@ -442,7 +444,7 @@ describe('a literal', () => {
     ]
     const terms = held.map(literal)
     // Two rows alike with related rows alike are one term.
-    expect(new Set(terms.map(term => Node.key(term.node))).size).toBe(3)
+    expect(new Set(terms.map(term => Node.key(Path.nodeOf(term)))).size).toBe(3)
     expect(Equal.equals(terms[1], terms[3])).toBe(true)
     const written = (term: Expr.Expr<never, unknown>) =>
       Effect.runSync(
@@ -461,7 +463,7 @@ describe('a literal', () => {
 describe('a maker of paths', () => {
   const State = Schema.Struct({ at: Schema.Struct({ x: Schema.Int }) })
   const $ = Path.from(State)
-  const forgedPath = { ...$.at, node: $.at.node, segments: ['at'], ast: $.at.ast }
+  const forgedPath = { ...$.at, node: Path.nodeOf($.at), segments: ['at'], ast: Path.astOf($.at) }
 
   it.each<readonly [string, (path: Path.Path<unknown, never>) => unknown]>([
     ['Path.child', path => Path.child(path, 'x', ast)],
@@ -540,7 +542,8 @@ describe('a maker of paths', () => {
       get: (list, key) => (key === '0' ? ['x', 'y'][reads++] : Reflect.get(list, key)),
     }) as ReadonlyArray<string> // cast: a list of text whose methods are not a list's
     const path = make(turning)
-    expect([path.segments, path.node.segments, path.node.forms]).toEqual([
+    const node = Path.nodeOf(path)
+    expect([Path.segmentsOf(path), node.segments, node.forms]).toEqual([
       ['x'],
       ['x'],
       { positions: ['storage', 'exact'], terminal: 'declared' },

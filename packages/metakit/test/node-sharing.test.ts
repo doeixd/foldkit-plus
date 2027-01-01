@@ -67,13 +67,14 @@ const f = Fn.params({ x: Bounded })
 
 /** `f` called on `start`, five deep: each level reads the one below three times. */
 const nest = <Env>(start: Expr.Expr<Env, number>): Expr.Expr<Env, number> => {
-  let current = start.node
-  for (let depth = 0; depth < 5; depth++) current = f({ x: wrap<Env, number>(current) }).node
+  let current = Path.nodeOf(start)
+  for (let depth = 0; depth < 5; depth++)
+    current = Path.nodeOf(f({ x: wrap<Env, number>(current) }))
   return wrap(current)
 }
 
 const outer = Fn.make({ x: Bounded }, ({ x }) => nest(x))
-const body = outer.body.node
+const body = Path.nodeOf(outer.body)
 const bodyCount = distinct(body)
 
 // A value, an inner `where` refused (998,996 + 4 reaches 999,000), and an argument refused.
@@ -97,7 +98,7 @@ describe('a rewrite of reads keeps sharing (#703)', () => {
 
   it('a call gives as many node objects as its body, and the same outcomes', () => {
     const $ = Path.forSchema(Schema.Struct({ a: Bounded }))
-    const called = outer.bare({ x: $.a }).node
+    const called = Path.nodeOf(outer.bare({ x: $.a }))
     expect(distinct(called)).toBe(bodyCount)
     for (const a of values) expect(outcome(called, { a })).toEqual(outcome(body, { x: a }))
   })
@@ -111,13 +112,13 @@ describe('a rewrite of reads keeps sharing (#703)', () => {
   it('Transition.lift moves a shared guard as one graph', () => {
     const Bump = bump()
     const Outer = Schema.Struct({ child: Child })
-    const guard = Transition.lift(Path.forSchema(Outer).child, Bump).when.node
+    const guard = Path.nodeOf(Transition.lift(Path.forSchema(Outer).child, Bump).when)
     if (!Node.$is('If')(guard)) throw new Error('the lifted guard is a choice')
-    expect(distinct(guard.otherwise)).toBe(distinct(Bump.when.node))
+    expect(distinct(guard.otherwise)).toBe(distinct(Path.nodeOf(Bump.when)))
     const env = { input: { by: 1 }, supplied: undefined }
     for (const n of values) {
       expect(outcome(guard, { ...env, state: { child: { id: 'a', n } } })).toEqual(
-        outcome(Bump.when.node, { ...env, state: { id: 'a', n } }),
+        outcome(Path.nodeOf(Bump.when), { ...env, state: { id: 'a', n } }),
       )
     }
   })
@@ -128,13 +129,13 @@ describe('a rewrite of reads keeps sharing (#703)', () => {
     const Items = Arr.keyed(Child, item => item.id)
     const List = Schema.Struct({ items: Items })
     const each = Machine.each(Path.forSchema(List).items, child).transitions.Bump
-    const guard = each.when.node
+    const guard = Path.nodeOf(each.when)
     if (!Node.$is('Rows')(guard) || Option.isNone(guard.where)) {
       throw new Error('a flat child is lifted as a fold over the list')
     }
     const element = guard.where.value
     if (!Node.$is('If')(element)) throw new Error('the element guard is a choice')
-    expect(distinct(element.then)).toBe(distinct(Bump.when.node))
+    expect(distinct(element.then)).toBe(distinct(Path.nodeOf(Bump.when)))
     const run = Transition.run(
       each,
       { items: Keyed.make(Items, [{ id: 'a', n: 41 }]) },
@@ -150,7 +151,7 @@ describe('a rewrite of reads keeps sharing (#703)', () => {
 
   it("the checker's afterWrites reads a shared term over the writes as one graph", () => {
     const { state } = Path.forSchema(Schema.Struct({ state: Child }))
-    const read = nest(state.n).node
+    const read = Path.nodeOf(nest(state.n))
     const unfollowable = (): Node.Node => {
       throw new Error('every read here can be followed')
     }
@@ -179,7 +180,7 @@ describe('a memo never carries an answer across scopes (#703)', () => {
         const reads: Array<Node.Node> = []
         const inside = Arr.any(xs, x => {
           const read = Ord.gt(x.v, 0)
-          reads.push(read.node)
+          reads.push(Path.nodeOf(read))
           return read
         })
         const [read] = reads
@@ -193,16 +194,17 @@ describe('a memo never carries an answer across scopes (#703)', () => {
   it('a fold body shared by two folds of one binder is rewritten right in each', () => {
     const $ = Path.forSchema(Lists)
     const overXs = Arr.any($.xs, x => Ord.gt(x.v, $.limit))
-    if (!Node.$is('Rows')(overXs.node)) throw new Error('any is a fold')
+    const rows = Path.nodeOf(overXs)
+    if (!Node.$is('Rows')(rows)) throw new Error('any is a fold')
     // The same binder and body objects, asked of the other list.
     const overYs = wrap<typeof Lists.Type, boolean>(
       Node.mapRows(
-        overXs.node,
-        () => $.ys.node,
+        rows,
+        () => Path.nodeOf($.ys),
         part => part,
       ),
     )
-    const both = Bool.and(overXs, overYs).node
+    const both = Path.nodeOf(Bool.and(overXs, overYs))
     const moved = Node.inSlice(both, ['outer'])
     expect(distinct(moved)).toBe(distinct(both))
     const cases = [
@@ -217,7 +219,7 @@ describe('a memo never carries an answer across scopes (#703)', () => {
 
   it('two rewrites of one node keep their own answers', () => {
     const $ = Path.forSchema(Schema.Struct({ a: Schema.Int, b: Schema.Int }))
-    const read = Ord.gt($.a, $.b).node
+    const read = Path.nodeOf(Ord.gt($.a, $.b))
     const env = { left: { a: 2, b: 1 }, right: { a: 1, b: 2 } }
     expect(outcome(Node.inSlice(read, ['left']), env)).toEqual(Result.succeed(true))
     expect(outcome(Node.inSlice(read, ['right']), env)).toEqual(Result.succeed(false))

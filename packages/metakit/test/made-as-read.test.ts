@@ -81,8 +81,8 @@ it.each(lists)('a literal is the same, and so are two records of one set: %j %j 
 })
 
 it('a term read from such a place, or made by set operations, is asked for no second reading', () => {
-  const again = (term: { readonly node: unknown }): boolean =>
-    JSON.stringify(term.node).includes('value.as')
+  const again = (term: Expr.Expr<never, unknown>): boolean =>
+    JSON.stringify(Path.nodeOf(term)).includes('value.as')
   expect(again(Rec.make(P, { tags: $.p.tags, a: $.p.a }))).toBe(false)
   expect(again(Rec.make(P, { tags: Sets.union($.l, ['x']), a: 1 }))).toBe(false)
   expect(again(Rec.with($.p, { a: 2 }))).toBe(false)

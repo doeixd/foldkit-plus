@@ -44,7 +44,7 @@ it('preserves terminal across prefixes', async () => {
     [
       Expr.lift(place, term),
       Expr.lift(Path.of<typeof Env.Type>().row, term),
-      Expr.fromNode<typeof Env.Type, boolean>(Node.inSlice(term.node, ['row'])),
+      Expr.fromNode<typeof Env.Type, boolean>(Node.inSlice(Path.nodeOf(term), ['row'])),
     ] as const
   const converted = Eq.is(typed, free)
   await observe(converted, env.row, false)
@@ -53,8 +53,9 @@ it('preserves terminal across prefixes', async () => {
   await observeRefused(held, env.row)
   for (const term of everywhere(held)) await observeRefused(term, env)
   const composed = Path.compose(place, free)
-  expect(Node.sameTerm(composed.node, Expr.lift(place, explicit).node)).toBe(false)
-  expect(Node.sameTerm(composed.node, Expr.lift(place, free).node)).toBe(true)
+  const composedNode = Path.nodeOf(composed)
+  expect(Node.sameTerm(composedNode, Path.nodeOf(Expr.lift(place, explicit)))).toBe(false)
+  expect(Node.sameTerm(composedNode, Path.nodeOf(Expr.lift(place, free)))).toBe(true)
   await observe(Eq.is(composed, Path.compose(place, typed)), env, false)
 })
 it('distinguishes root conversion and place', async () => {
@@ -64,7 +65,7 @@ it('distinguishes root conversion and place', async () => {
   // There the two would be one read, so the term would answer another thing than it does alone.
   expect(() => Expr.lift(place, comparison)).toThrow('is read by its Schema')
   const composed = Path.compose(place, identity)
-  expect(composed.ast).toStrictEqual(place.ast)
+  expect(Path.astOf(composed)).toStrictEqual(Path.astOf(place))
   await observe(Eq.is(composed, place), env, true)
 })
 it('accepts declared wire and refuses swapped terminal', async () => {
@@ -99,8 +100,8 @@ it('an operation is given what its place holds, whose read alone its Schema does
   expect(Schema.is(Parent)(sample)).toBe(true)
   expect(Expr.evaluate(joined, sample)).toEqual({ n: [5] })
   expect(Schema.is(Checked)(Expr.evaluate(joined, sample))).toBe(false)
-  expect(foreignCallArgsWithin(op.descriptor, [source.node])).toBe(true)
-  expect(foreignCallArgsWithin(op.descriptor, [joined.node])).toBe(true)
+  expect(foreignCallArgsWithin(op.descriptor, [Path.nodeOf(source)])).toBe(true)
+  expect(foreignCallArgsWithin(op.descriptor, [Path.nodeOf(joined)])).toBe(true)
   // A term shown to be within is one a call takes, though the read is not of the Schema.
   const foreign = Operation.implementations(
     'terminal-read',
@@ -121,7 +122,7 @@ it('preserves a storage declaration across a logical root and subsequent typed r
   const typed = Path.forSchema(Schema.NullOr(Schema.Int))
   const a = Path.compose(Path.compose(source, free), typed)
   const b = Path.compose(source, Path.compose(free, typed))
-  expect(Node.sameTerm(a.node, b.node)).toBe(true)
+  expect(Node.sameTerm(Path.nodeOf(a), Path.nodeOf(b))).toBe(true)
   expect(Expr.evaluate(a, { n: Option.some(7) })).toBe(7)
   expect(Path.set(a, { n: Option.none() }, 7)).toStrictEqual({ n: Option.some(7) })
 })
@@ -175,7 +176,7 @@ it('carries the whole of a place, composed with a root path, as the read of the 
   const back = await Effect.runPromise(
     Artifact.decodeForSchema(wire, { schema: Env, result: Schema.Boolean }),
   )
-  expect(Node.sameTerm(back.node, Eq.is(place, place).node)).toBe(true)
+  expect(Node.sameTerm(Path.nodeOf(back), Path.nodeOf(Eq.is(place, place)))).toBe(true)
   await observe(back, env, true)
 })
 
@@ -200,19 +201,20 @@ it('never reopens the supplied Schema Option while choosing the terminal', () =>
     },
   })
   const path = Path.make<typeof Env.Type, typeof Row.Type>(['row'], option)
-  expect(path.node.forms.terminal).toBe('declared')
-  expect(Option.getOrThrow(path.node.ast)).toBe(Row.ast)
+  const node = Path.nodeOf(path)
+  expect(node.forms.terminal).toBe('declared')
+  expect(Option.getOrThrow(node.ast)).toBe(Row.ast)
 })
 it('retains the narrowed place across a free root and a declared root', () => {
   const Selected = Row.check(Schema.makeFilter(() => true))
   const selected = Path.reroot<typeof Env.Type, typeof Row.Type>(place, Option.some(Selected.ast))
   const logical = Path.compose(selected, Path.root<typeof Row.Type>())
   expect(Option.getOrThrow(startOf(logical)).ast).toBe(Selected.ast)
-  expect(Option.getOrThrow(logical.node.ast)).toBe(Selected.ast)
-  const again = Expr.lift(logical, Path.forSchema(Row)).node
+  expect(Option.getOrThrow(Path.nodeOf(logical).ast)).toBe(Selected.ast)
+  const again = Path.nodeOf(Expr.lift(logical, Path.forSchema(Row)))
   if (!Node.$is('Path')(again)) throw Error('expected a path read')
   expect(Option.getOrThrow(again.ast)).toBe(Selected.ast)
-  expect(Node.sameTerm(again, Path.compose(logical, Path.forSchema(Row)).node)).toBe(true)
+  expect(Node.sameTerm(again, Path.nodeOf(Path.compose(logical, Path.forSchema(Row))))).toBe(true)
 })
 it('rejects an explicit logical encoding of a storage-only read', async () => {
   const encoded = JSON.stringify(

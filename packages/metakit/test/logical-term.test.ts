@@ -48,7 +48,7 @@ const nested = Node.Path({
   forms: { positions: ['storage', 'option'], terminal: 'declared' },
 })
 const reads = [
-  ...[$.n, $.o, $.set, $.xs, $.os, $.rows, $.plain, $.maybe].map(path => path.node),
+  ...[$.n, $.o, $.set, $.xs, $.os, $.rows, $.plain, $.maybe].map(path => Path.nodeOf(path)),
   nested,
 ]
 
@@ -121,8 +121,8 @@ describe('a term said to give a value of the logical domain', () => {
   it('set operations yield scalar lists even without a guarantee about their operands', () => {
     for (const op of [Sets.union, Sets.intersect, Sets.difference]) {
       const term = op($.set, $.xs)
-      expect(answers(term.node)).toBe('kept')
-      expect(givesLogical(term.node, () => false)).toBe(true)
+      expect(answers(Path.nodeOf(term))).toBe('kept')
+      expect(givesLogical(Path.nodeOf(term), () => false)).toBe(true)
     }
   })
 
@@ -133,8 +133,8 @@ describe('a term said to give a value of the logical domain', () => {
     const value = Expr.evaluate(kept, { rows: [{ item: { key: Option.some(1) } }] })
     expect(value).toEqual([{ item: { key: Option.some(1) } }])
     expect(toLogicalValue(value, 'kept')).toEqual([{ item: { key: 1 } }])
-    expect(saysLogical(kept.node)).toBe(false)
-    expect(saysLogical(Arr.keep($.plain, () => true).node)).toBe(true)
+    expect(saysLogical(Path.nodeOf(kept))).toBe(false)
+    expect(saysLogical(Path.nodeOf(Arr.keep($.plain, () => true)))).toBe(true)
   })
 
   it('does not replace a converting result read with an open parameter', async () => {
@@ -169,10 +169,10 @@ describe('a term said to give a value of the logical domain', () => {
   it('is told apart from one that gives an Option or a set', () => {
     expect(
       Object.fromEntries(
-        Object.entries(built).map(([name, { node }]) => [
-          name,
-          `${answers(node)}, ${saysLogical(node) ? 'said kept' : 'not said'}`,
-        ]),
+        Object.entries(built).map(([name, term]) => {
+          const node = Path.nodeOf(term)
+          return [name, `${answers(node)}, ${saysLogical(node) ? 'said kept' : 'not said'}`]
+        }),
       ),
     ).toMatchInlineSnapshot(`
       {

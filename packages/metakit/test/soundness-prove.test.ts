@@ -36,8 +36,14 @@ import { refusedInvalid } from './support/refusedInvalid.js'
 const run = Effect.runPromise
 const opts: Prove.ProveOptions = { timeoutMs: 10_000 }
 
-const typed = <Env, T>(expr: { readonly node: Node.Node }): Expr.Expr<Env, T> =>
-  Expr.fromNode<Env, T>(expr.node)
+const typed = <Env, T>(expr: Expr.Expr<never, unknown>): Expr.Expr<Env, T> =>
+  Expr.fromNode<Env, T>(Path.nodeOf(expr))
+
+const append = <Env>(
+  list: Expr.Expr<Env, unknown>,
+  elem: Expr.Expr<Env, unknown>,
+): Expr.Expr<Env, ReadonlyArray<number>> =>
+  Expr.fromNode(Node.Call({ op: Arr.appendOp, args: [Path.nodeOf(list), Path.nodeOf(elem)] }))
 
 describe('prover and Abstract soundness pass (H1-H16)', () => {
   describe('H1: num.div and num.rem with onZero: "null" may return null', () => {
@@ -341,7 +347,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
       const facts = Abstract.facts(Schema.Struct({ obj: Item }), {
         assume: [Eq.is(E.obj, { a: 1 })],
       })
-      expect(Verdict.isTrue(facts.decide(Eq.is(E.obj, { a: 1 }).node))).toBe(true)
+      expect(Verdict.isTrue(facts.decide(Path.nodeOf(Eq.is(E.obj, { a: 1 }))))).toBe(true)
     }, 30_000)
 
     it('does not prove false implication or mark satisfiable rule dead in Policy', async () => {
@@ -372,11 +378,6 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
   describe('H7: arr.count(arr.append(...)) respects Sets.of deduplication after transition writes', () => {
     it('does not prove next.tags count strictly increases when appending to Sets.of', async () => {
       const S = Schema.Struct({ tags: Sets.of(Schema.Int) })
-      const append = (
-        list: { readonly node: Node.Node },
-        elem: { readonly node: Node.Node },
-      ): Expr.Expr<unknown, ReadonlyArray<number>> =>
-        Expr.fromNode(Node.Call({ op: Arr.appendOp, args: [list.node, elem.node] }))
       const tr = Transition.make({
         state: S,
         input: Schema.Int,
@@ -407,10 +408,10 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
     const patched = Expr.fromNode<S, ReadonlyArray<{ readonly n: number }>>(
       Node.Rows({
         fold: patchFold,
-        over: Node.RowsOver.List({ list: E.xs.node }),
+        over: Node.RowsOver.List({ list: Path.nodeOf(E.xs) }),
         where: Option.none(),
         value: Option.none(),
-        set: [['n', Num.div(1, E.d, { rounding: 'floor' }).node]],
+        set: [['n', Path.nodeOf(Num.div(1, E.d, { rounding: 'floor' }))]],
         binder: Node.binder(),
       }),
     )
@@ -431,10 +432,10 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
           >(
             Node.Rows({
               fold: patchFold,
-              over: Node.RowsOver.List({ list: xs.node }),
+              over: Node.RowsOver.List({ list: Path.nodeOf(xs) }),
               where: Option.none(),
               value: Option.none(),
-              set: [['n', Num.div(1, d, { rounding: 'floor' }).node]],
+              set: [['n', Path.nodeOf(Num.div(1, d, { rounding: 'floor' }))]],
               binder: Node.binder(),
             }),
           ),
@@ -446,12 +447,6 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
   })
 
   describe('H9: countBounds / hasValue on If(cond, list, append(list, elem)) checks cond and elem', () => {
-    const append = <Env>(
-      list: { readonly node: Node.Node },
-      elem: { readonly node: Node.Node },
-    ): Expr.Expr<Env, ReadonlyArray<number>> =>
-      Expr.fromNode(Node.Call({ op: Arr.appendOp, args: [list.node, elem.node] }))
-
     it('does not treat conditional append as valued when condition may be null', () => {
       const S = Schema.Struct({
         b: Schema.NullOr(Schema.Boolean),
@@ -500,7 +495,9 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
 
       const numIf = Expr.when(typed<S, boolean>(E.x), { then: 1, else: 1 })
       const facts = Abstract.facts(S)
-      expect(facts.constant !== undefined && Option.isNone(facts.constant(numIf.node))).toBe(true)
+      expect(
+        facts.constant !== undefined && Option.isNone(facts.constant(Path.nodeOf(numIf))),
+      ).toBe(true)
 
       const pol = Policy.make({
         row: S,
@@ -609,7 +606,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
     it('does not return False when assuming Eq.is(Int, Infinity)', () => {
       const S = Schema.Struct({ x: Schema.Int })
       const facts = Abstract.facts(S, { assume: [Eq.is(Path.from(S).x, Infinity)] })
-      expect(Verdict.isFalse(facts.decide(Expr.lit(false).node))).toBe(false)
+      expect(Verdict.isFalse(facts.decide(Path.nodeOf(Expr.lit(false))))).toBe(false)
     })
   })
 
@@ -658,7 +655,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
       const E = Path.from(S)
       const hasGoal = Opt.isNone(
         Arr.has(
-          typed<S, ReadonlyArray<number>>({ node: Node.Lit({ value: [Number.NaN] }) }),
+          Expr.fromNode<S, ReadonlyArray<number>>(Node.Lit({ value: [Number.NaN] })),
           typed<S, number | null>(E.x),
         ),
       )
@@ -667,7 +664,7 @@ describe('prover and Abstract soundness pass (H1-H16)', () => {
 
       const unionGoal = Opt.isNone(
         Sets.union(
-          typed<S, ReadonlyArray<number>>({ node: Node.Lit({ value: [Number.NaN] }) }),
+          Expr.fromNode<S, ReadonlyArray<number>>(Node.Lit({ value: [Number.NaN] })),
           typed<S, ReadonlyArray<number> | null>(E.x),
         ),
       )
@@ -959,7 +956,7 @@ describe('seeded soundness property (edge values, 3VL, sets, keyed lists, nested
   ): Expr.Expr<Env, boolean | null> => {
     const { pick } = rng
     const rawNested = Expr.fromNode<Env, number | null>(
-      Node.Path({ segments: [...$.segments, 'nestedOpt'], ast: Option.none() }),
+      Node.Path({ segments: [...Path.segmentsOf($), 'nestedOpt'], ast: Option.none() }),
     )
     const atom = (): Expr.Expr<Env, boolean | null> =>
       pick<() => Expr.Expr<Env, boolean | null>>([
@@ -994,18 +991,13 @@ describe('seeded soundness property (edge values, 3VL, sets, keyed lists, nested
     $: Path.PathAccessor<Env, CollEdge>,
   ): Expr.Expr<Env, boolean | null> => {
     const { pick } = rng
-    const append = (
-      list: { readonly node: Node.Node },
-      elem: { readonly node: Node.Node },
-    ): Expr.Expr<Env, ReadonlyArray<number>> =>
-      Expr.fromNode(Node.Call({ op: Arr.appendOp, args: [list.node, elem.node] }))
     const patched = Expr.fromNode<Env, ReadonlyArray<{ readonly id: string; readonly n: number }>>(
       Node.Rows({
         fold: patchFold,
-        over: Node.RowsOver.List({ list: $.rows.node }),
+        over: Node.RowsOver.List({ list: Path.nodeOf($.rows) }),
         where: Option.none(),
         value: Option.none(),
-        set: [['n', Num.div(1, $.d, { rounding: 'floor' }).node]],
+        set: [['n', Path.nodeOf(Num.div(1, $.d, { rounding: 'floor' }))]],
         binder: Node.binder(),
       }),
     )
@@ -1034,8 +1026,8 @@ describe('seeded soundness property (edge values, 3VL, sets, keyed lists, nested
       () =>
         Opt.isNone(
           Arr.has(
-            typed<Env, ReadonlyArray<number>>({ node: Node.Lit({ value: [Number.NaN] }) }),
-            typed<Env, number | null>({ node: Node.Lit({ value: null }) }),
+            Expr.fromNode<Env, ReadonlyArray<number>>(Node.Lit({ value: [Number.NaN] })),
+            Expr.fromNode<Env, number | null>(Node.Lit({ value: null })),
           ),
         ),
       () => Arr.has($.xs, $.d),
@@ -1080,7 +1072,7 @@ describe('seeded soundness property (edge values, 3VL, sets, keyed lists, nested
 
       if (assume.length > 0) {
         const facts = Abstract.facts(schema, { assume })
-        const decided = facts.decide(goal.node)
+        const decided = facts.decide(Path.nodeOf(goal))
         const matching = samples.filter(s => assume.every(a => holds(a, s)))
         if (Verdict.isTrue(decided)) {
           truesChecked++
@@ -1295,11 +1287,6 @@ describe('seeded soundness property (edge values, 3VL, sets, keyed lists, nested
 
     for (let k = 0; k < 35; k++) {
       const kind = k % 3
-      const append = (
-        list: { readonly node: Node.Node },
-        elem: { readonly node: Node.Node },
-      ): Expr.Expr<unknown, ReadonlyArray<number>> =>
-        Expr.fromNode(Node.Call({ op: Arr.appendOp, args: [list.node, elem.node] }))
       const tr =
         kind === 0
           ? Transition.make({

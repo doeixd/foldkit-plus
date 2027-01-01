@@ -270,7 +270,10 @@ const numericOf = ({ pick }: Random, $: Paths) => {
       () => Ord.lt(number(), number()),
       () => Ord.gte(number(), 0),
       // As a node: `Eq.equals` refuses two sides no value makes equal, which an artifact may hold.
-      () => Expr.fromNode(Node.Call({ op: Eq.equalsOp, args: [number().node, number().node] })),
+      () =>
+        Expr.fromNode(
+          Node.Call({ op: Eq.equalsOp, args: [Path.nodeOf(number()), Path.nodeOf(number())] }),
+        ),
       () => Opt.isNone($.state.nn),
       () => {
         mark(shapes.controlText)
@@ -557,7 +560,7 @@ const markBrokenRules = (
     const admits = Schema.is(field[1].schema)
     mark(
       shapes.schemaRule,
-      constantsOf(write.value.node).some(value => !admits(value)),
+      constantsOf(Path.nodeOf(write.value)).some(value => !admits(value)),
     )
   }
 }
@@ -567,12 +570,11 @@ const markStructCopy = (
   chosen: StateSchemas,
   transition: Transition.Transition<State, Input, unknown, NoSupplied>,
 ): void => {
-  const copied = transition.writes.some(
-    ({ target, value }) =>
-      Path.format(target) === 'r' &&
-      Node.$is('Path')(value.node) &&
-      Path.format(value.node.segments) === 'state.r2',
-  )
+  const copied = transition.writes.some(({ target, value }) => {
+    if (Path.format(target) !== 'r') return false
+    const node = Path.nodeOf(value)
+    return Node.$is('Path')(node) && Path.format(node.segments) === 'state.r2'
+  })
   mark(
     shapes.structCopy,
     copied && chosen.r.schema === shapes.structCopy.target && chosen.r2.schema !== chosen.r.schema,

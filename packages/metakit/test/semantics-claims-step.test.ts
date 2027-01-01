@@ -465,7 +465,7 @@ describe('§6 a step', () => {
       })
       const [add] = t.writes
       const { state } = Path.forSchema(Schema.Struct({ state: State }))
-      expect(Node.key(add!.value.node)).toBe(Node.key(Num.add(state.a, 3).node))
+      expect(Node.key(Path.nodeOf(add!.value))).toBe(Node.key(Path.nodeOf(Num.add(state.a, 3))))
     })
 
     const Editing = Schema.TaggedStruct('Editing', {
@@ -489,7 +489,7 @@ describe('§6 a step', () => {
           Transition.replace(state.phase, Editing, { draft: state.saved, count: null }),
         ],
       })
-      const value = t.writes[0]!.value.node
+      const value = Path.nodeOf(t.writes[0]!.value)
       expect(Node.$is('Call')(value) && 'id' in value.op && value.op.id).toBe('rec.make')
     })
 
@@ -624,7 +624,8 @@ describe('§7 the profile metakit/safe-int-k3@1', () => {
 
   it('Eq.isNot is bool.not over eq.is, so it is in', () => {
     const term = Expr.in(Env, ({ s }) => Eq.isNot(s, 'a'))
-    expect(Node.$is('Call')(term.node) && 'id' in term.node.op && term.node.op.id).toBe('bool.not')
+    const node = Path.nodeOf(term)
+    expect(Node.$is('Call')(node) && 'id' in node.op && node.op.id).toBe('bool.not')
     expect(unsupported(term)).toEqual([])
   })
 

@@ -54,7 +54,7 @@ const items = Relation.make('items', Row)
 describe('a refusal of a transition names the term the definition holds', () => {
   const written = (definition: {
     readonly writes: ReadonlyArray<{ value: Expr.Expr<never, never> }>
-  }) => definition.writes[0]!.value.node
+  }) => Path.nodeOf(definition.writes[0]!.value)
   it.each(
     fronts.map(
       (front, index) => [index === 0 ? 'the standard front' : 'a rebuilding front', front] as const,
@@ -92,7 +92,7 @@ describe('a refusal of a transition names the term the definition holds', () => 
       when: ({ state }) => Eq.is(state.lines, state.lines),
       apply: ({ state }) => [Transition.remove(state.lines, 'a')],
     })
-    refused(() => Compile.transition(Keyed, { front }), Keyed.when.node)
+    refused(() => Compile.transition(Keyed, { front }), Path.nodeOf(Keyed.when))
 
     const Combined = Schema.Struct({ tags: Sets.of(Schema.String) })
     const Tags = Transition.make({
@@ -114,7 +114,7 @@ describe('a refusal of a transition names the term the definition holds', () => 
     for (const front of fronts) {
       refused(
         () => Compile.machine(Machine.make({ state: State, transitions: { Div } }), { front }),
-        Div.writes[0]!.value.node,
+        Path.nodeOf(Div.writes[0]!.value),
       )
     }
   })
@@ -126,11 +126,11 @@ describe('a refusal of an expression names the term the definition holds', () =>
   it('through each front', () => {
     for (const front of fronts) {
       const call = double(row.qty)
-      refused(() => Compile.expr(Ord.gt(call, 0), { front }), call.node)
+      refused(() => Compile.expr(Ord.gt(call, 0), { front }), Path.nodeOf(call))
       const div = Num.div(row.qty, 2, { rounding: 'floor' })
-      refused(() => Compile.expr(Ord.gt(div, 0), { front }), div.node)
+      refused(() => Compile.expr(Ord.gt(div, 0), { front }), Path.nodeOf(div))
       const related = Relation.count(row, items)
-      refused(() => Compile.expr(Ord.gt(related, 0), { front }), related.node)
+      refused(() => Compile.expr(Ord.gt(related, 0), { front }), Path.nodeOf(related))
     }
   })
 
@@ -165,7 +165,8 @@ describe('a refusal of an expression names the term the definition holds', () =>
       if (pick === 2) return Bool.not(term(depth - 1))
       return Expr.when(term(depth - 1), { then: term(depth - 1), else: term(depth - 1) })
     }
-    const call = Node.$is('Call')(bad.node) ? bad.node.args[0]! : bad.node
+    const node = Path.nodeOf(bad)
+    const call = Node.$is('Call')(node) ? node.args[0]! : node
     let refusals = 0
     for (let i = 0; i < 400; i++) {
       const predicate = term(4)

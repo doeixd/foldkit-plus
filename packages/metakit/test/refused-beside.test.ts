@@ -41,7 +41,7 @@ const readers = {
   'a residual that knows a part': (term: Expr.Expr<Env, unknown>) =>
     Result.merge(Expr.evalResult(Expr.residualize(term, { p: state.p }), state)),
   'a residual that knows all': (term: Expr.Expr<Env, unknown>) => {
-    const { node } = Expr.residualize(term, state)
+    const node = Path.nodeOf(Expr.residualize(term, state))
     return Node.$is('Lit')(node) ? node.value : node
   },
 }

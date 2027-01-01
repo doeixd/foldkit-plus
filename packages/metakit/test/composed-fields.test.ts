@@ -63,9 +63,15 @@ const records: Readonly<Record<string, any>> = {
   'a record built': Rec.make(Wide, { a: $.n, c: 5, o: $.row.o } as any),
   'a literal': Expr.lit({ a: 1, c: 2, o: { v: 3, w: 4 } }),
   'a row found': Arr.find($.rows, (each: any) => Ord.gt(each.a, 1)),
-  'an element': Expr.fromNode(Node.Call({ op: Arr.atOp, args: [$.rows.node, $.n.node] })),
+  'an element': Expr.fromNode(
+    Node.Call({ op: Arr.atOp, args: [Path.nodeOf($.rows), Path.nodeOf($.n)] }),
+  ),
   'one of two': Expr.fromNode(
-    Node.If({ cond: $.pick.node, then: $.row.node, otherwise: $.other.node }),
+    Node.If({
+      cond: Path.nodeOf($.pick),
+      then: Path.nodeOf($.row),
+      otherwise: Path.nodeOf($.other),
+    }),
   ),
   'the first there': Opt.getOrElse(
     Arr.find($.rows, (each: any) => Ord.gt(each.a, 99)) as any,
@@ -79,10 +85,10 @@ const lists: Readonly<Record<string, Term>> = {
   'a filtered list': Arr.keep($.rows, (each: any) => Ord.gt(each.a, 1)),
   'a filtered free list': Arr.keep(free.rows, (each: any) => Ord.gt(each.a, 1)),
   'a list with one more': Expr.fromNode(
-    Node.Call({ op: Arr.appendOp, args: [$.rows.node, $.row.node] }),
+    Node.Call({ op: Arr.appendOp, args: [Path.nodeOf($.rows), Path.nodeOf($.row)] }),
   ),
   'a list with one more that keeps a key no Schema declares': Expr.fromNode(
-    Node.Call({ op: Arr.appendOp, args: [$.rows.node, free.row.node] }),
+    Node.Call({ op: Arr.appendOp, args: [Path.nodeOf($.rows), Path.nodeOf(free.row)] }),
   ),
   'a list with one replaced': Arr.with($.rows, 0, $.row),
 }
@@ -98,7 +104,8 @@ const places: Readonly<Record<string, Schema.Codec<any, any>>> = {
   'a union told by its fields': Schema.Union([Struct({ a: Text }), Struct({ a: Int })]),
 }
 
-const within = (term: Term, slice: string): Term => Expr.fromNode(Node.inSlice(term.node, [slice]))
+const within = (term: Term, slice: string): Term =>
+  Expr.fromNode(Node.inSlice(Path.nodeOf(term), [slice]))
 const evaluate = (term: Term, env: unknown) => Expr.evalResult(term, env, { foreign })
 /** An answer, or that there is none; the words of a refusal are asked elsewhere. */
 const said = (ask: () => unknown) => {
@@ -173,7 +180,7 @@ describe('entering a place', () => {
     Object.entries(records).map(([kind, term]) => [name, kind, place, term] as const),
   )
   it.each(cases)('%s twice is entering it once, given %s', (_name, _kind, place, term) => {
-    const once = Result.getOrThrow(enter(term.node, place.ast))
+    const once = Result.getOrThrow(enter(Path.nodeOf(term), place.ast))
     const twice = Result.getOrThrow(enter(once, place.ast))
     for (const env of envs)
       expect(said(() => evaluate(Expr.fromNode(twice), env))).toEqual(
@@ -182,12 +189,14 @@ describe('entering a place', () => {
   })
 
   it('leaves out the conversion where the term is known to give those fields', () => {
-    for (const kind of ['a typed read', 'a row found', 'an element'])
-      expect(Result.getOrThrow(enter(records[kind]!.node, Wide.ast))).toBe(records[kind]!.node)
-    const list = lists['a filtered list']!.node
+    for (const kind of ['a typed read', 'a row found', 'an element']) {
+      const node = Path.nodeOf(records[kind]!)
+      expect(Result.getOrThrow(enter(node, Wide.ast))).toBe(node)
+    }
+    const list = Path.nodeOf(lists['a filtered list']!)
     expect(Result.getOrThrow(enter(list, Schema.Array(Wide).ast))).toBe(list)
     // What is added to a list may hold more than the list declares.
-    const added = lists['a list with one more']!.node
+    const added = Path.nodeOf(lists['a list with one more']!)
     expect(Result.getOrThrow(enter(added, Schema.Array(Wide).ast))).not.toBe(added)
   })
 

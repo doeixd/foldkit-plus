@@ -3,7 +3,7 @@
  * typed as the view holds it. The two tables name every export, so a new one fails to compile here
  * until it says which it is.
  */
-import { Option, Schema } from 'effect'
+import { Option, pipe, Schema } from 'effect'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Opt, Sets } from '@doeixd/metakit'
 import * as Kept from '@doeixd/metakit/kept'
@@ -128,19 +128,34 @@ describe('a row is typed as the view holds it', () => {
   it.each(Object.entries(options))('Opt.%s', (_, run) => run())
   it.each(Object.entries(sets))('Sets.%s', (_, run) => run())
   it('a data-last form is typed as it is held', () => {
-    const filtered = Kept.map(Row, r => r.o.pipe(Opt.filter(() => true)))
+    const filtered = Kept.map(Row, r =>
+      pipe(
+        r.o,
+        Opt.filter(() => true),
+      ),
+    )
     expectTypeOf(of(filtered, present)).toEqualTypeOf<Option.Option<number>>()
     gives(filtered, Option.some(1), Option.none())
-    const mapped = Kept.map(Row, r => r.o.pipe(Opt.map(x => x)))
+    const mapped = Kept.map(Row, r =>
+      pipe(
+        r.o,
+        Opt.map(x => x),
+      ),
+    )
     expectTypeOf(of(mapped, present)).toEqualTypeOf<Option.Option<number>>()
     gives(mapped, Option.some(1), Option.none())
-    const computed = Kept.map(Row, r => r.o.pipe(Opt.map(() => 5)))
+    const computed = Kept.map(Row, r =>
+      pipe(
+        r.o,
+        Opt.map(() => 5),
+      ),
+    )
     expectTypeOf(of(computed, present)).toEqualTypeOf<number | null>()
     gives(computed, 5, null)
-    const none = Kept.map(Row, r => r.o.pipe(Opt.getOrElse(null)))
+    const none = Kept.map(Row, r => pipe(r.o, Opt.getOrElse(null)))
     expectTypeOf(of(none, present)).toEqualTypeOf<Option.Option<number>>()
     gives(none, Option.some(1), Option.none())
-    const matched = Kept.map(Row, r => r.o.pipe(Opt.match({ onNone: () => null, onSome: x => x })))
+    const matched = Kept.map(Row, r => pipe(r.o, Opt.match({ onNone: () => null, onSome: x => x })))
     expectTypeOf(of(matched, present)).toEqualTypeOf<Option.Option<number>>()
     gives(matched, Option.some(1), Option.none())
   })

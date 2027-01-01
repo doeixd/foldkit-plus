@@ -12,7 +12,7 @@ import * as Artifact from '../src/artifact.js'
 import * as Build from '../src/build.js'
 import * as Conformance from '../src/conformance.js'
 import * as Fn from '../src/fn.js'
-import { Arr, Expr, Node, Num, Ord, Rec, Sets } from '../src/index.js'
+import { Path, Arr, Expr, Node, Num, Ord, Rec, Sets } from '../src/index.js'
 import { madeAs } from '../src/made.js'
 import * as Operation from '../src/operation.js'
 import { Path as rawPath, type PathParts } from '../src/nodeTree.js'
@@ -396,7 +396,7 @@ describe('what MetaKit made', () => {
 
   it('keeps its key and its artifact', async () => {
     const term = wrap<unknown, unknown>(Node.Call({ op: less, args }))
-    expect(Node.key(term.node)).toBe('ord.lt(number:1,number:2)')
+    expect(Node.key(Path.nodeOf(term))).toBe('ord.lt(number:1,number:2)')
     await expect(Effect.runPromise(Artifact.encodeExpr(term))).resolves.toBeDefined()
   })
 })
@@ -480,7 +480,7 @@ describe('what is read of an operation’s spec', () => {
 
 describe('a fold whose terms are each given again', () => {
   it('is one MetaKit made', () => {
-    const { node } = Arr.sum(Expr.lit([1]), each => each)
+    const node = Path.nodeOf(Arr.sum(Expr.lit([1]), each => each))
     if (!Node.$is('Rows')(node)) throw new Error('a sum is a fold')
     const same = (part: Node.Node) => part
     expect(Node.mapRows(node, same, same)).toMatchObject({ _tag: 'Rows' })
@@ -506,7 +506,7 @@ describe('a transition is made of terms MetaKit made, and none of them changes a
     emits: ({ input }) => [Transition.emit('Set', { to: input.v }, { when: Num.gt(input.v, 1) })],
     ensures: ({ next }) => Num.gt(next.n, 0),
   })
-  const guard = setPositive.when.node
+  const guard = Path.nodeOf(setPositive.when)
   const stepsBelowZero = () => Result.isSuccess(Transition.step(setPositive, { n: 0 }, { v: -5 }))
   // cast: a term written by hand is a type error
   const hand = { node: { _tag: 'Lit', value: true } } as never
@@ -517,7 +517,7 @@ describe('a transition is made of terms MetaKit made, and none of them changes a
     [
       'the Schema a path in a write was read by',
       () =>
-        Object.assign(Reflect.get(setPositive.writes[0]!.value.node, 'ast'), {
+        Object.assign(Reflect.get(Path.nodeOf(setPositive.writes[0]!.value), 'ast'), {
           value: Schema.Any.ast,
         }),
     ],

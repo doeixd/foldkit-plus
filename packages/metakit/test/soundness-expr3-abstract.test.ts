@@ -26,8 +26,8 @@ import { Abstract } from '@doeixd/metakit/abstract'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { Text } from '@doeixd/metakit/domain'
 
-const typed = <Env, A>(expr: { readonly node: Node.Node }): Expr.Expr<Env, A> =>
-  Expr.fromNode<Env, A>(expr.node)
+const typed = <Env, A>(expr: Expr.Expr<never, unknown>): Expr.Expr<Env, A> =>
+  Expr.fromNode<Env, A>(Path.nodeOf(expr))
 
 describe('third expression soundness pass H7: AbstractState.hasValue on Rows(count, Related)', () => {
   it('does not fold Opt.isNone(Rows(count, Related)) to false when relation slot may be missing or partial', () => {
@@ -39,7 +39,10 @@ describe('third expression soundness pass H7: AbstractState.hasValue on Rows(cou
     const countRel = Expr.fromNode<EnvType, number | null>(
       Node.Rows({
         fold: countFold,
-        over: Node.RowsOver.Related({ of: E.row.node, relation: Node.relationRef('items') }),
+        over: Node.RowsOver.Related({
+          of: Path.nodeOf(E.row),
+          relation: Node.relationRef('items'),
+        }),
         where: Option.none(),
         value: Option.none(),
         set: [],
@@ -52,7 +55,8 @@ describe('third expression soundness pass H7: AbstractState.hasValue on Rows(cou
     expect(Expr.evaluate(isNone, { row: { id: 1 } })).toBe(true)
 
     const spec = Expr.specialize(isNone, {}, { facts }).expr
-    expect(Node.$is('Lit')(spec.node) && spec.node.value === false).toBe(false)
+    const node = Path.nodeOf(spec)
+    expect(Node.$is('Lit')(node) && node.value === false).toBe(false)
     expect(Expr.evaluate(spec, { row: { id: 1 } })).toBe(true)
 
     const verdict = Expr.judge(isNone, {}, { facts })
@@ -70,7 +74,7 @@ describe('third expression soundness pass H7: AbstractState.hasValue on Rows(cou
     const countBad = Expr.fromNode<EnvType, number | null>(
       Node.Rows({
         fold: countFold,
-        over: Node.RowsOver.List({ list: E.xs.node }),
+        over: Node.RowsOver.List({ list: Path.nodeOf(E.xs) }),
         where: Option.none(),
         value: Option.none(),
         set: [],
@@ -82,7 +86,7 @@ describe('third expression soundness pass H7: AbstractState.hasValue on Rows(cou
     expect(Result.isFailure(ref) && ref.failure.reason === 'ill-typed').toBe(true)
 
     const spec = Expr.specialize(isNone, {}, { facts }).expr
-    expect(Node.$is('Lit')(spec.node)).toBe(false)
+    expect(Node.$is('Lit')(Path.nodeOf(spec))).toBe(false)
     expect(Verdict.isUnknown(Expr.judge(isNone, {}, { facts }))).toBe(true)
   })
 
@@ -95,7 +99,7 @@ describe('third expression soundness pass H7: AbstractState.hasValue on Rows(cou
     const countList = Expr.fromNode<EnvType, number>(
       Node.Rows({
         fold: countFold,
-        over: Node.RowsOver.List({ list: E.xs.node }),
+        over: Node.RowsOver.List({ list: Path.nodeOf(E.xs) }),
         where: Option.none(),
         value: Option.none(),
         set: [],
@@ -103,7 +107,7 @@ describe('third expression soundness pass H7: AbstractState.hasValue on Rows(cou
       }),
     )
     const isNone = Opt.isNone(countList)
-    expect(Expr.specialize(isNone, {}, { facts }).expr.node).toMatchObject({
+    expect(Path.nodeOf(Expr.specialize(isNone, {}, { facts }).expr)).toMatchObject({
       _tag: 'Lit',
       value: false,
     })
@@ -136,7 +140,7 @@ describe('third expression soundness pass H8: AbstractState operand-kind checks 
       expect(Result.isFailure(ref) && ref.failure.reason === 'ill-typed').toBe(true)
 
       const spec = Expr.specialize(q, {}, { facts }).expr
-      expect(Node.$is('Lit')(spec.node)).toBe(false)
+      expect(Node.$is('Lit')(Path.nodeOf(spec))).toBe(false)
       expect(Verdict.isUnknown(Expr.judge(q, {}, { facts }))).toBe(true)
     }
   })
@@ -170,7 +174,7 @@ describe('third expression soundness pass H8: AbstractState operand-kind checks 
       expect(Result.isFailure(ref) && ref.failure.reason === 'ill-typed').toBe(true)
 
       const spec = Expr.specialize(q, {}, { facts }).expr
-      expect(Node.$is('Lit')(spec.node)).toBe(false)
+      expect(Node.$is('Lit')(Path.nodeOf(spec))).toBe(false)
       expect(Verdict.isUnknown(Expr.judge(q, {}, { facts }))).toBe(true)
     }
   })
@@ -200,7 +204,7 @@ describe('third expression soundness pass H8: AbstractState operand-kind checks 
       Opt.isNone(Ord.lt(bAsNum, 1)),
       Opt.isNone(
         Expr.fromNode<EnvType, boolean>(
-          Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: 1 }), E.n.node] }),
+          Node.Call({ op: Eq.inOp, args: [Node.Lit({ value: 1 }), Path.nodeOf(E.n)] }),
         ),
       ),
     ]
@@ -209,7 +213,7 @@ describe('third expression soundness pass H8: AbstractState operand-kind checks 
       expect(Result.isFailure(ref) && ref.failure.reason === 'ill-typed').toBe(true)
 
       const spec = Expr.specialize(q, {}, { facts }).expr
-      expect(Node.$is('Lit')(spec.node)).toBe(false)
+      expect(Node.$is('Lit')(Path.nodeOf(spec))).toBe(false)
       expect(Verdict.isUnknown(Expr.judge(q, {}, { facts }))).toBe(true)
     }
   })
@@ -232,7 +236,7 @@ describe('third expression soundness pass H8: AbstractState operand-kind checks 
     const E = Path.from(Env)
     const facts = Abstract.facts(Env)
     const appended = Expr.fromNode<typeof Env.Type, ReadonlyArray<typeof Item.Type>>(
-      Node.Call({ op: Arr.appendOp, args: [E.items.node, E.extra.node] }),
+      Node.Call({ op: Arr.appendOp, args: [Path.nodeOf(E.items), Path.nodeOf(E.extra)] }),
     )
     const q = Opt.isNone(appended)
     const dupEnv = {
@@ -243,7 +247,7 @@ describe('third expression soundness pass H8: AbstractState operand-kind checks 
     expect(ref).toEqual(Result.succeed(false))
     expect(Verdict.isUnknown(Expr.judge(q, {}, { facts }))).toBe(true)
     const countIsNone = Opt.isNone(Arr.count(E.items))
-    expect(Expr.specialize(countIsNone, {}, { facts }).expr.node).toMatchObject({
+    expect(Path.nodeOf(Expr.specialize(countIsNone, {}, { facts }).expr)).toMatchObject({
       _tag: 'Lit',
       value: false,
     })

@@ -41,7 +41,7 @@ const $ = Path.forSchema(Row)
 
 /** The element read `arr.at(list, index)` as a node: what `Arr.at` built before row 228. */
 const elementRead = <A>(list: Expr.Expr<Env, unknown>, index: number): Expr.Expr<Env, A> =>
-  Expr.fromNode(Node.Call({ op: Arr.atOp, args: [list.node, Node.Lit({ value: index })] }))
+  Expr.fromNode(Node.Call({ op: Arr.atOp, args: [Path.nodeOf(list), Node.Lit({ value: index })] }))
 
 const draw = drawBelow(228)
 const cells = ['empty', 'X', 'O'] as const
@@ -71,8 +71,8 @@ const positions: ReadonlyArray<readonly [string, Term, Term, Term]> = [
 
 describe('a position spelled two ways is one term', () => {
   it.each(positions)('%s: one key, one fingerprint, one text', async (_name, path, at) => {
-    expect(Node.$is('Path')(at.node)).toBe(true)
-    expect(Node.key(at.node)).toBe(Node.key(path.node))
+    expect(Node.$is('Path')(Path.nodeOf(at))).toBe(true)
+    expect(Node.key(Path.nodeOf(at))).toBe(Node.key(Path.nodeOf(path)))
     expect(await Effect.runPromise(Artifact.fingerprint(at))).toBe(
       await Effect.runPromise(Artifact.fingerprint(path)),
     )
@@ -88,7 +88,8 @@ describe('a position spelled two ways is one term', () => {
     ['-0', Arr.at($.board, -0), 'board.0'],
     ['a literal term', Arr.at($.board, Expr.lit(2)), 'board.2'],
   ] as const)('%s is the position it names', (_name, at, path) => {
-    expect(Node.$is('Path')(at.node) ? Path.format(at.node.segments) : 'arr.at').toBe(path)
+    const node = Path.nodeOf(at)
+    expect(Node.$is('Path')(node) && Path.format(node.segments)).toBe(path)
   })
 
   it.each([
@@ -97,7 +98,8 @@ describe('a position spelled two ways is one term', () => {
     ['a computed index', Arr.at($.board, $.pair[0])],
     ['a negative index of a rest', Arr.at($.head, -1)],
   ] as const)('%s stays an element read', (_name, at) => {
-    expect(Node.$is('Call')(at.node) && at.node.op.id).toBe('arr.at')
+    const node = Path.nodeOf(at)
+    expect(Node.$is('Call')(node) && node.op.id).toBe('arr.at')
   })
 })
 
@@ -121,14 +123,14 @@ describe('a position answers as the element read at its index', () => {
   it.each(positions)(
     '%s: cannotRefuse wherever the element read cannot',
     (_name, path, _at, read) => {
-      if (cannotRefuse(read.node)) expect(cannotRefuse(path.node)).toBe(true)
+      if (cannotRefuse(Path.nodeOf(read))) expect(cannotRefuse(Path.nodeOf(path))).toBe(true)
     },
   )
 
   it('cannotRefuse reads the position, not the whole tuple', () => {
-    expect(cannotRefuse($.pair[0].node)).toBe(true)
-    expect(cannotRefuse(elementRead($.pair, 0).node)).toBe(false)
-    expect(cannotRefuse($.real[0].node)).toBe(false)
+    expect(cannotRefuse(Path.nodeOf($.pair[0]))).toBe(true)
+    expect(cannotRefuse(Path.nodeOf(elementRead($.pair, 0)))).toBe(false)
+    expect(cannotRefuse(Path.nodeOf($.real[0]))).toBe(false)
   })
 
   it.each(positions)('%s: through the codec', async (_name, path) => {
@@ -169,7 +171,7 @@ describe('SQL reads a position as its element read', () => {
 
   it('refuses a number no Schema places, which may be a position or a field', () => {
     const unplaced = Expr.fromNode<{ readonly row: typeof Stored.Type }, unknown>(
-      Path.make(['row', 'board', '2']).node,
+      Path.nodeOf(Path.make(['row', 'board', '2'])),
     )
     expect(text(unplaced)).toMatch(/^.*arr\.at: "row\.board\.2"/)
   })
@@ -182,14 +184,19 @@ describe('a position read over the state a list write leaves', () => {
     input: Schema.Struct({ cell: Schema.Literals([0, 1, 2]) }),
   })
   const written = Arr.with(e.state.board, e.input.cell, e.state.turn)
-  const writes = [{ target: ['board'], value: written.node }]
+  const writes = [{ target: ['board'], value: Path.nodeOf(written) }]
   const unfollowable = (segments: ReadonlyArray<string>, reason: string): Node.Node => {
     throw new Error(`${Path.format(segments)}: ${reason}`)
   }
 
   it.each([0, 1, 2] as const)('board[%i] is the element read of the written list', at => {
-    const read = afterWrites(Arr.at(e.state.board, at).node, State.ast, writes, unfollowable)
-    expect(Node.key(read)).toBe(Node.key(Arr.at(written, at).node))
+    const read = afterWrites(
+      Path.nodeOf(Arr.at(e.state.board, at)),
+      State.ast,
+      writes,
+      unfollowable,
+    )
+    expect(Node.key(read)).toBe(Node.key(Path.nodeOf(Arr.at(written, at))))
     for (const { board } of samples) {
       for (const cell of [0, 1, 2] as const) {
         const before = { state: { board, turn: 'O' as const }, input: { cell } }
@@ -202,7 +209,12 @@ describe('a position read over the state a list write leaves', () => {
 
   it('does not follow a read inside the element, which a list write gives no path to', () => {
     expect(() =>
-      afterWrites(Path.make(['state', 'board', '1', 'x']).node, State.ast, writes, unfollowable),
+      afterWrites(
+        Path.nodeOf(Path.make(['state', 'board', '1', 'x'])),
+        State.ast,
+        writes,
+        unfollowable,
+      ),
     ).toThrow(/an operator computes/)
   })
 })

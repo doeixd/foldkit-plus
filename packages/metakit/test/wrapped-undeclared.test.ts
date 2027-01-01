@@ -36,7 +36,7 @@ const Beside = Struct({ _tag: Text, value: Int, w: Int })
 const ask = (declared: Schema.Top, segments: ReadonlyArray<string>, held: unknown) => {
   const schema = Struct({ a: declared })
   const env: unknown = { a: held }
-  const { node } = pathAt(Path.forSchema(schema), ['a', ...segments])
+  const node = Path.nodeOf(pathAt(Path.forSchema(schema), ['a', ...segments]))
   const same = Node.Call({ op: coreOps['eq.is'], args: [node, node] })
   const readers = (asked: Node.Node) => {
     const term = Expr.fromNode<unknown, unknown>(asked)
@@ -151,7 +151,7 @@ it('and so is one that is a row of a fold', () => {
     [Arr.any(rows, row => Eq.is(row.in.y, 5)), true],
     [Arr.any(rows, row => Eq.is(row.x, 1)), false],
   ] as const) {
-    const asked = Expr.fromNode<unknown, boolean>(term.node)
+    const asked = Expr.fromNode<unknown, boolean>(Path.nodeOf(term))
     const compiled = Compile.expr(asked)(env)
     const answer = Expr.evalResult(asked, env)
     const refused = { reason: 'unsupported', detail: UNDECLARED_OPTION }
@@ -199,7 +199,7 @@ describe('a row is read by its own place', () => {
     ],
   ] as const)('refuses an undeclared Some and None at %s', (_, term) => {
     for (const row of [some(4), none])
-      for (const answer of answers(term.node, { rows: [row], index: 0 }))
+      for (const answer of answers(Path.nodeOf(term), { rows: [row], index: 0 }))
         expect(answer).toMatchObject(refused)
   })
 
@@ -209,12 +209,15 @@ describe('a row is read by its own place', () => {
     const selected = Arr.at(mixed.rows, mixed.index)
     const all = Arr.every(mixed.rows, row => Eq.is(row, 4))
     const first = Arr.any(mixed.rows, row => Eq.is(row, 4))
-    for (const answer of answers(selected.node, { ...env, index: 0 }))
+    for (const answer of answers(Path.nodeOf(selected), { ...env, index: 0 }))
       expect(answer).toEqual(Result.succeed(4))
-    for (const answer of answers(first.node, env)) expect(answer).toEqual(Result.succeed(true))
+    for (const answer of answers(Path.nodeOf(first), env))
+      expect(answer).toEqual(Result.succeed(true))
     for (const term of [selected, all])
-      for (const answer of answers(term.node, env)) expect(answer).toMatchObject(refused)
-    expect(Verdict.isTrue(Expr.judge(Expr.fromNode<unknown, boolean>(all.node), env))).toBe(false)
+      for (const answer of answers(Path.nodeOf(term), env)) expect(answer).toMatchObject(refused)
+    expect(Verdict.isTrue(Expr.judge(Expr.fromNode<unknown, boolean>(Path.nodeOf(all)), env))).toBe(
+      false,
+    )
   })
 
   it('reads a tuple field by the outer binder inside another fold', () => {
@@ -226,9 +229,9 @@ describe('a row is read by its own place', () => {
     )
     const all = Arr.every($.rows, row => Arr.any($.numbers, n => Eq.is(row.x, n)))
     const shared = { x: some(4) }
-    for (const answer of answers(all.node, { rows: [shared, shared], numbers: [4] }))
+    for (const answer of answers(Path.nodeOf(all), { rows: [shared, shared], numbers: [4] }))
       expect(answer).toMatchObject(refused)
-    for (const answer of answers(all.node, { rows: [shared, { x: 4 }], numbers: [4] }))
+    for (const answer of answers(Path.nodeOf(all), { rows: [shared, { x: 4 }], numbers: [4] }))
       expect(answer).toEqual(Result.succeed(true))
   })
 
@@ -278,9 +281,9 @@ describe('a row is read by its own place', () => {
       },
     )
     const first = Arr.any(mixed.rows, row => Eq.is(row, 4))
-    expect(Expr.evalResult(Expr.fromNode<unknown, boolean>(first.node), { rows: held })).toEqual(
-      Result.succeed(true),
-    )
+    expect(
+      Expr.evalResult(Expr.fromNode<unknown, boolean>(Path.nodeOf(first)), { rows: held }),
+    ).toEqual(Result.succeed(true))
     expect(seen).toEqual(['0'])
   })
 })

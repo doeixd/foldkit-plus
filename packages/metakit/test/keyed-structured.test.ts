@@ -151,11 +151,13 @@ it('pins every part in declaration order and leaves an incomplete conjunction as
   const first = { tenant: 'a', product: 1, qty: 9 }
   const second = { tenant: 'a', product: 2, qty: 3 }
   const rows = Keyed.make(Rows, [first, second])
-  if (!Node.$is('Rows')(complete.node) || !Node.$is('Rows')(incomplete.node)) {
+  const completeNode = Path.nodeOf(complete)
+  const incompleteNode = Path.nodeOf(incomplete)
+  if (!Node.$is('Rows')(completeNode) || !Node.$is('Rows')(incompleteNode)) {
     throw new Error('Arr.find must build a fold')
   }
-  expect(Option.isSome(rows.pinOf(complete.node))).toBe(true)
-  expect(rows.pinOf(incomplete.node)).toEqual(Option.none())
+  expect(Option.isSome(rows.pinOf(completeNode))).toBe(true)
+  expect(rows.pinOf(incompleteNode)).toEqual(Option.none())
   const env = { rows, tenant: 'a', product: 2 }
   expect(Expr.eval(complete, env)).toEqual(second)
   expect(Expr.eval(incomplete, env)).toEqual(first)

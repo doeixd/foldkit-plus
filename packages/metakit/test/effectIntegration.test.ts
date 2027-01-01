@@ -125,7 +125,7 @@ describe('metakit Effect 4.1.4 native integration (Phase 1)', () => {
     const Principal = Schema.Struct({ id: Schema.String })
     const acc = Path.from(Account)
 
-    expect(acc.balance.pipe(p => p.segments)).toEqual(['balance'])
+    expect(acc.balance.pipe(Path.segmentsOf)).toEqual(['balance'])
     expect(Num.add(acc.balance, 1).pipe(e => Expr.eval(e, { id: 'a', balance: 5 }))).toBe(6)
     expect(Inspectable.toStringUnknown(acc.balance)).toContain('metakit/Path')
     expect(String(acc.balance)).toBe('Path(balance)')

@@ -49,25 +49,28 @@ it.each(cases)(
     const composed = Migration.compose(extract, step)
     const forms = ['exact', 'exact', form, 'option', 'option']
     const at = ['bag', ...segments]
-    expect(call.node).toMatchObject({
+    const callNode = Path.nodeOf(call)
+    expect(callNode).toMatchObject({
       segments: at,
       forms: { positions: forms, terminal: 'declared' },
       root: { at: [] },
     })
-    expect(composed.transform.node).toMatchObject({
+    const composedNode = Path.nodeOf(composed.transform)
+    expect(composedNode).toMatchObject({
       segments: ['from', ...at],
       forms: { positions: ['storage', ...forms], terminal: 'declared' },
       root: { at: ['from'] },
     })
+    const extractNode = Path.nodeOf(extract.transform)
     if (
-      !Node.$is('Path')(extract.transform.node) ||
-      !Node.$is('Path')(call.node) ||
-      !Node.$is('Path')(composed.transform.node)
+      !Node.$is('Path')(extractNode) ||
+      !Node.$is('Path')(callNode) ||
+      !Node.$is('Path')(composedNode)
     )
       throw new Error('expected projected paths')
-    expect(call.node.root?.ast).toBe(Source.ast)
-    expect(Option.getOrThrow(call.node.ast)).toBe(Row.fields.score.ast)
-    expect(composed.transform.node.root?.ast).toBe(extract.transform.node.root?.ast)
+    expect(callNode.root?.ast).toBe(Source.ast)
+    expect(Option.getOrThrow(callNode.ast)).toBe(Row.fields.score.ast)
+    expect(composedNode.root?.ast).toBe(extractNode.root?.ast)
     for (const [input, expected] of [
       [seven, 7],
       [none, null],
@@ -83,7 +86,7 @@ it.each(cases)(
     const substitutions = Arr.any(items, row =>
       Eq.is(
         Expr.fromNode<unknown, number | null>(
-          substituteRoot(step.transform.node, 'from', row.bag.node, why => {
+          substituteRoot(Path.nodeOf(step.transform), 'from', Path.nodeOf(row.bag), why => {
             throw new Error(why)
           }),
         ),

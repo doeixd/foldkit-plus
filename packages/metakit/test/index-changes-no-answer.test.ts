@@ -114,15 +114,16 @@ const call = (op: Node.Op, ...args: ReadonlyArray<Term | string | object>): Term
   Expr.fromNode<never, unknown>(
     Node.Call({
       op,
-      args: args.map(arg => (Expr.isExpr(arg) ? arg.node : Node.Lit({ value: arg }))),
+      args: args.map(arg => (Expr.isExpr(arg) ? Path.nodeOf(arg) : Node.Lit({ value: arg }))),
     }),
   )
 
 /** `arr.patch` as an expression: `field` of each row `kept` keeps becomes `value`. */
 const patched = (kept: Term, field: string, value: unknown): Term => {
-  if (!Node.$is('Rows')(kept.node)) throw new Error('a keep is a fold')
+  const node = Path.nodeOf(kept)
+  if (!Node.$is('Rows')(node)) throw new Error('a keep is a fold')
   return Expr.fromNode<never, unknown>(
-    Node.Rows({ ...kept.node, fold: patchFold, set: [[field, Node.Lit({ value })]] }),
+    Node.Rows({ ...node, fold: patchFold, set: [[field, Node.Lit({ value })]] }),
   )
 }
 
@@ -139,7 +140,7 @@ describe('an index changes no answer', () => {
 
     const terms = ($: typeof plain): ReadonlyArray<readonly [string, Term]> => {
       const appended = Expr.fromNode<typeof Plain.Type, ReadonlyArray<typeof Row.Type>>(
-        call(Arr.appendOp, $.rows, $.extra).node,
+        Path.nodeOf(call(Arr.appendOp, $.rows, $.extra)),
       )
       return [
         ['count', Arr.count($.rows)],

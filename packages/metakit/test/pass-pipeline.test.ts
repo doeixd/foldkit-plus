@@ -194,11 +194,11 @@ describe('the JavaScript pipeline holds its laws', () => {
   it('Law.runs: a lowered expression agrees with Expr.evalResult on generated environments', () => {
     expect(Option.isNone(states.arbitraryError)).toBe(true)
     expect(Object.keys(states.drawnShapes).length).toBeGreaterThan(0)
-    const byNode = new Map(expressions.map(expression => [expression.node, expression]))
+    const byNode = new Map(expressions.map(expression => [Path.nodeOf(expression), expression]))
     const outcome = Law.runs({
       pass: lowerExprPass,
       cases: expressions.map(expression => ({
-        input: Pass.annotate(expression.node),
+        input: Pass.annotate(Path.nodeOf(expression)),
         envs: states.values,
       })),
       reference: ({ definition }, env) => reference(byNode.get(definition)!, env),
@@ -214,16 +214,17 @@ describe('the JavaScript pipeline holds its laws', () => {
 
   it('Law.runs names the lowering that disagrees', () => {
     const first = expressions[0]!
+    const input = Pass.annotate(Path.nodeOf(first))
     const second = expressions[1]!
     const crossed = Pass.sync({
       id: 'test.crossedLowering',
       version: 1,
       kind: 'lower',
-      run: (_: Pass.Annotated<typeof first.node>) => lowerExprPass.run(Pass.annotate(second.node)),
+      run: (_: typeof input) => lowerExprPass.run(Pass.annotate(Path.nodeOf(second))),
     })
     const outcome = Law.runs({
       pass: crossed,
-      cases: [{ input: Pass.annotate(first.node), envs: states.values }],
+      cases: [{ input, envs: states.values }],
       reference: (_, env) => reference(first, env),
       execute: executed,
     })

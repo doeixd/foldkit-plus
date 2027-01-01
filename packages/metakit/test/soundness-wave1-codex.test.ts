@@ -1810,9 +1810,10 @@ describe('Round 2 High 2 & Mediums 1–2: Starting-row agreement across readers,
     for (const tag of ['Live', 'Loaded'] as const) {
       const arm = parent.transitions[tag]
       // Fold exposes RowKept obligation metadata for Compile and other readers
-      expect(arm.when.node._tag).toBe('Rows')
-      if (arm.when.node._tag === 'Rows') {
-        expect(Reflect.get(arm.when.node.fold, EACH_ROW_KEY)).toBeDefined()
+      const node = Path.nodeOf(arm.when)
+      expect(node._tag).toBe('Rows')
+      if (node._tag === 'Rows') {
+        expect(Reflect.get(node.fold, EACH_ROW_KEY)).toBeDefined()
       }
 
       // Held Keyed list: invalid row -> False (with refusal) in can & intent.can, agreeing with step's Why.State

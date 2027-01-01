@@ -51,9 +51,12 @@ const after = (State: any, state: any, apply: (s: any) => any) => {
 const eq = () => Eq.is(A.at($.rows, 0), $.q)
 
 it('1a residualize gives no reading', () =>
-  expect((E.residualize(A.at($.rows, 0), e) as any).node.value).toMatchObject({ id: 1 }))
+  expect(Path.nodeOf(E.residualize(A.at($.rows, 0), e))).toMatchObject({
+    _tag: 'Lit',
+    value: { id: 1 },
+  }))
 it('1b residualize agrees with evaluate', () =>
-  expect((E.residualize(eq(), e) as any).node.value).toBe(true))
+  expect(Path.nodeOf(E.residualize(eq(), e))).toMatchObject({ _tag: 'Lit', value: true }))
 it('1c judge agrees with evaluate', () => expect(V.isTrue(E.judge(eq(), e))).toBe(true))
 it('1d a prepared plan agrees with evaluate', () => {
   const plan: any = Effect.runSync((I.prepare(eq()) as any).pipe(Effect.provide(I.layer())))

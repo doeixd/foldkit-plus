@@ -147,8 +147,8 @@ const CALLS: Readonly<Record<string, Readonly<Record<string, readonly [string, u
   },
   './artifact': {
     decodeForSchema: [
-      `Effect.runSync(M.decodeForSchema(${term}, { schema: Row, result: Answer })).node.segments`,
-      ['o'],
+      `Effect.runPromise(M.encodeExpr(Effect.runSync(M.decodeForSchema(${term}, { schema: Row, result: Answer })))).then(JSON.stringify)`,
+      term,
     ],
     decodeBundle: [
       `Effect.runPromise(M.decodeBundle(${bundle}, { env: { state: Row, input: Empty, supplied: Empty }, profile: ${JSON.stringify(Language.safeIntK3)} })).then(made => typeof made)`,

@@ -40,6 +40,7 @@ const load = async () => {
   const doubled = Num.lte(Num.add(Num.mul(2, $.a), Num.mul(2, $.b)), Num.mul(2, $.c))
   const { invariant, policy, z3SolverLayer } = await import('@doeixd/metakit/prove')
   const { Abstract } = await import('@doeixd/metakit/abstract')
+  const always = Expr.lit(true)
   return {
     z3SolverLayer,
     invariant,
@@ -49,7 +50,8 @@ const load = async () => {
     Ledger,
     doubled,
     // No operator: only the node itself can say which copy made it.
-    always: Expr.lit(true),
+    always,
+    alwaysNode: Path.nodeOf(always),
     claim: invariant(Ledger, doubled),
   }
 }
@@ -94,7 +96,7 @@ it('refuses a Schema and a claim another copy made, and says that a second copy 
   expect(() => second.checkInvariant(second.Ledger, first.always)).toThrow(NAMED)
   // A fact source takes the node itself, and a literal reaches no reader that asks who made it.
   const { facts } = second
-  const foreign = first.always.node
+  const foreign = first.alwaysNode
   for (const ask of [
     () => facts.decide(foreign),
     () => facts.constant?.(foreign),
@@ -102,7 +104,7 @@ it('refuses a Schema and a claim another copy made, and says that a second copy 
     () => facts.narrow?.(foreign, true),
   ])
     expect(ask).toThrow(NAMED)
-  expect(facts.decide(second.always.node)).toMatchObject({ _tag: 'True' })
+  expect(facts.decide(second.alwaysNode)).toMatchObject({ _tag: 'True' })
   expect(await Effect.runPromise(second.invariant(second.Ledger, second.always))).toMatchObject({
     _tag: 'True',
   })

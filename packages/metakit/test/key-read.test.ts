@@ -44,14 +44,16 @@ const forms: Readonly<Record<string, (id: any) => Expr.Expr<any, any>>> = {
     HELD_READS.flatMap(end =>
       (['declared', 'logical'] as const).map(terminal => [
         `${end}, ${terminal}`,
-        ({ node }: { readonly node: Node.PathNode }) =>
-          Expr.fromNode(
+        (path: Path.AnyPath) => {
+          const node = Path.nodeOf(path)
+          return Expr.fromNode(
             describedPath({
               ...node,
               ast: Option.none(),
               forms: { positions: [...node.forms.positions.slice(0, -1), end], terminal },
             }),
-          ),
+          )
+        },
       ]),
     ),
   ),
@@ -94,7 +96,7 @@ const pins = (key: Schema.Top): boolean => {
   const Each = Schema.Struct({ id: key })
   const $ = Path.from(Schema.Struct({ rows: Schema.Array(Each), id: key }))
   const any = Arr.any($.rows, row => Eq.is((row as any).id, ($ as any).id))
-  return Option.isSome(pinOf(any.node as Node.Rows))
+  return Option.isSome(pinOf(Path.nodeOf(any) as Node.Rows))
 }
 
 describe('a key put in place of a read of it', () => {
@@ -116,7 +118,7 @@ describe('a key put in place of a read of it', () => {
     const slice = bindToSlice(id, binder, 'row')
     const { row } = Path.forEnv({ row: Row })
     const test = Eq.is(row.id, 1)
-    const under = underEqualities(slice, test.node, 'row', new Map([['id', key]]))
+    const under = underEqualities(slice, Path.nodeOf(test), 'row', new Map([['id', key]]))
     expect(under).toEqual(opens ? value : slice)
   })
 

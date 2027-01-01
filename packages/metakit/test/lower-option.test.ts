@@ -930,7 +930,7 @@ describe('Compile lowers Schema.Option to Effect 4 JSON-encoded plain shape', ()
 
   it('builds a record whose field list is data of plain values', async () => {
     const Held = Schema.Struct({ note: Schema.NullOr(Schema.String) })
-    const { node: note } = Expr.in({ state: Held }, ({ state }) => state.note)
+    const note = Path.nodeOf(Expr.in({ state: Held }, ({ state }) => state.note))
     const built = Expr.fromNode<{ readonly state: typeof Held.Type }, unknown>(
       Node.Call({ op: Rec.makeOp, args: [Node.Lit({ value: ['label'] }), note] }),
     )

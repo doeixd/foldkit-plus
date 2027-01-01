@@ -9,7 +9,7 @@ import { evaluate } from './spec/evaluate.js'
 
 const schema = Schema.Struct({ held: Schema.Unknown })
 const guided = Path.forSchema(schema).held
-const paths = [Path.of<typeof schema.Type>().held, guided]
+const nodes = [Path.of<typeof schema.Type>().held, guided].map(Path.nodeOf)
 const lines = Arr.keyed(Schema.Struct({ id: Schema.Int }), row => row.id)
 const rows = [{ id: 1 }]
 const whole = Keyed.make(lines, rows)
@@ -24,7 +24,7 @@ const answers = (node: Node.Node, held: unknown) => [
 ]
 
 const refused = (held: unknown) => {
-  for (const { node } of paths)
+  for (const node of nodes)
     for (const read of [node, count(node), equal(node)])
       for (const answer of answers(read, held))
         expect(answer).toMatchObject({ failure: { reason: 'unsupported', at: 'path' } })
@@ -124,7 +124,7 @@ it.each([
     at: 'path',
     detail: 'a keyed list this copy of MetaKit did not make',
   }
-  for (const { node } of paths) {
+  for (const node of nodes) {
     for (const answer of answers(node, list)) {
       if (!('success' in answer)) throw new Error('a genuine list was refused')
       expect(answer.success).toBe(list)
@@ -138,8 +138,8 @@ it.each([
   }
   // A successful read cannot vouch for the next value with the same shape.
   for (const [read, expected] of [
-    [guided.node, list],
-    [equal(guided.node), true],
+    [Path.nodeOf(guided), list],
+    [equal(Path.nodeOf(guided)), true],
   ] as const) {
     const run = Compile.expr(Expr.fromNode<typeof schema.Type, unknown>(read))
     expect(run({ held: list })).toMatchObject({ ok: true, value: expected })
@@ -151,6 +151,6 @@ it.each([
 it('an inherited mark does not authorize an exotic value as a logical list', () => {
   const inherited = Object.create({ [Symbol.for('@doeixd/metakit/HeldList')]: true })
   const { held } = Path.of<typeof schema.Type>()
-  for (const answer of answers(held.node, inherited))
+  for (const answer of answers(Path.nodeOf(held), inherited))
     expect(answer).toMatchObject({ failure: { reason: 'unsupported', at: 'path' } })
 })

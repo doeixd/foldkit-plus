@@ -4,7 +4,7 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Node, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import { Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import { exprHash } from '../src/artifactCanonical.js'
 import { transitionFingerprint } from '../src/transitionHash.js'
 
@@ -16,7 +16,7 @@ const Row = Schema.Struct({
 const typed = Path.from(Schema.Struct({ row: Row }))
 const free = Path.of<{ readonly row: typeof Row.Type }>()
 const whole = Path.root<typeof Row.Type>()
-const hashOf = ({ node }: { readonly node: Node.Node }) => Effect.runPromise(exprHash(node))
+const hashOf = (term: Expr.Expr<never, unknown>) => Effect.runPromise(exprHash(Path.nodeOf(term)))
 
 describe('a definition written before a read held how it ends', () => {
   // Taken from the commit before; a change here gives every kept definition a new identity.

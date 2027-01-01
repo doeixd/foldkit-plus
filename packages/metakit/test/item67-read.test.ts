@@ -78,9 +78,10 @@ describe('W12 item 67: the read half and one equality', () => {
   it('a prefixed or lifted read keeps how each position of the child reads (#852)', () => {
     const Child = Schema.Struct({ x: Schema.Struct({}), k: Schema.Int })
     const x = Path.from(Child).x
-    const prefixed = Node.inSlice(x.node, ['outer'])
+    const node = Path.nodeOf(x)
+    const prefixed = Node.inSlice(node, ['outer'])
     expect(Node.$is('Path')(prefixed) ? prefixed.forms : undefined).toEqual({
-      positions: ['storage', ...x.node.forms.positions],
+      positions: ['storage', ...node.forms.positions],
       terminal: 'declared',
     })
     expect(
@@ -297,7 +298,9 @@ describe('W12 item 67: the read half and one equality', () => {
       expect(referenceOutcome(decoded, { l: Option.some(1), r: null })).toEqual(refusal)
       const hashOf = async (expr: Expr.Expr<never, unknown>) =>
         Effect.runPromise(Artifact.fingerprint(expr))
-      expect(await hashOf(goal)).not.toEqual(await hashOf(Eq.is(Path.make(['l'], p.l.ast), 1)))
+      expect(await hashOf(goal)).not.toEqual(
+        await hashOf(Eq.is(Path.make(['l'], Path.astOf(p.l)), 1)),
+      )
       // With no Schema a read is storage: an Option is opened by its shape.
       const raw = Path.of<{ readonly l: unknown }>().l
       expect(referenceOutcome(Eq.is(raw, 1), { l: Option.some(1) })).toEqual(value(true))

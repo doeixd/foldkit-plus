@@ -80,9 +80,10 @@ const without = (name: string): Node.ForeignImplementations =>
   restricted(table, key => key !== name, 'foreign-walk')
 
 const lit = (value: string | number | boolean) => Node.Lit({ value })
-const rowsOf = (expr: { readonly node: Node.Node }): Node.Rows => {
-  if (!Node.$is('Rows')(expr.node)) throw new Error('not a fold')
-  return expr.node
+const rowsOf = (expr: Path.Expr<never, unknown>): Node.Rows => {
+  const node = Path.nodeOf(expr)
+  if (!Node.$is('Rows')(node)) throw new Error('not a fold')
+  return node
 }
 const summed = rowsOf(Arr.sum($.rows, row => row.n))
 const counted = rowsOf(Arr.count($.rows, row => Eq.is(row.n, 1)))
@@ -96,9 +97,9 @@ const patched = Node.Rows({
 })
 const reducing = rowsOf(Arr.reduce($.rows, reduced, row => row.n))
 const count = (rows: Node.Node): Node.Node =>
-  Arr.count(wrap<unknown, ReadonlyArray<unknown>>(rows)).node
+  Path.nodeOf(Arr.count(wrap<unknown, ReadonlyArray<unknown>>(rows)))
 const is = (a: Node.Node, b: Node.Node): Node.Node =>
-  Eq.is(wrap<unknown, number>(a), wrap<unknown, number>(b)).node
+  Path.nodeOf(Eq.is(wrap<unknown, number>(a), wrap<unknown, number>(b)))
 
 type Place = (hole: Node.Node) => Node.Node
 type FieldsOf<K extends Node.Node['_tag']> = Exclude<
@@ -112,11 +113,13 @@ const places: {
   Lit: { value: [] },
   Path: { segments: [], ast: [], bound: [], root: [], forms: [] },
   Opaque: { name: [], gives: [], reads: [], run: [] },
-  Call: { op: [], args: [hole => Num.add(wrap<unknown, number>(hole), 1).node] },
+  Call: { op: [], args: [hole => Path.nodeOf(Num.add(wrap<unknown, number>(hole), 1))] },
   If: {
     cond: [hole => Node.If({ cond: is(hole, lit(1)), then: lit(1), otherwise: lit(2) })],
-    then: [hole => Node.If({ cond: is($.n.node, lit(1)), then: hole, otherwise: lit(2) })],
-    otherwise: [hole => Node.If({ cond: is($.n.node, lit(1)), then: lit(1), otherwise: hole })],
+    then: [hole => Node.If({ cond: is(Path.nodeOf($.n), lit(1)), then: hole, otherwise: lit(2) })],
+    otherwise: [
+      hole => Node.If({ cond: is(Path.nodeOf($.n), lit(1)), then: lit(1), otherwise: hole }),
+    ],
   },
   Match: {
     on: [
@@ -128,10 +131,20 @@ const places: {
         }),
     ],
     cases: [
-      hole => Node.Match({ on: $.tag.node, cases: [['a', hole]], otherwise: Option.some(lit(2)) }),
+      hole =>
+        Node.Match({
+          on: Path.nodeOf($.tag),
+          cases: [['a', hole]],
+          otherwise: Option.some(lit(2)),
+        }),
     ],
     otherwise: [
-      hole => Node.Match({ on: $.tag.node, cases: [['a', lit(1)]], otherwise: Option.some(hole) }),
+      hole =>
+        Node.Match({
+          on: Path.nodeOf($.tag),
+          cases: [['a', lit(1)]],
+          otherwise: Option.some(hole),
+        }),
     ],
   },
   Rows: {
@@ -142,14 +155,22 @@ const places: {
         Node.Rows({
           ...summed,
           over: Node.RowsOver.List({
-            list: Node.If({ cond: is(hole, lit(1)), then: $.rows.node, otherwise: $.rows.node }),
+            list: Node.If({
+              cond: is(hole, lit(1)),
+              then: Path.nodeOf($.rows),
+              otherwise: Path.nodeOf($.rows),
+            }),
           }),
         }),
       hole =>
         Node.Rows({
           ...summed,
           over: Node.RowsOver.Related({
-            of: Node.If({ cond: is(hole, lit(1)), then: $.tag.node, otherwise: $.tag.node }),
+            of: Node.If({
+              cond: is(hole, lit(1)),
+              then: Path.nodeOf($.tag),
+              otherwise: Path.nodeOf($.tag),
+            }),
             relation: Orders,
           }),
         }),
@@ -157,7 +178,9 @@ const places: {
     where: [hole => Node.Rows({ ...counted, where: Option.some(is(hole, lit(1))) })],
     value: [hole => Node.Rows({ ...summed, value: Option.some(hole) })],
     set: [hole => count(Node.Rows({ ...patched, set: [['n', hole]] }))],
-    op: [hole => Num.add(wrap<unknown, number>(reducing), wrap<unknown, number>(hole)).node],
+    op: [
+      hole => Path.nodeOf(Num.add(wrap<unknown, number>(reducing), wrap<unknown, number>(hole))),
+    ],
   },
 }
 
@@ -170,9 +193,9 @@ const each = Object.entries(places).flatMap(([kind, fields]) =>
   ),
 )
 const holes: ReadonlyArray<readonly [string, Node.Node]> = [
-  ['a call', called($.n, 1).node],
+  ['a call', Path.nodeOf(called($.n, 1))],
   ['a reduction', reducing],
-  ['a derived call', derived($.n).node],
+  ['a derived call', Path.nodeOf(derived($.n))],
 ]
 const terms = holes.flatMap(([name, hole]) => [
   [name, hole] as const,

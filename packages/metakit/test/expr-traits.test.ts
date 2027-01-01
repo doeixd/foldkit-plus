@@ -26,7 +26,7 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     const pool: ReadonlyArray<Expr.Expr<never, unknown>> = [
       ...generated,
       // Re-wrapped copies built apart from the generated expressions so equal-but-distinct pairs are tested.
-      ...generated.slice(0, 8).map(expr => wrap(expr.node)),
+      ...generated.slice(0, 8).map(expr => wrap(Path.nodeOf(expr))),
       $1.x,
       $2.x,
       Path.make(['x']),
@@ -39,15 +39,17 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     let unequalPairs = 0
     for (let i = 0; i < pool.length; i++) {
       const a = pool[i]!
+      const left = Path.nodeOf(a)
       expect(Equal.isEqual(a)).toBe(true)
       expect(Hash.isHash(a)).toBe(true)
       for (let j = 0; j < pool.length; j++) {
         const b = pool[j]!
+        const right = Path.nodeOf(b)
         const same =
-          Node.key(a.node) === Node.key(b.node) &&
-          JSON.stringify(reads(a.node)) === JSON.stringify(reads(b.node))
+          Node.key(left) === Node.key(right) &&
+          JSON.stringify(reads(left)) === JSON.stringify(reads(right))
         expect(Equal.equals(a, b)).toBe(same)
-        expect(sameTerm(a.node, b.node)).toBe(same)
+        expect(sameTerm(left, right)).toBe(same)
         if (same) {
           expect(Hash.hash(a)).toBe(Hash.hash(b))
           if (a !== b) equalDistinctPairs++
@@ -79,7 +81,7 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     const path1 = $1.x
     const path2 = $2.x
     const rawPath = Path.make(['x'])
-    const wrappedPath = wrap(path1.node)
+    const wrappedPath = wrap(Path.nodeOf(path1))
     expect(Equal.equals(path1, path2)).toBe(true)
     expect(Equal.equals(path1, rawPath)).toBe(false)
     // The hashes differ too, so the method is asked itself.
@@ -133,21 +135,21 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     expect(Expr.eval(storage, env)).toEqual(env.x)
     // Two terms and one value here: they are told apart by what they read of another environment.
     expect(Expr.eval(Eq.is(typed.x, free), env)).toBe(true)
-    for (const other of [typed.x, wrap(typed.x.node), storage]) {
-      expect(Node.key(free.node)).toBe(Node.key(other.node))
+    for (const other of [typed.x, wrap(Path.nodeOf(typed.x)), storage]) {
+      expect(Node.key(Path.nodeOf(free))).toBe(Node.key(Path.nodeOf(other)))
       expect(Equal.equals(free, other)).toBe(false)
       expect(Equal.equals(other, free)).toBe(false)
-      expect(sameTerm(free.node, other.node)).toBe(false)
+      expect(sameTerm(Path.nodeOf(free), Path.nodeOf(other))).toBe(false)
     }
     const fold = (x: typeof free) => Arr.every(typed.xs, () => Eq.is(typed.x, x))
     const a = fold(typed.x)
     const b = fold(free)
     expect(Expr.eval(a, env)).toBe(true)
     expect(Expr.eval(b, env)).toBe(true)
-    expect(Node.key(a.node)).toBe(Node.key(b.node))
+    expect(Node.key(Path.nodeOf(a))).toBe(Node.key(Path.nodeOf(b)))
     expect(Equal.equals(a, b)).toBe(false)
     expect(a[Equal.symbol](b)).toBe(false)
-    expect(sameTerm(a.node, b.node)).toBe(false)
+    expect(sameTerm(Path.nodeOf(a), Path.nodeOf(b))).toBe(false)
   })
 
   it('returns false when comparing an Expr or Path to a non-Expr value (including hash collisions)', () => {
@@ -185,7 +187,7 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     for (const warm of [true, false]) {
       const literal = Expr.lit({ items: [true, '3', 0, null] })
       const other = wrap(Node.Lit({ value: { items: [true, '3', 0, null] } }))
-      if (warm) Node.key(literal.node)
+      if (warm) Node.key(Path.nodeOf(literal))
       expect(literal[Equal.symbol](other)).toBe(true)
       expect(other[Equal.symbol](literal)).toBe(true)
       expect(literal[Equal.symbol](Num.add(1, 2))).toBe(false)
@@ -213,12 +215,12 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     expect(Reflect.apply(literal[Hash.symbol], sum, [])).toBe(Hash.hash(sum))
     // A literal's own text is of literals alone, and leaves no key behind for the call.
     expect(() => Reflect.apply(literal.toString, sum, [])).toThrow(/literal/)
-    expect(Node.key(sum.node)).toBe(Node.key(Num.add(1, 2).node))
+    expect(Node.key(Path.nodeOf(sum))).toBe(Node.key(Path.nodeOf(Num.add(1, 2))))
   })
 
   it('checks a borrowed path method’s receiver before reading its node', () => {
     const path = Path.make(['x'])
-    const other = wrap(path.node)
+    const other = wrap(Path.nodeOf(path))
     const receiver = {
       get node() {
         throw new Error('read a forged receiver')
@@ -252,15 +254,15 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     expect(Inspectable.toStringUnknown(path)).toContain('metakit/Path')
     expect(JSON.parse(JSON.stringify(expr))).toEqual({
       _id: 'metakit/Expr',
-      expr: Node.key(expr.node),
+      expr: Node.key(Path.nodeOf(expr)),
     })
     expect(JSON.parse(JSON.stringify(path))).toEqual({
       _id: 'metakit/Path',
       path: 'x',
     })
-    expect(String(expr)).toBe(`Expr(${Node.key(expr.node)})`)
+    expect(String(expr)).toBe(`Expr(${Node.key(Path.nodeOf(expr))})`)
     expect(String(path)).toBe('Path(x)')
-    expect(inspect(expr)).toBe(`Expr(${Node.key(expr.node)})`)
+    expect(inspect(expr)).toBe(`Expr(${Node.key(Path.nodeOf(expr))})`)
     expect(inspect(path)).toBe('Path(x)')
 
     const coreSrc = readFileSync(new URL('../src/ops/core.ts', import.meta.url), 'utf8')

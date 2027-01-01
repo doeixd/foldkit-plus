@@ -82,15 +82,21 @@ describe('a fold reads the rows of the relation it was built from', () => {
     const both = Relation.withRows(Relation.withRows({ id: 1 }, Lines, rows), Other, [])
     expect(answer(total, { row: both })).toBe(5)
     expect(answer(Relation.count(row, Other), { row: both })).toBe(0)
-    expect(Node.key(total.node)).not.toBe(Node.key(Relation.sum(row, Other, l => l.qty).node))
-    expect(Node.key(total.node)).toBe(Node.key(Relation.sum(row, Lines, l => l.qty).node))
+    expect(Node.key(Path.nodeOf(total))).not.toBe(
+      Node.key(Path.nodeOf(Relation.sum(row, Other, l => l.qty))),
+    )
+    expect(Node.key(Path.nodeOf(total))).toBe(
+      Node.key(Path.nodeOf(Relation.sum(row, Lines, l => l.qty))),
+    )
   })
 
   it.each(misplaced)('refusing rows held %s', (_, held, says) => {
     const refused = answer(total, { row: held })
     expect(detailOf(refused)).toContain(says)
     expect(detailOf(refused)).toContain('Relation.withRows')
-    expect(holdsValue(Node.RowsOver.Related({ of: row.node, relation: Lines }), held)).toBe(false)
+    expect(holdsValue(Node.RowsOver.Related({ of: Path.nodeOf(row), relation: Lines }), held)).toBe(
+      false,
+    )
   })
 
   it('in a list read with no Schema, as in one read with it', () => {
@@ -99,7 +105,7 @@ describe('a fold reads the rows of the relation it was built from', () => {
       Relation.withRows({ id: 2 }, Lines, []),
     ]
     const owners = {
-      schema: Path.forSchema(Schema.Struct({ owners: Schema.Array(Order) })).owners.node,
+      schema: Path.nodeOf(Path.forSchema(Schema.Struct({ owners: Schema.Array(Order) })).owners),
     }
     for (const node of [owners.schema, Node.Path({ segments: ['owners'], ast: Option.none() })]) {
       const binder = Node.binder()
@@ -117,7 +123,7 @@ describe('a fold reads the rows of the relation it was built from', () => {
       const having = Node.Rows({
         fold: countFold,
         over: Node.RowsOver.List({ list: node }),
-        where: Option.some(Eq.is(Expr.fromNode<unknown, number>(owned), rows.length).node),
+        where: Option.some(Path.nodeOf(Eq.is(Expr.fromNode<unknown, number>(owned), rows.length))),
         value: Option.none(),
         set: [],
         binder,
@@ -130,7 +136,9 @@ describe('a fold reads the rows of the relation it was built from', () => {
     const others = Relation.withRows({ id: 1 }, define('notes'), rows)
     for (const held of [{ id: 1 }, others]) {
       expect(answer(total, { row: held })).toBe(null)
-      expect(holdsValue(Node.RowsOver.Related({ of: row.node, relation: Lines }), held)).toBe(true)
+      expect(
+        holdsValue(Node.RowsOver.Related({ of: Path.nodeOf(row), relation: Lines }), held),
+      ).toBe(true)
     }
     const caller = { id: 1, [Symbol('lines')]: 1 }
     const key = Node.key(Node.Lit({ value: caller }))
@@ -142,8 +150,9 @@ describe('a fold reads the rows of the relation it was built from', () => {
     const big = Relation.any(row, Lines, line => Eq.is(line.qty, 3))
     // A partial path can defer before the fold sees the owner. Check the fold
     // itself when it receives that same owner as an already known value.
-    if (!Node.$is('Rows')(big.node)) throw new Error('expected a related fold')
-    expect(elementsOf(big.node, held, true)).toEqual(Elements.Absent())
+    const fold = Path.nodeOf(big)
+    if (!Node.$is('Rows')(fold)) throw new Error('expected a related fold')
+    expect(elementsOf(fold, held, true)).toEqual(Elements.Absent())
     const partial = { row: held }
     expect(Verdict.isUnknown(Expr.judge(big, partial))).toBe(true)
     // What is left refuses the row as it stands, and reads the rows a completion gives it.
@@ -338,7 +347,7 @@ describe('an artifact names a relation by its digest', () => {
 })
 
 it('a term that folds no related rows keeps the hash it had', () => {
-  const table = Effect.runSync(hashTable([Eq.is(row.id, 1).node]))
+  const table = Effect.runSync(hashTable([Path.nodeOf(Eq.is(row.id, 1))]))
   expect(table.hashes.at(-1)).toBe(
     // As codec version 4 wrote it.
     'sha256:0df8ef050e6262f920c5d570c9cb5422a8eefa9a48d780b06c2d3f614c77ee61',
@@ -362,7 +371,7 @@ it('a relation is made once: two of one name are two', () => {
   const held = Node.withRelated({ id: 1 }, one, rows, true)
   const count = Node.Rows({
     fold: countFold,
-    over: Node.RowsOver.Related({ of: row.node, relation: one }),
+    over: Node.RowsOver.Related({ of: Path.nodeOf(row), relation: one }),
     where: Option.none(),
     value: Option.none(),
     set: [],
