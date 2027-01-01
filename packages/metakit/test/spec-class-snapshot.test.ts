@@ -171,23 +171,53 @@ it.each([Schema.NullOr(Leaf), Schema.UndefinedOr(Leaf)])(
   },
 )
 
-it.each([false, true])(
-  'rejects a nested class accessor before later keys (extra field %s)',
-  extra => {
-    let reads = 0
-    const bad = Object.defineProperty(new Leaf({ n: 7 }), 'n', { get: () => ++reads })
-    if (extra) Object.assign(bad, { extra: 1 })
-    const mirror = new Leaf({ n: 7 })
-    const start = { box: containing(bad), mirror, tick: 0 }
-    const why = {
-      _tag: 'State',
-      at: ['box', 'leaf', 'n'].map(name => ({ _tag: 'Field', name })),
-    }
-    expect(Transition.step(change, start, { leaf: mirror })).toMatchObject({ failure: { why } })
-    expect(specStep(change, start, { leaf: mirror }, {})).toMatchObject({ failure: why })
-    expect(reads).toBe(0)
-  },
-)
+it.each([
+  { key: 'n', later: false, enumerable: true },
+  { key: 'n', later: true, enumerable: true },
+  { key: 'extra', later: false, enumerable: true },
+  { key: 'extra', later: false, enumerable: false },
+])('checks a class descriptor before membership or later keys %#', ({ key, later, enumerable }) => {
+  let reads = 0
+  const bad = Object.defineProperty(
+    new Leaf({ n: 7 }),
+    key,
+    enumerable ? { enumerable, get: () => ++reads } : { value: 1 },
+  )
+  if (later) Object.assign(bad, { extra: 1 })
+  const mirror = new Leaf({ n: 7 })
+  const start = { box: containing(bad), mirror, tick: 0 }
+  const why = {
+    _tag: 'State',
+    at: [
+      { _tag: 'Field', name: 'box' },
+      { _tag: 'Field', name: 'leaf' },
+      key === 'n' ? { _tag: 'Field', name: key } : { _tag: 'Key', key },
+    ],
+  }
+  expect(Transition.step(change, start, { leaf: mirror })).toMatchObject({ failure: { why } })
+  expect(specStep(change, start, { leaf: mirror }, {})).toMatchObject({ failure: why })
+  expect(reads).toBe(0)
+})
+
+it('rejects an inherited optional field without calling its getter', () => {
+  class Item extends Schema.Class<Item>('SnapshotItem')({
+    id: Schema.Int,
+    note: Schema.optionalKey(Schema.String),
+  }) {}
+  const update = Transition.make({ state: Item, input: Schema.Struct({}), apply: () => [] })
+  const start = new Item({ id: 1 })
+  let reads = 0
+  Object.defineProperty(Item.prototype, 'note', {
+    get: () => {
+      reads++
+      return 'inherited'
+    },
+  })
+  const why = { _tag: 'State', at: [{ _tag: 'Field', name: 'note' }] }
+  expect(Transition.step(update, start, {})).toMatchObject({ failure: { why } })
+  expect(specStep(update, start, {}, {})).toMatchObject({ failure: why })
+  expect(reads).toBe(0)
+})
 
 it('keeps a failed class field check outside the comparison instead of guessing the path', () => {
   class Count extends Schema.Class<Count>('SnapshotCount')({ n: Schema.Int }) {}

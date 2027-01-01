@@ -32,8 +32,8 @@ export default [
   ),
   edit(
     'blame the container for a getter',
-    'path.push(key)',
-    "if (entry && 'value' in entry) path.push(key)",
+    "if (!entry?.enumerable || !Object.hasOwn(entry, 'value')) return invalidAt(key)",
+    "if (!entry?.enumerable || !Object.hasOwn(entry, 'value')) throw new CopyProblem(Option.none())",
   ),
   edit(
     'report every failed read at the root',
@@ -44,6 +44,17 @@ export default [
     'report the wrong root of a failed read',
     "return refuse({ _tag: 'Unreadable', stage, at, thrown: thrown.value })",
     "return refuse({ _tag: 'Unreadable', stage: 'State', at, thrown: thrown.value })",
+    './spec/step.ts',
+  ),
+  edit(
+    'replace symbol field names with their display text',
+    "const name = typeof key === 'number' ? String(key) : key",
+    'const name = String(key)',
+  ),
+  edit(
+    'order failed symbols by their descriptions',
+    "return typeof a === 'string' && (typeof b === 'symbol' || a < b)",
+    'return String(a) < String(b)',
     './spec/step.ts',
   ),
 ]

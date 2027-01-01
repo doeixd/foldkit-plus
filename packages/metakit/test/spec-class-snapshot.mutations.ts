@@ -6,9 +6,21 @@ const edit = (name: string, find: string, replace: string, file = '../src/stateC
 
 export default [
   edit(
+    'accept an inherited optional class field',
+    '!Object.hasOwn(rebuilt, name) && name in rebuilt',
+    'false',
+    './spec/held.ts',
+  ),
+  edit(
     'let an undeclared field preempt an earlier class accessor',
-    '            checkClassKey(owner, key)\n            return [key, child(value, key)]',
-    '            for (const name of keys) checkClassKey(owner, name)\n            return [key, child(value, key)]',
+    'const fields = Object.fromEntries(keys.map(key => [key, child(value, key, owner)]))',
+    'for (const name of keys) checkClassKey(owner, name)\n        const fields = Object.fromEntries(keys.map(key => [key, child(value, key, owner)]))',
+    './spec/held.ts',
+  ),
+  edit(
+    'check class membership before the descriptor at the same key',
+    'const entry = observe(() => Object.getOwnPropertyDescriptor(value, key))',
+    'if (owner) checkClassKey(owner, key)\n    const entry = observe(() => Object.getOwnPropertyDescriptor(value, key))',
     './spec/held.ts',
   ),
   edit(

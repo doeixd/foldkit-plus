@@ -75,16 +75,18 @@ const fieldsOf = (target: Target): ReadonlyArray<Segment> =>
 
 // --- Where a value fails its Schema ---
 
-/** Two segments under one node: names by their text in code-unit order, positions by number. */
+/** Text precedes symbols. Two symbols keep their encounter order. */
 const comesBefore = (left: Segment, right: Segment): boolean => {
   if (left._tag === 'Index' && right._tag === 'Index') return left.index < right.index
-  const text = (each: Segment) =>
+  const name = (each: Segment) =>
     Match.valueTags(each, {
       Index: () => '',
       Field: part => part.name,
-      Key: part => String(part.key),
+      Key: part => part.key,
     })
-  return text(left) < text(right)
+  const a = name(left)
+  const b = name(right)
+  return typeof a === 'string' && (typeof b === 'symbol' || a < b)
 }
 
 const least = (places: ReadonlyArray<ReadonlyArray<Segment>>): ReadonlyArray<Segment> =>

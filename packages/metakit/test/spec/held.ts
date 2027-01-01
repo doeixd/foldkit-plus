@@ -144,13 +144,13 @@ export const placeUnder = (place: Place, name: PropertyKey): Place =>
 
 /** One step into a stored value: a declared field, a position, or a record's key. */
 export type Segment<Key = string | symbol> =
-  | { readonly _tag: 'Field'; readonly name: string }
+  | { readonly _tag: 'Field'; readonly name: string | symbol }
   | { readonly _tag: 'Index'; readonly index: number }
   | { readonly _tag: 'Key'; readonly key: Key }
 
 export const segmentIn = (container: SchemaAST.AST, key: PropertyKey): Segment => {
   if (SchemaAST.isArrays(container)) return { _tag: 'Index', index: Number(key) }
-  const name = String(key)
+  const name = typeof key === 'number' ? String(key) : key
   return SchemaAST.isObjects(container) && Option.isSome(fieldOf(container, key))
     ? { _tag: 'Field', name }
     : { _tag: 'Key', key: name }
@@ -1009,12 +1009,13 @@ export const snapshot = () => {
     path.push(index)
     throw new CopyProblem('an array whose own keys disagree with its index descriptors')
   }
-  const child = (value: object, key: PropertyKey): unknown => {
+  const child = (value: object, key: PropertyKey, owner?: SchemaAST.Objects): unknown => {
     // A failed descriptor trap belongs to the container. An accessor belongs to its key.
     const entry = observe(() => Object.getOwnPropertyDescriptor(value, key))
     if (entry === undefined && typeof key === 'number') return inconsistentAt(key)
+    if (!entry?.enumerable || !Object.hasOwn(entry, 'value')) return invalidAt(key)
+    if (owner) checkClassKey(owner, key)
     path.push(key)
-    if (!entry?.enumerable || !Object.hasOwn(entry, 'value')) throw new CopyProblem(Option.none())
     const copied = copyOf(entry.value)
     path.pop()
     return copied
@@ -1114,14 +1115,13 @@ export const snapshot = () => {
       const { declaration, owner } = classAt(membersOf(copyPath(root, path).place))
       const keys = observe(() => Reflect.ownKeys(value))
       try {
-        const fields = Object.fromEntries(
-          keys.map(key => {
-            checkClassKey(owner, key)
-            return [key, child(value, key)]
-          }),
-        )
+        const fields = Object.fromEntries(keys.map(key => [key, child(value, key, owner)]))
         classUses++
-        return rebuildClass(declaration, proto, fields)
+        const rebuilt = rebuildClass(declaration, proto, fields)
+        for (const { name } of owner.propertySignatures) {
+          if (!Object.hasOwn(rebuilt, name) && name in rebuilt) return invalidAt(name)
+        }
+        return rebuilt
       } catch (cause) {
         if (cause instanceof ClassMismatch) throw new CopyProblem(cause.kind)
         throw cause

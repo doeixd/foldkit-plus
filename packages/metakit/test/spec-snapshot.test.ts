@@ -17,6 +17,42 @@ const here = [
   { _tag: 'Index', index: 0 },
 ]
 
+it('retains the identity of a symbol accessor on a record and a class', () => {
+  const first = Symbol('n')
+  const second = Symbol('n')
+  const fields = { [first]: Schema.Int, [second]: Schema.Int }
+  class Row extends Schema.Class<Row>('SnapshotSymbols')(fields) {}
+  const values = { [first]: 1, [second]: 2 }
+  for (const [state, row] of [
+    [Schema.Struct(fields), values],
+    [Row, new Row(values)],
+  ] as const) {
+    const step = Transition.make({ state, input: Schema.Struct({}), apply: () => [] })
+    let reads = 0
+    Object.defineProperty(row, second, { get: () => ++reads })
+    const why = { _tag: 'State', at: [{ _tag: 'Field', name: second }] }
+    expect(Transition.step(step, row, {})).toMatchObject({ failure: { why } })
+    expect(specStep(step, row, {}, {})).toEqual(Result.fail(why))
+    expect(reads).toBe(0)
+  }
+})
+
+it('orders failed text fields before symbols and retains the first failing symbol', () => {
+  const first = Symbol('z')
+  const second = Symbol('a')
+  const state = Schema.Struct({ [first]: Schema.Int, [second]: Schema.Int, z: Schema.Int })
+  const step = Transition.make({ state, input: Schema.Struct({}), apply: () => [] })
+  for (const [z, name] of [
+    [1.5, 'z'],
+    [1, first],
+  ] as const) {
+    const row = { [first]: 1.5, [second]: 1.5, z }
+    const why = { _tag: 'State', at: [{ _tag: 'Field', name }] }
+    expect(Transition.step(step, row, {})).toMatchObject({ failure: { why } })
+    expect(specStep(step, row, {}, {})).toEqual(Result.fail(why))
+  }
+})
+
 it('distinguishes shared input from an equal fresh record when writing it back', () => {
   const container = Schema.Struct({ row: item })
   const assign = Transition.make({
