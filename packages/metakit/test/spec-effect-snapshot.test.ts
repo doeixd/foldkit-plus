@@ -1,7 +1,7 @@
 import { Transition } from '@doeixd/metakit'
 import { BigDecimal, DateTime, Equal, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 import { NotSpecified } from './spec/values.js'
 
 const part = Schema.Struct({

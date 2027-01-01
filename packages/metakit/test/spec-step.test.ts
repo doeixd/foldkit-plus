@@ -52,7 +52,8 @@ import { stageSteps, type Stepped } from './support/stageSteps.js'
 import { rowReads, undeclared } from './support/undeclaredRows.js'
 import { UNDECLARED_OPTION } from '../src/portable.js'
 import { isRecord } from './spec/held.js'
-import { specStep, type SpecWhy } from './spec/step.js'
+import type { SpecWhy } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 const scopes = {
   ci: { name: 'CI', schemaSize: 3, valueSize: 1 },

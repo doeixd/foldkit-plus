@@ -7,7 +7,7 @@ import { regExpText } from '../src/platform.js'
 import { canonicalStateKey } from '../src/temporalExploreTypes.js'
 import { evaluate, NotSpecified } from './spec/evaluate.js'
 import { converted } from './spec/held.js'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 it('uses the same pattern slots for equality, printing and state keys', () => {
   const pattern = /a\/b/gi
@@ -45,7 +45,7 @@ it('reads a record of declared atomic values without projecting their internals'
   const env = { row: { ...row(), elapsed: Duration.nanos(123456789123n) } }
   const path = Path.forSchema(shape).row
   expect(Expr.evalResult(path, env)).toStrictEqual(Result.succeed(env.row))
-  expect(evaluate(path.node, shape, env)).toStrictEqual(Result.succeed(env.row))
+  expect(evaluate(Path.nodeOf(path), shape, env)).toStrictEqual(Result.succeed(env.row))
 })
 
 it.each(['dgimsuy', 'gv'])(
@@ -88,7 +88,7 @@ it('leaves a record spelling the Option marker intact, even beside a real Option
   const input = { pair: { plain, opt: Option.some(3) } }
   const expected = Result.succeed({ plain, opt: 3 })
   expect(Expr.evalResult(pair, input)).toStrictEqual(expected)
-  expect(evaluate(pair.node, state, input)).toStrictEqual(expected)
+  expect(evaluate(Path.nodeOf(pair), state, input)).toStrictEqual(expected)
 })
 
 it('shares a copied date within one step and never across steps', () => {

@@ -1,7 +1,7 @@
 import { Rec, Transition } from '@doeixd/metakit'
 import { Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 const field = Schema.optionalKey(Schema.NullOr(Schema.Int))
 const row = Schema.Struct({ id: Schema.Int, left: field, right: field })

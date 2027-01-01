@@ -1,9 +1,9 @@
-import { Rec, Transition } from '@doeixd/metakit'
+import { Path, Rec, Transition } from '@doeixd/metakit'
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { holdWritten, readWhole } from './spec/held.js'
 import { evaluate } from './spec/evaluate.js'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 const state = Schema.Struct({ n: Schema.NullOr(Schema.Int) })
 const input = Schema.Struct({})
@@ -136,7 +136,7 @@ it('a constructor omission cannot give a later union member more supplied keys',
   const optional = Schema.Struct({ id: Schema.Int, n: Schema.optionalKey(n) })
   const required = Schema.Struct({ id: Schema.Int, n })
   const built = Rec.make(optional, { id: 1 })
-  const value = Result.getOrThrow(evaluate(built.node, input, {}))
+  const value = Result.getOrThrow(evaluate(Path.nodeOf(built), input, {}))
   expect(value).toEqual({ id: 1, n: null })
   expect(holdWritten([Schema.Union([optional, required]).ast], value)).toStrictEqual(
     Result.succeed(Option.some({ id: 1 })),

@@ -40,6 +40,15 @@ import {
 
 type Target = ReadonlyArray<string>
 
+/** The syntax the step interprets. The comparison harness unwraps terms before they enter here. */
+type StepDefinition<State, Input, Supplied> = Pick<
+  TransitionDef<State, Input, never, Supplied>,
+  'stateSchema' | 'inputSchema' | 'suppliedSchema' | 'carried' | 'emits'
+> & {
+  readonly when: Node.Node
+  readonly writes: ReadonlyArray<{ readonly target: Target; readonly value: Node.Node }>
+}
+
 /** What owes the check that failed: a write, or the selection of the Schema's place. */
 export type Origin =
   | { readonly _tag: 'Write'; readonly target: Target }
@@ -264,8 +273,8 @@ const originOf = (
 const refuse = (why: SpecWhy): Result.Result<never, SpecWhy> => Result.fail(why)
 
 /** What `transition` does from `state`, in the order of `semantics.md` §6. */
-export const specStep = <State, Input, Emit, Supplied>(
-  transition: TransitionDef<State, Input, Emit, Supplied>,
+export const specStep = <State, Input, Supplied>(
+  transition: StepDefinition<State, Input, Supplied>,
   given: unknown,
   givenInput: unknown,
   givenSupplied: unknown,
@@ -319,7 +328,7 @@ export const specStep = <State, Input, Emit, Supplied>(
   const ask = (node: Node.Node): Evaluated => evaluate(node, schema, { state, input, supplied })
 
   // 2. The guard: only `true` lets the step go on.
-  const guard = ask(transition.when.node)
+  const guard = ask(transition.when)
   if (Result.isFailure(guard)) return refuse({ _tag: 'GuardRefused', refusal: guard.failure })
   const answer = guard.success
   if (answer === false || answer === null) return refuse({ _tag: 'Guard', answer })
@@ -335,7 +344,7 @@ export const specStep = <State, Input, Emit, Supplied>(
   }
   const writes = transition.writes.map(({ target, value }): Write => ({
     target,
-    value: collect(evaluateWrite(value.node, target, schema, { state, input, supplied })),
+    value: collect(evaluateWrite(value, target, schema, { state, input, supplied })),
   }))
   const emitted = transition.emits.flatMap(
     ({ tag, fields, when, destination }): ReadonlyArray<unknown> => {

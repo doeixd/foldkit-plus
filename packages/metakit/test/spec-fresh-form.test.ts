@@ -3,7 +3,7 @@ import * as Compile from '@doeixd/metakit/compile'
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { holdWritten, readWhole } from './spec/held.js'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 const int = Schema.Int
 const maybe = Schema.Option(int)

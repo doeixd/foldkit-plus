@@ -2,7 +2,7 @@ import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Expr, Path, Transition } from '../src/index.js'
 import { evaluate, Refused } from './spec/evaluate.js'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 const high = '\ud800'
 const low = '\udc00'
@@ -11,7 +11,8 @@ const pair = high + low
 const collision = { [high]: 1, [replacement]: 2 }
 const refused = Refused.named('unsupported', 'path')
 const Source = Schema.Struct({ source: Schema.Unknown })
-const read = (source: unknown) => evaluate(Path.forSchema(Source).source.node, Source, { source })
+const read = (source: unknown) =>
+  evaluate(Path.nodeOf(Path.forSchema(Source).source), Source, { source })
 
 it.each([
   ['a lone high half and its replacement', collision],
@@ -27,7 +28,7 @@ it('refuses a collision in a declared dictionary even inside a row', () => {
   const schema = Schema.Struct({ rows: Schema.Array(Schema.Record(Schema.String, Schema.Int)) })
   const { rows } = Path.forSchema(schema)
   const env = { rows: [collision] }
-  expect(evaluate(rows.node, schema, env)).toEqual(Result.fail(refused))
+  expect(evaluate(Path.nodeOf(rows), schema, env)).toEqual(Result.fail(refused))
   expect(Expr.evalResult(rows, env)).toMatchObject({
     failure: { reason: 'unsupported', at: 'path' },
   })
@@ -69,8 +70,10 @@ it('opens an intermediate Option and reads only the selected field', () => {
   })
   const path = Path.forSchema(State).parent.selected
   const parent = Option.some({ selected: low, sibling: collision })
-  expect(evaluate(path.node, State, { parent })).toEqual(Result.succeed(replacement))
-  expect(evaluate(path.node, State, { parent: Option.none() })).toEqual(Result.succeed(null))
+  expect(evaluate(Path.nodeOf(path), State, { parent })).toEqual(Result.succeed(replacement))
+  expect(evaluate(Path.nodeOf(path), State, { parent: Option.none() })).toEqual(
+    Result.succeed(null),
+  )
 })
 
 it('writing a whole value back preserves the state only when nested Some text needs no repair', () => {

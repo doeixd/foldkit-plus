@@ -2,7 +2,7 @@ import { Path, Transition } from '@doeixd/metakit'
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { holdWritten, placeUnder, readWhole } from './spec/held.js'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 const either = Schema.NullOr(Schema.Option(Schema.Int))
 const wide = Schema.Record(Schema.String, either)

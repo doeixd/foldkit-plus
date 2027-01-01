@@ -1,7 +1,7 @@
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Transition } from '@doeixd/metakit'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 const item = Schema.Struct({ n: Schema.Int })
 const shape = Schema.Struct({ list: Schema.Array(item) })

@@ -2,7 +2,7 @@ import { Rec, Transition } from '@doeixd/metakit'
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { holdWritten } from './spec/held.js'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 const nullable = Schema.NullOr(Schema.Int)
 const slot = Schema.Option(nullable)

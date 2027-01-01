@@ -1,7 +1,7 @@
 import { Num, Ord, Transition } from '@doeixd/metakit'
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 const nullable = Schema.NullOr(Schema.Int)
 const state = Schema.Struct({ a: Schema.Int })

@@ -1,7 +1,7 @@
 import { Transition } from '@doeixd/metakit'
 import { Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 const index = (index: number) => ({ _tag: 'Index', index })
 const key = (key: string | symbol) => ({ _tag: 'Key', key })

@@ -1,7 +1,7 @@
 import { Rec, Transition } from '@doeixd/metakit'
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 const key = Schema.String.check(
   Schema.makeFilter(name => {

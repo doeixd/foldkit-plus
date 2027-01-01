@@ -1,7 +1,7 @@
 import { Transition } from '@doeixd/metakit'
 import { Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 
 const shape = Schema.Struct({ part: Schema.Unknown })
 const change = Transition.make({

@@ -1,7 +1,7 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Transition } from '@doeixd/metakit'
-import { specStep } from './spec/step.js'
+import { specStep } from './support/specStep.js'
 import { snapshot } from './spec/held.js'
 import { NotSpecified } from './spec/values.js'
 
