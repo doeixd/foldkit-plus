@@ -5,7 +5,7 @@
  * Browser-safe: imports no SQL or solver modules. Server-only SQL lowerings live
  * in `./sql.js` and attach via `Kit.carry`.
  */
-import { Function, Schema } from 'effect'
+import { Function, Schema, pipe } from 'effect'
 import { Expr, Node, Num, Ord, Path } from '@doeixd/metakit'
 import { Money, OrderedEnum } from '@doeixd/metakit/domain'
 import * as Kit from '@doeixd/metakit/kit'
@@ -90,10 +90,10 @@ export const billingImpls = Language.complete(
 // 3. Pipeable combinators (`Kit.dualLanguage`, `Kit.dual`, `Function.dual`)
 // ---------------------------------------------------------------------------
 
-/** Pipeable namespace (`self: 0`): `subtotal.pipe(Billing.billing.applyBps(1500))`. */
+/** Pipeable namespace (`self: 0`): `pipe(subtotal, Billing.billing.applyBps(1500))`. */
 export const Billing = Kit.dualLanguage(BillingLanguage)
 
-/** Receiver at position 1: `rate.pipe(applyBpsTo(subtotal))`. */
+/** Receiver at position 1: `pipe(rate, applyBpsTo(subtotal))`. */
 export const applyBpsTo = Kit.dual(applyBps, { self: 1 })
 
 /**
@@ -231,10 +231,10 @@ export const checkoutPlan = plan(Order, 'billing.checkout')
     }),
   }))
   .step(({ base, derived }) => ({
-    effectiveBps: derived.loyaltyBps.pipe(Billing.billing.stackDiscounts(base.promoBps)),
+    effectiveBps: pipe(derived.loyaltyBps, Billing.billing.stackDiscounts(base.promoBps)),
   }))
   .step(({ base, derived }) => ({
-    discounted: base.subtotal.pipe(Billing.billing.applyBps(derived.effectiveBps), capAt(50_000)),
+    discounted: pipe(base.subtotal, Billing.billing.applyBps(derived.effectiveBps), capAt(50_000)),
   }))
   .step(({ derived }) => ({
     freeShipping: Ord.gte(derived.discounted, 5_000),

@@ -1,4 +1,4 @@
-import { Function, PrimaryKey, Schema } from 'effect'
+import { Function, PrimaryKey, Schema, pipe } from 'effect'
 import { Expr, Node, Num, Ord, Path } from '@doeixd/metakit'
 import { Id, Money, OrderedEnum } from '@doeixd/metakit/domain'
 import * as Kit from '@doeixd/metakit/kit'
@@ -197,12 +197,13 @@ export const memberRewardsPlan = program(Member, 'loyalty.memberRewards')
     }),
   }))
   .step(({ base, derived }) => ({
-    scaledPoints: base.points.pipe(Loyalty.loyalty.scalePoints(base.bonusPct)),
+    scaledPoints: pipe(base.points, Loyalty.loyalty.scalePoints(base.bonusPct)),
     welcomeEligible: perkBonus(base, Perks.welcome),
-    tierFloor: derived.tierBonus.pipe(floorAt(500)),
+    tierFloor: pipe(derived.tierBonus, floorAt(500)),
   }))
   .step(({ derived }) => ({
-    totalPoints: derived.scaledPoints.pipe(
+    totalPoints: pipe(
+      derived.scaledPoints,
       Loyalty.loyalty.combinePoints(derived.tierBonus),
       floorAt(100),
     ),

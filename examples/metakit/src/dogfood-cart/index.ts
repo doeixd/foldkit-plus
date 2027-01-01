@@ -1,5 +1,5 @@
 import { boolean, integer, pgTable, text } from 'drizzle-orm/pg-core'
-import { Schema } from 'effect'
+import { Schema, pipe } from 'effect'
 import { Expr as RootExpr } from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as Arr from '@doeixd/metakit/arr'
@@ -132,15 +132,26 @@ export const cartEligibleForCheckoutBase = Bool.and(
 )
 
 // Basket expressions over Arr.keyed lines.
-export const basketSubtotalExpr = $basket.lines.pipe(
+export const basketSubtotalExpr = pipe(
+  $basket.lines,
   Arr.sum(line => Num.mul(line.unitPriceCents, line.quantity)),
 )
-export const basketAllInStockExpr = $basket.lines.pipe(
+export const basketAllInStockExpr = pipe(
+  $basket.lines,
   Arr.every(line => Ord.lte(line.quantity, line.stockAvailable)),
 )
-export const basketHasTaxableExpr = $basket.lines.pipe(Arr.any(line => line.taxable))
-export const basketTaxableCountExpr = $basket.lines.pipe(Arr.count(line => line.taxable))
-export const basketMaxUnitPriceExpr = $basket.lines.pipe(Arr.max(line => line.unitPriceCents))
+export const basketHasTaxableExpr = pipe(
+  $basket.lines,
+  Arr.any(line => line.taxable),
+)
+export const basketTaxableCountExpr = pipe(
+  $basket.lines,
+  Arr.count(line => line.taxable),
+)
+export const basketMaxUnitPriceExpr = pipe(
+  $basket.lines,
+  Arr.max(line => line.unitPriceCents),
+)
 export const basketFindSku = (sku: string) => Arr.byKey($basket.lines, sku)
 
 // Row aggregates for incremental deltas and SQL lowering.

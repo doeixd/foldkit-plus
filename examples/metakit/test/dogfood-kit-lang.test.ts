@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
-import { Effect, Option, PrimaryKey, Result, Schema } from 'effect'
+import { Effect, Option, PrimaryKey, Result, Schema, pipe } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Node, Ord, Path, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
@@ -139,7 +139,8 @@ describe('Build 11 — Typed Loyalty Language on @doeixd/metakit/kit alone', () 
             env: { member: Member },
             result: Points,
             expr: Expr.in({ member: Member }, ({ member }) =>
-              member.points.pipe(
+              pipe(
+                member.points,
                 Loyalty.loyalty.scalePoints(member.bonusPct),
                 Loyalty.loyalty.combinePoints(500),
                 Loyalty.loyalty.higherPoints(1_000),
@@ -183,8 +184,8 @@ describe('Build 11 — Typed Loyalty Language on @doeixd/metakit/kit alone', () 
     expect(decodeWrapped(Points, { payload: 750 })).toEqual({ payload: 750 })
 
     // Pipeable dualLanguage & dual(self: 1)
-    const viaDualLang = $member.points.pipe(Loyalty.loyalty.scalePoints($member.bonusPct))
-    const viaSelf1 = $member.bonusPct.pipe(scalePointsOf($member.points))
+    const viaDualLang = pipe($member.points, Loyalty.loyalty.scalePoints($member.bonusPct))
+    const viaSelf1 = pipe($member.bonusPct, scalePointsOf($member.points))
     expect(Expr.eval(viaDualLang, goldMember, { foreign: loyaltyImpls })).toBe(9_000)
     expect(Expr.eval(viaSelf1, goldMember, { foreign: loyaltyImpls })).toBe(9_000)
 
@@ -350,7 +351,7 @@ describe('Build 11 — Typed Loyalty Language on @doeixd/metakit/kit alone', () 
       )
 
     const terms = [-1, 0, 500, 500_000, 1_000_000, 1_000_001].flatMap(a =>
-      [-1, 0, 2_500, 600_000, 1_000_001].map(b => combinePoints(a, b).node),
+      [-1, 0, 2_500, 600_000, 1_000_001].map(b => Path.nodeOf(combinePoints(a, b))),
     )
 
     const sameResult = Law.same({
@@ -367,7 +368,7 @@ describe('Build 11 — Typed Loyalty Language on @doeixd/metakit/kit alone', () 
 
     // Pipeline.runSyncWithTrace + Law.trace + Law.witness
     const constantBonusRule = Ord.gte($member.points, Loyalty.loyalty.combinePoints(2_000, 3_000))
-    const traced = Pipeline.runSyncWithTrace(loyaltyFront, constantBonusRule.node)
+    const traced = Pipeline.runSyncWithTrace(loyaltyFront, Path.nodeOf(constantBonusRule))
     expect(Result.isSuccess(traced.result)).toBe(true)
     const traceResult = Law.trace(traced, [
       Law.witness({

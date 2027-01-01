@@ -62,7 +62,7 @@ export const envelope = (state: View): string =>
 
 export const reachability = (state: View) => {
   const keys = listKeys(state)
-  const reads = Option.some([model.owner.segments, model.remaining.segments, model.rows.segments])
+  const reads = Option.some([model.owner, model.remaining, model.rows].map(Path.segmentsOf))
   return {
     ClearCompleted: reads,
     ...Object.fromEntries(
@@ -91,7 +91,7 @@ export const install = (
   let plan = todoSurface(keys)
   const missing = uncovered(
     plan.graph,
-    [model.owner.segments, model.rows.segments, model.remaining.segments, view.draft.segments],
+    [model.owner, model.rows, model.remaining, view.draft].map(Path.segmentsOf),
     reachability(state),
   )
   if (missing.length > 0) throw new Error(`Incomplete resume state at ${missing.join(', ')}`)

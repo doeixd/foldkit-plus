@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as nodePath from 'node:path'
-import { Option, Schema } from 'effect'
+import { Option, Schema, pipe } from 'effect'
 import { Arr, Bool, Eq, Expr, Num, Ord, Path, Sets, Transition } from '@doeixd/metakit'
 import * as Address from '@doeixd/metakit/address'
 import { Text } from '@doeixd/metakit/domain'
@@ -159,7 +159,8 @@ export const decisionHasRefFromItemExpr = Ord.gte(Relation.count($decision, Deci
 // Whole-folder expressions over DocsFolderState (using Arr.keep / Arr.every / Relation.over)
 // W12 item 62(j) is not yet exported from @doeixd/metakit/relation, so dangling references are
 // expressed directly as a typed term listing every reference row whose target is absent.
-export const danglingRowRefsExpr = $folder.refs.pipe(
+export const danglingRowRefsExpr = pipe(
+  $folder.refs,
   Arr.keep(ref =>
     Expr.all(
       Eq.is(ref.targetKind, 'row'),
@@ -168,7 +169,8 @@ export const danglingRowRefsExpr = $folder.refs.pipe(
   ),
 )
 
-export const danglingItemRefsExpr = $folder.refs.pipe(
+export const danglingItemRefsExpr = pipe(
+  $folder.refs,
   Arr.keep(ref =>
     Expr.all(
       Eq.is(ref.targetKind, 'item'),
@@ -177,7 +179,8 @@ export const danglingItemRefsExpr = $folder.refs.pipe(
   ),
 )
 
-export const danglingRefsExpr = $folder.refs.pipe(
+export const danglingRefsExpr = pipe(
+  $folder.refs,
   Arr.keep(ref =>
     Expr.when(Eq.is(ref.targetKind, 'row'), {
       then: Bool.not(Arr.any($folder.decisions, d => Eq.is(d.number, ref.targetNumber))),
@@ -188,7 +191,8 @@ export const danglingRefsExpr = $folder.refs.pipe(
 
 export const allRefsResolveExpr = Arr.isEmpty(danglingRefsExpr)
 
-export const staleIndexEntriesExpr = $folder.indexEntries.pipe(
+export const staleIndexEntriesExpr = pipe(
+  $folder.indexEntries,
   Arr.keep(idx =>
     Bool.not(
       Arr.any($folder.decisions, d =>
@@ -200,11 +204,15 @@ export const staleIndexEntriesExpr = $folder.indexEntries.pipe(
 
 export const indexMatchesFilesExpr = Arr.isEmpty(staleIndexEntriesExpr)
 
-export const openDecisionsCountExpr = $folder.decisions.pipe(
+export const openDecisionsCountExpr = pipe(
+  $folder.decisions,
   Arr.count(d => Eq.is(d.status, 'open')),
 )
 
-export const doneItemsCountExpr = $folder.items.pipe(Arr.count(item => Eq.is(item.status, 'done')))
+export const doneItemsCountExpr = pipe(
+  $folder.items,
+  Arr.count(item => Eq.is(item.status, 'done')),
+)
 
 export const itemResolvesViaOverExpr = Arr.every($folder.items, item =>
   Ord.gte(Relation.count(item, Relation.over(ItemToDecision, $folder.decisions)), 1),

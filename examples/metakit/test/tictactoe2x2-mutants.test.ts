@@ -1,5 +1,6 @@
 import { Result } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { Path } from '@doeixd/metakit'
 import * as Conformance from '@doeixd/metakit/conformance'
 import { casesOf, replaceTerm } from '../../../packages/metakit/src/mutantCases.js'
 import * as Node from '../../../packages/metakit/src/node.js'
@@ -108,7 +109,7 @@ describe('the combined guard of a choose arm', () => {
           guard,
         ),
       )
-    const original = outside(machine.transitions.Play.when.node)
+    const original = outside(Path.nodeOf(machine.transitions.Play.when))
     const whens = all.mutants.filter(
       m =>
         Conformance.MutantLocation.$is('MachineArm')(m.location) &&
@@ -118,7 +119,9 @@ describe('the combined guard of a choose arm', () => {
     expect(whens.length).toBeGreaterThan(0)
     for (const m of whens) {
       if (m._tag !== 'Mutant') continue
-      const guard = (m.definition.transitions.Play as typeof machine.transitions.Play).when.node
+      const guard = Path.nodeOf(
+        (m.definition.transitions.Play as typeof machine.transitions.Play).when,
+      )
       expect(outside(guard)).not.toBe(original)
     }
   })

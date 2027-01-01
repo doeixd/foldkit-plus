@@ -1,4 +1,4 @@
-import { Function, Option, Result, Schema } from 'effect'
+import { Function, Option, Result, Schema, pipe } from 'effect'
 import { Expr, Num, Ord, Path } from '@doeixd/metakit'
 import * as Build from '@doeixd/metakit/build'
 import * as Fn from '@doeixd/metakit/fn'
@@ -430,14 +430,15 @@ export const shippingEvalPipeline = Pipeline.start(foldCapRate).pipe(
 // 8. Domain Expressions Using the Custom Language
 // ---------------------------------------------------------------------------
 
-export const totalRateExpr = $parcel.baseRateCents.pipe(
+export const totalRateExpr = pipe(
+  $parcel.baseRateCents,
   Shipping.rate.capRate($parcel.surchargeCents),
   clampRate(250_000),
 )
 
-export const zonedRateExpr = $parcel.zone.pipe(multiplyRateByZone($parcel.baseRateCents))
+export const zonedRateExpr = pipe($parcel.zone, multiplyRateByZone($parcel.baseRateCents))
 
-export const combinedFlagsExpr = $parcel.handlingFlags.pipe(Shipping.handling.mergeFlags(1))
+export const combinedFlagsExpr = pipe($parcel.handlingFlags, Shipping.handling.mergeFlags(1))
 
 export const expressTotalExpr = expressFee($parcel.baseRateCents, $parcel.surchargeCents)
 
@@ -462,7 +463,7 @@ export const rateWithinCapInvariant = Ord.lte(
 )
 
 export const highPriorityParcelExpr = Expr.all(
-  Ord.gte($parcel.baseRateCents.pipe(Shipping.rate.capRate($parcel.surchargeCents)), 5_000),
+  Ord.gte(pipe($parcel.baseRateCents, Shipping.rate.capRate($parcel.surchargeCents)), 5_000),
   Ord.gte(Shipping.handling.higherScore($parcel.riskScore, 50), 70),
 )
 

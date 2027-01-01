@@ -46,15 +46,16 @@ const outcome = (answer: Plain): string =>
   answer.ok ? (answer.value === null ? 'null' : 'value') : answer.reason
 
 const opOf = (expr: Expr.Expr<never, unknown>): Node.AnyOp => {
-  if (!Node.$is('Call')(expr.node)) throw new Error('not a call')
-  return expr.node.op
+  const node = Path.nodeOf(expr)
+  if (!Node.$is('Call')(node)) throw new Error('not a call')
+  return node.op
 }
 
 const literals = [0, 1, 500, 1_500, 6_000, 10_000, 10_001, -1, 2.5, null, 100_000_000]
 const leaves: ReadonlyArray<Node.Node> = [
   ...literals.map(value => Node.Lit({ value })),
-  $order.subtotal.node,
-  $order.promoBps.node,
+  Path.nodeOf($order.subtotal),
+  Path.nodeOf($order.promoBps),
 ]
 const ops: ReadonlyArray<Node.AnyOp> = [
   stackDiscounts.descriptor,

@@ -114,7 +114,7 @@ export const countedToggle = Todos.machine.transitions.RemainingChanged
 /** A parent count delta: the machine's arm or a transition no machine holds, such as `invertedDelta`. */
 export type Delta = ReturnType<typeof parentDelta>
 const unchanged = (state: Model): Observed<Model> => ({ state, writes: [] })
-const remainingPath = model.remaining.segments
+const remainingPath = Path.segmentsOf(model.remaining)
 
 export type Maintenance = 'recompute' | 'incremental'
 

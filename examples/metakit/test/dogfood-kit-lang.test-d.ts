@@ -1,4 +1,4 @@
-import { Schema } from 'effect'
+import { Schema, pipe } from 'effect'
 import { expectTypeOf } from 'vitest'
 import { Path } from '@doeixd/metakit'
 import { Money } from '@doeixd/metakit/domain'
@@ -40,19 +40,19 @@ expectTypeOf(isVip).toEqualTypeOf<boolean>()
 const welcomeLabel = perkLabel(Perks.welcome)
 expectTypeOf(welcomeLabel).toEqualTypeOf<'Welcome Bonus'>()
 
-const pipedDual = $member.points.pipe(Loyalty.loyalty.scalePoints($member.bonusPct))
+const pipedDual = pipe($member.points, Loyalty.loyalty.scalePoints($member.bonusPct))
 expectTypeOf(pipedDual).toMatchTypeOf<Kit.Expr<Member, number>>()
 
-const pipedSelf1 = $member.bonusPct.pipe(scalePointsOf($member.points))
+const pipedSelf1 = pipe($member.bonusPct, scalePointsOf($member.points))
 expectTypeOf(pipedSelf1).toMatchTypeOf<Kit.Expr<Member, number>>()
 
-const floored = $member.points.pipe(floorAt(100))
+const floored = pipe($member.points, floorAt(100))
 expectTypeOf(floored).toMatchTypeOf<Kit.Expr<Member, number>>()
 
 // Null propagation via Kit.StrictExpr: nullable input yields number | null.
 const NullableMember = Schema.Struct({ points: Schema.NullOr(Points) })
 const $nullable = Path.from(NullableMember)
-const nullableFloored = $nullable.points.pipe(floorAt(100))
+const nullableFloored = pipe($nullable.points, floorAt(100))
 expectTypeOf(nullableFloored).toMatchTypeOf<Kit.Expr<typeof NullableMember.Type, number | null>>()
 
 // Generic `over` operation infers without annotation.

@@ -4,7 +4,7 @@
  * positions, and `Arr.at` / `Arr.any` over the list of pieces with zero type
  * annotations and zero casts.
  */
-import { Schema } from 'effect'
+import { Schema, pipe } from 'effect'
 import { Arr, Eq, Expr, Num, Path, Rec, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 
@@ -62,7 +62,11 @@ export const piecePosAt = Expr.in({ state: GridState, input: SelectInput }, ({ s
 /** Position of the piece at `input.index`, or `null` when out of bounds (piped `Rec.get`). */
 export const piecePosAtPiped = Expr.in(
   { state: GridState, input: SelectInput },
-  ({ state, input }) => Arr.at(state.pieces, input.index).pipe(Rec.get(p => p.pos)),
+  ({ state, input }) =>
+    pipe(
+      Arr.at(state.pieces, input.index),
+      Rec.get(p => p.pos),
+    ),
 )
 
 /** Cursor moved by `(dRow, dCol)` using data-first `Rec.with`. */
@@ -75,11 +79,12 @@ export const movedCursorDataFirst = Expr.in(
     }),
 )
 
-/** Cursor moved by `(dRow, dCol)` using piped `.pipe(Rec.with(...))`. */
+/** Cursor moved by `(dRow, dCol)` using `pipe` and `Rec.with`. */
 export const movedCursorPiped = Expr.in(
   { state: GridState, input: MoveInput },
   ({ state, input }) =>
-    state.cursor.pipe(
+    pipe(
+      state.cursor,
       Rec.with({ row: Num.add(state.cursor.row, input.dRow) }),
       Rec.with({ col: Num.add(state.cursor.col, input.dCol) }),
     ),
@@ -91,19 +96,28 @@ const piecePath = Path.from(Piece)
 export const piecePos = Rec.get(piecePath, p => p.pos)
 
 /** Position of a piece (piped `Rec.get`). */
-export const piecePosPiped = piecePath.pipe(Rec.get(p => p.pos))
+export const piecePosPiped = pipe(
+  piecePath,
+  Rec.get(p => p.pos),
+)
 
 /** Projection keeping only `{ id, pos }` of a piece (data-first `Rec.pick`). */
 export const pieceCoords = Rec.pick(piecePath, p => [p.id, p.pos])
 
 /** Projection keeping only `{ id, pos }` of a piece (piped `Rec.pick`). */
-export const pieceCoordsPiped = piecePath.pipe(Rec.pick(p => [p.id, p.pos]))
+export const pieceCoordsPiped = pipe(
+  piecePath,
+  Rec.pick(p => [p.id, p.pos]),
+)
 
 /** Piece without its `active` flag (data-first `Rec.omit`). */
 export const pieceWithoutActive = Rec.omit(piecePath, p => [p.active])
 
 /** Piece without its `active` flag (piped `Rec.omit`). */
-export const pieceWithoutActivePiped = piecePath.pipe(Rec.omit(p => [p.active]))
+export const pieceWithoutActivePiped = pipe(
+  piecePath,
+  Rec.omit(p => [p.active]),
+)
 
 /** Piece merged with an `{ active }` patch (data-first `Rec.merge`). */
 export const pieceWithFlag = Expr.in({ piece: Piece, patch: PieceFlagPatch }, ({ piece, patch }) =>
@@ -113,7 +127,7 @@ export const pieceWithFlag = Expr.in({ piece: Piece, patch: PieceFlagPatch }, ({
 /** Piece merged with an `{ active }` patch (piped `Rec.merge`). */
 export const pieceWithFlagPiped = Expr.in(
   { piece: Piece, patch: PieceFlagPatch },
-  ({ piece, patch }) => piece.pipe(Rec.merge(patch)),
+  ({ piece, patch }) => pipe(piece, Rec.merge(patch)),
 )
 
 /** Move the cursor by `(dRow, dCol)` while keeping it inside the 8x8 board. */
@@ -131,7 +145,8 @@ export const MoveCursor = Transition.make({
     )
   },
   apply: ({ state, input }) => {
-    const nextCursor = state.cursor.pipe(
+    const nextCursor = pipe(
+      state.cursor,
       Rec.with({ row: Num.add(state.cursor.row, input.dRow) }),
       Rec.with({ col: Num.add(state.cursor.col, input.dCol) }),
     )

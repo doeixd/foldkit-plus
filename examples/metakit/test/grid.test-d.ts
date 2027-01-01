@@ -2,6 +2,7 @@
  * Zero-annotation type inference and negative checks for the record-valued grid
  * example (`examples/metakit/src/grid`) and `Rec` exported from `@doeixd/metakit`.
  */
+import { pipe } from 'effect'
 import { expectTypeOf } from 'vitest'
 import { Expr, Path, Rec } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
@@ -118,7 +119,8 @@ Rec.with(grid.cursor, {
   z: 1,
 })
 
-grid.cursor.pipe(
+pipe(
+  grid.cursor,
   Rec.with({
     // @ts-expect-error field `z` does not exist on Pos (piped Rec.with)
     z: 1,
@@ -136,7 +138,8 @@ Rec.pick(piece, p => [
   p.missing,
 ])
 
-piece.pipe(
+pipe(
+  piece,
   Rec.pick(p => [
     p.id,
     // @ts-expect-error field `missing` does not exist on Piece (piped Rec.pick)
@@ -149,7 +152,8 @@ Rec.omit(piece, p => [
   p.missing,
 ])
 
-piece.pipe(
+pipe(
+  piece,
   Rec.omit(p => [
     // @ts-expect-error field `missing` does not exist on Piece (piped Rec.omit)
     p.missing,
@@ -163,7 +167,8 @@ Rec.get(
     p.missing,
 )
 
-piece.pipe(
+pipe(
+  piece,
   Rec.get(
     p =>
       // @ts-expect-error field `missing` does not exist on Piece (piped Rec.get)

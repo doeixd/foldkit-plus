@@ -1,4 +1,4 @@
-import { Effect, Option, PrimaryKey, Result } from 'effect'
+import { Effect, Option, PrimaryKey, Result, pipe } from 'effect'
 import { Expr, Path } from '@doeixd/metakit'
 import * as Address from '@doeixd/metakit/address'
 import * as Conformance from '@doeixd/metakit/conformance'
@@ -50,7 +50,8 @@ describe('examples/metakit billing DSL (W12 item 59)', () => {
             env: { order: Order },
             result: Cents,
             expr: Expr.in({ order: Order }, ({ order }) =>
-              order.subtotal.pipe(
+              pipe(
+                order.subtotal,
                 Billing.billing.applyBps(Billing.billing.stackDiscounts(order.promoBps, 500)),
                 capAt(50_000),
               ),
@@ -66,7 +67,7 @@ describe('examples/metakit billing DSL (W12 item 59)', () => {
             env: { order: Order },
             result: Bps,
             expr: Expr.in({ order: Order }, ({ order }) =>
-              order.promoBps.pipe(Billing.billing.stackDiscounts(5000)),
+              pipe(order.promoBps, Billing.billing.stackDiscounts(5000)),
             ),
             samples: [
               { order: { subtotal: 1000, tier: 'bronze', promoBps: 2000 } },
@@ -86,8 +87,8 @@ describe('examples/metakit billing DSL (W12 item 59)', () => {
 
   it('supports pipeable combinators (self: 0, self: 1, and derived Function.dual helper)', () => {
     const $ = Path.from(Order)
-    const pipe0 = $.subtotal.pipe(Billing.billing.applyBps(1500), capAt(5_000))
-    const pipe1 = $.promoBps.pipe(applyBpsTo($.subtotal))
+    const pipe0 = pipe($.subtotal, Billing.billing.applyBps(1500), capAt(5_000))
+    const pipe1 = pipe($.promoBps, applyBpsTo($.subtotal))
 
     expect(
       Expr.eval(

@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Option, Result, Schema, pipe } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Ord, Path, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
@@ -361,7 +361,8 @@ describe('W11 Cold Build 8 — Custom Language (Shipping DSL)', () => {
         env: { parcel: Parcel },
         result: RateCents,
         expr: Expr.in({ parcel: Parcel }, ({ parcel }) =>
-          parcel.baseRateCents.pipe(
+          pipe(
+            parcel.baseRateCents,
             Shipping.rate.capRate(parcel.surchargeCents),
             clampRate(250_000),
           ),
@@ -375,7 +376,7 @@ describe('W11 Cold Build 8 — Custom Language (Shipping DSL)', () => {
         env: { parcel: Parcel },
         result: HandlingFlags,
         expr: Expr.in({ parcel: Parcel }, ({ parcel }) =>
-          parcel.handlingFlags.pipe(Shipping.handling.mergeFlags(1)),
+          pipe(parcel.handlingFlags, Shipping.handling.mergeFlags(1)),
         ),
         samples: sampleParcels.map(parcel => ({ parcel })),
       })
@@ -403,7 +404,7 @@ describe('W11 Cold Build 8 — Custom Language (Shipping DSL)', () => {
 
       // 1. Law.same on foldCapRate (including out-of-range literals -1 and 500_001)
       const capTerms = [0, 500, 250_000, 500_000, 500_001, -1].flatMap(a =>
-        [0, 1_000, 300_000].map(b => capRate(a, b).node),
+        [0, 1_000, 300_000].map(b => Path.nodeOf(capRate(a, b))),
       )
       const capSame = Law.same({
         pass: foldCapRate,
@@ -419,7 +420,7 @@ describe('W11 Cold Build 8 — Custom Language (Shipping DSL)', () => {
 
       // 1b. Law.same on foldMergeFlags (including out-of-range literals -1 and 16)
       const flagTerms = [0, 1, 8, 15, 16, -1].flatMap(a =>
-        [0, 2, 15].map(b => mergeFlags(a, b).node),
+        [0, 2, 15].map(b => Path.nodeOf(mergeFlags(a, b))),
       )
       const flagSame = Law.same({
         pass: foldMergeFlags,
@@ -456,9 +457,9 @@ describe('W11 Cold Build 8 — Custom Language (Shipping DSL)', () => {
 
       // 2. Law.sound on annotateNodePass (hasForeignCallFact matches actual AST inspection)
       const soundCases = [
-        meetsStandardFloorExpr.node,
-        Result.getOrThrow(foldCapRate.run(meetsStandardFloorExpr.node)),
-        totalRateExpr.node,
+        Path.nodeOf(meetsStandardFloorExpr),
+        Result.getOrThrow(foldCapRate.run(Path.nodeOf(meetsStandardFloorExpr))),
+        Path.nodeOf(totalRateExpr),
       ]
       const soundRes = Law.sound({
         pass: annotateNodePass,
@@ -476,8 +477,8 @@ describe('W11 Cold Build 8 — Custom Language (Shipping DSL)', () => {
 
       // 3. Law.runs on lowerToRateIrPass (lowered RateIr agrees with Expr.evalResult)
       const lowerableTerms = [
-        Result.getOrThrow(annotateNodePass.run(buildRateFloorExpr(5_000).node)),
-        Result.getOrThrow(annotateNodePass.run(meetsStandardFloorExpr.node)),
+        Result.getOrThrow(annotateNodePass.run(Path.nodeOf(buildRateFloorExpr(5_000)))),
+        Result.getOrThrow(annotateNodePass.run(Path.nodeOf(meetsStandardFloorExpr))),
       ]
       const runsRes = Law.runs({
         pass: lowerToRateIrPass,
@@ -517,7 +518,10 @@ describe('W11 Cold Build 8 — Custom Language (Shipping DSL)', () => {
       expect(Result.isSuccess(printsRes)).toBe(true)
 
       // 5. Pipeline.runSyncWithTrace + Law.trace + Law.witness
-      const traced = Pipeline.runSyncWithTrace(shippingEvalPipeline, meetsStandardFloorExpr.node)
+      const traced = Pipeline.runSyncWithTrace(
+        shippingEvalPipeline,
+        Path.nodeOf(meetsStandardFloorExpr),
+      )
       expect(Result.isSuccess(traced.result)).toBe(true)
       expect(traced.stages.length).toBe(4)
 

@@ -73,7 +73,7 @@ const readsOfBinding = <Model>(
     case 'Shown':
       return Expr.reads(binding.expr)
     case 'Order':
-      return Option.some([[...binding.listPath.segments]])
+      return Option.some([[...Path.segmentsOf(binding.listPath)]])
   }
 }
 

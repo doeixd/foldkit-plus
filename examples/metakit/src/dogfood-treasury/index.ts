@@ -1,4 +1,4 @@
-import { BigDecimal, DateTime, Effect, Option, Redacted, Result, Schema } from 'effect'
+import { BigDecimal, DateTime, Effect, Option, Redacted, Result, Schema, pipe } from 'effect'
 import {
   Arr,
   Bool,
@@ -284,14 +284,20 @@ export const positionFeeAndNote = Expr.in({ pos: ClearingPosition }, ({ pos }) =
         tierScore: RiskTier.rank(pending.riskTier),
         feeBps: fee,
       })
-      const bumped = base.pipe(Rec.with({ feeBps: Num.add(fee, 5) }))
+      const bumped = pipe(base, Rec.with({ feeBps: Num.add(fee, 5) }))
       const meta = Rec.make(SummaryMeta, {
         hasNote: Opt.isSome(pending.auditNote),
         isUrgent: RiskTier.gte(pending.riskTier, 'high'),
       })
       const merged = Rec.merge(bumped, meta)
-      const trimmed = merged.pipe(Rec.omit(r => [r.tierScore]))
-      return trimmed.pipe(Rec.pick(r => [r.desk, r.feeBps, r.hasNote, r.isUrgent]))
+      const trimmed = pipe(
+        merged,
+        Rec.omit(r => [r.tierScore]),
+      )
+      return pipe(
+        trimmed,
+        Rec.pick(r => [r.desk, r.feeBps, r.hasNote, r.isUrgent]),
+      )
     },
     Active: active => {
       const fee = Expr.matchTagsExhaustive(active.instrument, {
@@ -323,7 +329,10 @@ export const positionFeeAndNote = Expr.in({ pos: ClearingPosition }, ({ pos }) =
         hasNote: Opt.isSome(active.externalRef),
         isUrgent: RiskTier.gte(active.riskTier, 'high'),
       })
-      return Rec.merge(base, meta).pipe(Rec.pick(r => [r.desk, r.feeBps, r.hasNote, r.isUrgent]))
+      return pipe(
+        Rec.merge(base, meta),
+        Rec.pick(r => [r.desk, r.feeBps, r.hasNote, r.isUrgent]),
+      )
     },
     Settled: settled => {
       const base = Rec.make(SummaryHeader, {
@@ -335,7 +344,10 @@ export const positionFeeAndNote = Expr.in({ pos: ClearingPosition }, ({ pos }) =
         hasNote: false,
         isUrgent: false,
       })
-      return Rec.merge(base, meta).pipe(Rec.pick(r => [r.desk, r.feeBps, r.hasNote, r.isUrgent]))
+      return pipe(
+        Rec.merge(base, meta),
+        Rec.pick(r => [r.desk, r.feeBps, r.hasNote, r.isUrgent]),
+      )
     },
   }),
 )
@@ -369,7 +381,8 @@ export const optionQuoteAndVenueCheck = Expr.in(
 )
 
 export const pendingNoteLengthOrDefault = Expr.in({ pos: PendingPosition }, ({ pos }) =>
-  pos.auditNote.pipe(
+  pipe(
+    pos.auditNote,
     Opt.filter(note => Ord.gt(Str.len(note), 0)),
     Opt.map(note => Str.len(note)),
     Opt.getOrElse(0),
@@ -386,11 +399,15 @@ export const BookQueryEnv = Schema.Struct({
 
 const bookPath = Path.from(BookQueryEnv)
 
-export const findActiveBigLot = bookPath.lots.pipe(
+export const findActiveBigLot = pipe(
+  bookPath.lots,
   Arr.find(lot => Bool.and(lot.active, Ord.gte(lot.notional, bookPath.minNotional))),
 )
 
-export const keepActiveLots = bookPath.lots.pipe(Arr.keep(lot => lot.active))
+export const keepActiveLots = pipe(
+  bookPath.lots,
+  Arr.keep(lot => lot.active),
+)
 
 export const lookupLotByCompositeKey = Arr.byKey(
   bookPath.lots,

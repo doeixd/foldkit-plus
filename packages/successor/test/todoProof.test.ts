@@ -1,6 +1,6 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Eq, Expr, Node, Num, Transition, Verdict } from '@doeixd/metakit'
+import { Eq, Expr, Node, Num, Path, Transition, Verdict } from '@doeixd/metakit'
 import { withValues, wrap } from '@doeixd/metakit/build'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Prove from '@doeixd/metakit/prove'
@@ -81,12 +81,14 @@ it('pins the actual composed equations over every supported untouched-row count'
             why => new Error(why),
           )
         const nextDone = put(terms.nextDone, path =>
-          path[0] === 'state' && path[1] === 'done' ? Option.some(state.done.node) : Option.none(),
+          path[0] === 'state' && path[1] === 'done'
+            ? Option.some(Path.nodeOf(state.done))
+            : Option.none(),
         )
         const nextRemaining = put(terms.nextRemaining, path => {
           if (path[0] === 'input') return Option.some(nextDone)
           if (path[0] === 'state' && path[1] === 'remaining')
-            return Option.some(state.remaining.node)
+            return Option.some(Path.nodeOf(state.remaining))
           return Option.none()
         })
         return [

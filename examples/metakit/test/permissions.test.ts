@@ -134,26 +134,30 @@ describe('examples/metakit permissions (checked custom algebras)', () => {
     )
     expect(
       Node.$is('Path')(
-        Expr.residualize(
-          flagsOr($.granted, 0),
-          {},
-          {
-            foreign: pageImplementations,
-            rewritePolicy: verifiedFlagsOr,
-          },
-        ).node,
+        Path.nodeOf(
+          Expr.residualize(
+            flagsOr($.granted, 0),
+            {},
+            {
+              foreign: pageImplementations,
+              rewritePolicy: verifiedFlagsOr,
+            },
+          ),
+        ),
       ),
     ).toBe(true)
     expect(
       Node.$is('Lit')(
-        Expr.residualize(
-          flagsOr($.granted, 0x7fff_ffff),
-          {},
-          {
-            foreign: pageImplementations,
-            rewritePolicy: verifiedFlagsOr,
-          },
-        ).node,
+        Path.nodeOf(
+          Expr.residualize(
+            flagsOr($.granted, 0x7fff_ffff),
+            {},
+            {
+              foreign: pageImplementations,
+              rewritePolicy: verifiedFlagsOr,
+            },
+          ),
+        ),
       ),
     ).toBe(true)
 

@@ -218,7 +218,7 @@ describe('W11 Cold Build 7 — Derived Totals Dashboard', () => {
 
       // Path utilities
       const $d = Path.from(Department)
-      expect(Path.format($d.budgetCents.segments)).toBe('budgetCents')
+      expect(Path.format(Path.segmentsOf($d.budgetCents))).toBe('budgetCents')
       expect(Option.getOrThrow(Path.readStored(['budgetCents'], sampleDepartments[0]!))).toBe(
         100_000,
       )

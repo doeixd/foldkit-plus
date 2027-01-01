@@ -133,14 +133,14 @@ describe('a step an example makes is read back from its artifact', () => {
       if (Option.isNone(schemas)) continue
       const env = schemas.value
       const terms: ReadonlyArray<readonly [string, Node.Node, boolean]> = [
-        ['when', step.when.node, false],
+        ['when', Path.nodeOf(step.when), false],
         ...step.writes.map(
-          write => [`write ${Path.format(write.target)}`, write.value.node, false] as const,
+          write => [`write ${Path.format(write.target)}`, Path.nodeOf(write.value), false] as const,
         ),
         ...step.emits.flatMap(emit =>
           emit.fields.map(([field, node]) => [`${emit.tag}.${field}`, node, false] as const),
         ),
-        ...Option.toArray(step.ensures).map(({ node }) => ['ensures', node, true] as const),
+        ...Option.toArray(step.ensures).map(term => ['ensures', Path.nodeOf(term), true] as const),
       ]
       for (const [at, node, after] of terms) {
         const where = `${name}, ${at}`

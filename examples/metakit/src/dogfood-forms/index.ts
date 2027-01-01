@@ -1,4 +1,4 @@
-import { Option, Result, Schema } from 'effect'
+import { Option, Result, Schema, pipe } from 'effect'
 import { Expr, Num, Path } from '@doeixd/metakit'
 import * as Bool from '@doeixd/metakit/bool'
 import { Money, Text } from '@doeixd/metakit/domain'
@@ -234,7 +234,8 @@ export const normalizeAddress = Fn.params({
 })
   .returns(Address)
   .body(p =>
-    p.address.pipe(
+    pipe(
+      p.address,
       Rec.with({
         postalCode: Str.upperAscii(Str.trim(p.address.postalCode)),
         country: Str.upperAscii(Str.trim(p.address.country)),
@@ -255,7 +256,8 @@ export const resolveBillingAddress = Fn.params({
       else: Opt.match(p.billing, {
         onNone: () => normalizeAddress.bare({ address: p.shipping }),
         onSome: b =>
-          b.pipe(
+          pipe(
+            b,
             Rec.with({
               postalCode: Str.upperAscii(Str.trim(Rec.get(b, r => r.postalCode))),
               country: Str.upperAscii(Str.trim(Rec.get(b, r => r.country))),
@@ -278,8 +280,14 @@ export const toShippingSummary = Fn.params({
 })
   .returns(ShippingSummary)
   .body(p => {
-    const withoutLine1 = p.address.pipe(Rec.omit(a => [a.line1]))
-    const picked = withoutLine1.pipe(Rec.pick(a => [a.city, a.country, a.postalCode]))
+    const withoutLine1 = pipe(
+      p.address,
+      Rec.omit(a => [a.line1]),
+    )
+    const picked = pipe(
+      withoutLine1,
+      Rec.pick(a => [a.city, a.country, a.postalCode]),
+    )
     const override = Rec.make(Schema.Struct({ country: Text.schema }), {
       country: Opt.getOrElse(p.overrideCountry, p.address.country),
     })

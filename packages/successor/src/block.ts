@@ -89,11 +89,12 @@ export const keyed = <Parent, Row, Contract extends Child<NoInfer<Row>>>(
   at: Path.Path<Parent, Children<Row>>,
   child: Contract,
 ): Binding<Parent, Row, Contract> => {
-  const owned = (key: string) =>
-    Path.make<Parent, Occurrence<Row>>([...at.segments, keySegment(key)])
+  const prefix = Path.segmentsOf(at)
+  const segments = (key: string) => [...prefix, keySegment(key)]
+  const owned = (key: string) => Path.make<Parent, Occurrence<Row>>(segments(key))
   const get = (parent: Parent, key: string) => Path.get(owned(key), parent)
   const path: Binding<Parent, Row, Contract>['path'] = (key, ...field) => [
-    ...owned(key).segments,
+    ...segments(key),
     'model',
     ...field,
   ]
