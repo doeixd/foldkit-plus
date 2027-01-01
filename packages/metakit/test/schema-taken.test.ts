@@ -778,9 +778,9 @@ describe('each part given is read once', () => {
     const [emit] = loaded.emits
     // cast: copies written by hand, which the types refuse
     const node = { ...Path.nodeOf(write!.value) } as Node
-    const forged = { ...write!.value, node } as unknown as typeof loaded.when
+    const forged = { ...write!.value, [NodeKey]: node } as unknown as typeof loaded.when
     // And of a term, though the node it holds is one made here.
-    const copied = { ...loaded.when, node: Path.nodeOf(loaded.when) } as typeof loaded.when
+    const copied = { ...loaded.when, [NodeKey]: Path.nodeOf(loaded.when) } as typeof loaded.when
     const refused = /made/
     expect(() => Transition.assemble({ ...beside, when: forged })).toThrow(refused)
     expect(() => Transition.assemble({ ...beside, when: copied })).toThrow(refused)

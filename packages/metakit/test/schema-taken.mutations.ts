@@ -12,6 +12,22 @@ const each = (
   tests: [`packages/metakit/test/${test}.test.ts`],
 })
 
+const unchecked = (name: string, term: string) => {
+  const file = '../src/readBy.ts'
+  return {
+    name,
+    edits: [
+      {
+        file,
+        find: "import { nodeOf } from './term.js'",
+        replace: "import { NodeKey, nodeOf } from './term.js'",
+      },
+      { file, find: `bind(nodeOf(${term}))`, replace: `bind(${term}[NodeKey])` },
+    ],
+    tests: ['packages/metakit/test/schema-taken.test.ts'],
+  }
+}
+
 export default [
   each(
     'a transformation is no part of a Schema',
@@ -124,13 +140,8 @@ export default [
     'const node = ownNode(given)',
     'const node = given',
   ),
-  each('a copy of a guard is taken', 'readBy', 'bind(nodeOf(terms.when))', 'bind(terms.when.node)'),
-  each(
-    'a copy of what is written is taken',
-    'readBy',
-    'bind(nodeOf(write.value))',
-    'bind(write.value.node)',
-  ),
+  unchecked('a copy of a guard is taken', 'terms.when'),
+  unchecked('a copy of what is written is taken', 'write.value'),
   each(
     'a default a program gives is refused',
     'schemaFreeze',

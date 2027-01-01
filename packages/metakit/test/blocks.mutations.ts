@@ -19,7 +19,7 @@ export default [
   mutation(
     'a Machine is lifted to the root, whatever the path',
     'liftTransition(\n              path,\n',
-    'liftTransition(\n              Path.make<Outer, Place>([], path.ast),\n',
+    'liftTransition(\n              Path.make<Outer, Place>([], Path.astOf(path)),\n',
     [blocks, surface],
   ),
   mutation(
