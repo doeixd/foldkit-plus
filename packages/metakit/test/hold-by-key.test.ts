@@ -76,11 +76,12 @@ describe('a named symbol field', () => {
     expect(stored(schema, [], given)).toMatchObject({ reason: 'ill-typed', at })
   })
 
-  it('visits a matched text index before a named symbol', () => {
-    const schema = Schema.StructWithRest(Schema.Struct({ [slot]: Schema.Int }), [
+  it('visits a matched text index before conflicting named symbols', () => {
+    // A lone symbol failure is deferred, so it cannot expose a reversed visit order.
+    const schema = Schema.StructWithRest(Schema.Struct({ [slot]: Schema.Int, [other]: nullable }), [
       under('z_', nullable),
     ])
-    const given = { [slot]: null, z_last: null }
+    const given = { [slot]: null, [other]: null, z_last: null }
     expect(holdWritten([schema.ast], given)).toStrictEqual(Result.fail('ambiguous absence'))
     expect(stored(schema, [], given)).toMatchObject({ reason: 'ill-typed', at: 'write of null' })
   })
