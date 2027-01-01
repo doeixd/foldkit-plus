@@ -71,13 +71,13 @@ describe('the read forms of a path node built by hand (#896)', () => {
   it.each(ends)('readForms over %s is what Path.make writes', (_, schema) => {
     const segments = ['a', 'b']
     const ast = Option.some(schema.ast)
-    expect(readForms(segments, ast).forms).toEqual(Path.make(segments, ast).node.forms)
+    expect(readForms(segments, ast).forms).toEqual(Path.nodeOf(Path.make(segments, ast)).forms)
   })
 
   it('readForms with no Schema reads storage through a logical terminal', () => {
     const forms = { positions: ['storage', 'storage'], terminal: 'logical' }
     expect(readForms(['a'], Option.none())).toEqual({ forms })
-    expect(Path.make(['a']).node.forms).toEqual(forms)
+    expect(Path.nodeOf(Path.make(['a'])).forms).toEqual(forms)
   })
 
   it.each(ends)('joinedReadForms under %s is what Path.compose writes', (_, schema) => {
@@ -85,10 +85,12 @@ describe('the read forms of a path node built by hand (#896)', () => {
     const outer = Path.make<unknown, unknown>(['place'], Option.some(Outer.fields.place.ast))
     const inner = Path.make<unknown, unknown>(['x'], Option.some(schema.ast))
     const composed = Path.compose(outer, inner)
-    expect(Path.child(outer, 'x', schema.ast).node.forms).toEqual(composed.node.forms)
+    expect(Path.nodeOf(Path.child(outer, 'x', schema.ast)).forms).toEqual(
+      Path.nodeOf(composed).forms,
+    )
     expect(
-      joinedReadForms(Node.formsAlong(outer.node), ['x'], Option.some(schema.ast)).forms,
-    ).toEqual(composed.node.forms)
+      joinedReadForms(Node.formsAlong(Path.nodeOf(outer)), ['x'], Option.some(schema.ast)).forms,
+    ).toEqual(Path.nodeOf(composed).forms)
   })
 
   it('a term written with no Schema is lifted to a place as that place is read', () => {
@@ -110,10 +112,10 @@ describe('the read forms of a path node built by hand (#896)', () => {
     }
     const to = Path.from(Outer).child
     // The term says nothing of how `a` is read, and the place says how `child` is.
-    expect(readAt(Expr.lift(to, Eq.is(Path.of<typeof Child.Type>().a, 5)).node, 'child.a')).toEqual(
-      [{ positions: ['exact', 'exact', 'storage'], terminal: 'logical' }],
-    )
-    expect(readAt(Transition.lift(to, step).when.node, 'state.child.a')).toEqual([
+    expect(
+      readAt(Path.nodeOf(Expr.lift(to, Eq.is(Path.of<typeof Child.Type>().a, 5))), 'child.a'),
+    ).toEqual([{ positions: ['exact', 'exact', 'storage'], terminal: 'logical' }])
+    expect(readAt(Path.nodeOf(Transition.lift(to, step).when), 'state.child.a')).toEqual([
       { positions: ['storage', 'exact', 'exact', 'storage'], terminal: 'logical' },
     ])
   })

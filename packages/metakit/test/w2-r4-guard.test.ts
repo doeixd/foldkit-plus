@@ -48,7 +48,12 @@ describe('W2 r4 finding B: omitted optional-key argument in guarded Fn call', ()
       ['a', nil],
       ['b', nil],
     ])
-    const read = substituteEnsuresCall(params.node, args, Node.Lit({ value: 1 }), new Set(['a']))
+    const read = substituteEnsuresCall(
+      Path.nodeOf(params),
+      args,
+      Node.Lit({ value: 1 }),
+      new Set(['a']),
+    )
     expect(Expr.evalResult(wrap(read), {})).toEqual(Result.succeed({ b: null }))
   })
 })
@@ -107,7 +112,7 @@ describe('W2 r4 finding D: parameter type enforced when argument is not known to
 
     const typed = Path.from(Schema.Struct({ a: Schema.String })).a
     const typedCall = f({ a: typed })
-    expect(JSON.stringify(typedCall.node)).not.toContain('str.startsWith')
+    expect(JSON.stringify(Path.nodeOf(typedCall))).not.toContain('str.startsWith')
     expect(Expr.evalResult(typedCall, { a: 'ok' })).toEqual(Result.succeed(1))
   })
 
@@ -119,7 +124,7 @@ describe('W2 r4 finding D: parameter type enforced when argument is not known to
     expect(Expr.evalResult(numCall, { a: 3 })).toEqual(Fn.runChecked(numFn, { a: 3 }))
 
     const typedNum = Path.from(Schema.Struct({ a: Schema.Number })).a
-    expect(JSON.stringify(numFn({ a: typedNum }).node)).not.toContain('ord.lte')
+    expect(JSON.stringify(Path.nodeOf(numFn({ a: typedNum })))).not.toContain('ord.lte')
 
     const boolFn = Fn.make({ a: Schema.Boolean }, () => 1)
     const boolCall = boolFn({ a: unknownBool })
@@ -137,7 +142,7 @@ describe('W2 r4 finding D: parameter type enforced when argument is not known to
     expect(Expr.evalResult(call, { a: ['ok'] })).toEqual(Fn.runChecked(strings, { a: ['ok'] }))
 
     const typedArr = Path.from(Schema.Struct({ a: Schema.Array(Schema.String) })).a
-    expect(JSON.stringify(strings({ a: typedArr }).node)).not.toContain('str.startsWith')
+    expect(JSON.stringify(Path.nodeOf(strings({ a: typedArr })))).not.toContain('str.startsWith')
   })
 
   it('throws at build for a non-empty Struct parameter when the argument is not known to be an object', () => {

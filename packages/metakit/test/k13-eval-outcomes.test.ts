@@ -7,8 +7,8 @@ import { expect, it } from 'vitest'
 
 const { subject } = Path.forEnv({ subject: Schema.Unknown })
 const choice = Node.Match({
-  on: subject.node,
-  cases: [['yes', Expr.lit(true).node]],
+  on: Path.nodeOf(subject),
+  cases: [['yes', Path.nodeOf(Expr.lit(true))]],
   otherwise: Option.none(),
 })
 const match = Expr.fromNode<{ readonly subject: unknown }, boolean>(choice)
@@ -111,7 +111,7 @@ it('returns an unmatched refusal when a BigInt is known to the partial readers',
   const env = { subject: 2n }
   const refusal = new Node.Refusal({ reason: 'unmatched', at: 'match', detail: 'no case names 2' })
 
-  expect(settleNode(match.node, env)).toEqual(Settled.Known({ value: refusal }))
+  expect(settleNode(Path.nodeOf(match), env)).toEqual(Settled.Known({ value: refusal }))
   expect(Expr.evalResult(Expr.residualize(match, env), env)).toMatchObject({ failure: refusal })
 })
 

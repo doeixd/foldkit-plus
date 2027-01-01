@@ -22,7 +22,7 @@ test('a conjunction of 2,000 comparisons cannot refuse without walking a node tw
   for (let n = 1; n < 2_000; n++) conjunction = Bool.and(conjunction, Ord.lt(row.n, n))
 
   const start = performance.now()
-  const answer = Facts.cannotRefuse(conjunction.node)
+  const answer = Facts.cannotRefuse(Path.nodeOf(conjunction))
   const elapsed = performance.now() - start
   expect(answer).toBe(true)
   expect(reads).toBeGreaterThan(0)

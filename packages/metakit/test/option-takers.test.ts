@@ -177,7 +177,7 @@ const sent = { _tag: 'Sent', arm: 'Add', input, supplied: {} } as const
 const intent = { id: 'a', command: sent }
 const pending = Result.getOrThrow(Visible.enqueue(visible, intent, { foreign: table }))
 const stream = Journal.stream('takers')
-const reducedNode = reduced.node
+const reducedNode = Path.nodeOf(reduced)
 if (!Node.$is('Rows')(reducedNode)) throw new Error('a reduce is a fold')
 const spec = Kept.reduce(State, Larger, row => row.n, table, { rewritePolicy: trusted })
 /** What holds a kept reduce fold, each with `given` for the one it was made with. */
@@ -343,15 +343,15 @@ const takers: Readonly<Record<string, Row>> = {
     table: given => Build.attestClaims(larger, given, { commutative: [[1, 2]] }),
   },
   '/build#checkReaderOptions': reader(o => Build.checkReaderOptions(o)),
-  '/build#evalNode': { table: given => Build.evalNode(term.node, state, given) },
+  '/build#evalNode': { table: given => Build.evalNode(Path.nodeOf(term), state, given) },
   '/build#evaluateWith': {
-    table: given => Build.evaluateWith(given)(term.node, state, 'term'),
+    table: given => Build.evaluateWith(given)(Path.nodeOf(term), state, 'term'),
   },
-  '/build#judgeNode': overNodes((given, by) => Build.judgeNode(test.node, {}, given, by)),
+  '/build#judgeNode': overNodes((given, by) => Build.judgeNode(Path.nodeOf(test), {}, given, by)),
   '/build#residualizeNode': overNodes((given, by) =>
-    Build.residualizeNode(term.node, {}, given, by),
+    Build.residualizeNode(Path.nodeOf(term), {}, given, by),
   ),
-  '/build#settleNode': overNodes((given, by) => Build.settleNode(term.node, {}, given, by)),
+  '/build#settleNode': overNodes((given, by) => Build.settleNode(Path.nodeOf(term), {}, given, by)),
   '/conformance#checkMachineMigration': runner(o => Conformance.checkMachineMigration(across, o)),
   '/conformance#checkOperation': {
     table: given => Conformance.checkOperation(Larger, given as typeof table),
@@ -360,10 +360,10 @@ const takers: Readonly<Record<string, Row>> = {
     table: given => Conformance.lawObligations([Larger], [given as typeof table]),
   },
   '/conformance#residualSettled': overNodes((given, by) =>
-    Conformance.residualSettled(term.node, {}, given, by),
+    Conformance.residualSettled(Path.nodeOf(term), {}, given, by),
   ),
   '/conformance#residualVerdict': overNodes((given, by) =>
-    Conformance.residualVerdict(test.node, {}, given, by),
+    Conformance.residualVerdict(Path.nodeOf(test), {}, given, by),
   ),
   '/fn#run': runner(o => Fn.run(bigger, { a: 1 }, o)),
   '/fn#runChecked': runner(o => Fn.runChecked(bigger, { a: 1 }, o)),
@@ -1097,7 +1097,7 @@ describe('a published function that takes a table or a policy', () => {
     ['a table in their place', table],
     ['a policy in their place', trusted],
     ['an operation in their place', larger],
-    ['a node in their place', $.n.node],
+    ['a node in their place', Path.nodeOf($.n)],
   ])('%s is no options', async (_, given) => {
     const options = given as never // cast: what no caller with types can give
     for (const call of [
@@ -1383,7 +1383,7 @@ export const read = asked.ok ? asked.foreign : undefined`)
 
   it('a specializing front refuses assumptions it cannot read', async () => {
     const front = (more: object) =>
-      runFront(specializingFront<typeof State.Type>({ partial: {}, ...more }), known.node)
+      runFront(specializingFront<typeof State.Type>({ partial: {}, ...more }), Path.nodeOf(known))
     expect(front({})).not.toEqual(front({ assumptions: facts }))
     const behind = Object.defineProperty({ partial: {} }, 'assumptions', { get: run })
     const inheriting = Object.assign(Object.create({ assumptions: facts }), { partial: {} })
@@ -1434,7 +1434,7 @@ export const read = asked.ok ? asked.foreign : undefined`)
     const knows: { partial: { n?: number } } = { partial: { n: 1 } }
     const front = specializingFront<typeof State.Type>(knows)
     knows.partial = { n: 2 }
-    expect(runFront(front, $.n.node)).toEqual(Expr.lit(1).node)
+    expect(runFront(front, Path.nodeOf($.n))).toEqual(Path.nodeOf(Expr.lit(1)))
 
     let reads = 0
     const program = new Proxy<InProcessProgram>(

@@ -14,7 +14,11 @@ describe('public verdicts from universal facts', () => {
     expect(Verdict.isUnknown(Expr.judge(Ord.gt($.n, 100), {}, { facts }))).toBe(true)
     expect(
       Verdict.isFalse(
-        Expr.judge(Expr.fromNode<typeof Empty.Type, false>(Expr.lit(false).node), {}, { facts }),
+        Expr.judge(
+          Expr.fromNode<typeof Empty.Type, false>(Path.nodeOf(Expr.lit(false))),
+          {},
+          { facts },
+        ),
       ),
     ).toBe(true)
   })

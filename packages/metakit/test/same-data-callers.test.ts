@@ -162,7 +162,7 @@ describe('two checks of one identity are one only where their bounds are', () =>
       const { value } = Path.from(Schema.Struct({ value: given }))
       return [
         name,
-        foreignArgsWithin(op.descriptor, [value.node]),
+        foreignArgsWithin(op.descriptor, [Path.nodeOf(value)]),
         astWithin(given.ast, asked.ast, () => false, false),
         astFitsTarget(given.ast, asked.ast, () => false),
       ]

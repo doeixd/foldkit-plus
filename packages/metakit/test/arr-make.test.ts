@@ -27,7 +27,7 @@ describe('Arr.make', () => {
     const viaFor = For.tuple([0, 1, 2] as const, ({ index }) =>
       index === 0 ? state.n : index === 1 ? Num.add(state.n, 1) : Expr.lit(7),
     )
-    expect(Node.key(viaMake.node)).toBe(Node.key(viaFor.node))
+    expect(Node.key(Path.nodeOf(viaMake))).toBe(Node.key(Path.nodeOf(viaFor)))
   })
 
   it('builds the empty list from no items', () => {

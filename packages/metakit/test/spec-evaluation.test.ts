@@ -8,7 +8,7 @@ it('the spec reaches an opaque fallback only when no case matches', () => {
   const { kind } = Path.forSchema(State)
   const host = Expr.opaque({ name: 'fallback' }, () => 2)
   const choice = Expr.matchOrElse(kind, { a: 1 }, host)
-  const read = (kind: string) => evaluate(choice.node, State, { kind })
+  const read = (kind: string) => evaluate(Path.nodeOf(choice), State, { kind })
   expect(read('a')).toEqual(Result.succeed(1))
   expect(read('\0')).toEqual(Result.fail(Refused.named('unportable', 'match')))
   expect(() => read('b')).toThrow(NotSpecified)
@@ -19,7 +19,7 @@ it('the spec distinguishes a null list from an empty one before folding', () => 
   const { items } = Path.forSchema(State)
   const folds = [Arr.any(items, () => true), Arr.find(items, () => true)]
   const read = (items: typeof State.Type.items) =>
-    folds.map(fold => Result.getOrThrow(evaluate(fold.node, State, { items })))
+    folds.map(fold => Result.getOrThrow(evaluate(Path.nodeOf(fold), State, { items })))
   expect(read(null)).toEqual([null, null])
   expect(read([])).toEqual([false, null])
   expect(read([7])).toEqual([true, 7])

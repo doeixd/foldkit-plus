@@ -99,7 +99,7 @@ describe('a struct-valued path in SQL (#710)', () => {
       ],
     ])('refuses %s by name', (_name, expr) => {
       const lowered = Sql.toWhere(expr, { dialect })
-      expectRefusedNode(lowered, expr.node)
+      expectRefusedNode(lowered, Path.nodeOf(expr))
       expect(reasonOf(lowered)).toMatch(/"row\.(child|outer\.inner|other)"/)
     })
 
@@ -113,7 +113,7 @@ describe('a struct-valued path in SQL (#710)', () => {
       ['a struct as a match arm', Expr.matchOrElse(row.tag, { a: row.child }, row.other)],
     ])('refuses %s by naming the struct', (_name, expr) => {
       const lowered = Sql.toValue(expr, { dialect })
-      expectRefusedNode(lowered, expr.node)
+      expectRefusedNode(lowered, Path.nodeOf(expr))
       expect(reasonOf(lowered)).toMatch(/the struct "row\.(child|outer\.inner|other)"/)
     })
   })
@@ -136,7 +136,7 @@ describe('a struct of a related row (#710)', () => {
       Opt.isNone(Expr.when(Eq.is(each.box.w, 1), { then: each.box, else: each.box })),
     )
     const whole = Sql.toValue(count, { dialect, ...options })
-    expectRefusedNode(whole, count.node)
+    expectRefusedNode(whole, Path.nodeOf(count))
     expect(reasonOf(whole)).toMatch(/the struct "[^"]*box"/)
     const field = Sql.toValue(
       Relation.count(owner, Parts, each => Eq.is(each.box.w, 1)),

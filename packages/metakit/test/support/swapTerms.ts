@@ -5,7 +5,7 @@
  * its rows, or a field of it. The other operands come from a small pool.
  */
 import { Option } from 'effect'
-import { Arr, Eq, Expr, Node } from '@doeixd/metakit'
+import { Path, Arr, Eq, Expr, Node } from '@doeixd/metakit'
 import { coreArity, coreOps } from '@doeixd/metakit/build'
 import { operators } from './smallEquality.js'
 import { show } from './holdLaw.js'
@@ -95,7 +95,7 @@ interface First {
 /** Whether `each` is `row`, a literal some places' rows declare no such fields as: built as a node, since `Eq.is` refuses it there. */
 const isRow = (each: AnyTerm, row: unknown) =>
   Expr.fromNode<{ readonly x: unknown }, boolean>(
-    Node.Call({ op: coreOps['eq.is'], args: [each.node, Node.Lit({ value: row })] }),
+    Node.Call({ op: coreOps['eq.is'], args: [Path.nodeOf(each), Node.Lit({ value: row })] }),
   )
 
 /** The first steps that are no operator: a branch, and what a list is asked of its rows. */
@@ -107,7 +107,7 @@ const shapes = (): ReadonlyArray<{
     label: 'if(isNull(x), 1, x)',
     over: x =>
       Node.If({
-        cond: Eq.is(term(x), null).node,
+        cond: Path.nodeOf(Eq.is(term(x), null)),
         then: Node.Lit({ value: 1 }),
         otherwise: x,
       }),
@@ -115,15 +115,15 @@ const shapes = (): ReadonlyArray<{
   ...['a', { id: 1, note: 1 }].flatMap(row => [
     {
       label: `any(x, row = ${show(row)})`,
-      over: (x: Node.Node) => Arr.any(list(x), each => isRow(each, row)).node,
+      over: (x: Node.Node) => Path.nodeOf(Arr.any(list(x), each => isRow(each, row))),
     },
     {
       label: `keep(x, row != ${show(row)})`,
-      over: (x: Node.Node) => Arr.keep(list(x), each => Expr.not(isRow(each, row))).node,
+      over: (x: Node.Node) => Path.nodeOf(Arr.keep(list(x), each => Expr.not(isRow(each, row)))),
     },
     {
       label: `find(x, row != ${show(row)})`,
-      over: (x: Node.Node) => Arr.find(list(x), each => Expr.not(isRow(each, row))).node,
+      over: (x: Node.Node) => Path.nodeOf(Arr.find(list(x), each => Expr.not(isRow(each, row)))),
     },
   ]),
 ]

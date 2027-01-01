@@ -157,8 +157,8 @@ const ASKED: Record<string, Ask> = {
   'Fn.iterate: maxNodes': maxNodes => Fn.iterate(addOne, 1, { maxNodes }),
   'Operation.expandDerived: maxNodes': maxNodes =>
     Operation.expandDerived(sum, [derived], { maxNodes }),
-  'mutantsOfNode: maxMutants': maxMutants => mutantsOfNode(sum.node, { maxMutants }),
-  'mutantsOfNode: maxDepth': maxDepth => mutantsOfNode(sum.node, { maxDepth }),
+  'mutantsOfNode: maxMutants': maxMutants => mutantsOfNode(Path.nodeOf(sum), { maxMutants }),
+  'mutantsOfNode: maxDepth': maxDepth => mutantsOfNode(Path.nodeOf(sum), { maxDepth }),
   'mutantsOfTransition: maxMutants': maxMutants => mutantsOfTransition(step, { maxMutants }),
   'mutantsOfTransition: maxDepth': maxDepth => mutantsOfTransition(step, { maxDepth }),
   'mutantsOfMachine: maxMutants': maxMutants => mutantsOfMachine(machine, { maxMutants }),

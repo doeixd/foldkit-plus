@@ -101,7 +101,7 @@ const uses = (root: Node.Node, target: Node.Node): number =>
 
 /** The first operand of the first comparison of `dag`: its `a + b`. */
 const total = (dag: Expr.Expr<Env, unknown>): Node.Node => {
-  const conjunction = dag.node
+  const conjunction = Path.nodeOf(dag)
   if (!Node.$is('Call')(conjunction)) throw new Error('dag is a conjunction')
   const comparison = conjunction.args[0]!
   if (!Node.$is('Call')(comparison)) throw new Error('dag opens with a comparison')
@@ -110,8 +110,8 @@ const total = (dag: Expr.Expr<Env, unknown>): Node.Node => {
 
 describe('a shared term is one node used in several places', () => {
   it('the shared build holds one node three times, the tree three nodes once each', () => {
-    expect(uses(shared.dag.node, total(shared.dag))).toBe(3)
-    expect(uses(tree.dag.node, total(tree.dag))).toBe(1)
+    expect(uses(Path.nodeOf(shared.dag), total(shared.dag))).toBe(3)
+    expect(uses(Path.nodeOf(tree.dag), total(tree.dag))).toBe(1)
   })
 })
 

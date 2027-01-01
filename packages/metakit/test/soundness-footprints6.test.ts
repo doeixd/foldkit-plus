@@ -1091,7 +1091,7 @@ describe('H5 & H6: Machine.each omitNull on replace and Compile handling of Abse
     const lifted = Machine.each(Path.from(State).rows, childM).transitions.repOmit
 
     // Node.key succeeds on the lifted write containing Lit(Absent).
-    expect(() => Node.key(lifted.writes[0]!.value.node)).not.toThrow()
+    expect(() => Node.key(Path.nodeOf(lifted.writes[0]!.value))).not.toThrow()
 
     const s0: typeof State.Type = {
       rows: Keyed.make(Rows, [{ id: '1', v: 10, opt: 5, optNull: 8, optOpt: Option.some(3) }]),

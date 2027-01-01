@@ -70,7 +70,7 @@ const matchLabelled = (label: string): Expression<Env, unknown> =>
   Expr.in(Env, ({ status }) =>
     Expr.fromNode<Env, unknown>(
       Node.Match({
-        on: status.node,
+        on: Path.nodeOf(status),
         cases: [[label, Node.Lit({ value: 1 })]],
         otherwise: Option.some(Node.Lit({ value: 0 })),
       }),

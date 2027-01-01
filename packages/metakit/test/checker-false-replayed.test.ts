@@ -73,8 +73,10 @@ describe('public checker refutations require reference replay', () => {
     const env = Path.from(Schema.Struct({ state: Wide }))
     const goal = Opt.isNone(env.state.extra)
     const step = stepState(Wide, ownTransition(keep), [], () => []).state
-    expect(goalCounterexample(step, Wide, keep, [], goal.node)).toEqual(Option.none())
-    expect(goalCounterexample(step, Wide, keep, [], neverHolds.node)).not.toEqual(Option.none())
+    expect(goalCounterexample(step, Wide, keep, [], Path.nodeOf(goal))).toEqual(Option.none())
+    expect(goalCounterexample(step, Wide, keep, [], Path.nodeOf(neverHolds))).not.toEqual(
+      Option.none(),
+    )
   })
 
   it('checks an invalid output against the rebuilt queried Schema', () => {
@@ -200,7 +202,7 @@ describe('public checker refutations require reference replay', () => {
     const tag = Path.make<typeof Fixtures.Type, 'first' | 'second'>(['choice', 'tag'])
     const state = new AbstractState([], fieldsOf([[[], Fixtures]]))
     expect(
-      Option.isSome(invariantCounterexample(state, Fixtures, [], Eq.is(tag, 'first').node)),
+      Option.isSome(invariantCounterexample(state, Fixtures, [], Path.nodeOf(Eq.is(tag, 'first')))),
     ).toBe(true)
   })
 
@@ -208,7 +210,7 @@ describe('public checker refutations require reference replay', () => {
     const Label = Schema.Struct({ label: Schema.String })
     const goal = Eq.is(Path.from(Label).label, '')
     const state = new AbstractState([], fieldsOf([[[], Label]]))
-    expect(invariantCounterexample(state, Label, [], goal.node)).toEqual(
+    expect(invariantCounterexample(state, Label, [], Path.nodeOf(goal))).toEqual(
       Option.some({ label: 'a' }),
     )
   })
@@ -230,7 +232,9 @@ describe('public checker refutations require reference replay', () => {
       const atLimit = Eq.is(Num.mul(env.state.n, 2), last * 2)
       const step = stepState(Many, ownTransition(write), [], () => []).state
       expect(
-        Option.isSome(goalCounterexample(step, Many, write, [atLimit.node], neverHolds.node)),
+        Option.isSome(
+          goalCounterexample(step, Many, write, [Path.nodeOf(atLimit)], Path.nodeOf(neverHolds)),
+        ),
       ).toBe(true)
     },
   )
@@ -280,7 +284,7 @@ describe('public checker refutations require reference replay', () => {
     const keep = Transition.make({ state: State, input: Input, apply: () => [] })
     const before = new AbstractState([], fieldsOf([[[], State]]))
     const step = stepState(State, ownTransition(keep), [], () => []).state
-    const alwaysNull = Expr.lit(null).node
+    const alwaysNull = Path.nodeOf(Expr.lit(null))
     expect(Option.isSome(invariantCounterexample(before, State, [], alwaysNull))).toBe(true)
     expect(Option.isSome(goalCounterexample(step, State, keep, [], alwaysNull))).toBe(true)
   })
@@ -298,10 +302,12 @@ describe('public checker refutations require reference replay', () => {
     const step = stepState(State, ownTransition(keep), [], () => []).state
     const paths = Path.from(Schema.Struct({ next: State }))
     expect(
-      Option.isSome(invariantCounterexample(before, State, [], missing(Path.from(State).n).node)),
+      Option.isSome(
+        invariantCounterexample(before, State, [], Path.nodeOf(missing(Path.from(State).n))),
+      ),
     ).toBe(false)
     expect(
-      Option.isSome(goalCounterexample(step, State, keep, [], missing(paths.next.n).node)),
+      Option.isSome(goalCounterexample(step, State, keep, [], Path.nodeOf(missing(paths.next.n)))),
     ).toBe(false)
   })
 

@@ -4,7 +4,7 @@
  * refused. The refusals are counted by their reason, so that one more, or one
  * no longer needed, is seen.
  */
-import { Arr, Expr, Node, Opt, Rec } from '@doeixd/metakit'
+import { Path, Arr, Expr, Node, Opt, Rec } from '@doeixd/metakit'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Migration from '@doeixd/metakit/migration'
 import * as Policy from '@doeixd/metakit/policy'
@@ -18,7 +18,8 @@ type Run = (a: unknown) => unknown
 const { Unknown, Struct } = Schema
 const Computed = Struct({ c: Unknown })
 
-const within = (term: Term, slice: string): Term => Expr.fromNode(Node.inSlice(term.node, [slice]))
+const within = (term: Term, slice: string): Term =>
+  Expr.fromNode(Node.inSlice(Path.nodeOf(term), [slice]))
 const moving = (from: any, to: any, transform: Term): any =>
   Migration.make({ from, to, transform: () => within(transform, 'from') })
 const migrated = (migration: any, value: unknown): any =>

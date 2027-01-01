@@ -290,7 +290,7 @@ describe('H1: present unreadable or form-contradicting values refuse instead of 
         ])
         const typed = Expr.fromNode<{ readonly state: typeof Nested.Type }, unknown>(
           describedPath({
-            ...p.node,
+            ...Path.nodeOf(p),
             forms: { positions: ['storage', 'storage', 'value', 'storage'], terminal: 'declared' },
           }),
         )
@@ -380,7 +380,7 @@ describe('H1: present unreadable or form-contradicting values refuse instead of 
     expect(getterCalls).toBe(0)
 
     const resid = Expr.residualize(T.when, { state: badState })
-    expect(resid.node._tag).toBe('Opaque')
+    expect(Path.nodeOf(resid)._tag).toBe('Opaque')
     expect(opaqueCalls).toBe(0)
     expect(getterCalls).toBe(0)
   })
@@ -714,7 +714,7 @@ describe('M3: null or non-object partial root returns Unknown, while nullable st
     const $ = Path.forSchema(ListEnv)
     const hasNullRowX = Arr.any($.rows, r => Opt.isNone(r.x))
     expect(Verdict.isTrue(Expr.judge(hasNullRowX, { rows: [null] }))).toBe(true)
-    expect(Expr.residualize(hasNullRowX, { rows: [null] }).node).toEqual({
+    expect(Path.nodeOf(Expr.residualize(hasNullRowX, { rows: [null] }))).toEqual({
       _tag: 'Lit',
       value: true,
     })
@@ -841,7 +841,7 @@ describe('Confirming review H2: Opaque execution consumes shared read-once trave
     expect(p3.getTraps()).toBe(0)
 
     const p4 = makeSplitProxy()
-    expect(Expr.residualize(OpaqueArm.when, { state: p4.proxy }).node).toEqual({
+    expect(Path.nodeOf(Expr.residualize(OpaqueArm.when, { state: p4.proxy }))).toEqual({
       _tag: 'Lit',
       value: false,
     })

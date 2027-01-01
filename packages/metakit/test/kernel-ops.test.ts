@@ -109,38 +109,46 @@ describe('evaluation', () => {
 
 describe('partial evaluation', () => {
   it.each<readonly [string, Expr.Expr<Row, unknown>, Node.Node]>([
-    ['coalesce(x, null)', Opt.getOrElse($.s, null), $.s.node],
-    ['coalesce(x, x)', Opt.getOrElse($.s, $.s), $.s.node],
-    ['lowerAscii twice', Str.lowerAscii(Str.lowerAscii($.s)), Str.lowerAscii($.s).node],
-    ['trim twice', Str.trim(Str.trim($.s)), Str.trim($.s).node],
+    ['coalesce(x, null)', Opt.getOrElse($.s, null), Path.nodeOf($.s)],
+    ['coalesce(x, x)', Opt.getOrElse($.s, $.s), Path.nodeOf($.s)],
+    ['lowerAscii twice', Str.lowerAscii(Str.lowerAscii($.s)), Path.nodeOf(Str.lowerAscii($.s))],
+    ['trim twice', Str.trim(Str.trim($.s)), Path.nodeOf(Str.trim($.s))],
   ])('%s shrinks', (_, expr, residual) => {
-    expect(Expr.residualize(expr, {}).node).toEqual(residual)
+    expect(Path.nodeOf(Expr.residualize(expr, {}))).toEqual(residual)
   })
 
   it('a settled first argument decides coalesce, whatever the fallback holds or refuses', () => {
     const mayRefuse = Num.div($.n, $.m, { rounding: 'floor' })
     const lit = (value: unknown) => Node.Lit({ value })
-    expect(Expr.residualize(Opt.getOrElse(2, $.m), {}).node).toEqual(lit(2))
-    expect(Expr.residualize(Opt.getOrElse(2, mayRefuse), {}).node).toEqual(lit(2))
-    expect(Expr.residualize(Opt.getOrElse($.n, mayRefuse), { n: 5 }).node).toEqual(lit(5))
-    expect(Expr.residualize(Opt.getOrElse($.n, $.m), { n: null }).node).toEqual($.m.node)
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse(2, $.m), {}))).toEqual(lit(2))
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse(2, mayRefuse), {}))).toEqual(lit(2))
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse($.n, mayRefuse), { n: 5 }))).toEqual(lit(5))
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse($.n, $.m), { n: null }))).toEqual(
+      Path.nodeOf($.m),
+    )
     // A null first argument leaves the fallback, refusal included.
     const other = Num.div($.m, $.m, { rounding: 'floor' })
-    expect(Expr.residualize(Opt.getOrElse($.n, other), { n: null }).node).toEqual(other.node)
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse($.n, other), { n: null }))).toEqual(
+      Path.nodeOf(other),
+    )
     // An unknown first argument decides nothing.
-    expect(Expr.residualize(Opt.getOrElse($.n, 2), {}).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse($.n, 2), {}))._tag).toBe('Call')
   })
 
   it('among one candidate is equals of it', () => {
-    expect(Expr.residualize(Eq.among($.n, [3]), {}).node).toEqual(Eq.equals($.n, 3).node)
+    expect(Path.nodeOf(Expr.residualize(Eq.among($.n, [3]), {}))).toEqual(
+      Path.nodeOf(Eq.equals($.n, 3)),
+    )
   })
 
   it('a known value is folded through every new operation', () => {
     const known = { s: ' Ab ', t: 'b', n: null, m: 2 }
-    expect(Expr.residualize(Str.lowerAscii(Str.trim($.s)), known).node).toEqual(
+    expect(Path.nodeOf(Expr.residualize(Str.lowerAscii(Str.trim($.s)), known))).toEqual(
       Node.Lit({ value: 'ab' }),
     )
-    expect(Expr.residualize(Opt.getOrElse($.n, $.m), known).node).toEqual(Node.Lit({ value: 2 }))
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse($.n, $.m), known))).toEqual(
+      Node.Lit({ value: 2 }),
+    )
     expect(Expr.judge(Str.lt($.t, 'c'), known)._tag).toBe('True')
   })
 })

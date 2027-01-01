@@ -3,7 +3,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { expectRefusedNode } from './support/refusal.js'
-import { Arr, Node, Transition } from '@doeixd/metakit'
+import { Path, Arr, Node, Transition } from '@doeixd/metakit'
 import { Id, Text } from '@doeixd/metakit/domain'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -183,7 +183,7 @@ it.each(['sqlite', 'postgres'] as const)(
     )
     expect(items.create).toContain('REFERENCES "locations" ("warehouse", "shelf")')
     const lowered = Sql.toKeyedUpdate(locations, MoveShelf, input)
-    const patch = MoveShelf.writes[0]!.value.node
+    const patch = Path.nodeOf(MoveShelf.writes[0]!.value)
     if (!Node.$is('Rows')(patch)) throw new Error('expected a patch')
     expectRefusedNode(lowered, patch.set[0]![1])
     expect(Result.isFailure(lowered) && lowered.failure).toMatchObject({

@@ -38,7 +38,9 @@ it('filters scalar rows without inventing a field index', () => {
     [2, 'b'],
   ])
   const p = Path.from(Schema.Struct({ items: Schema.Array(Schema.String) }))
-  expect(evalNode(Arr.keep(p.items, item => Eq.is(item, 'b')).node, { items })).toEqual(['b'])
+  expect(evalNode(Path.nodeOf(Arr.keep(p.items, item => Eq.is(item, 'b'))), { items })).toEqual([
+    'b',
+  ])
 })
 
 it('refuses edits whose supplied key disagrees with the declared field', () => {

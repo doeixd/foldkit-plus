@@ -62,7 +62,7 @@ it('refuses a nested partial list returned by an opaque function', () => {
 
 it('data literal constructors reject nested instances and keep only the snapshot', () => {
   const data = { nested: [1] }
-  const nodes = [Expr.lit(data).node, Build.toNode(data)]
+  const nodes = [Path.nodeOf(Expr.lit(data)), Build.toNode(data)]
   data.nested[0] = 2
   for (const node of nodes) {
     if (!Node.$is('Lit')(node)) throw new Error('expected a literal')

@@ -38,13 +38,18 @@ const places: Readonly<Record<string, Schema.Codec<Inner>>> = {
 }
 
 /** A record of any fields, as a term that was loaded may hold: the types refuse some of these. */
-const made = (x: string | null, y: string | null): Node.Node => Rec.make(Nullable, { x, y }).node
+const made = (x: string | null, y: string | null): Node.Node =>
+  Path.nodeOf(Rec.make(Nullable, { x, y }))
 const none = Node.Lit({ value: null })
 type Value = (row: string) => Node.Node
 const byRow =
   (then: Node.Node, otherwise: Node.Node): Value =>
   row =>
-    Node.If({ cond: Ord.gt(Path.make<unknown, number>([row, 'n']), 1).node, then, otherwise })
+    Node.If({
+      cond: Path.nodeOf(Ord.gt(Path.make<unknown, number>([row, 'n']), 1)),
+      then,
+      otherwise,
+    })
 const values: Readonly<Record<string, Value>> = {
   'a null': () => none,
   'a whole record': () => made('a', 'b'),

@@ -263,9 +263,9 @@ describe('Phase 0 (H3): options.facts and options.front isolation in EvidenceSto
       state: Counter,
       input: Option.none(),
       supplied: Option.none(),
-      given: Expr.lit(true).node,
-      before: Ord.gte($state.state.n, 0).node,
-      after: Expr.lit(true).node,
+      given: Path.nodeOf(Expr.lit(true)),
+      before: Path.nodeOf(Ord.gte($state.state.n, 0)),
+      after: Path.nodeOf(Expr.lit(true)),
     }
 
     const solver = countingSolver()

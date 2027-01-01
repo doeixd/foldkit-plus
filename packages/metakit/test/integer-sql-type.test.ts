@@ -33,9 +33,9 @@ const leaves: Readonly<Record<string, Node.Node>> = {
   null: lit(null),
   one: lit(1),
   half: lit(0.5),
-  x: $.x.node,
-  n: $.n.node,
-  f: $.f.node,
+  x: Path.nodeOf($.x),
+  n: Path.nodeOf($.n),
+  f: Path.nodeOf($.f),
 }
 
 const binary = [
@@ -60,10 +60,13 @@ const over = (operands: Terms): Terms => [
   ),
   ...operands.flatMap(([left, a]) =>
     operands.flatMap(([right, b]) => [
-      [`If(b, ${left}, ${right})`, Node.If({ cond: $.b.node, then: a, otherwise: b })] as const,
+      [
+        `If(b, ${left}, ${right})`,
+        Node.If({ cond: Path.nodeOf($.b), then: a, otherwise: b }),
+      ] as const,
       [
         `Match(t, 'a': ${left}, ${right})`,
-        Node.Match({ on: $.t.node, cases: [['a', a]], otherwise: Option.some(b) }),
+        Node.Match({ on: Path.nodeOf($.t), cases: [['a', a]], otherwise: Option.some(b) }),
       ] as const,
     ]),
   ),
@@ -74,15 +77,21 @@ const first = over(flat)
 /** Each operation beside each leaf once more: what a wrong type is joined to. */
 const second: Terms = first.flatMap(([name, a]) => [
   [`num.neg(${name})`, call('num.neg', a)] as const,
-  [`num.neg(coalesce(${name}, x))`, call('num.neg', call('null.coalesce', a, $.x.node))] as const,
-  [`num.neg(coalesce(${name}, f))`, call('num.neg', call('null.coalesce', a, $.f.node))] as const,
+  [
+    `num.neg(coalesce(${name}, x))`,
+    call('num.neg', call('null.coalesce', a, Path.nodeOf($.x))),
+  ] as const,
+  [
+    `num.neg(coalesce(${name}, f))`,
+    call('num.neg', call('null.coalesce', a, Path.nodeOf($.f))),
+  ] as const,
   [
     `num.neg(If(b, x, ${name}))`,
-    call('num.neg', Node.If({ cond: $.b.node, then: $.x.node, otherwise: a })),
+    call('num.neg', Node.If({ cond: Path.nodeOf($.b), then: Path.nodeOf($.x), otherwise: a })),
   ] as const,
   [
     `num.neg(If(b, f, ${name}))`,
-    call('num.neg', Node.If({ cond: $.b.node, then: $.f.node, otherwise: a })),
+    call('num.neg', Node.If({ cond: Path.nodeOf($.b), then: Path.nodeOf($.f), otherwise: a })),
   ] as const,
 ])
 
@@ -162,13 +171,13 @@ describe('postgres', () => {
     Transition.make({
       state: Row,
       input,
-      apply: ({ state }) => [Transition.set(state.n, value(state.x.node))],
+      apply: ({ state }) => [Transition.set(state.n, value(Path.nodeOf(state.x)))],
     })
   const guarded = (value: ReturnType<typeof negatedOver>) =>
     Transition.make({
       state: Row,
       input,
-      when: ({ state }) => Eq.is(value(state.x.node), negated),
+      when: ({ state }) => Eq.is(value(Path.nodeOf(state.x)), negated),
       apply: ({ state }) => [Transition.set(state.n, 1)],
     })
   type Step = ReturnType<typeof writing>

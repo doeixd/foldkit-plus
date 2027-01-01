@@ -347,7 +347,7 @@ describe('literal() hardening (ops/core.ts)', () => {
     Object.defineProperty(accessorElem, 0, { get: () => runs++, enumerable: true })
     expect(() => Expr.lit(accessorElem as never)).toThrow(/a literal must be/)
     expect(runs).toBe(0)
-    expect(Expr.lit([1, [2, 'x']]).node).toMatchObject({ value: [1, [2, 'x']] })
+    expect(Path.nodeOf(Expr.lit([1, [2, 'x']]))).toMatchObject({ value: [1, [2, 'x']] })
 
     const hiddenElem = [1]
     Object.defineProperty(hiddenElem, 0, { value: 1, enumerable: false })
@@ -391,7 +391,7 @@ describe('rec.get well-formed enumerable lookup (ops/recGet.ts, H3)', () => {
 
 describe('Schema-free Path, Opaque, and ForeignOp ingress (ops/eval.ts, ops/foreignCall.ts)', () => {
   it('Schema-free Path.make normalizes Option, Set, lone surrogates, and refuses non-logical values', () => {
-    const p = Path.make(['x']).node
+    const p = Path.nodeOf(Path.make(['x']))
     expect(
       evalNode(p, { x: { a: Option.some(1), b: Option.none(), s: new Set(['b', 'a']) } }),
     ).toEqual({

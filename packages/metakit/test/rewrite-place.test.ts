@@ -23,12 +23,22 @@ const opOf = (node: Node.Node): string | undefined =>
 
 describe('a rewrite into another operation keeps the refusal at the operator written (#907)', () => {
   it.each([
-    ['eq.in', 'unportable', 'an operand that may hold a NUL', Eq.in($.text, ['a']).node],
-    ['eq.in', 'non-finite', 'an operand that may be NaN', Eq.in($.num, [1]).node],
-    ['eq.in', 'non-finite', 'a candidate that is NaN', Eq.in($.int, [Number.NaN]).node],
-    ['eq.among', 'unportable', 'an operand that may hold a NUL', Eq.among($.text, ['a']).node],
-    ['eq.among', 'non-finite', 'an operand that may be NaN', Eq.among($.num, [1]).node],
-    ['eq.among', 'non-finite', 'a candidate that is NaN', Eq.among($.int, [Number.NaN]).node],
+    ['eq.in', 'unportable', 'an operand that may hold a NUL', Path.nodeOf(Eq.in($.text, ['a']))],
+    ['eq.in', 'non-finite', 'an operand that may be NaN', Path.nodeOf(Eq.in($.num, [1]))],
+    ['eq.in', 'non-finite', 'a candidate that is NaN', Path.nodeOf(Eq.in($.int, [Number.NaN]))],
+    [
+      'eq.among',
+      'unportable',
+      'an operand that may hold a NUL',
+      Path.nodeOf(Eq.among($.text, ['a'])),
+    ],
+    ['eq.among', 'non-finite', 'an operand that may be NaN', Path.nodeOf(Eq.among($.num, [1]))],
+    [
+      'eq.among',
+      'non-finite',
+      'a candidate that is NaN',
+      Path.nodeOf(Eq.among($.int, [Number.NaN])),
+    ],
   ] as const)('%s refuses %s at itself over %s', (at, reason, _, node) => {
     const concrete = evalNode(node, env)
     expect(concrete).toMatchObject({ _tag: 'Refusal', reason, at })
@@ -38,8 +48,8 @@ describe('a rewrite into another operation keeps the refusal at the operator wri
   })
 
   it.each([
-    ['eq.in', 'eq.is', Eq.in($.int, [3]).node],
-    ['eq.among', 'eq.equals', Eq.among($.int, [3]).node],
+    ['eq.in', 'eq.is', Path.nodeOf(Eq.in($.int, [3]))],
+    ['eq.among', 'eq.equals', Path.nodeOf(Eq.among($.int, [3]))],
   ] as const)('%s over one candidate and an operand it cannot refuse is %s', (_, into, node) => {
     const residual = residualizeNode(node, {})
     expect(opOf(residual)).toBe(into)

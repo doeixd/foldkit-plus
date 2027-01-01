@@ -1,6 +1,6 @@
 import { Effect, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Expr, type Node, Num } from '../src/index.js'
+import { Path, Expr, type Node, Num } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import * as Operation from '../src/operation.js'
 
@@ -135,5 +135,5 @@ it('uses native collection contents and the resolver selected at the call', asyn
   const encoded = await Effect.runPromise(Artifact.encodeExpr(plus(1)))
   const read = Artifact.decodeForSchema(encoded, { ...roots, registry })
   registry.resolve = fail
-  expect((await Effect.runPromise(read)).node._tag).toBe('Call')
+  expect(Path.nodeOf(await Effect.runPromise(read))._tag).toBe('Call')
 })

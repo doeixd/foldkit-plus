@@ -269,7 +269,7 @@ const askTerm = <Env>(
       reader,
       label,
       parts,
-      residuals.map(each => ofResidual(each.node)),
+      residuals.map(each => ofResidual(Path.nodeOf(each))),
     )
     // Reducing by one part and then by the rest gives what reducing by both at once gives.
     parts.forEach((less, i) => {
@@ -311,7 +311,7 @@ const askSteps = (tallied: Tally): void => {
   for (const step of [...smallSteps(2), ...refusalSteps(), ...portableSteps()]) {
     step.use((transition, typed) => {
       // A step with no guard is True of every part: there is nothing for `can` to reverse.
-      if (Node.$is('Lit')(transition.when.node)) return
+      if (Node.$is('Lit')(Path.nodeOf(transition.when))) return
       const inState = covers(typed.state)
       const inInput = covers(typed.input)
       const states = smallValues(typed.state, 1).filter(inState)
@@ -350,7 +350,7 @@ const askRelation = (tallied: Tally): void => {
   askTerm(
     tallied,
     'x < y, every(rows, x < y)',
-    readersOf(every.node, true, Abstract.facts(env)),
+    readersOf(Path.nodeOf(every), true, Abstract.facts(env)),
     value,
     partsOf(value, '$'),
   )

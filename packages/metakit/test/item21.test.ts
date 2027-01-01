@@ -435,7 +435,7 @@ describe('one proof for a family of values over a shared total', () => {
       expect(kind(plan)).toBe('Keep Parts')
       if (plan._tag !== 'Keep' || plan.evidence._tag !== 'Parts') continue
       expect(plan.evidence.parts.map(part => [Node.key(part.term), part.by._tag])).toEqual([
-        [Node.key(total.node), 'Decided'],
+        [Node.key(Path.nodeOf(total)), 'Decided'],
       ])
       expect(assumesState(plan.receipt, State)).toBe(true)
     }

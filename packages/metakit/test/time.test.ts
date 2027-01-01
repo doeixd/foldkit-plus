@@ -41,7 +41,7 @@ const evalSqlTerm = (
   dialect: 'sqlite' | 'postgres',
   expr: Expr.Expr<{ readonly row: Schema.Schema.Type<typeof Row> }, number | boolean | null>,
 ): { readonly sql: string; readonly params: ReadonlyArray<unknown> } => {
-  const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: $.row })
+  const lowered = Sql.lowerNode(Path.nodeOf(expr), { dialect, rowPrefix: $.row })
   if (Result.isFailure(lowered)) throw new Error(lowered.failure.message)
   const params: Array<unknown> = []
   const text = Sql.pieces(lowered.success)
@@ -104,14 +104,14 @@ describe('Time operations (Bout 1.2)', () => {
     )
     for (const expr of fractional) {
       for (const dialect of ['postgres', 'sqlite'] as const) {
-        const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: $f.row })
+        const lowered = Sql.lowerNode(Path.nodeOf(expr), { dialect, rowPrefix: $f.row })
         expect(Result.isFailure(lowered) && lowered.failure.message).toContain('integers')
       }
     }
     for (const dialect of ['postgres', 'sqlite'] as const) {
       expect(
         Result.isSuccess(
-          Sql.lowerNode(Time.addDays($.row.d, 1).node, { dialect, rowPrefix: $.row }),
+          Sql.lowerNode(Path.nodeOf(Time.addDays($.row.d, 1)), { dialect, rowPrefix: $.row }),
         ),
       ).toBe(true)
     }
@@ -131,11 +131,15 @@ describe('Time operations (Bout 1.2)', () => {
     }
 
     const $b = Path.forSchema(Booking)
-    expect(Expr.residualize(Time.addDays($b.start, 0), {}).node).toEqual($b.start.node)
-    expect(Expr.residualize(Time.addMonths($b.start, 0), {}).node).toEqual($b.start.node)
-    expect(Expr.residualize(Time.startOfMonth(Time.startOfMonth($b.start)), {}).node).toEqual(
-      Time.startOfMonth($b.start).node,
+    expect(Path.nodeOf(Expr.residualize(Time.addDays($b.start, 0), {}))).toEqual(
+      Path.nodeOf($b.start),
     )
+    expect(Path.nodeOf(Expr.residualize(Time.addMonths($b.start, 0), {}))).toEqual(
+      Path.nodeOf($b.start),
+    )
+    expect(
+      Path.nodeOf(Expr.residualize(Time.startOfMonth(Time.startOfMonth($b.start)), {})),
+    ).toEqual(Path.nodeOf(Time.startOfMonth($b.start)))
   })
 
   it('proves #601 §2 booking and bank rules in Abstract and Z3', async () => {

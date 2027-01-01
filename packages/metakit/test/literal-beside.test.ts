@@ -106,8 +106,8 @@ describe('a literal beside a declared place is whole', () => {
     const run = <A>(term: Expr.Expr<unknown, A>) => Expr.evaluate(term, {})
     expect(run(Expr.lit('\ud800'))).toBe('\ufffd')
     // What SQL binds and an artifact writes is the node's own value.
-    expect(Expr.lit('\ud800').node).toMatchObject({ value: '\ufffd' })
-    expect(Str.lt('a', '\ud800').node).toMatchObject({ args: [{}, { value: '\ufffd' }] })
+    expect(Path.nodeOf(Expr.lit('\ud800'))).toMatchObject({ value: '\ufffd' })
+    expect(Path.nodeOf(Str.lt('a', '\ud800'))).toMatchObject({ args: [{}, { value: '\ufffd' }] })
     expect(run(Expr.lit({ '\ud800': '\udfff' }))).toStrictEqual({ '\ufffd': '\ufffd' })
     expect(Expr.evaluate(Eq.is(Names.r, { '\ud800': 1 }), { r: { '\ud800': 1 } })).toBe(true)
     expect(() => Expr.lit({ '\ud800': 1, '\ufffd': 2 })).toThrow('normalize to the same')

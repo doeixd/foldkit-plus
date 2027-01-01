@@ -28,7 +28,9 @@ it('a row keeps what is known by who it is', () => {
   const [row] = For.table('kept', [{ phase: phase.A, lifted, range: For.range(0, 2) }]).values
   expect(row.phase).toBe(phase.A)
   expect(row.lifted).toBe(lifted)
-  expect(For.count(row.range, () => true).node).toEqual(For.count(For.range(0, 2), () => true).node)
+  expect(Path.nodeOf(For.count(row.range, () => true))).toEqual(
+    Path.nodeOf(For.count(For.range(0, 2), () => true)),
+  )
 })
 
 it('a row may hold a path, which the body is given as it is', () => {

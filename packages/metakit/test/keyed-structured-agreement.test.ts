@@ -83,7 +83,9 @@ it('array and held lists agree on complete pins and on scans', () => {
     ['', 1],
   ]) {
     for (const read of reads) {
-      expect(evalNode(read.node, { rows: held, key })).toEqual(evalNode(read.node, { rows, key }))
+      expect(evalNode(Path.nodeOf(read), { rows: held, key })).toEqual(
+        evalNode(Path.nodeOf(read), { rows, key }),
+      )
     }
   }
 })
@@ -125,7 +127,7 @@ it.each([
                 Keyed.toArray(stepped.success.state.rows),
               )
               expect(Keyed.toArray(stepped.success.state.rows)).toEqual(
-                evalNode(definition.writes[0]!.value.node, { state: { rows }, input }),
+                evalNode(Path.nodeOf(definition.writes[0]!.value), { state: { rows }, input }),
               )
             } else {
               const why = stepped.failure.why

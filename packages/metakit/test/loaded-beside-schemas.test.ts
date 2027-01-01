@@ -9,7 +9,7 @@
  */
 import { Effect, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Num, Transition, Verdict } from '@doeixd/metakit'
+import { Path, Expr, Num, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Compile from '@doeixd/metakit/compile'
@@ -106,7 +106,7 @@ describe('a read inside a case, of a definition loaded beside its own Schemas', 
       ],
     })
     const again = Option.getOrThrow(await besideItsOwn(step))
-    const match = again.writes[0]!.value.node
+    const match = Path.nodeOf(again.writes[0]!.value)
     if (!Node.$is('Match')(match)) throw Error('expected a match')
     expect(match.cases).toHaveLength(2)
     for (const [tag, arm] of match.cases) {

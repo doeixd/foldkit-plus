@@ -62,7 +62,7 @@ const Input = Schema.Struct({
 type Input = typeof Input.Type
 const $ = Path.from(State)
 /** `v` read as the number its states hold: `Schema.Any` types a read as `unknown`. */
-const v = Expr.fromNode<State, number | null>($.v.node)
+const v = Expr.fromNode<State, number | null>(Path.nodeOf($.v))
 const facts = Abstract.facts({ state: State, input: Input })
 
 /** What each write group of `transitionOf`'s menu writes, so two groups are combined only apart. */
@@ -167,7 +167,7 @@ const transitionOf = (groups: ReadonlyArray<number>, guard: number) =>
         () => [
           Transition.set(
             state.v,
-            Num.add(Expr.fromNode<never, number | null>(state.v.node), input.amount),
+            Num.add(Expr.fromNode<never, number | null>(Path.nodeOf(state.v)), input.amount),
           ),
         ],
         () => [Transition.set(state.u, input.ru)],

@@ -11,7 +11,7 @@ import { wrap } from '../src/ops/core.js'
 import { asOp } from '../src/ops/valueAs.js'
 
 const Env = Schema.Struct({ r: Schema.Unknown })
-const read = Path.forSchema(Env).r.node
+const read = Path.nodeOf(Path.forSchema(Env).r)
 const place = (guide: ReadonlyArray<unknown>, at: unknown = 0): unknown => ({ guide, at })
 const termOf = (given: unknown) =>
   wrap<typeof Env.Type, unknown>(Node.Call({ op: asOp, args: [read, Node.Lit({ value: given })] }))

@@ -38,13 +38,13 @@ type Sum = Expr.Expr<{ readonly row: typeof Row.Type }, number | null>
 const chain = (depth: number): { readonly term: Sum; readonly reads: () => number } => {
   let reads = 0
   // A path holds its Schema's AST as it was given, so a proxy of one sees each read of it.
-  const ast = new Proxy(Option.getOrThrow(column.ast), {
+  const ast = new Proxy(Option.getOrThrow(Path.astOf(column)), {
     get: (held, name, self) => {
       if (name === '_tag') reads++
       return Reflect.get(held, name, self)
     },
   })
-  let term: Sum = Path.make(column.segments, Option.some(ast))
+  let term: Sum = Path.make(Path.segmentsOf(column), Option.some(ast))
   for (let i = 0; i < depth; i++) term = Num.add(term, 1)
   return { term, reads: () => reads }
 }

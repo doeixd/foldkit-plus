@@ -4,7 +4,7 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Opt, Num, Ord } from '../src/index.js'
+import { Path, Expr, Opt, Num, Ord } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
 import { wrap } from '../src/build.js'
 import * as Fn from '../src/fn.js'
@@ -128,7 +128,7 @@ describe('a call holds the definition hash of the derived operation it calls (K1
     }
     const [loose, tight] = [composed(Schema.Int), composed(Small)]
     // The two differ only in the check of `double`'s result against the second function's parameter.
-    expect(tight.definition.body.node).toEqual(loose.definition.body.node)
+    expect(Path.nodeOf(tight.definition.body)).toEqual(Path.nodeOf(loose.definition.body))
     expect(tight.definition.whereClauses).toEqual(loose.definition.whereClauses)
     expect(await run(Artifact.operationFingerprint(tight))).not.toBe(
       await run(Artifact.operationFingerprint(loose)),

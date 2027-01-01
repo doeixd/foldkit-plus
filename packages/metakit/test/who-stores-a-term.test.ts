@@ -4,6 +4,7 @@
  * each refuses it by name where it is built; before, each stored the Option itself. A place that
  * declares the record holds it as declared. The census at the end names who builds such a write.
  */
+import * as Path from '../src/path.js'
 import { Option, Result, Schema } from 'effect'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -258,15 +259,17 @@ describe('a record made again by a rewrite', () => {
   }
   it.each(Object.entries(rewrites))('is still what its Schema made: %s', (_, by) => {
     expect(() =>
-      step({ x: Schema.Unknown }, { x: 0 }, s => T.set(s.x, Expr.fromNode(by(make(s.src).node)))),
+      step({ x: Schema.Unknown }, { x: 0 }, s =>
+        T.set(s.x, Expr.fromNode(by(Path.nodeOf(make(s.src))))),
+      ),
     ).toThrow('declares nothing there')
   })
   it('is still what its Schema made where a rewrite gives another plain term for it', () => {
-    const plain = Expr.opaque({}, () => held()).node
+    const plain = Path.nodeOf(Expr.opaque({}, () => held()))
     noteMade(plain, Made.ast)
     const moved = Node.rewriteReads(
       read => read,
-      () => Expr.opaque({}, () => held()).node as Node.Opaque,
+      () => Path.nodeOf(Expr.opaque({}, () => held())) as Node.Opaque,
     )(plain)
     expect(moved).not.toBe(plain)
     expect(madeBy(moved)).toBe(Made.ast)

@@ -297,7 +297,7 @@ describe('nested list folds: the readers agree (decision 41)', () => {
       expect(Expr.judge(expr, catalog)).toEqual(
         value === true ? Verdict.True(Option.some(Verdict.Proved('concrete'))) : Verdict.False(),
       )
-      expect(Expr.residualize(expr, catalog).node).toEqual(Node.Lit({ value }))
+      expect(Path.nodeOf(Expr.residualize(expr, catalog))).toEqual(Node.Lit({ value }))
       // Known in part, then the rest: the residual's body keeps reading its own elements.
       const residual = Expr.residualize(expr, { eras: catalog.eras })
       expect(Expr.eval(residual, catalog)).toBe(value)

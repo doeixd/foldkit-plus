@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Eq, Expr, Opt, Num, Ord, Transition } from '@doeixd/metakit'
+import { Path, Eq, Expr, Opt, Num, Ord, Transition } from '@doeixd/metakit'
 import * as Sql from '@doeixd/metakit/sql'
 import { expectRefusedNode, reasonOf } from './support/refusal.js'
 
@@ -191,14 +191,14 @@ describe('metakit/sql against PGlite', () => {
   it('refuses Opaque expressions with LowerUnsupportedError', () => {
     const Op = Expr.in({ row: Account }, () => Expr.opaque({ name: 'custom' }, () => true))
     const res = Sql.toWhere(Op)
-    expectRefusedNode(res, Op.node)
+    expectRefusedNode(res, Path.nodeOf(Op))
     if (Result.isFailure(res)) {
       expect(res.failure._tag).toBe('LowerUnsupportedError')
       expect(res.failure.message).toContain('custom')
     }
     // As a value it meets no operand check first, so the lowering names the term itself.
     const value = Sql.toValue(Op)
-    expectRefusedNode(value, Op.node)
+    expectRefusedNode(value, Path.nodeOf(Op))
     if (Result.isFailure(value)) {
       expect(value.failure._tag).toBe('LowerUnsupportedError')
       expect(reasonOf(value)).toBe('cannot lower opaque term "custom" to SQL')

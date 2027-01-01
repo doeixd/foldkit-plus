@@ -38,13 +38,13 @@ it.each([
     const viaCaller = Expr.opaque({ name: 'read', reads: [] }, () => env.item)
     const predicate = Eq.is(plus(viaCaller), answer)
     expect(Verdict.isTrue(Expr.judge(predicate, env, { foreign }))).toBe(true)
-    expect(Expr.residualize(predicate, env, { foreign }).node).toMatchObject({
+    expect(Path.nodeOf(Expr.residualize(predicate, env, { foreign }))).toMatchObject({
       _tag: 'Lit',
       value: true,
     })
     const partial = Eq.is(plus(Path.forSchema(State).item), answer)
     expect(Verdict.isUnknown(Expr.judge(partial, {}, { foreign }))).toBe(true)
-    expect(Expr.residualize(partial, {}, { foreign }).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(partial, {}, { foreign }))._tag).toBe('Call')
   },
 )
 
@@ -296,7 +296,8 @@ it('observes one set of descriptors at an evaluated parameter and its check', ()
   const readers = [
     (env: typeof P.Type) => Result.isSuccess(Expr.evalResult(predicate, env, { foreign: impl })),
     (env: typeof P.Type) => Verdict.isTrue(Expr.judge(predicate, env, { foreign: impl })),
-    (env: typeof P.Type) => Expr.residualize(predicate, env, { foreign: impl }).node._tag === 'Lit',
+    (env: typeof P.Type) =>
+      Path.nodeOf(Expr.residualize(predicate, env, { foreign: impl }))._tag === 'Lit',
   ]
   for (const read of readers) {
     let descriptors = 0
@@ -392,7 +393,9 @@ it('refuses an invalid declaration before validation in execution and proof', ()
   expect(applyForeign(op.descriptor, [new Set([1])], table)).toMatchObject({
     reason: 'unsupported',
   })
-  expect(foreignCallArgsWithin(op.descriptor, [Path.forSchema(Schema.Int).node])).toBe(false)
+  expect(foreignCallArgsWithin(op.descriptor, [Path.nodeOf(Path.forSchema(Schema.Int))])).toBe(
+    false,
+  )
   expect(run).not.toHaveBeenCalled()
 })
 
@@ -410,8 +413,8 @@ it('refuses unsupported union plans despite identical source and target', () => 
   expect(applyForeign(op.descriptor, [{ b: 1, a: 7 }], impl)).toMatchObject({
     reason: 'unsupported',
   })
-  expect(foreignCallArgsWithin(op.descriptor, [x.node])).toBe(false)
-  expect(foreignCallArgsWithin(plus.descriptor, [Path.forSchema(Item).node])).toBe(true)
+  expect(foreignCallArgsWithin(op.descriptor, [Path.nodeOf(x)])).toBe(false)
+  expect(foreignCallArgsWithin(plus.descriptor, [Path.nodeOf(Path.forSchema(Item))])).toBe(true)
 })
 it('never accepts a replacement preparation after declaration', () => {
   const plan = parameterOf(plus.descriptor.checkArgs![0]!).prepare

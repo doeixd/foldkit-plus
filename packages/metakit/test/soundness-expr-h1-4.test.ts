@@ -48,7 +48,7 @@ describe('expression core soundness pass H1–H4', () => {
       const findSet = Arr.find(E.sets, () => true)
       const countSet = Node.Rows({
         fold: countFold,
-        over: Node.RowsOver.List({ list: findSet.node }),
+        over: Node.RowsOver.List({ list: Path.nodeOf(findSet) }),
         where: Option.none(),
         value: Option.none(),
         set: [],
@@ -76,7 +76,7 @@ describe('expression core soundness pass H1–H4', () => {
       const E = Path.from(Env)
       const countS = Node.Rows({
         fold: countFold,
-        over: Node.RowsOver.List({ list: E.s.node }),
+        over: Node.RowsOver.List({ list: Path.nodeOf(E.s) }),
         where: Option.none(),
         value: Option.none(),
         set: [],
@@ -100,9 +100,9 @@ describe('expression core soundness pass H1–H4', () => {
       const expr = Eq.is(Arr.count(p.s), 2)
       const env: unknown = { s: new Set([3, 1]) }
 
-      expect(evalNode(expr.node, env)).toBe(true)
-      expect(evalNode(residualizeNode(expr.node, env), env)).toBe(true)
-      expect(Verdict.isTrue(judgeNode(expr.node, env))).toBe(true)
+      expect(evalNode(Path.nodeOf(expr), env)).toBe(true)
+      expect(evalNode(residualizeNode(Path.nodeOf(expr), env), env)).toBe(true)
+      expect(Verdict.isTrue(judgeNode(Path.nodeOf(expr), env))).toBe(true)
     })
   })
 
@@ -116,7 +116,7 @@ describe('expression core soundness pass H1–H4', () => {
     const relatedAny = (): Node.Rows =>
       Node.Rows({
         fold: anyFold,
-        over: Node.RowsOver.Related({ of: E.row.node, relation: itemsOf }),
+        over: Node.RowsOver.Related({ of: Path.nodeOf(E.row), relation: itemsOf }),
         where: Option.some(Node.Lit({ value: true })),
         value: Option.none(),
         set: [],
@@ -178,7 +178,7 @@ describe('expression core soundness pass H1–H4', () => {
       })
       const outerAny = Node.Rows({
         fold: anyFold,
-        over: Node.RowsOver.List({ list: O.owners.node }),
+        over: Node.RowsOver.List({ list: Path.nodeOf(O.owners) }),
         where: Option.some(innerRel),
         value: Option.none(),
         set: [],
@@ -229,7 +229,7 @@ describe('expression core soundness pass H1–H4', () => {
       const E = Path.from(Env)
       const appendNode = Node.Call({
         op: coreOps['arr.append'],
-        args: [E.xs.node, Node.Lit({ value: -0 })],
+        args: [Path.nodeOf(E.xs), Node.Lit({ value: -0 })],
       })
       const appendResidual = residualizeNode(appendNode, {})
       const appendEval = evalNode(appendNode, { xs: [] })

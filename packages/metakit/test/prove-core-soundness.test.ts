@@ -37,7 +37,7 @@ describe('Abstract.checkTransition & Prove core soundness review (H1–H5, M1–
     expect(Transition.step(dynamic, { box: { tags: new Set([1, 2]) } }, { tags: [1, 1] })).toEqual(
       step,
     )
-    expect(afterWritesRead(state.box.tags.node, State.ast, writes)).toMatchObject({
+    expect(afterWritesRead(Path.nodeOf(state.box.tags), State.ast, writes)).toMatchObject({
       _tag: 'Opaque',
       name: 'written:state.box.tags',
     })

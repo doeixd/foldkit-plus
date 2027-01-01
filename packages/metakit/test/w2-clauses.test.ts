@@ -64,7 +64,7 @@ describe('W2 T19: verified rewrite evidence requires argument Schema AST and rep
     const policy = Expr.RewritePolicy.verified([Option.getOrThrow(attested.evidence)])
 
     const typedRes = Expr.specialize(addInt(0, $typed.x), {}, { foreign, rewritePolicy: policy })
-    expect(Node.$is('Path')(typedRes.expr.node)).toBe(true)
+    expect(Node.$is('Path')(Path.nodeOf(typedRes.expr))).toBe(true)
     expect(typedRes.receipt.leftAlone.some(entry => entry.reason === 'no-schema')).toBe(false)
     expect(
       typedRes.receipt.applied.some(
@@ -77,7 +77,7 @@ describe('W2 T19: verified rewrite evidence requires argument Schema AST and rep
       {},
       { foreign, rewritePolicy: policy },
     )
-    expect(Node.$is('Call')(untypedRes.expr.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(untypedRes.expr))).toBe(true)
     expect(
       untypedRes.receipt.leftAlone.some(
         entry => entry.reason === 'no-schema' && entry.detail.includes('identity'),
@@ -94,8 +94,8 @@ describe('W2 T19: verified rewrite evidence requires argument Schema AST and rep
       {},
       { foreign, rewritePolicy: policy },
     )
-    expect(Node.$is('Path')(residualTyped.node)).toBe(true)
-    expect(Node.$is('Call')(residualUntyped.node)).toBe(true)
+    expect(Node.$is('Path')(Path.nodeOf(residualTyped))).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(residualUntyped))).toBe(true)
   })
 
   it('absorbing: rewrites Path.from(Schema), leaves Path.of<T>() alone with reason no-schema', () => {
@@ -120,14 +120,14 @@ describe('W2 T19: verified rewrite evidence requires argument Schema AST and rep
     const policy = Expr.RewritePolicy.verified([Option.getOrThrow(attested.evidence)])
 
     const typedRes = Expr.specialize(mulInt(0, $typed.x), {}, { foreign, rewritePolicy: policy })
-    expect(Node.$is('Lit')(typedRes.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(typedRes.expr))).toBe(true)
 
     const untypedRes = Expr.specialize(
       mulInt(0, $untyped.x),
       {},
       { foreign, rewritePolicy: policy },
     )
-    expect(Node.$is('Call')(untypedRes.expr.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(untypedRes.expr))).toBe(true)
     expect(
       untypedRes.receipt.leftAlone.some(
         entry => entry.reason === 'no-schema' && entry.detail.includes('absorbing'),
@@ -161,14 +161,14 @@ describe('W2 T19: verified rewrite evidence requires argument Schema AST and rep
       {},
       { foreign, rewritePolicy: policy },
     )
-    expect(Node.$is('Path')(typedRes.expr.node)).toBe(true)
+    expect(Node.$is('Path')(Path.nodeOf(typedRes.expr))).toBe(true)
 
     const untypedRes = Expr.specialize(
       maxInt($untyped.x, $untyped.x),
       {},
       { foreign, rewritePolicy: policy },
     )
-    expect(Node.$is('Call')(untypedRes.expr.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(untypedRes.expr))).toBe(true)
     expect(
       untypedRes.receipt.leftAlone.some(
         entry => entry.reason === 'no-schema' && entry.detail.includes('idempotent'),

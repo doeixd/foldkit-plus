@@ -57,7 +57,7 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
       Verdict.isUnknown(Expr.judge(guard, {}, { foreign: badTable, rewritePolicy: verified })),
     ).toBe(true)
     const residual = Expr.residualize(guard, {}, { foreign: badTable, rewritePolicy: verified })
-    expect(Node.$is('Lit')(residual.node)).toBe(false)
+    expect(Node.$is('Lit')(Path.nodeOf(residual))).toBe(false)
     expect(Result.isFailure(Expr.evalResult(residual, { x: 1 }, { foreign: badTable }))).toBe(true)
   })
 
@@ -91,7 +91,7 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
 
     expect(
       Node.$is('Path')(
-        Expr.residualize(call, {}, { foreign: goodTable, rewritePolicy: verified }).node,
+        Path.nodeOf(Expr.residualize(call, {}, { foreign: goodTable, rewritePolicy: verified })),
       ),
     ).toBe(true)
 
@@ -103,7 +103,7 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
 
     expect(
       Node.$is('Call')(
-        Expr.residualize(call, {}, { foreign: badTable, rewritePolicy: verified }).node,
+        Path.nodeOf(Expr.residualize(call, {}, { foreign: badTable, rewritePolicy: verified })),
       ),
     ).toBe(true)
     expect(
@@ -234,7 +234,7 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
     )
     expect(() =>
       Expr.fromNode<typeof Row.Type, number>(
-        Node.Call({ op: copied.descriptor, args: [$.x.node, Node.Lit({ value: 0 })] }),
+        Node.Call({ op: copied.descriptor, args: [Path.nodeOf($.x), Node.Lit({ value: 0 })] }),
       ),
     ).toThrow('the operator "w2r3.add@1" this copy of MetaKit did not make')
   })
@@ -268,12 +268,14 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
     const call = add($.x, 0)
     expect(
       Node.$is('Call')(
-        Expr.residualize(call, {}, { foreign: table, rewritePolicy: forgedPolicy }).node,
+        Path.nodeOf(Expr.residualize(call, {}, { foreign: table, rewritePolicy: forgedPolicy })),
       ),
     ).toBe(true)
     expect(
       Node.$is('Call')(
-        Expr.residualize(call, {}, { foreign: table, rewritePolicy: forgedProvenPolicy }).node,
+        Path.nodeOf(
+          Expr.residualize(call, {}, { foreign: table, rewritePolicy: forgedProvenPolicy }),
+        ),
       ),
     ).toBe(true)
     expect(
@@ -298,7 +300,7 @@ describe('W2 review finding 2: rewrite evidence cannot outlive what it proved', 
     const spoofedPolicy = Expr.RewritePolicy.verified([spoofed])
     expect(
       Node.$is('Call')(
-        Expr.residualize(call, {}, { foreign: table, rewritePolicy: spoofedPolicy }).node,
+        Path.nodeOf(Expr.residualize(call, {}, { foreign: table, rewritePolicy: spoofedPolicy })),
       ),
     ).toBe(true)
   })

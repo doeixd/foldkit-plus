@@ -79,8 +79,8 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
       ]),
       rep: { id: 'b', code: 'c3', qty: 9, flag: true },
     }
-    const v0 = evalNode(term.node, s0)
-    const v1 = evalNode(term.node, s1)
+    const v0 = evalNode(Path.nodeOf(term), s0)
+    const v1 = evalNode(Path.nodeOf(term), s1)
     expect(v0).toBe(2)
     expect(v1).toBe(2)
 
@@ -338,7 +338,7 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
         ),
       ],
     })
-    const innerPatch = renameWhere.writes[0]!.value.node
+    const innerPatch = Path.nodeOf(renameWhere.writes[0]!.value)
     if (!Node.$is('Rows')(innerPatch)) throw new Error('expected Rows node')
 
     // Direct inner key-changing patch inside an unpinned fold: Expr.reads (ops/reads.ts) must also cover `id`.
@@ -362,8 +362,8 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
         ]),
       },
     }
-    expect(evalNode(outerDirect.node, s0)).toBe(2)
-    expect(evalNode(outerDirect.node, s1)).toBe(2)
+    expect(evalNode(Path.nodeOf(outerDirect), s0)).toBe(2)
+    expect(evalNode(Path.nodeOf(outerDirect), s1)).toBe(2)
     expect(
       Graph.disjoint(
         { root: Graph.Root.Env, must: [['state', 'rows', '1', 'id']], may: [] },
@@ -379,7 +379,7 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
     expect(
       Graph.writesOverlapReads(
         writesAt(Graph.Root.Env, ['state', 'rows', '1', 'id']),
-        readsAt(Graph.Root.Env, readsOfNode(outerDirect.node)),
+        readsAt(Graph.Root.Env, readsOfNode(Path.nodeOf(outerDirect))),
       ),
     ).toBe(true)
 
@@ -388,7 +388,7 @@ describe('H1: Graph.readsOf covers key-field reads for Arr.with and inner key-ch
     const mixedPatch = Node.Rows({
       ...innerPatch,
       over: Node.RowsOver.List({
-        list: Expr.when($.state.flag, { then: $.state.rows, else: $.state.plain }).node,
+        list: Path.nodeOf(Expr.when($.state.flag, { then: $.state.rows, else: $.state.plain })),
       }),
     })
     const outerMixed = Arr.count(

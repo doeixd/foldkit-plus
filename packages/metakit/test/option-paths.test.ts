@@ -37,7 +37,7 @@ describe('reading', () => {
   })
 
   it('is folded by partial evaluation, a none included', () => {
-    expect(Expr.residualize($.undo.id, { undo: Option.none() }).node).toEqual({
+    expect(Path.nodeOf(Expr.residualize($.undo.id, { undo: Option.none() }))).toEqual({
       _tag: 'Lit',
       value: null,
     })

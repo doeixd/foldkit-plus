@@ -74,7 +74,7 @@ const everyForm = async <Env>(
       const nodes = wire.nodes.map(entry => (entry._tag === 'Path' ? { ...entry, forms } : entry))
       const decoded = await Effect.runPromise(Effect.result(decode({ ...wire, nodes })))
       const changed = wrap<Env, unknown>(
-        Node.mapPaths(term.node, path =>
+        Node.mapPaths(Path.nodeOf(term), path =>
           describedPath({ segments, ast: path.ast, forms: { positions: forms, terminal } }),
         ),
       )

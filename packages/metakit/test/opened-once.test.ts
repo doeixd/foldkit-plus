@@ -51,9 +51,11 @@ const foreign = Operation.implementations(
 )
 
 const isNull = <Env>(term: Expr.Expr<Env, unknown>) =>
-  Expr.fromNode<Env, boolean>(Node.Call({ op: coreOps['null.isNull'], args: [term.node] }))
+  Expr.fromNode<Env, boolean>(Node.Call({ op: coreOps['null.isNull'], args: [Path.nodeOf(term)] }))
 const listOf = (id: 'arr.append' | 'arr.with', ...args: ReadonlyArray<Expr.Expr<never, unknown>>) =>
-  Expr.fromNode<State, Rows>(Node.Call({ op: coreOps[id], args: args.map(arg => arg.node) }))
+  Expr.fromNode<State, Rows>(
+    Node.Call({ op: coreOps[id], args: args.map(arg => Path.nodeOf(arg)) }),
+  )
 const appended = listOf('arr.append', $.empty, $.r)
 const fallback: Expr.Expr<State, Rows[number]> = Opt.getOrElse($.there, $.s)
 const replaced = listOf('arr.with', $.list, Expr.lit(0), $.r)
@@ -122,7 +124,7 @@ const ways: Readonly<Record<string, Term>> = {
   'an element found': Arr.find($.os, () => Expr.lit(true)),
   'an element found in an appended list': Arr.find(
     Expr.fromNode<State, ReadonlyArray<unknown>>(
-      Node.Call({ op: coreOps['arr.append'], args: [$.os.node, $.a.node] }),
+      Node.Call({ op: coreOps['arr.append'], args: [Path.nodeOf($.os), Path.nodeOf($.a)] }),
     ),
     () => Expr.lit(true),
   ),
@@ -256,13 +258,16 @@ describe.each(held)('an Option of %s', (_, n, given) => {
       [
         isNull(
           Expr.fromNode(
-            Node.Call({ op: coreOps['rec.get'], args: [whole.node, Expr.lit('n').node] }),
+            Node.Call({
+              op: coreOps['rec.get'],
+              args: [Path.nodeOf(whole), Path.nodeOf(Expr.lit('n'))],
+            }),
           ),
         ),
         isNull($.r.n),
       ],
       [
-        Arr.any(Expr.fromNode<State, Rows>(list.node), r => isNull(Rec.get(r, x => x.n))),
+        Arr.any(Expr.fromNode<State, Rows>(Path.nodeOf(list)), r => isNull(Rec.get(r, x => x.n))),
         isNull($.r.n),
       ],
     ]
@@ -410,9 +415,9 @@ describe('an element whose Schema admits an Option', () => {
     const term = Arr.at($tuple.t, $tuple.i)
     for (const [i, expected] of [some(0), { n: 1 }, null].entries()) {
       expect(saidOf(Expr.evalResult(term, { t, i }))).toBe(said(expected))
-      expect(applyCallOp(coreOps['arr.at'], [t, i], [$tuple.t.node, $tuple.i.node])).toEqual(
-        expected,
-      )
+      expect(
+        applyCallOp(coreOps['arr.at'], [t, i], [Path.nodeOf($tuple.t), Path.nodeOf($tuple.i)]),
+      ).toEqual(expected)
     }
   })
 })
@@ -421,17 +426,20 @@ describe('what a term holds', () => {
   it('gives the Option a literal of the node itself holds, and does not open it', () => {
     const literal = Expr.fromNode<unknown, unknown>(Node.Lit({ value: { n: some(3) } }))
     const read = Expr.fromNode<unknown, unknown>(
-      Node.Call({ op: coreOps['rec.get'], args: [literal.node, Expr.lit('n').node] }),
+      Node.Call({
+        op: coreOps['rec.get'],
+        args: [Path.nodeOf(literal), Path.nodeOf(Expr.lit('n'))],
+      }),
     )
     expect(saidOf(Expr.evalResult(read, {}))).toBe(said(some(3)))
   })
 
   it('reads the fields a patch of a list it made writes, and opens no other', () => {
-    const kept = Arr.keep(appended, r => Eq.is(r.k, 1)).node
+    const kept = Path.nodeOf(Arr.keep(appended, r => Eq.is(r.k, 1)))
     if (!Node.$is('Rows')(kept)) throw new Error('a keep is a fold')
     const patched = (field: 'k' | 'n', value: Term) =>
       Expr.fromNode<State, unknown>(
-        Node.Rows({ ...kept, fold: patchFold, set: [[field, value.node]] }),
+        Node.Rows({ ...kept, fold: patchFold, set: [[field, Path.nodeOf(value)]] }),
       )
     const state = { ...stateOf(some(some(0))), s: { n: some(8), k: 5 } }
     const gives = (term: Term) => saidOf(Expr.evalResult(term, state))
@@ -442,7 +450,7 @@ describe('what a term holds', () => {
   it('refuses an item of a list it appends to in the words the list’s own read has', () => {
     const $list = Path.forSchema(Struct({ l: Schema.Array(Int), v: Int }))
     const append = Expr.fromNode<unknown, unknown>(
-      Node.Call({ op: coreOps['arr.append'], args: [$list.l.node, $list.v.node] }),
+      Node.Call({ op: coreOps['arr.append'], args: [Path.nodeOf($list.l), Path.nodeOf($list.v)] }),
     )
     const state = { l: [1, some(1)], v: 2 }
     expect(saidOf(Expr.evalResult(append, state))).toContain('declare it (Schema.Option)')
@@ -452,7 +460,7 @@ describe('what a term holds', () => {
   it('leaves the call an Option is the answer of, with what is known of it settled', () => {
     const state = { ...stateOf(some(some(0))), s: { n: none, k: 0 } }
     const left = Expr.residualize(Arr.at($.os, $.s.k), state)
-    expect(left.node).toMatchObject({ _tag: 'Call', args: [{}, { _tag: 'Lit', value: 0 }] })
+    expect(Path.nodeOf(left)).toMatchObject({ _tag: 'Call', args: [{}, { _tag: 'Lit', value: 0 }] })
     expect(saidOf(Expr.evalResult(left, state))).toBe(said(some(0)))
   })
 })

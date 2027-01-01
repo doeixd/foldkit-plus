@@ -350,7 +350,7 @@ describe('partial evaluation keeps the answer of evaluation', () => {
     const { model } = Path.forEnv({ model: Model })
     const whole = { user: { name: 'x', age: 3 }, note: {} }
     const part = { model: { user: { name: 'x' } } }
-    const tag = (expr: Expr.Expr<never, unknown>) => expr.node._tag
+    const tag = (expr: Expr.Expr<never, unknown>) => Path.nodeOf(expr)._tag
     expect(tag(Expr.residualize(model.user, part))).toBe('Path')
     expect(tag(Expr.residualize(model.user, { model: whole }))).toBe('Lit')
     expect(tag(Expr.residualize(model.note, { model: whole }))).toBe('Path')
@@ -407,7 +407,7 @@ describe('list reads that may hold NUL text do not fold', () => {
       ),
     )
     const residual = Expr.residualize(expr, {})
-    expect(residual.node._tag).toBe('Call')
+    expect(Path.nodeOf(residual)._tag).toBe('Call')
     expect(Expr.show(residual)).toBe('(tags == tags)')
   })
 
@@ -421,7 +421,7 @@ describe('list reads that may hold NUL text do not fold', () => {
       ),
     )
     const residual = Expr.residualize(expr, {})
-    expect(residual.node._tag).toBe('Call')
+    expect(Path.nodeOf(residual)._tag).toBe('Call')
     expect(Expr.show(residual)).not.toBe('false')
   })
 
@@ -434,7 +434,7 @@ describe('list reads that may hold NUL text do not fold', () => {
         Option.some({ kind: 'missing-env', detail: 'pair' }),
       ),
     )
-    expect(Expr.residualize(pairExpr, {}).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(pairExpr, {}))._tag).toBe('Call')
 
     const nestedExpr = Eq.is(p.nested, p.nested)
     expect(evalOutcome(nestedExpr, { ...base, nested: [['a\u0000']] })).toBe('refused: unportable')
@@ -444,7 +444,7 @@ describe('list reads that may hold NUL text do not fold', () => {
         Option.some({ kind: 'missing-env', detail: 'nested' }),
       ),
     )
-    expect(Expr.residualize(nestedExpr, {}).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(nestedExpr, {}))._tag).toBe('Call')
   })
 
   it('still folds Eq.is and Eq.in over lists whose elements cannot hold NUL text', () => {

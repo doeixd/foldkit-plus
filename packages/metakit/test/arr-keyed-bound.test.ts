@@ -29,7 +29,7 @@ describe('the length bound a keyed list keeps', () => {
     const Plain = Schema.Struct({ xs: Schema.Array(Schema.Int).check(Schema.isMaxLength(2)) })
     const { xs } = Path.from(Plain)
     const appended = Expr.fromNode<typeof Plain.Type, ReadonlyArray<number>>(
-      Node.Call({ op: Arr.appendOp, args: [xs.node, Node.Lit({ value: 1 })] }),
+      Node.Call({ op: Arr.appendOp, args: [Path.nodeOf(xs), Node.Lit({ value: 1 })] }),
     )
     const length = Arr.count(appended)
     expect(Expr.evaluate(length, { xs: [1] })).toBe(2)

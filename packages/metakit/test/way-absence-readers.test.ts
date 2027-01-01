@@ -27,8 +27,12 @@ describe('a read that may find nothing on the way is null to every reader', () =
             env: Row,
             valueSize: 2,
             terms: [
-              { label: 'the read', node: read.node, predicate: false },
-              { label: 'whether it has a value', node: Opt.isSome(read).node, predicate: true },
+              { label: 'the read', node: Path.nodeOf(read), predicate: false },
+              {
+                label: 'whether it has a value',
+                node: Path.nodeOf(Opt.isSome(read)),
+                predicate: true,
+              },
             ],
           }
         })

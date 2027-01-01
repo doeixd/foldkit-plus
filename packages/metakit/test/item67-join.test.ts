@@ -68,14 +68,14 @@ describe('W12 item 67: the join of a conditional', () => {
       }),
     )
     const sumOf = (then: typeof p.ints, otherwise: typeof p.ints) =>
-      Arr.sum(Expr.when(p.flag, { then, else: otherwise }), x => x).node
+      Path.nodeOf(Arr.sum(Expr.when(p.flag, { then, else: otherwise }), x => x))
     expect(Facts.isIntegerTerm(sumOf(p.ints, p.twin))).toBe(true)
     // An element of the Number branch may be 0.5: the Int branch does not vouch for it.
     expect(Facts.isIntegerTerm(sumOf(p.ints, p.numbers))).toBe(false)
     expect(Facts.isIntegerTerm(sumOf(p.numbers, p.ints))).toBe(false)
     // A branch with no Schema vouches for nothing either; a null branch holds no element.
     const sumWith = (otherwise: ReadonlyArray<number> | null) =>
-      Arr.sum(Expr.when(p.flag, { then: p.ints, else: otherwise }), x => x).node
+      Path.nodeOf(Arr.sum(Expr.when(p.flag, { then: p.ints, else: otherwise }), x => x))
     expect(Facts.isIntegerTerm(sumWith([0.5]))).toBe(false)
     expect(Facts.isIntegerTerm(sumWith(null))).toBe(true)
   })

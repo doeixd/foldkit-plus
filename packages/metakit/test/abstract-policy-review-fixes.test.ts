@@ -261,7 +261,7 @@ describe('Abstract.checkTransition H3 & H4: recordFits required fields and rec.m
     const flagged = Expr.fromNode<{ readonly input: typeof Input.Type }, unknown>(
       Node.Call({
         op: makeOp,
-        args: [Node.Lit({ value: ['x'] }), input.n.node],
+        args: [Node.Lit({ value: ['x'] }), Path.nodeOf(input.n)],
       }),
     )
     const wire = await Effect.runPromise(Artifact.encodeExpr(flagged))
@@ -471,10 +471,16 @@ describe('Shared fits.ts non-number type-mismatch gap when !acceptsNull && !hasV
     const Params = Schema.Struct({ x: Schema.NullOr(Schema.Int) })
     const { params } = Path.from(Schema.Struct({ params: Params }))
 
-    expect(ResultFit.$is('Gap')(resultFit(Params, [], params.x.node, Schema.Boolean))).toBe(true)
-    expect(ResultFit.$is('Gap')(resultFit(Params, [], params.x.node, Schema.String))).toBe(true)
+    expect(ResultFit.$is('Gap')(resultFit(Params, [], Path.nodeOf(params.x), Schema.Boolean))).toBe(
+      true,
+    )
+    expect(ResultFit.$is('Gap')(resultFit(Params, [], Path.nodeOf(params.x), Schema.String))).toBe(
+      true,
+    )
     expect(
-      ResultFit.$is('Gap')(resultFit(Params, [], params.x.node, Schema.Struct({ a: Schema.Int }))),
+      ResultFit.$is('Gap')(
+        resultFit(Params, [], Path.nodeOf(params.x), Schema.Struct({ a: Schema.Int })),
+      ),
     ).toBe(true)
   })
 
@@ -483,8 +489,10 @@ describe('Shared fits.ts non-number type-mismatch gap when !acceptsNull && !hasV
     const { params } = Path.from(Schema.Struct({ params: Params }))
     const expr = Sets.include(params.tags, 'a')
 
-    expect(ResultFit.$is('Gap')(resultFit(Params, [], expr.node, Schema.Boolean))).toBe(true)
-    expect(ResultFit.$is('Gap')(resultFit(Params, [], expr.node, Schema.String))).toBe(true)
+    expect(ResultFit.$is('Gap')(resultFit(Params, [], Path.nodeOf(expr), Schema.Boolean))).toBe(
+      true,
+    )
+    expect(ResultFit.$is('Gap')(resultFit(Params, [], Path.nodeOf(expr), Schema.String))).toBe(true)
   })
 
   it('records a gap in checkTransitionGaps for NullOr(Int) written to Boolean', () => {
@@ -503,6 +511,8 @@ describe('Shared fits.ts non-number type-mismatch gap when !acceptsNull && !hasV
   it('still returns Solve for matching nullable type NullOr(Boolean) -> Boolean', () => {
     const Params = Schema.Struct({ b: Schema.NullOr(Schema.Boolean) })
     const { params } = Path.from(Schema.Struct({ params: Params }))
-    expect(ResultFit.$is('Solve')(resultFit(Params, [], params.b.node, Schema.Boolean))).toBe(true)
+    expect(
+      ResultFit.$is('Solve')(resultFit(Params, [], Path.nodeOf(params.b), Schema.Boolean)),
+    ).toBe(true)
   })
 })

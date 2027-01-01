@@ -204,7 +204,7 @@ describe('Two-layer identity: slot isolation, Node.key, and #745 SQL cache isola
     const countA = Relation.count($p, RelA)
     const countB = Relation.count($p, RelB)
 
-    expect(Node.key(countA.node)).not.toBe(Node.key(countB.node))
+    expect(Node.key(Path.nodeOf(countA))).not.toBe(Node.key(Path.nodeOf(countB)))
     expect(Expr.eval(countA, spreadCopy)).toBe(1)
     expect(Expr.eval(countB, spreadCopy)).toBe(2)
 

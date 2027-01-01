@@ -20,7 +20,11 @@ it('reads a -0 from the environment as 0, as evaluation does', async () => {
 it('refuses a Match over a BigInt subject as unmatched instead of throwing', async () => {
   const { x } = Path.forSchema(Schema.Struct({ x: Schema.Unknown }))
   const match = Expr.fromNode(
-    Node.Match({ on: x.node, cases: [['yes', Expr.lit(true).node]], otherwise: Option.none() }),
+    Node.Match({
+      on: Path.nodeOf(x),
+      cases: [['yes', Path.nodeOf(Expr.lit(true))]],
+      otherwise: Option.none(),
+    }),
   )
   const prepared = await prepare(match)
   expect(prepared.evaluateSync({ x: 2n })).toMatchObject({ reason: 'unmatched', at: 'match' })

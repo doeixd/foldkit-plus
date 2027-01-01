@@ -156,9 +156,9 @@ describe("a child's input placed under `input` holds an Option", () => {
 
   it('is read as the placed input Schema declares each position', () => {
     const Placed = Schema.Struct({ id: Schema.String, input: Input })
-    const own = Node.inSlice(Path.from(Placed).input.by.node, ['input'])
+    const own = Node.inSlice(Path.nodeOf(Path.from(Placed).input.by), ['input'])
     const reads: Array<Node.PathNode> = []
-    Node.mapPaths(placedPut.when.node, path => {
+    Node.mapPaths(Path.nodeOf(placedPut.when), path => {
       if (path.segments.join('.') === 'input.input.by') reads.push(path)
       return path
     })

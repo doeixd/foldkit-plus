@@ -16,7 +16,7 @@ describe("a goal's next read rerooted at the state", () => {
       n: Schema.Struct({ v: Schema.Int }),
     })
     const $ = Path.forEnv({ state: S, input: Schema.Struct({}), next: S })
-    for (const read of [$.next.o.node, $.next.x.node, $.next.n.v.node]) {
+    for (const read of [Path.nodeOf($.next.o), Path.nodeOf($.next.x), Path.nodeOf($.next.n.v)]) {
       expect(read.forms.terminal).toBe('declared')
       const moved = rerooted(read, 'state')
       expect(moved.segments).toEqual(['state', ...read.segments.slice(1)])

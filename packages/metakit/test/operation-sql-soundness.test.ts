@@ -244,30 +244,46 @@ describe('operation/sql & foreign lowering soundness (H1, M1, L1)', () => {
       const finiteCheck = isPos.descriptor.checkArgs![0]!
       const textCheck = startsA.descriptor.checkArgs![0]!
       expect(
-        nodeFitsForeignArg(Arr.at(Expr.lit([1, Number.NaN]), 0).node, Schema.Finite, finiteCheck),
+        nodeFitsForeignArg(
+          Path.nodeOf(Arr.at(Expr.lit([1, Number.NaN]), 0)),
+          Schema.Finite,
+          finiteCheck,
+        ),
       ).toBe(true)
       expect(
-        nodeFitsForeignArg(Arr.at(Expr.lit([1, Number.NaN]), 1).node, Schema.Finite, finiteCheck),
-      ).toBe(false)
-      expect(
         nodeFitsForeignArg(
-          Arr.at(Expr.lit([1, Number.NaN]), p.idx).node,
+          Path.nodeOf(Arr.at(Expr.lit([1, Number.NaN]), 1)),
           Schema.Finite,
           finiteCheck,
         ),
       ).toBe(false)
       expect(
         nodeFitsForeignArg(
-          Arr.at(Expr.lit<ReadonlyArray<number>>([Number.NaN]), 5).node,
+          Path.nodeOf(Arr.at(Expr.lit([1, Number.NaN]), p.idx)),
+          Schema.Finite,
+          finiteCheck,
+        ),
+      ).toBe(false)
+      expect(
+        nodeFitsForeignArg(
+          Path.nodeOf(Arr.at(Expr.lit<ReadonlyArray<number>>([Number.NaN]), 5)),
           Schema.Finite,
           finiteCheck,
         ),
       ).toBe(true)
       expect(
-        nodeFitsForeignArg(Arr.at(Expr.lit(['alpha', 'a\u0000b']), 0).node, Text.schema, textCheck),
+        nodeFitsForeignArg(
+          Path.nodeOf(Arr.at(Expr.lit(['alpha', 'a\u0000b']), 0)),
+          Text.schema,
+          textCheck,
+        ),
       ).toBe(true)
       expect(
-        nodeFitsForeignArg(Arr.at(Expr.lit(['alpha', 'a\u0000b']), 1).node, Text.schema, textCheck),
+        nodeFitsForeignArg(
+          Path.nodeOf(Arr.at(Expr.lit(['alpha', 'a\u0000b']), 1)),
+          Text.schema,
+          textCheck,
+        ),
       ).toBe(false)
     })
   })

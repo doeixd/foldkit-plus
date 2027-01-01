@@ -1,6 +1,6 @@
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Node, Opt, Num, Ord, Str } from '../src/index.js'
+import { Path, Arr, Bool, Eq, Expr, Node, Opt, Num, Ord, Str } from '../src/index.js'
 import * as Interpreter from '../src/interpreter.js'
 import * as Operation from '../src/operation.js'
 import { evalNode } from '../src/ops/eval.js'
@@ -74,7 +74,7 @@ describe('Interpreter.prepare (#645 P2)', () => {
     ]
 
     for (const env of cases) {
-      const ref = evalNode(expr.node, env, mathImpls)
+      const ref = evalNode(Path.nodeOf(expr), env, mathImpls)
       const got = plan.evaluateSync(env)
       if (Node.isRefusal(ref)) {
         expect(Node.isRefusal(got)).toBe(true)
@@ -141,6 +141,6 @@ describe('Interpreter.prepare (#645 P2)', () => {
     const undefExpr = Expr.fromNode(Node.Lit({ value: undefined }))
     const undefPlan = await Effect.runPromise(Interpreter.prepare(undefExpr))
     expect(undefPlan.evaluateSync({} as never)).toBeNull()
-    expect(undefPlan.evaluateSync({} as never)).toEqual(evalNode(undefExpr.node, {}))
+    expect(undefPlan.evaluateSync({} as never)).toEqual(evalNode(Path.nodeOf(undefExpr), {}))
   })
 })

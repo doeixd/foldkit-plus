@@ -116,20 +116,20 @@ describe('partial evaluation reads the table', () => {
   const $ = Path.forSchema(Row)
 
   it.each<readonly [string, Expr.Expr<typeof Row.Type, unknown>, unknown]>([
-    ['x + 0', Num.add($.n, 0), $.n.node],
-    ['0 + x', Num.add(0, $.n), $.n.node],
-    ['x - 0', Num.sub($.n, 0), $.n.node],
-    ['x * 1', Num.mul($.n, 1), $.n.node],
-    ['--x', Num.neg(Num.neg($.n)), $.n.node],
-    ['b and true', Bool.and($.b, true), $.b.node],
-    ['b or b', Bool.or($.b, $.b), $.b.node],
+    ['x + 0', Num.add($.n, 0), Path.nodeOf($.n)],
+    ['0 + x', Num.add(0, $.n), Path.nodeOf($.n)],
+    ['x - 0', Num.sub($.n, 0), Path.nodeOf($.n)],
+    ['x * 1', Num.mul($.n, 1), Path.nodeOf($.n)],
+    ['--x', Num.neg(Num.neg($.n)), Path.nodeOf($.n)],
+    ['b and true', Bool.and($.b, true), Path.nodeOf($.b)],
+    ['b or b', Bool.or($.b, $.b), Path.nodeOf($.b)],
     ['b and false', Bool.and($.b, false), { _tag: 'Lit', value: false }],
     ['n == n', Eq.is($.n, $.n), { _tag: 'Lit', value: true }],
   ])('%s shrinks', (_, expr, residual) => {
-    expect(Expr.residualize(expr, {}).node).toEqual(residual)
+    expect(Path.nodeOf(Expr.residualize(expr, {}))).toEqual(residual)
   })
 
   it('0 - x does not shrink: identity holds on the right only', () => {
-    expect(Expr.residualize(Num.sub(0, $.n), {}).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Num.sub(0, $.n), {}))._tag).toBe('Call')
   })
 })

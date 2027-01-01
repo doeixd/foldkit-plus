@@ -3,6 +3,7 @@
  * the limits past what `Expr.lit` takes: a typed refusal, never a throw.
  * `pnpm mutate packages/metakit/test/term-limits.mutations.ts`.
  */
+import * as Path from '../src/path.js'
 import { Effect, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
@@ -34,7 +35,7 @@ describe('a literal nested as deep as one can be', () => {
     const decoded = await Effect.runPromise(
       Artifact.decodeExpr(wire([{ _tag: 'Lit', value: deepest }]), options),
     )
-    expect(literal(deepest)).toEqual(decoded.node)
+    expect(literal(deepest)).toEqual(Path.nodeOf(decoded))
 
     const over = nest(MOST_NESTED + 1)
     expect(
@@ -58,6 +59,6 @@ describe('a literal nested as deep as one can be', () => {
     const nodes: Array<Artifact.ArtifactEntry> = [{ _tag: 'Lit', value: 1 }]
     for (let at = 0; at < 1000; at++) nodes.push(call('num.neg', [at]))
     const term = await Effect.runPromise(Artifact.decodeExpr(wire(nodes), options))
-    expect(Node.$is('Call')(term.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(term))).toBe(true)
   })
 })

@@ -48,8 +48,8 @@ const compare = (
   const parted: Array<{ env: Env; derived: unknown; written: unknown }> = []
   const outcomes = new Set<Outcome>()
   for (const env of envs) {
-    const left = evalNode(derived.node, env, foreign)
-    const right = evalNode(written.node, env, foreign)
+    const left = evalNode(Path.nodeOf(derived), env, foreign)
+    const right = evalNode(Path.nodeOf(written), env, foreign)
     outcomes.add(outcome(right))
     if (!sameAnswer(left, right)) parted.push({ env, derived: left, written: right })
   }
@@ -155,14 +155,14 @@ describe('the derivation catalog', () => {
 
     it('Fn.guard is a Match with no fallback on an If that names the contract', () => {
       const derived = wrap<Env, number | null>(
-        Fn.guard([{ cond: cond.node, contract: 'positive' }], body.node),
+        Fn.guard([{ cond: Path.nodeOf(cond), contract: 'positive' }], Path.nodeOf(body)),
       )
-      expect(Node.key(derived.node)).toBe(Node.key(written.node))
+      expect(Node.key(Path.nodeOf(derived))).toBe(Node.key(Path.nodeOf(written)))
       expect(compare(derived, written)).toEqual({
         parted: [],
         outcomes: ['refusal', 'value'],
       })
-      expect(Option.map(Fn.guardOf(written.node), guard => guard.contract)).toEqual(
+      expect(Option.map(Fn.guardOf(Path.nodeOf(written)), guard => guard.contract)).toEqual(
         Option.some('positive'),
       )
     })
@@ -221,7 +221,11 @@ describe('the derivation catalog', () => {
     })
 
     it('a body refusal comes back with its own reason, not failed', () => {
-      const out = evalNode(Add($.a, $.b).node, { a: Number.MAX_SAFE_INTEGER, b: 1 }, foreign)
+      const out = evalNode(
+        Path.nodeOf(Add($.a, $.b)),
+        { a: Number.MAX_SAFE_INTEGER, b: 1 },
+        foreign,
+      )
       expect(out).toMatchObject({ reason: 'unsafe-integer' })
     })
 
@@ -236,8 +240,11 @@ describe('the derivation catalog', () => {
       })
       const guardedForeign = Operation.implementations('guarded', Guarded.implementation)
       const env = { a: Number.MAX_SAFE_INTEGER, b: 1 }
-      const call = evalNode(Guarded($.a, $.b).node, env, guardedForeign)
-      const expansion = evalNode(Operation.expandDerived(Guarded($.a, $.b), [Guarded]).node, env)
+      const call = evalNode(Path.nodeOf(Guarded($.a, $.b)), env, guardedForeign)
+      const expansion = evalNode(
+        Path.nodeOf(Operation.expandDerived(Guarded($.a, $.b), [Guarded])),
+        env,
+      )
       expect(call).toMatchObject({ reason: 'unsafe-integer' })
       expect(sameAnswer(call, expansion)).toBe(true)
     })

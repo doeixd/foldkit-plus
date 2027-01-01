@@ -104,10 +104,10 @@ it('a patch writes a field no Schema describes, though an Option that reads as t
     apply: ({ state }) => {
       const patch = Node.Rows({
         fold: patchFold,
-        over: Node.RowsOver.List({ list: state.rows.node }),
+        over: Node.RowsOver.List({ list: Path.nodeOf(state.rows) }),
         where: Option.none(),
         value: Option.none(),
-        set: [['tags', Expr.lit(1).node]],
+        set: [['tags', Path.nodeOf(Expr.lit(1))]],
         binder: Node.binder(),
       })
       return [Transition.set(state.rows, Expr.fromNode(patch))]
@@ -128,10 +128,10 @@ it.each([
   const paths = Path.from(Env)
   const patch = Node.Rows({
     fold: patchFold,
-    over: Node.RowsOver.List({ list: paths.rows.node }),
+    over: Node.RowsOver.List({ list: Path.nodeOf(paths.rows) }),
     where: Option.none(),
     value: Option.none(),
-    set: [['tags', paths.src.node]],
+    set: [['tags', Path.nodeOf(paths.src)]],
     binder: Node.binder(),
   })
   const run = Compile.expr(wrap<typeof Env.Type, unknown>(patch))

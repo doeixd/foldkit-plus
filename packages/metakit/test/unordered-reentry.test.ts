@@ -7,7 +7,7 @@ import { UNORDERED_MEMBER } from '../src/loweredTable.js'
 
 const Env = Schema.Struct({ items: Schema.Unknown })
 const { items } = Path.forSchema(Env)
-const list = Expr.fromNode<typeof Env.Type, ReadonlyArray<unknown>>(items.node)
+const list = Expr.fromNode<typeof Env.Type, ReadonlyArray<unknown>>(Path.nodeOf(items))
 const first = Arr.find(list, () => true)
 const together = Rec.make(Schema.Struct({ whole: Schema.Unknown, one: Schema.Unknown }), {
   whole: items,

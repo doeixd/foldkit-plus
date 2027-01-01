@@ -235,19 +235,22 @@ describe('H4: Arr.with, arr.append and patchFold over Sets.of, Keyed and Option.
 
     const append = <L>(list: Node.Node, element: Node.Node) =>
       Build.wrap<typeof Env.Type, L>(Node.Call({ op: Arr.appendOp, args: [list, element] }))
-    const added = Expr.evaluate(append<typeof env.list>(E.list.node, E.s.node), env)
+    const added = Expr.evaluate(append<typeof env.list>(Path.nodeOf(E.list), Path.nodeOf(E.s)), env)
     expect(added).toStrictEqual([[1], [4, 5]])
     expect(Path.set(E.list, env, added).list).toStrictEqual([new Set([1]), new Set([4, 5])])
 
-    const rows = Expr.evaluate(append<typeof Env.Type.klist>(E.klist.node, E.raw.node), env)
+    const rows = Expr.evaluate(
+      append<typeof Env.Type.klist>(Path.nodeOf(E.klist), Path.nodeOf(E.raw)),
+      env,
+    )
     expect(rows).toStrictEqual([[{ id: 'a' }]])
     expect(Path.set(E.klist, env, rows).klist.map(Keyed.isKeyed)).toEqual([true])
 
     // Two rows of one key are a list to a term. It is the write of them that is refused.
     const twice = [{ id: 'a' }, { id: 'a' }]
-    expect(Expr.evaluate(append(E.klist.node, E.raw.node), { ...env, raw: twice })).toStrictEqual([
-      twice,
-    ])
+    expect(
+      Expr.evaluate(append(Path.nodeOf(E.klist), Path.nodeOf(E.raw)), { ...env, raw: twice }),
+    ).toStrictEqual([twice])
   })
 
   it('patchFold gives plain rows, and their write holds a set and a keyed list where the Option held none', () => {
@@ -263,7 +266,7 @@ describe('H4: Arr.with, arr.append and patchFold over Sets.of, Keyed and Option.
     const binder = Node.binder()
     const patchNode = Node.Rows({
       fold: patchFold,
-      over: Node.RowsOver.List({ list: E.rows.node }),
+      over: Node.RowsOver.List({ list: Path.nodeOf(E.rows) }),
       where: Option.none(),
       value: Option.none(),
       set: [
@@ -318,11 +321,11 @@ describe('H5: a rec.make says nothing of how its fields are stored', () => {
 
   it('is one term by its key, Equal and fingerprint, and gives one answer after the wire', () => {
     const keyed = Rec.make(RKeyed, {
-      items: Build.wrap<typeof Env.Type, Path.Read<typeof Items.Type>>(E.raw.node),
+      items: Build.wrap<typeof Env.Type, Path.Read<typeof Items.Type>>(Path.nodeOf(E.raw)),
     })
     const plain = Rec.make(RPlain, { items: E.raw })
-    expect(Node.key(keyed.node)).toBe(Node.key(plain.node))
-    expect(Equal.equals(keyed.node, plain.node)).toBe(true)
+    expect(Node.key(Path.nodeOf(keyed))).toBe(Node.key(Path.nodeOf(plain)))
+    expect(Equal.equals(Path.nodeOf(keyed), Path.nodeOf(plain))).toBe(true)
     expect(Effect.runSync(Artifact.fingerprint(keyed))).toBe(
       Effect.runSync(Artifact.fingerprint(plain)),
     )
@@ -360,7 +363,7 @@ describe('H6: isWhole and elementAsts treat Unknown, Any, and Object union membe
       expect(Schema.is(Env)(full)).toBe(true)
 
       const resid = Expr.residualize(E.u, partial)
-      expect(Node.$is('Lit')(resid.node)).toBe(false)
+      expect(Node.$is('Lit')(Path.nodeOf(resid))).toBe(false)
       expect(Expr.evaluate(resid, full)).toEqual(full.u)
 
       const verdict = Expr.judge(Eq.is(E.u, { _tag: 'a', x: 1 }), partial)
@@ -381,7 +384,7 @@ describe('H6: isWhole and elementAsts treat Unknown, Any, and Object union membe
       expect(Schema.is(Env)(full)).toBe(true)
 
       const resid = Expr.residualize(E.xs, partial)
-      expect(Node.$is('Lit')(resid.node)).toBe(false)
+      expect(Node.$is('Lit')(Path.nodeOf(resid))).toBe(false)
       expect(Expr.evaluate(resid, full)).toEqual(full.xs)
     },
   )
@@ -531,7 +534,7 @@ describe('H12: arr.move finds a row by the value a read gives its key, and scree
       const args = [selector, key, 1].map(value => Node.Lit({ value }))
       const moved = Expr.evaluate(
         Build.wrap<typeof Env.Type, typeof env.rows>(
-          Node.Call({ op: Arr.moveOp, args: [E.rows.node, ...args] }),
+          Node.Call({ op: Arr.moveOp, args: [Path.nodeOf(E.rows), ...args] }),
         ),
         env,
       )
@@ -1082,7 +1085,7 @@ describe('Seeded property: over nested Schemas, Rec.*, Arr.with and append and p
 
       // 1b. Rec.make of a term that gives the plain value, its sets in any order
       const ofTerm = Result.try({
-        try: () => Rec.make(WrapRow, { tag: 2, v: Build.wrap(E.loose.node) }),
+        try: () => Rec.make(WrapRow, { tag: 2, v: Build.wrap(Path.nodeOf(E.loose)) }),
         catch: String,
       })
       if (Result.isSuccess(ofTerm)) {
@@ -1100,7 +1103,9 @@ describe('Seeded property: over nested Schemas, Rec.*, Arr.with and append and p
       // 2. Rec.with (untouched v field + updated v field)
       expect(Expr.evaluate(Rec.with(E.row, { tag: 3 }), env)).toStrictEqual({ tag: 3, v: read1 })
       cases++
-      expect(Expr.evaluate(Rec.with(E.row, { v: Build.wrap(E.next.node) }), env)).toStrictEqual({
+      expect(
+        Expr.evaluate(Rec.with(E.row, { v: Build.wrap(Path.nodeOf(E.next)) }), env),
+      ).toStrictEqual({
         tag: 1,
         v: read2,
       })
@@ -1132,7 +1137,7 @@ describe('Seeded property: over nested Schemas, Rec.*, Arr.with and append and p
 
       // 6. Arr.with (skip direct Option elements which Arr.with intentionally refuses at build time)
       if (desc.kind !== 'option') {
-        const arrWith = Expr.evaluate(Arr.with(E.list, 0, Build.wrap(E.next.node)), env)
+        const arrWith = Expr.evaluate(Arr.with(E.list, 0, Build.wrap(Path.nodeOf(E.next))), env)
         expect(arrWith).toStrictEqual([read2])
         cases++
       }
@@ -1140,7 +1145,7 @@ describe('Seeded property: over nested Schemas, Rec.*, Arr.with and append and p
       // 7. arr.append, and the write that stores it
       const appended = Expr.evaluate(
         Build.wrap<typeof Env.Type, ReadonlyArray<unknown>>(
-          Node.Call({ op: Arr.appendOp, args: [E.list.node, E.next.node] }),
+          Node.Call({ op: Arr.appendOp, args: [Path.nodeOf(E.list), Path.nodeOf(E.next)] }),
         ),
         env,
       )
@@ -1155,10 +1160,10 @@ describe('Seeded property: over nested Schemas, Rec.*, Arr.with and append and p
         Build.wrap<typeof Env.Type, typeof Env.Type.patchRows>(
           Node.Rows({
             fold: patchFold,
-            over: Node.RowsOver.List({ list: E.patchRows.node }),
+            over: Node.RowsOver.List({ list: Path.nodeOf(E.patchRows) }),
             where: Option.none(),
             value: Option.none(),
-            set: [['v', E.next.node]],
+            set: [['v', Path.nodeOf(E.next)]],
             binder: Node.binder(),
           }),
         ),

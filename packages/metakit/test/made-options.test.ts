@@ -94,7 +94,7 @@ describe('a table MetaKit did not make', () => {
   const copy = { ...table }
 
   it.each(Object.entries(withTable))('is refused by %s, whatever the term holds', (_, read) => {
-    for (const node of [term.node, reduced.node, Node.Lit({ value: 1 })])
+    for (const node of [Path.nodeOf(term), Path.nodeOf(reduced), Node.Lit({ value: 1 })])
       expect(refusalOf(read(node, copy))).toMatchObject({ reason: 'unsupported', detail: noTable })
     expect(ran).toBe(0)
   })
@@ -118,9 +118,9 @@ describe('a table MetaKit did not make', () => {
 describe('a rewrite policy MetaKit did not make', () => {
   it('is refused by every reader over nodes that takes one, and none of its functions run', () => {
     const answers = [
-      judged(term.node, table, policy),
-      settled(term.node, table, policy),
-      refusalOf(Build.residualizeNode(term.node, {}, table, policy)),
+      judged(Path.nodeOf(term), table, policy),
+      settled(Path.nodeOf(term), table, policy),
+      refusalOf(Build.residualizeNode(Path.nodeOf(term), {}, table, policy)),
     ]
     for (const answer of answers)
       expect(answer).toMatchObject({ reason: 'unsupported', detail: noPolicy })

@@ -521,12 +521,12 @@ describe('a term an artifact carries', () => {
       const State = Schema.Struct({ v: schema })
       const readOf = ({ segments }: Node.PathNode) => resolveAstSegments(State.ast, segments)
       const not = Bool.not(Opt.isSome(Path.from(State).v))
-      expect(fitsResult(not.node, Schema.Boolean.ast, readOf)).toBe(true)
+      expect(fitsResult(Path.nodeOf(not), Schema.Boolean.ast, readOf)).toBe(true)
       const { v } = Path.from(State)
       const always = (takesNull ? [null, true] : [true]).every(
         each => typeof Expr.eval(v, { v: each }) === 'boolean',
       )
-      const read = Node.Call({ op: notOp, args: [v.node] })
+      const read = Node.Call({ op: notOp, args: [Path.nodeOf(v)] })
       expect(fitsResult(read, Schema.Boolean.ast, readOf)).toBe(always)
     },
   )
@@ -649,7 +649,7 @@ describe('proofs of non-null reads', () => {
         nulls: 'own',
       })
       const read = Path.from(Schema.Struct({ v: schema })).v
-      expect(foreignArgsWithin(operation.descriptor, [read.node]), name).toBe(!takesNull)
+      expect(foreignArgsWithin(operation.descriptor, [Path.nodeOf(read)]), name).toBe(!takesNull)
     }
   })
 
@@ -662,7 +662,7 @@ describe('proofs of non-null reads', () => {
         apply: ({ state }) => [Transition.set(state.n, 1)],
       })
       const read = Path.from(Schema.Struct({ state: State })).state.v
-      expect(cannotBeNull(tr, read.node, Option.none()), name).toBe(!takesNull)
+      expect(cannotBeNull(tr, Path.nodeOf(read), Option.none()), name).toBe(!takesNull)
     }
   })
 
@@ -689,8 +689,8 @@ describe('proofs of non-null reads', () => {
       const solver = new z3.Solver()
       try {
         const lowered = lowering(z3, solver, shapeOf([[[], Parent]]))
-        const total = lowered.lower(count.node)
-        const result = lowered.lower(distinct.node)
+        const total = lowered.lower(Path.nodeOf(count))
+        const result = lowered.lower(Path.nodeOf(distinct))
         // The count constraints must themselves allow a null row, even if
         // the checker also has to consider an opaque refusal for its value.
         solver.add(

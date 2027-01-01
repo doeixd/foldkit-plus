@@ -22,8 +22,8 @@ it('compares a table by rows and screens the scalars of arr.has', () => {
     expect(isOp.evaluate([items, rows])).toBe(true)
     expect(sameAnswer(items, rows)).toBe(true)
     expect(sameAnswer(items, [...rows, 'extra'])).toBe(false)
-    expect(evalNode(Eq.is(p.items, rows).node, { items })).toBe(true)
-    expect(evalNode(Arr.has(p.items, 'a').node, { items })).toBe(rows.includes('a'))
+    expect(evalNode(Path.nodeOf(Eq.is(p.items, rows)), { items })).toBe(true)
+    expect(evalNode(Path.nodeOf(Arr.has(p.items, 'a')), { items })).toBe(rows.includes('a'))
   }
 })
 

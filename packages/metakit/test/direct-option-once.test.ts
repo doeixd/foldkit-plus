@@ -5,10 +5,11 @@ import { evalNode, residualizeNode, settleNode, Settled } from '@doeixd/metakit/
 import { reading } from '../src/copyWalk.js'
 import { readSegments } from '../src/pathRead.js'
 
-const direct = Path.forSchema(Schema.Struct({ n: Schema.Option(Schema.Int) })).n.node
-const nested = Path.forSchema(Schema.Struct({ n: Schema.Option(Schema.Struct({ a: Schema.Int })) }))
-  .n.a.node
-const storage = Path.make<{ n: Option.Option<Option.Option<number>> }, number>(['n']).node
+const direct = Path.nodeOf(Path.forSchema(Schema.Struct({ n: Schema.Option(Schema.Int) })).n)
+const nested = Path.nodeOf(
+  Path.forSchema(Schema.Struct({ n: Schema.Option(Schema.Struct({ a: Schema.Int })) })).n.a,
+)
+const storage = Path.nodeOf(Path.make<{ n: Option.Option<Option.Option<number>> }, number>(['n']))
 
 it.each(['keys', 'descriptor'])('a thrown %s read stays refused on the next path', kind => {
   const operation = reading()

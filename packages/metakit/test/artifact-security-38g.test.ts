@@ -6,6 +6,7 @@
  * - M2: Fail-closed canonicalization in chooseRead (no quiet JSON.stringify fallback)
  * - M3: copyLiteral hardening on Lit in bundleDecode
  */
+import * as Path from '../src/path.js'
 import { Effect, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Artifact from '@doeixd/metakit/artifact'
@@ -102,7 +103,7 @@ describe('H1: linear-time DAG decode (no O(2^d) blowup)', () => {
         Artifact.decodeExpr(raw, { env: {}, result: Schema.Number }),
       )
       const elapsed = performance.now() - start
-      expect(expr.node._tag).toBe('Call')
+      expect(Path.nodeOf(expr)._tag).toBe('Call')
       expect(elapsed).toBeLessThan(100)
     },
   )
@@ -116,7 +117,7 @@ describe('H1: linear-time DAG decode (no O(2^d) blowup)', () => {
         Artifact.decodeExpr(raw, { env: {}, result: Schema.Int }),
       )
       const elapsed = performance.now() - start
-      expect(expr.node._tag).toBe('Call')
+      expect(Path.nodeOf(expr)._tag).toBe('Call')
       expect(elapsed).toBeLessThan(100)
     },
   )
@@ -128,7 +129,7 @@ describe('H1: linear-time DAG decode (no O(2^d) blowup)', () => {
       Artifact.decodeExpr(raw, { env: {}, result: Schema.Number }),
     )
     const elapsed = performance.now() - start
-    expect(expr.node._tag).toBe('If')
+    expect(Path.nodeOf(expr)._tag).toBe('If')
     expect(elapsed).toBeLessThan(100)
   })
 
@@ -488,7 +489,7 @@ describe('M1: decodeExpr and decodeForSchema reject excess properties', () => {
     const decoded = await Effect.runPromise(
       Artifact.decodeExpr(litObj, { env: {}, result: Schema.Unknown }),
     )
-    expect(decoded.node).toEqual({ _tag: 'Lit', value: { customKey: 42 } })
+    expect(Path.nodeOf(decoded)).toEqual({ _tag: 'Lit', value: { customKey: 42 } })
   })
 })
 

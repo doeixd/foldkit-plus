@@ -13,9 +13,9 @@ it.each([Option.some(1), Option.none(), { _tag: 'Some', value: 1 }, {}])(
     const env = { rows: [held, 3], index: 0 }
     for (const term of [rows, Arr.at(rows, index)]) {
       const refusal = { failure: { reason: 'unsupported', at: 'path' } }
-      expect(evaluate(term.node, state, env)).toMatchObject(refusal)
+      expect(evaluate(Path.nodeOf(term), state, env)).toMatchObject(refusal)
       expect(
-        Expr.evalResult(Expr.fromNode<typeof state.Type, unknown>(term.node), env),
+        Expr.evalResult(Expr.fromNode<typeof state.Type, unknown>(Path.nodeOf(term)), env),
       ).toMatchObject(refusal)
     }
     for (const [term, expected] of [
@@ -24,9 +24,9 @@ it.each([Option.some(1), Option.none(), { _tag: 'Some', value: 1 }, {}])(
     ] as const) {
       const selected = { ...env, index: 1 }
       const answer = Result.succeed(expected)
-      expect(evaluate(term.node, state, selected)).toEqual(answer)
+      expect(evaluate(Path.nodeOf(term), state, selected)).toEqual(answer)
       expect(
-        Expr.evalResult(Expr.fromNode<typeof state.Type, unknown>(term.node), selected),
+        Expr.evalResult(Expr.fromNode<typeof state.Type, unknown>(Path.nodeOf(term)), selected),
       ).toEqual(answer)
     }
   },

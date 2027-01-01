@@ -45,7 +45,7 @@ const patched = (list: Node.Node, id: number, text: Node.Node): Node.Node => {
   return Node.Rows({
     fold: patchFold,
     over: Node.RowsOver.List({ list }),
-    where: Option.some(Eq.is(Expr.fromNode(field), Expr.lit(id)).node),
+    where: Option.some(Path.nodeOf(Eq.is(Expr.fromNode(field), Expr.lit(id)))),
     value: Option.none(),
     set: [['text', text]],
     binder,
@@ -53,21 +53,23 @@ const patched = (list: Node.Node, id: number, text: Node.Node): Node.Node => {
 }
 
 const terms = (id: number, text: string): Record<string, Node.Node> => ({
-  patchList: patched(state.list.node, id, state.s.node),
-  patchKeyed: patched(state.keyed.node, id, state.s.node),
-  patchLiteral: patched(state.list.node, id, Node.Lit({ value: 'ok' })),
-  keepList: Arr.keep(state.list, each => Eq.isNot(each.id, id)).node,
-  keepKeyed: Arr.keep(state.keyed, each => Eq.isNot(each.id, id)).node,
-  findWhole: Arr.find(state.list, each => Eq.is(each.id, id)).node,
-  findKeyed: Arr.find(state.keyed, each => Eq.is(each.id, id)).node,
-  findText: Arr.find(
-    state.list,
-    each => Eq.is(each.id, id),
-    each => each.text,
-  ).node,
-  at: Arr.at(state.keyed, 0).node,
-  whole: state.node,
-  match: Expr.matchOrElse(state.s, { [text]: Expr.lit(1) }, Expr.lit(0)).node,
+  patchList: patched(Path.nodeOf(state.list), id, Path.nodeOf(state.s)),
+  patchKeyed: patched(Path.nodeOf(state.keyed), id, Path.nodeOf(state.s)),
+  patchLiteral: patched(Path.nodeOf(state.list), id, Node.Lit({ value: 'ok' })),
+  keepList: Path.nodeOf(Arr.keep(state.list, each => Eq.isNot(each.id, id))),
+  keepKeyed: Path.nodeOf(Arr.keep(state.keyed, each => Eq.isNot(each.id, id))),
+  findWhole: Path.nodeOf(Arr.find(state.list, each => Eq.is(each.id, id))),
+  findKeyed: Path.nodeOf(Arr.find(state.keyed, each => Eq.is(each.id, id))),
+  findText: Path.nodeOf(
+    Arr.find(
+      state.list,
+      each => Eq.is(each.id, id),
+      each => each.text,
+    ),
+  ),
+  at: Path.nodeOf(Arr.at(state.keyed, 0)),
+  whole: Path.nodeOf(state),
+  match: Path.nodeOf(Expr.matchOrElse(state.s, { [text]: Expr.lit(1) }, Expr.lit(0))),
 })
 
 /** Every text a value holds, its fields' names too, and whether a stored form shows. */

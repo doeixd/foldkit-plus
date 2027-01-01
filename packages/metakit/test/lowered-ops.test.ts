@@ -6,7 +6,7 @@
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Node } from '@doeixd/metakit'
+import { Path, Eq, Expr, Node } from '@doeixd/metakit'
 import * as Build from '@doeixd/metakit/build'
 import * as Compile from '@doeixd/metakit/compile'
 import { operands, samples, type Sample } from '../src/conformanceSamples.js'
@@ -78,7 +78,7 @@ describe('each operator of the page answers as evaluation does', () => {
     for (const row of rowsOf(id)) {
       const { term, env } = applied(id, row)
       const got = Compile.expr(term)(env)
-      const want = evalNode(term.node, env)
+      const want = evalNode(Path.nodeOf(term), env)
       const agree = Node.isRefusal(want)
         ? !got.ok && got.refusal.reason === want.reason
         : got.ok && sameAnswer(got.value, want)
@@ -99,7 +99,7 @@ describe('each operator of the page answers as evaluation does', () => {
       [under([1, 2]), { of: [{ more: [1, 2] }] }, true],
     ] as const) {
       const env = { env: { a, b } }
-      expect(evalNode(term.node, env)).toBe(one)
+      expect(evalNode(Path.nodeOf(term), env)).toBe(one)
       expect(Compile.expr(term)(env)).toEqual({ ok: true, value: one })
     }
   })

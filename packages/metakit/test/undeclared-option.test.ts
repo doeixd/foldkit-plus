@@ -65,7 +65,7 @@ describe.each([...held, ...top])('%s', (_, value, opened) => {
       ['eq.among', { a: opened, list: [value] }],
     ] as const
     for (const [id, env] of asked) {
-      const args = [many.a.node, many.list.node]
+      const args = [Path.nodeOf(many.a), Path.nodeOf(many.list)]
       const term = Expr.fromNode<typeof Many.Type, boolean>(Node.Call({ op: coreOps[id], args }))
       expect(Expr.evalResult(term, env)).toMatchObject({ failure: refusal })
       expect(Compile.expr(term)(env)).toMatchObject({ ok: false, refusal })
@@ -201,12 +201,14 @@ describe('a literal that holds one', () => {
       apply: ({ state }) => [
         Transition.set(
           state.kept,
-          Expr.fromNode(make({ rows: state.rows.node, pick: state.pick.node })),
+          Expr.fromNode(make({ rows: Path.nodeOf(state.rows), pick: Path.nodeOf(state.pick) })),
         ),
       ],
       emits: ({ state }) => [
         Transition.emit('Saw', {
-          given: Expr.fromNode(make({ rows: state.rows.node, pick: state.pick.node })),
+          given: Expr.fromNode(
+            make({ rows: Path.nodeOf(state.rows), pick: Path.nodeOf(state.pick) }),
+          ),
         }),
       ],
     })
@@ -218,11 +220,11 @@ describe('a literal that holds one', () => {
 
   it('is refused by what must know it, and there is no page of it', () => {
     const state = Path.forSchema(State)
-    const paths = { rows: state.rows.node, pick: state.pick.node }
+    const paths = { rows: Path.nodeOf(state.rows), pick: Path.nodeOf(state.pick) }
     const is = (node: Node.Node) => Expr.fromNode<typeof State.Type, unknown>(node)
     for (const node of [
-      call(coreOps['eq.is'], state.kept.node, lit),
-      call(coreOps['eq.in'], lit, state.rows.node),
+      call(coreOps['eq.is'], Path.nodeOf(state.kept), lit),
+      call(coreOps['eq.in'], lit, Path.nodeOf(state.rows)),
       folded(folds.sum)(paths),
     ]) {
       expect(Result.isFailure(Expr.evalResult(is(node), start))).toBe(true)
@@ -271,7 +273,7 @@ it('no prover calls an equality of such values true, and SQL states none', async
     const verdict = await Effect.runPromise(Prove.invariant(Pair, goal))
     expect(verdict._tag).toBe('Unknown')
     for (const dialect of ['sqlite', 'postgres'] as const) {
-      const lowered = Sql.lowerNode(goal.node, { dialect, rowPrefix: pair })
+      const lowered = Sql.lowerNode(Path.nodeOf(goal), { dialect, rowPrefix: pair })
       expect(lowered).toMatchObject({ _tag: 'Failure' })
     }
   }

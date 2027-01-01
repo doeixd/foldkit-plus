@@ -42,7 +42,7 @@ const key = (value: Node.Node) => Graph.Dynamic.Key({ field: 'id', value, termRo
 it('keeps positional and order dependencies for both projected keys', () => {
   const found = collector()
   for (const x of [typed.x, free.x]) {
-    const value = index(x).node
+    const value = Path.nodeOf(index(x))
     found.out({ place: ['list', Graph.Dynamic.At({ index: value })], must: true })
     found.out({ place: ['list', Graph.Dynamic.Order({ key: key(value) })], must: true })
   }
@@ -51,12 +51,12 @@ it('keeps positional and order dependencies for both projected keys', () => {
 
 it('requires every projected write key to miss before skipping the read', () => {
   const place = (value: Node.Node) => ['list', key(value), 'ok']
-  const writes = [place(index(typed.x).node), place(index(free.x).node)]
+  const writes = [place(Path.nodeOf(index(typed.x))), place(Path.nodeOf(index(free.x)))]
   for (const id of [0, 1, 2]) {
     const guard = Option.getOrThrow(
       regionGuard(
         { root: Graph.Root.State, must: writes, may: [] },
-        { root: Graph.Root.State, must: [place(Expr.lit(id).node)], may: Option.some([]) },
+        { root: Graph.Root.State, must: [place(Path.nodeOf(Expr.lit(id)))], may: Option.some([]) },
       ),
     )
     expect(Expr.evaluate(Expr.fromNode(guard.when), { state: state(true) })).toBe(id === 2)

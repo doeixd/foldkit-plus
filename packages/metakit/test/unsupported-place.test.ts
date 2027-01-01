@@ -102,7 +102,7 @@ it('a string index leaves path methods callable and rejects coerced expression k
     )
   for (const key of ['constructor', '__proto__', 'then']) {
     const child = root[key]!
-    expect(Option.getOrThrow(child.ast)).toBe(Schema.Int.ast)
+    expect(Option.getOrThrow(Path.astOf(child))).toBe(Schema.Int.ast)
     expect(Expr.evaluate(child, { [key]: 5 })).toBe(5)
     expect(Expr.evaluate(child, {})).toBeNull()
   }

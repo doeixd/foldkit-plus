@@ -1,6 +1,6 @@
 import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Arr, Node, Num, Ord, Transition } from '@doeixd/metakit'
+import { Path, Arr, Node, Num, Ord, Transition } from '@doeixd/metakit'
 import * as Rows from '@doeixd/metakit/aggregates'
 import * as RowsSql from '@doeixd/metakit/aggregates/sql'
 import * as Key from '@doeixd/metakit/key'
@@ -58,7 +58,7 @@ it('lowers the rewritten key literal in the lookup predicate', () => {
     id: 'stock.negate',
     version: 1,
     rewrite: (node: Node.Node) =>
-      Node.$is('Lit')(node) && node.value === 7 ? Num.neg(-7).node : node,
+      Node.$is('Lit')(node) && node.value === 7 ? Path.nodeOf(Num.neg(-7)) : node,
   })
   const where = Result.getOrThrow(Sql.toKeyWhere(table, [7], { front: Pipeline.start(negate) }))
   expect(where.params).toEqual([-7])

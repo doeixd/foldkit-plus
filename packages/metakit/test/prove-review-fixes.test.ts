@@ -66,18 +66,18 @@ describe('shared Z3 lowering and prover soundness review fixes', () => {
       rules: ({ row }) => ({
         MatchA: Expr.fromNode(
           Node.Match({
-            on: row.u.node,
-            cases: [['a', Expr.lit(true).node]],
-            otherwise: Option.some(Expr.lit(false).node),
+            on: Path.nodeOf(row.u),
+            cases: [['a', Path.nodeOf(Expr.lit(true))]],
+            otherwise: Option.some(Path.nodeOf(Expr.lit(false))),
           }),
         ),
         EqOne: Eq.is(row.u as any, 1),
         MatchAAndNotOne: Bool.and(
           Expr.fromNode(
             Node.Match({
-              on: row.u.node,
-              cases: [['a', Expr.lit(true).node]],
-              otherwise: Option.some(Expr.lit(false).node),
+              on: Path.nodeOf(row.u),
+              cases: [['a', Path.nodeOf(Expr.lit(true))]],
+              otherwise: Option.some(Path.nodeOf(Expr.lit(false))),
             }),
           ),
           Bool.not(Eq.is(row.u as any, 1)),
@@ -137,7 +137,10 @@ describe('shared Z3 lowering and prover soundness review fixes', () => {
         AppendCountPos: Ord.gt(
           Arr.count(
             Expr.fromNode(
-              Node.Call({ op: Arr.appendOp, args: [row.items.node, row.newItem.node] }),
+              Node.Call({
+                op: Arr.appendOp,
+                args: [Path.nodeOf(row.items), Path.nodeOf(row.newItem)],
+              }),
             ) as Expr.Expr<unknown, ReadonlyArray<unknown>>,
           ),
           0,
@@ -168,7 +171,7 @@ describe('shared Z3 lowering and prover soundness review fixes', () => {
         Transition.set(
           state.a,
           Expr.fromNode(
-            Node.Call({ op: Arr.appendOp, args: [state.b.node, input.row.node] }),
+            Node.Call({ op: Arr.appendOp, args: [Path.nodeOf(state.b), Path.nodeOf(input.row)] }),
           ) as never,
         ),
       ],
@@ -197,7 +200,7 @@ describe('shared Z3 lowering and prover soundness review fixes', () => {
         Transition.set(
           state.nums,
           Expr.fromNode(
-            Node.Call({ op: Arr.appendOp, args: [state.nums.node, input.s.node] }),
+            Node.Call({ op: Arr.appendOp, args: [Path.nodeOf(state.nums), Path.nodeOf(input.s)] }),
           ) as never,
         ),
       ],
@@ -233,8 +236,11 @@ describe('shared Z3 lowering and prover soundness review fixes', () => {
             Node.Call({
               op: Arr.appendOp,
               args: [
-                Node.Call({ op: Arr.appendOp, args: [Expr.lit([]).node, input.a.node] }),
-                input.b.node,
+                Node.Call({
+                  op: Arr.appendOp,
+                  args: [Path.nodeOf(Expr.lit([])), Path.nodeOf(input.a)],
+                }),
+                Path.nodeOf(input.b),
               ],
             }),
           ) as never,
@@ -256,7 +262,7 @@ describe('shared Z3 lowering and prover soundness review fixes', () => {
         Transition.set(
           state.tags,
           Expr.fromNode(
-            Node.Call({ op: Arr.includeOp, args: [state.tags.node, input.a.node] }),
+            Node.Call({ op: Arr.includeOp, args: [Path.nodeOf(state.tags), Path.nodeOf(input.a)] }),
           ) as never,
         ),
       ],

@@ -89,7 +89,7 @@ describe('an operand SQL does not lower is refused for its own reason (SS-R1)', 
     expect(Result.isFailure(refused)).toBe(true)
     if (Result.isFailure(refused)) {
       expect(refused.failure.parts.map(part => Option.getOrUndefined(part.node))).toContain(
-        get.node,
+        Path.nodeOf(get),
       )
     }
   })

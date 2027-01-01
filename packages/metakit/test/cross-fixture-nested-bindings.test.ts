@@ -187,6 +187,6 @@ describe('nested folds through the codec', () => {
     expect(text).toContain('"segments":["k"],"bound":0')
     expect(text).toContain('"segments":["k"],"bound":1')
     expect(text).toContain('"segments":["each"],"read"')
-    expect(Node.$is('Rows')(crossed.node)).toBe(true)
+    expect(Node.$is('Rows')(Path.nodeOf(crossed))).toBe(true)
   })
 })

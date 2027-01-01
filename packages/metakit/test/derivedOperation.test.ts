@@ -207,8 +207,8 @@ it('keeps a call with an integer or custom check that rulesOfExact cannot discha
   })
   const call = Fraction(2)
   const expanded = Operation.expandDerived(call, [Fraction])
-  expect(expanded.node).toEqual(call.node)
-  expect(Node.$is('Call')(expanded.node)).toBe(true)
+  expect(Path.nodeOf(expanded)).toEqual(Path.nodeOf(call))
+  expect(Node.$is('Call')(Path.nodeOf(expanded))).toBe(true)
   expect(Sql.toWhere(Ord.gt(expanded, 0))).toMatchObject({
     failure: { parts: [{ detail: expect.stringContaining('test.fraction') }] },
   })
@@ -225,7 +225,7 @@ it('keeps a call with an integer or custom check that rulesOfExact cannot discha
   })
   const evenCall = AddEven(1, 2)
   const evenExpanded = Operation.expandDerived(evenCall, [AddEven])
-  expect(evenExpanded.node).toEqual(evenCall.node)
+  expect(Path.nodeOf(evenExpanded)).toEqual(Path.nodeOf(evenCall))
   expect(Sql.toWhere(Ord.gt(evenExpanded, 0))).toMatchObject({
     failure: { parts: [{ detail: expect.stringContaining('test.addEven@1') }] },
   })

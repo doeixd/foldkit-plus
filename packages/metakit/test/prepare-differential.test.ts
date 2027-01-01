@@ -239,7 +239,7 @@ describe('Interpreter.prepare answers as evaluation does (generated)', () => {
     for (const expr of terms) {
       const plan = await Effect.runPromise(Interpreter.prepare(expr))
       const encoded = await Effect.runPromise(Effect.result(Artifact.encodeExpr(expr)))
-      expect(plan.portable, String(expr.node._tag)).toBe(Result.isSuccess(encoded))
+      expect(plan.portable, String(Path.nodeOf(expr)._tag)).toBe(Result.isSuccess(encoded))
     }
   })
 })

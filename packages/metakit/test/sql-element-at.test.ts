@@ -49,7 +49,7 @@ type Term = Expr.Expr<{ readonly row: RowValue }, unknown>
 
 /** The lowered text of `expr`, its parameters in order, as SQL the row's table answers. */
 const select = (dialect: 'sqlite' | 'postgres', expr: Term) => {
-  const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: $.row })
+  const lowered = Sql.lowerNode(Path.nodeOf(expr), { dialect, rowPrefix: $.row })
   if (Result.isFailure(lowered)) throw new Error(lowered.failure.message)
   const params: Array<number | string | null> = []
   const text = Sql.pieces(lowered.success)
@@ -240,7 +240,7 @@ describe('what SQL does not read', () => {
   })
   const l = Path.forSchema(Schema.Struct({ row: Lists }))
   const reason = (expr: Expr.Expr<{ readonly row: typeof Lists.Type }, unknown>) => {
-    const lowered = Sql.lowerNode(expr.node, { dialect: 'sqlite', rowPrefix: l.row })
+    const lowered = Sql.lowerNode(Path.nodeOf(expr), { dialect: 'sqlite', rowPrefix: l.row })
     return Result.isFailure(lowered) ? lowered.failure.message : 'lowered'
   }
 

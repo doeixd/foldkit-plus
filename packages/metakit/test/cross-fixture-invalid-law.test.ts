@@ -147,8 +147,8 @@ describe('a reader that answers from the claim is held to the reference', () => 
         ...optionsOf(name),
         rewritePolicy: Expr.RewritePolicy.verified(evidenceFor(name)),
       })
-    expect(Node.$is('Call')(shrunk('lying').node)).toBe(true)
-    expect(Node.$is('Call')(shrunk('lawful').node)).toBe(false)
+    expect(Node.$is('Call')(Path.nodeOf(shrunk('lying')))).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(shrunk('lawful')))).toBe(false)
   })
 
   it('a trusted policy, which asks no evidence, makes the lying claim wrong: that is what the evidence is for', () => {

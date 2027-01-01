@@ -134,7 +134,7 @@ describe('an instantiation', () => {
     for (const [generic, declared] of verdicts) expect(generic._tag).toBe(declared._tag)
     expect(Verdict.isTrue(verdicts[0][0])).toBe(true)
     const kept = Expr.residualize(larger(Qty)($.q, $.q), {}, reading)
-    expect(kept.node._tag).toBe('Path')
+    expect(Path.nodeOf(kept)._tag).toBe('Path')
   })
 
   it('is no value to the checker and the solver, as a declared operation is not', async () => {
@@ -273,7 +273,7 @@ describe('two instantiations where they meet (row 237)', () => {
         registry,
       }),
     )
-    expect(foreignCallees(decoded.node)).toEqual([
+    expect(foreignCallees(Path.nodeOf(decoded))).toEqual([
       larger(Qty).descriptor,
       larger(Schema.String).descriptor,
     ])

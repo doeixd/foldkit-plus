@@ -15,7 +15,7 @@ it('keeps opaque attachments by identity and preserves a null prototype', () => 
   const env = { xs: new Set([member(pattern), member(pattern)]) }
   for (const members of [
     Result.getOrThrow(Expr.evalResult(xs, env)),
-    Result.getOrThrow(evaluate(xs.node, schema, env)),
+    Result.getOrThrow(evaluate(Path.nodeOf(xs), schema, env)),
   ]) {
     expect(members).toStrictEqual([member(pattern)])
     if (!Array.isArray(members)) throw new Error('no members')
@@ -25,7 +25,7 @@ it('keeps opaque attachments by identity and preserves a null prototype', () => 
   const other = { xs: new Set([member(pattern), member(/opaque/)]) }
   const refusal = { failure: { reason: 'unsupported', at: 'path' } }
   expect(Expr.evalResult(xs, other)).toMatchObject(refusal)
-  expect(evaluate(xs.node, schema, other)).toMatchObject(refusal)
+  expect(evaluate(Path.nodeOf(xs), schema, other)).toMatchObject(refusal)
 })
 
 it.each([false, true])('checks attachments only on ties under Unknown (nested %s)', nested => {
@@ -46,13 +46,13 @@ it.each([false, true])('checks attachments only on ties under Unknown (nested %s
       const env = { xs: new Set(pair) }
       const refusal = { failure: { reason: 'unsupported', at: 'path' } }
       expect(Expr.evalResult(xs, env)).toMatchObject(refusal)
-      expect(evaluate(xs.node, schema, env)).toMatchObject(refusal)
+      expect(evaluate(Path.nodeOf(xs), schema, env)).toMatchObject(refusal)
     }
   }
   const env = { xs: new Set([high, first, same, low]) }
   const expected = Result.succeed([first, low, high])
   expect(Expr.evalResult(xs, env)).toStrictEqual(expected)
-  expect(evaluate(xs.node, schema, env)).toStrictEqual(expected)
+  expect(evaluate(Path.nodeOf(xs), schema, env)).toStrictEqual(expected)
 })
 
 it('deduplicates indexed symbol fields by identity despite opposite insertion orders', () => {
@@ -67,7 +67,7 @@ it('deduplicates indexed symbol fields by identity despite opposite insertion or
     const env = { xs: new Set(members) }
     const expected = Result.succeed([first])
     expect(Expr.evalResult(xs, env)).toStrictEqual(expected)
-    expect(evaluate(xs.node, schema, env)).toStrictEqual(expected)
+    expect(evaluate(Path.nodeOf(xs), schema, env)).toStrictEqual(expected)
   }
 })
 
@@ -86,7 +86,7 @@ it('orders indexed fields when every priority gives the same answer', () => {
   ]) {
     const env = { xs: new Set(members) }
     expect(Expr.evalResult(xs, env)).toStrictEqual(expected)
-    expect(evaluate(xs.node, schema, env)).toStrictEqual(expected)
+    expect(evaluate(Path.nodeOf(xs), schema, env)).toStrictEqual(expected)
   }
 })
 
@@ -107,7 +107,7 @@ it('compares the second declared symbol after a tie on the first', () => {
   const env = { xs: new Set([second, first]) }
   const expected = Result.succeed([first, second])
   expect(Expr.evalResult(xs, env)).toStrictEqual(expected)
-  expect(evaluate(xs.node, schema, env)).toStrictEqual(expected)
+  expect(evaluate(Path.nodeOf(xs), schema, env)).toStrictEqual(expected)
 })
 
 const c = Symbol('other')
@@ -142,7 +142,7 @@ it('compares the number of declared symbols before their identities', () => {
   const env = { xs: new Set([two, one]) }
   const expected = Result.succeed([one, two])
   expect(Expr.evalResult(xs, env)).toStrictEqual(expected)
-  expect(evaluate(xs.node, schema, env)).toStrictEqual(expected)
+  expect(evaluate(Path.nodeOf(xs), schema, env)).toStrictEqual(expected)
 })
 
 it.each([
@@ -169,7 +169,7 @@ it.each([
         expect(Schema.is(schema)(env)).toBe(true)
         const refusal = { failure: { reason: 'unsupported', at: 'path' } }
         expect(Expr.evalResult(xs, env)).toMatchObject(refusal)
-        expect(evaluate(xs.node, schema, env)).toMatchObject(refusal)
+        expect(evaluate(Path.nodeOf(xs), schema, env)).toMatchObject(refusal)
       }
     }
   }

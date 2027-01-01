@@ -54,7 +54,7 @@ it.each([true, false])(
 )
 
 it('does not accept a copied node as proof of a refinement', () => {
-  const copied = { ...one(Path.of<typeof Row.Type>().x).node }
+  const copied = { ...Path.nodeOf(one(Path.of<typeof Row.Type>().x)) }
   const fake = Row.check(
     Schema.makeFilter<typeof Row.Type>(() => false, { [REFINEMENT_ANNOTATION_KEY]: copied }),
   )

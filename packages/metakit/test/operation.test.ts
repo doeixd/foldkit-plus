@@ -59,7 +59,7 @@ describe('Operation.define (Phase 4 bout 4.4)', () => {
     const State = Schema.Struct({ granted: Flags, extra: Flags })
     const $ = Path.from(State)
     const call = flagsOr($.granted, 4)
-    expect(call.node._tag).toBe('Call')
+    expect(Path.nodeOf(call)._tag).toBe('Call')
     expect(flagsOr.descriptor.id).toBe('flags.or')
     expect(flagsOr.descriptor.version).toBe(1)
     expect(flagsOr.descriptor.returns).toBe('number')

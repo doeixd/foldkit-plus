@@ -100,7 +100,7 @@ const given = (fold: Node.Fold): Expr.Expr<Env, unknown> =>
   Expr.fromNode(
     Node.Rows({
       fold,
-      over: Node.RowsOver.Related({ of: row.node, relation: Follows }),
+      over: Node.RowsOver.Related({ of: Path.nodeOf(row), relation: Follows }),
       where: Option.none(),
       value: Option.none(),
       set: [],
@@ -161,9 +161,11 @@ describe('a related-rows record known in part', () => {
   })
 
   it('still decides a fold over a record held whole', () => {
-    expect(Expr.residualize(anyOne, partialOf(partials[2][1])).node).toEqual(Expr.lit(true).node)
-    expect(Expr.residualize(Relation.count(row, Follows), partialOf(partials[6][1])).node).toEqual(
-      Expr.lit(2).node,
+    expect(Path.nodeOf(Expr.residualize(anyOne, partialOf(partials[2][1])))).toEqual(
+      Path.nodeOf(Expr.lit(true)),
     )
+    expect(
+      Path.nodeOf(Expr.residualize(Relation.count(row, Follows), partialOf(partials[6][1]))),
+    ).toEqual(Path.nodeOf(Expr.lit(2)))
   })
 })

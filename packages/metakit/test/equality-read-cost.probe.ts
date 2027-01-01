@@ -46,7 +46,9 @@ const exprs = {
     Arr.any(state.lines, row => Bool.and(Eq.is(row.id, input.id), Ord.gt(row.qty, 0))),
   ),
   append: Expr.in(envSpec, ({ state, input }) =>
-    Expr.fromNode(Node.Call({ op: Arr.appendOp, args: [state.lines.node, input.newRow.node] })),
+    Expr.fromNode(
+      Node.Call({ op: Arr.appendOp, args: [Path.nodeOf(state.lines), Path.nodeOf(input.newRow)] }),
+    ),
   ),
   replacement: Expr.in(envSpec, ({ state, input }) =>
     Arr.with(state.lines, input.index, input.replaceRow),

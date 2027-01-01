@@ -3,7 +3,7 @@
  * only where they give back what they were given, run one after the other. A
  * composition that cannot be made leaves it undecided.
  */
-import { Expr, Node, Opt, Rec } from '@doeixd/metakit'
+import { Path, Expr, Node, Opt, Rec } from '@doeixd/metakit'
 import * as Migration from '@doeixd/metakit/migration'
 import * as Prove from '@doeixd/metakit/prove'
 import { Effect, Equal, Option, Result, Schema } from 'effect'
@@ -15,7 +15,8 @@ const moving = (from: any, to: any, fields: Readonly<Record<string, Term>>): any
   Migration.make({
     from,
     to,
-    transform: () => Expr.fromNode(Node.inSlice(Rec.make(to, fields as any).node, ['from'])),
+    transform: () =>
+      Expr.fromNode(Node.inSlice(Path.nodeOf(Rec.make(to, fields as any)), ['from'])),
   })
 const migrated = (migration: any, value: unknown): any =>
   Result.getOrThrow(Migration.run(migration, value))

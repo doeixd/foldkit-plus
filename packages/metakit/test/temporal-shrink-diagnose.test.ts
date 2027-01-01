@@ -1,3 +1,4 @@
+import * as Path from '../src/path.js'
 import { Effect, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Bool from '../src/ops/bool.js'
@@ -504,8 +505,8 @@ describe('Temporal.diagnose (Phase 4)', () => {
         expect(eqPair.pairs.length).toBe(6)
         expect(Option.isSome(eqPair.expr)).toBe(true)
         if (Option.isSome(eqPair.expr)) {
-          expect(evalNode(eqPair.expr.value.node, { x: 0, y: 0 })).toBe(true)
-          expect(evalNode(eqPair.expr.value.node, { x: 1, y: 0 })).toBe(false)
+          expect(evalNode(Path.nodeOf(eqPair.expr.value), { x: 0, y: 0 })).toBe(true)
+          expect(evalNode(Path.nodeOf(eqPair.expr.value), { x: 1, y: 0 })).toBe(false)
         }
       }
     }
@@ -614,8 +615,8 @@ describe('Temporal.diagnose (Phase 4)', () => {
       if (numRange && numRange._tag === 'NumericRange') {
         expect(numRange.min).toBe(0)
         expect(numRange.max).toBe(2)
-        expect(evalNode(numRange.expr.node, { lo: 1, hi: 2, mode: 'a' })).toBe(true)
-        expect(evalNode(numRange.expr.node, { lo: 4, hi: 2, mode: 'c' })).toBe(false)
+        expect(evalNode(Path.nodeOf(numRange.expr), { lo: 1, hi: 2, mode: 'a' })).toBe(true)
+        expect(evalNode(Path.nodeOf(numRange.expr), { lo: 4, hi: 2, mode: 'c' })).toBe(false)
       }
 
       const obsMode = diag.candidates.find(
@@ -626,8 +627,8 @@ describe('Temporal.diagnose (Phase 4)', () => {
         expect(obsMode.values).toEqual(['a'])
         expect(Option.isSome(obsMode.expr)).toBe(true)
         if (Option.isSome(obsMode.expr)) {
-          expect(evalNode(obsMode.expr.value.node, { lo: 0, hi: 1, mode: 'a' })).toBe(true)
-          expect(evalNode(obsMode.expr.value.node, { lo: 4, hi: 2, mode: 'c' })).toBe(false)
+          expect(evalNode(Path.nodeOf(obsMode.expr.value), { lo: 0, hi: 1, mode: 'a' })).toBe(true)
+          expect(evalNode(Path.nodeOf(obsMode.expr.value), { lo: 4, hi: 2, mode: 'c' })).toBe(false)
         }
       }
 
@@ -638,8 +639,8 @@ describe('Temporal.diagnose (Phase 4)', () => {
         expect(ltePair.right).toEqual(['hi'])
         expect(Option.isSome(ltePair.expr)).toBe(true)
         if (Option.isSome(ltePair.expr)) {
-          expect(evalNode(ltePair.expr.value.node, { lo: 0, hi: 1, mode: 'a' })).toBe(true)
-          expect(evalNode(ltePair.expr.value.node, { lo: 4, hi: 2, mode: 'c' })).toBe(false)
+          expect(evalNode(Path.nodeOf(ltePair.expr.value), { lo: 0, hi: 1, mode: 'a' })).toBe(true)
+          expect(evalNode(Path.nodeOf(ltePair.expr.value), { lo: 4, hi: 2, mode: 'c' })).toBe(false)
         }
       }
     }

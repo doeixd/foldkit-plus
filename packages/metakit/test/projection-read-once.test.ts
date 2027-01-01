@@ -38,7 +38,7 @@ describe.each([
     )
     const info = watched({ count: 1 }, 'count')
     const record = watched({ lines, info: info.value }, 'lines')
-    const answer = read(root.node, record.value)
+    const answer = read(Path.nodeOf(root), record.value)
     expect.soft(record.calls).toEqual({ keys: 1, descriptor: 1, length: 0, gets: 0 })
     expect.soft(info.calls).toEqual({ keys: 1, descriptor: 1, length: 0, gets: 0 })
     expect(answer).toEqual(known({ lines: rows, info: { count: 1 } }))
@@ -47,7 +47,7 @@ describe.each([
   it('reads the positions and length of a nested array once', () => {
     const root = Path.forSchema(Schema.Struct({ groups: Schema.Array(Lines) }))
     const array = watched([lines], '0')
-    const answer = read(root.node, { groups: array.value })
+    const answer = read(Path.nodeOf(root), { groups: array.value })
     expect.soft(array.calls).toEqual({ keys: 1, descriptor: 1, length: 1, gets: 0 })
     expect(answer).toEqual(known({ groups: [rows] }))
   })
@@ -55,7 +55,7 @@ describe.each([
   it('reads the payload of a nested Option once, and gives what it holds', () => {
     const root = Path.forSchema(Schema.Struct({ group: Schema.Option(Lines) }))
     const option = watched(Option.some(lines), 'value')
-    const answer = read(root.node, { group: option.value })
+    const answer = read(Path.nodeOf(root), { group: option.value })
     expect.soft(option.calls).toEqual({ keys: 0, descriptor: 1, length: 0, gets: 0 })
     expect(answer).toEqual(known({ group: rows }))
   })

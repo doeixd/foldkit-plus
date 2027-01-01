@@ -23,7 +23,7 @@ const evalSqlTerm = (
   dialect: 'sqlite' | 'postgres',
   expr: Expr.Expr<{ readonly row: Schema.Schema.Type<typeof Row> }, string | boolean | null>,
 ): { readonly sql: string; readonly params: ReadonlyArray<unknown> } => {
-  const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: $.row })
+  const lowered = Sql.lowerNode(Path.nodeOf(expr), { dialect, rowPrefix: $.row })
   if (Result.isFailure(lowered)) throw new Error(lowered.failure.message)
   const params: Array<unknown> = []
   const text = Sql.pieces(lowered.success)
@@ -97,14 +97,14 @@ describe('Text operations: concat, endsWith, upperAscii (Bout 1.3)', () => {
     }
 
     const $o = Path.forSchema(Order)
-    expect(Expr.residualize(Str.upperAscii(Str.upperAscii($o.currency)), {}).node).toEqual(
-      Str.upperAscii($o.currency).node,
+    expect(Path.nodeOf(Expr.residualize(Str.upperAscii(Str.upperAscii($o.currency)), {}))).toEqual(
+      Path.nodeOf(Str.upperAscii($o.currency)),
     )
-    expect(Expr.residualize(Str.concat(Str.upperAscii($o.currency), ''), {}).node).toEqual(
-      Str.upperAscii($o.currency).node,
+    expect(Path.nodeOf(Expr.residualize(Str.concat(Str.upperAscii($o.currency), ''), {}))).toEqual(
+      Path.nodeOf(Str.upperAscii($o.currency)),
     )
-    expect(Expr.residualize(Str.concat('', Str.upperAscii($o.currency)), {}).node).toEqual(
-      Str.upperAscii($o.currency).node,
+    expect(Path.nodeOf(Expr.residualize(Str.concat('', Str.upperAscii($o.currency)), {}))).toEqual(
+      Path.nodeOf(Str.upperAscii($o.currency)),
     )
   })
 

@@ -87,7 +87,7 @@ describe('Transition.explain', () => {
     expect(explained.verdict).toEqual(Verdict.False(Option.none()))
     expect(explained.parts).toHaveLength(1)
     const [part] = explained.parts
-    expect(part!.term.node).toMatchObject({ _tag: 'Call', op: { id: 'ord.lt' } })
+    expect(Path.nodeOf(part!.term)).toMatchObject({ _tag: 'Call', op: { id: 'ord.lt' } })
     expect(part!.value).toEqual(Option.some(false))
     expect(part!.reads).toEqual([
       { place: ['state', 'lines', key('id', 'b'), 'qty'], value: Option.some(2) },
@@ -95,7 +95,7 @@ describe('Transition.explain', () => {
     ])
 
     // The reference, in the row the part was read in, gives the same verdict.
-    const binder = Option.getOrThrow(binderIn(CartMachine.transitions.Add.when.node))
+    const binder = Option.getOrThrow(binderIn(Path.nodeOf(CartMachine.transitions.Add.when)))
     const inRow = { state: full, input: { id: 'b' }, supplied: {}, [binder.slot]: atStock }
     expect(Expr.evalResult(part!.term, inRow)).toEqual(Result.succeed(false))
   })
@@ -151,7 +151,7 @@ describe('Transition.explain', () => {
     })
     expect(explained.verdict).toEqual(Verdict.False(Option.none()))
     expect(explained.parts).toHaveLength(1)
-    expect(explained.parts[0]!.term.node._tag).toBe('Rows')
+    expect(Path.nodeOf(explained.parts[0]!.term)._tag).toBe('Rows')
   })
 })
 
@@ -165,7 +165,9 @@ describe('Expr.explain over a list whose test pins a key', () => {
 
   it('reads the one row the key finds where its answer is the fold’s', () => {
     const at = { rows: [{ id: 'a', qty: 1, stock: 3 }, atStock], id: 'b' }
-    expect(Expr.explain(addable, at).parts.map(part => part.term.node._tag)).toEqual(['Call'])
+    expect(Expr.explain(addable, at).parts.map(part => Path.nodeOf(part.term)._tag)).toEqual([
+      'Call',
+    ])
   })
 
   it('names the fold whole where another row decides it too', () => {
@@ -173,7 +175,7 @@ describe('Expr.explain over a list whose test pins a key', () => {
     const at = { rows: [{ id: 'a\u0000', qty: 1, stock: 3 }, atStock], id: 'b' }
     const { verdict, parts } = Expr.explain(addable, at)
     expect(Verdict.isFalse(verdict) && Option.isSome(verdict.witness)).toBe(true)
-    expect(parts.map(part => part.term.node._tag)).toEqual(['Rows'])
+    expect(parts.map(part => Path.nodeOf(part.term)._tag)).toEqual(['Rows'])
     expect(parts[0]!.value.pipe(Option.exists(Node.isRefusal))).toBe(true)
   })
 })

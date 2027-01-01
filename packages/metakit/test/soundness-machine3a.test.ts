@@ -989,7 +989,7 @@ describe('H12–H15: oneWriter refuses every second writer and accepts valid tra
               Transition.set(
                 state.items,
                 appendNode(
-                  Arr.keep(state.items, r => Eq.isNot(r.id, 'a')).node,
+                  Path.nodeOf(Arr.keep(state.items, r => Eq.isNot(r.id, 'a'))),
                   Node.Lit({ value: { id: 'a', count: 999 } }),
                 ) as never,
               ),
@@ -1012,7 +1012,7 @@ describe('H12–H15: oneWriter refuses every second writer and accepts valid tra
               Transition.set(
                 state.items,
                 appendNode(
-                  Expr.when(true, { then: state.items, else: Expr.lit([]) as never }).node,
+                  Path.nodeOf(Expr.when(true, { then: state.items, else: Expr.lit([]) as never })),
                   Node.Lit({ value: { id: 'a', count: 999 } }),
                 ) as never,
               ),
@@ -1035,11 +1035,13 @@ describe('H12–H15: oneWriter refuses every second writer and accepts valid tra
               Transition.set(
                 state.items,
                 appendNode(
-                  moveNode(
-                    Arr.keep(state.items, r => Eq.isNot(r.id, 'a')).node,
-                    Node.Lit({ value: 'b' }),
-                    0,
-                  ).node,
+                  Path.nodeOf(
+                    moveNode(
+                      Path.nodeOf(Arr.keep(state.items, r => Eq.isNot(r.id, 'a'))),
+                      Node.Lit({ value: 'b' }),
+                      0,
+                    ),
+                  ),
                   Node.Lit({ value: { id: 'a', count: 999 } }),
                 ) as never,
               ),
@@ -1066,7 +1068,10 @@ describe('H12–H15: oneWriter refuses every second writer and accepts valid tra
             apply: ({ state, input }) => [
               Transition.set(
                 state.items,
-                appendNode(appendNode(state.items.node, input.a.node).node, input.b.node) as never,
+                appendNode(
+                  Path.nodeOf(appendNode(Path.nodeOf(state.items), Path.nodeOf(input.a))),
+                  Path.nodeOf(input.b),
+                ) as never,
               ),
             ],
           }),
@@ -1077,8 +1082,8 @@ describe('H12–H15: oneWriter refuses every second writer and accepts valid tra
               Transition.set(
                 state.items,
                 appendNode(
-                  moveNode(state.items.node, input.id.node, 0).node,
-                  input.row.node,
+                  Path.nodeOf(moveNode(Path.nodeOf(state.items), Path.nodeOf(input.id), 0)),
+                  Path.nodeOf(input.row),
                 ) as never,
               ),
             ],

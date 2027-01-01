@@ -46,7 +46,7 @@ describe.each(places)('%s', (_, place) => {
     ['before', () => Path.compose(Path.root<Env>(), place)],
     ['after', () => Path.compose(place, Path.root<unknown>())],
   ] as const)('is itself with a root %s it', (_side, composed) => {
-    expect(Node.sameTerm(composed().node, place.node)).toBe(true)
+    expect(Node.sameTerm(Path.nodeOf(composed()), Path.nodeOf(place))).toBe(true)
     expect(Expr.evaluate(composed(), held)).toEqual(Expr.evaluate(place, held))
   })
 })

@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Expr, Node } from '@doeixd/metakit'
+import { Path, Expr, Node } from '@doeixd/metakit'
 import * as Domain from '@doeixd/metakit/domain'
 import * as Sql from '@doeixd/metakit/sql'
 
@@ -52,7 +52,7 @@ describe('Sql.toCheck / Sql.toCheckPartial with schemaChecks lowering and omitte
     const pathsIn = (node: Node.Node): ReadonlyArray<Node.Node & { readonly _tag: 'Path' }> =>
       Node.$is('Path')(node) ? [node] : Node.$is('Call')(node) ? node.args.flatMap(pathsIn) : []
     const [rule] = Expr.rulesOfExact(Multiple).rules
-    const reads = pathsIn(rule!.expr.node)
+    const reads = pathsIn(Path.nodeOf(rule!.expr))
     expect(reads.length).toBeGreaterThan(0)
     for (const read of reads) expect(Option.isSome(read.ast)).toBe(true)
   })

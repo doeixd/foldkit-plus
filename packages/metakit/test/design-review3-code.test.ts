@@ -767,7 +767,9 @@ describe('H4 / P7c: oneWriter accepts Row 179 initial Machine.each rows on state
     expect(() =>
       makeParent(
         appendExpr(
-          appendExpr(Node.Lit({ value: [] }), Node.Lit({ value: { id: 'a', qty: 1 } })).node,
+          Path.nodeOf(
+            appendExpr(Node.Lit({ value: [] }), Node.Lit({ value: { id: 'a', qty: 1 } })),
+          ),
           Node.Lit({ value: { id: 'b', qty: 2 } }),
         ),
       ),

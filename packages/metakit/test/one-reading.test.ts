@@ -260,11 +260,11 @@ describe('two reads of one place by two Schemas are two terms', () => {
   })
 
   it('and no comparison of terms calls them one', () => {
-    expect(Node.sameTerm(one.node, two.node)).toBe(false)
-    expect(Node.termKey(one.node)).not.toBe(Node.termKey(two.node))
+    expect(Node.sameTerm(Path.nodeOf(one), Path.nodeOf(two))).toBe(false)
+    expect(Node.termKey(Path.nodeOf(one))).not.toBe(Node.termKey(Path.nodeOf(two)))
     expect(Equal.equals(one, two)).toBe(false)
     expect(Hash.hash(one)).not.toBe(Hash.hash(two))
-    expect(Node.sameTerm(one.node, again.node)).toBe(true)
+    expect(Node.sameTerm(Path.nodeOf(one), Path.nodeOf(again))).toBe(true)
     expect(Hash.hash(one)).toBe(Hash.hash(again))
   })
 })

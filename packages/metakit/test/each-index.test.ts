@@ -40,15 +40,19 @@ it('reads a placed guard by row even when its stored key differs', () => {
     ]),
   ]) {
     const env = { state: { rows }, input }
-    expect(evalNode(placed.when.node, env)).toBe(true)
-    expect(settleNode(placed.when.node, env)).toEqual(Settled.Known({ value: true }))
+    expect(evalNode(Path.nodeOf(placed.when), env)).toBe(true)
+    expect(settleNode(Path.nodeOf(placed.when), env)).toEqual(Settled.Known({ value: true }))
   }
 })
 
 it('keeps the index when a placed patch edits a field-keyed page row', () => {
   const rows = Lowered.keyed('id', [b, a])
   // As a step evaluates a write: any other reader is given the list a term reads.
-  const next = evaluateWith()(placed.writes[0]!.value.node, { state: { rows }, input }, 'state')
+  const next = evaluateWith()(
+    Path.nodeOf(placed.writes[0]!.value),
+    { state: { rows }, input },
+    'state',
+  )
   if (!Lowered.isTable(next)) throw new Error('expected an indexed patch')
   expect(Lowered.pinned(next, 'a')).toEqual([{ id: 'a', n: 3, meta: { seen: true } }])
   expect(next.toArray()).toEqual([b, { id: 'a', n: 3, meta: { seen: true } }])
@@ -59,7 +63,7 @@ it('refuses two addressed rows even when their supplied entry keys differ', () =
     ['a', a],
     ['b', { ...a, n: 0 }],
   ])
-  expect(evalNode(placed.when.node, { state: { rows }, input })).toMatchObject({
+  expect(evalNode(Path.nodeOf(placed.when), { state: { rows }, input })).toMatchObject({
     reason: 'duplicate-key',
   })
 })

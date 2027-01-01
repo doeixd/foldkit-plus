@@ -16,7 +16,7 @@ const same = Eq.is($.a, $.b)
 it('does not decide equality of two Records from parts of them', () => {
   expect(Expr.evaluate(same, { a: { x: 1, y: 2 }, b: { x: 1 } })).toBe(false)
   expect(Verdict.isTrue(Expr.judge(same, { a: { x: 1 }, b: { x: 1 } }))).toBe(false)
-  expect(Expr.residualize(same, { a: { x: 1 }, b: { x: 1 } }).node._tag).not.toBe('Lit')
+  expect(Path.nodeOf(Expr.residualize(same, { a: { x: 1 }, b: { x: 1 } }))._tag).not.toBe('Lit')
 })
 
 it('still decides a struct whose every declared key is given', () => {

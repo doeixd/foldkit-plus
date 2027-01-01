@@ -6,7 +6,9 @@ import * as Lowered from '@doeixd/metakit/lowered'
 import * as Structured from '@doeixd/metakit/lowered/structured'
 
 const Env = Schema.Struct({ items: Schema.Unknown })
-const list = Expr.fromNode<typeof Env.Type, ReadonlyArray<unknown>>(Path.forSchema(Env).items.node)
+const list = Expr.fromNode<typeof Env.Type, ReadonlyArray<unknown>>(
+  Path.nodeOf(Path.forSchema(Env).items),
+)
 const passes = () => true
 const first = Compile.expr(Arr.find(list, passes))
 const keep = Compile.expr(Arr.keep(list, passes))

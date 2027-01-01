@@ -113,9 +113,9 @@ test.each([
 
 test('guardOf recognizes a hand-built guard and SQL lowers it as a CASE', () => {
   const row = Path.from(Schema.Struct({ n: Schema.Int }))
-  const cond = Ord.lt(row.n, 3).node
+  const cond = Path.nodeOf(Ord.lt(row.n, 3))
   const contract = 'probe: small'
-  const body = Expr.lit(2).node
+  const body = Path.nodeOf(Expr.lit(2))
   const parts = {
     on: Node.If({
       cond: Node.Call({ op: coreOps['null.coalesce'], args: [cond, Node.Lit({ value: false })] }),
@@ -147,8 +147,8 @@ test('guardOf recognizes a hand-built guard and SQL lowers it as a CASE', () => 
 })
 
 test('a guard can name a contract ok and still refuse', () => {
-  const cond = Expr.lit(false).node
-  const body = Expr.lit(2).node
+  const cond = Path.nodeOf(Expr.lit(false))
+  const body = Path.nodeOf(Expr.lit(2))
   const contract = 'ok'
   const guarded = Fn.guard([{ cond, contract }], body)
   expect(Fn.guardOf(guarded)).toEqual(Option.some({ cond, contract, body }))

@@ -148,8 +148,8 @@ describe('a tuple (row 120)', () => {
   })
 
   it('reads a position off its path, with the position’s Schema', () => {
-    expect(row.pair[0].segments).toEqual(['pair', '0'])
-    expect(Option.map(row.pair[1].ast, ast => ast._tag)).toEqual(Option.some('Number'))
+    expect(Path.segmentsOf(row.pair[0])).toEqual(['pair', '0'])
+    expect(Option.map(Path.astOf(row.pair[1]), ast => ast._tag)).toEqual(Option.some('Number'))
     expect(Expr.evaluate(row.pair[1], value)).toBe(7)
   })
 
@@ -223,7 +223,7 @@ describe('a list path indexed by an expression', () => {
     // @ts-expect-error nor by a computed one
     expect(() => board[Arr.count(board)]).toThrow(/indexed by the expression Expr\(/)
     // A literal index is a segment, as before.
-    expect(Reflect.get(board, 0).segments).toEqual(['board', '0'])
+    expect(Path.segmentsOf(Reflect.get(board, 0))).toEqual(['board', '0'])
   })
 })
 
@@ -433,7 +433,7 @@ describe('the static readers', () => {
         ),
       ),
     )
-    expect(Node.key(guard.node)).toBe(Node.key(play.when.node))
+    expect(Node.key(Path.nodeOf(guard))).toBe(Node.key(Path.nodeOf(play.when)))
     const hashes = await Effect.runPromise(Artifact.transitionHashes(play))
     expect(hashes.executable).toMatch(/^sha256:/)
   })

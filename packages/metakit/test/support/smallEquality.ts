@@ -166,7 +166,7 @@ export const pathAt = (
 }
 
 const typedRead = (schema: Schema.Top, segments: ReadonlyArray<string>): Node.Node =>
-  pathAt(Path.forSchema(schema), segments).node
+  Path.nodeOf(pathAt(Path.forSchema(schema), segments))
 
 const reasons: ReadonlyArray<Node.Refusal['reason']> = [
   'unsafe-integer',
@@ -251,7 +251,7 @@ export const prepareReaders = async <S extends Schema.Top>(
 
   const residualized = attempt(() => {
     const residual = Expr.residualize(topExpr, {})
-    return (env: unknown): unknown => referenceEval(residual.node, env)
+    return (env: unknown): unknown => referenceEval(Path.nodeOf(residual), env)
   })
 
   const transitionRes = attempt(() =>
@@ -361,7 +361,7 @@ const withNonEnumerableProp = (): Record<string, number> => {
 
 /** Field descriptor tuple list carrying non-enumerable `FieldHoldKey` vs a plain clone without it (H1). */
 const recMakeFieldHoldPair = (): readonly [unknown, unknown] => {
-  const built = Rec.make(RecordSchema, { tags: ['a'], a: 1 }).node
+  const built = Path.nodeOf(Rec.make(RecordSchema, { tags: ['a'], a: 1 }))
   if (built._tag !== 'Call') throw new Error('expected Call from Rec.make')
   const fieldsLit = built.args[0]
   if (fieldsLit === undefined || fieldsLit._tag !== 'Lit' || !Array.isArray(fieldsLit.value))
@@ -664,7 +664,7 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
     checks.push({
       label: `read ${read.path}`,
       schema: Held,
-      buildExpr: state => pathAt(state, read.segments).node,
+      buildExpr: state => Path.nodeOf(pathAt(state, read.segments)),
       cases: all.map(st => ({
         stateLabel: st.label,
         env: st.held,
@@ -697,7 +697,7 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
   checks.push({
     label: 'read keyed rows with Option field',
     schema: KeyedOptState,
-    buildExpr: state => pathAt(state, ['rows']).node,
+    buildExpr: state => Path.nodeOf(pathAt(state, ['rows'])),
     cases: optRowStates.map(st => ({
       stateLabel: st.label,
       env: st.env,
@@ -719,7 +719,7 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
   checks.push({
     label: 'read plain Option-shaped record',
     schema: PlainTaggedState,
-    buildExpr: state => pathAt(state, ['plain']).node,
+    buildExpr: state => Path.nodeOf(pathAt(state, ['plain'])),
     cases: plainTaggedStates.map(st => ({
       stateLabel: st.label,
       env: st.env,
@@ -729,7 +729,7 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
   checks.push({
     label: 'read genuine Option beside plain record',
     schema: PlainTaggedState,
-    buildExpr: state => pathAt(state, ['opt']).node,
+    buildExpr: state => Path.nodeOf(pathAt(state, ['opt'])),
     cases: plainTaggedStates.map(st => ({
       stateLabel: st.label,
       env: st.env,
@@ -745,7 +745,7 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
   checks.push({
     label: 'read struct with optionalKey',
     schema: OptionalRecState,
-    buildExpr: state => pathAt(state, ['p']).node,
+    buildExpr: state => Path.nodeOf(pathAt(state, ['p'])),
     cases: optionalStates.map(st => ({
       stateLabel: st.label,
       env: st.env,
@@ -756,7 +756,7 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
   checks.push({
     label: 'read optionalKey leaf',
     schema: OptionalRecState,
-    buildExpr: state => pathAt(state, ['p', 'a']).node,
+    buildExpr: state => Path.nodeOf(pathAt(state, ['p', 'a'])),
     cases: optionalStates.map(st => ({
       stateLabel: st.label,
       env: st.env,
@@ -771,7 +771,7 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
   checks.push({
     label: 'read ambiguous optional-key union',
     schema: AmbiguousOptionalState,
-    buildExpr: state => pathAt(state, ['u']).node,
+    buildExpr: state => Path.nodeOf(pathAt(state, ['u'])),
     cases: [
       {
         stateLabel: 'empty object in Union(optional a, optional b)',
@@ -785,7 +785,7 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
   checks.push({
     label: 'read text with lone surrogate',
     schema: TextState,
-    buildExpr: state => pathAt(state, ['s']).node,
+    buildExpr: state => Path.nodeOf(pathAt(state, ['s'])),
     cases: [
       { label: 'lone surrogate text', env: { s: '\uD800' } },
       { label: 'U+FFFD text', env: { s: '\uFFFD' } },
@@ -799,7 +799,7 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
   checks.push({
     label: 'read record with lone-surrogate key',
     schema: RecSurrogateState,
-    buildExpr: state => pathAt(state, ['rec']).node,
+    buildExpr: state => Path.nodeOf(pathAt(state, ['rec'])),
     cases: [
       { label: 'record keyed by U+FFFD', env: { rec: { '\uFFFD': 4 } } },
       { label: 'record keyed by lone surrogate', env: { rec: { '\uD800': 4 } } },
@@ -815,7 +815,7 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
   checks.push({
     label: 'Rec.make with Set and Option fields',
     schema: Held,
-    buildExpr: () => Rec.make(RecordSchema, { tags: ['b', 'a'], a: 1 }).node,
+    buildExpr: () => Path.nodeOf(Rec.make(RecordSchema, { tags: ['b', 'a'], a: 1 })),
     cases: [
       {
         stateLabel: sampleHeld.label,
@@ -843,7 +843,7 @@ const buildOracleChecks = (all: ReadonlyArray<State>): ReadonlyArray<OracleCheck
     buildExpr: state =>
       call(
         'arr.append',
-        pathAt(state, ['rows']).node,
+        Path.nodeOf(pathAt(state, ['rows'])),
         Node.Lit({
           value: ['id', 'note'],
         }),
@@ -1024,9 +1024,9 @@ const partReaderNames = [
 
 const partsOfValue = async (result: Tally, all: ReadonlyArray<State>): Promise<void> => {
   const fields = ['tags', 'a'] as const
-  const wholePlans = await prepareReaders(Held, state => pathAt(state, ['p']).node)
+  const wholePlans = await prepareReaders(Held, state => Path.nodeOf(pathAt(state, ['p'])))
   const partPlansList = await Promise.all(
-    fields.map(field => prepareReaders(Held, state => pathAt(state, ['p', field]).node)),
+    fields.map(field => prepareReaders(Held, state => Path.nodeOf(pathAt(state, ['p', field])))),
   )
 
   const planByName = (plans: ReadonlyArray<ReaderPlan>, name: ReaderName): ReaderPlan =>
@@ -1039,7 +1039,7 @@ const partsOfValue = async (result: Tally, all: ReadonlyArray<State>): Promise<v
     const hit = eqPlanCache.get(key)
     if (hit !== undefined) return hit
     const built = await prepareReaders(Held, st =>
-      call('eq.is', pathAt(st, ['p']).node, Node.Lit({ value: literalValue })),
+      call('eq.is', Path.nodeOf(pathAt(st, ['p'])), Node.Lit({ value: literalValue })),
     )
     eqPlanCache.set(key, built)
     return built

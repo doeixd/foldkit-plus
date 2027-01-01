@@ -197,11 +197,13 @@ describe('a list known in part', () => {
   })
 
   it('folds a list every element of which is whole, and a list of numbers', () => {
-    expect(Expr.residualize(Eq.is(rows, [{ n: 1 }]), { rows: [{ n: 1 }] }).node).toEqual(
-      Expr.lit(true).node,
+    expect(Path.nodeOf(Expr.residualize(Eq.is(rows, [{ n: 1 }]), { rows: [{ n: 1 }] }))).toEqual(
+      Path.nodeOf(Expr.lit(true)),
     )
     const { items } = Path.forSchema(Schema.Struct({ items: Schema.Array(Schema.Int) }))
-    expect(Expr.residualize(Arr.count(items), { items: [1, 2] }).node).toEqual(Expr.lit(2).node)
+    expect(Path.nodeOf(Expr.residualize(Arr.count(items), { items: [1, 2] }))).toEqual(
+      Path.nodeOf(Expr.lit(2)),
+    )
     expect(
       agrees(Eq.is(rows, [{ n: 1 }]), '{ "rows": [{ "n": 2 }] }', [{ rows: [{ n: 2 }] }]),
     ).toBe('False')
@@ -242,8 +244,8 @@ describe('a list known in part', () => {
     it.each(choices)('%s that cannot refuse, beside a null, is null', (_, choice) => {
       // `str.trim` cannot refuse text, so it asks the choice's kind as well.
       for (const node of [
-        Str.contains(null, choice).node,
-        Str.contains(null, Str.trim(choice)).node,
+        Path.nodeOf(Str.contains(null, choice)),
+        Path.nodeOf(Str.contains(null, Str.trim(choice))),
       ]) {
         expect(settleNode(node, {})).toEqual(residualSettled(node, {}))
         expect(settleNode(node, {})).toEqual(Settled.Known({ value: null }))

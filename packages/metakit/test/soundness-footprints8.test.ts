@@ -34,8 +34,8 @@ describe('M1: the root of an expression is what it was built over, and is checke
 
   it('refuses an expression over the environment read as one over the state (the probe)', () => {
     const after = Result.getOrThrow(Transition.step(Bump, { n: 1, m: 0 }, {})).state
-    expect(evalNode(overEnv.node, { state: { n: 1, m: 0 } })).toBe(1)
-    expect(evalNode(overEnv.node, { state: after })).toBe(2)
+    expect(evalNode(Path.nodeOf(overEnv), { state: { n: 1, m: 0 } })).toBe(1)
+    expect(evalNode(Path.nodeOf(overEnv), { state: after })).toBe(2)
     // @ts-expect-error the expression's environment is not the state's type
     expect(() => Graph.readsOf(overEnv, S)).toThrow(/Graph\.readsOf: .*"state\.n"/)
   })
@@ -84,14 +84,16 @@ describe('M1: the root of an expression is what it was built over, and is checke
   })
 
   it('checks a read with no Schema by its first field, and an opaque term by what it declares', () => {
-    const raw = Expr.fromNode<unknown, number>(Path.make<unknown, number>(['state', 'n']).node)
+    const raw = Expr.fromNode<unknown, number>(
+      Path.nodeOf(Path.make<unknown, number>(['state', 'n'])),
+    )
     expect(() => Graph.readsOf(raw, S)).toThrow(/Graph\.readsOf/)
     expect(Graph.readsOf(raw, { state: S }).must).toEqual([['state', 'n']])
     const U = Schema.Union([
       Schema.Struct({ _tag: Schema.Literal('A'), a: Schema.Int }),
       Schema.Struct({ _tag: Schema.Literal('B'), b: Schema.Int }),
     ])
-    const ofB = Expr.fromNode<unknown, number>(Path.make<unknown, number>(['b']).node)
+    const ofB = Expr.fromNode<unknown, number>(Path.nodeOf(Path.make<unknown, number>(['b'])))
     expect(Graph.readsOf(ofB, U).must).toEqual([['b']])
     const declared = Expr.opaque({ name: 'declared', reads: [p.m] }, () => 1)
     expect(Graph.readsOf(declared, S).may).toEqual(Option.some([['m']]))
@@ -114,7 +116,7 @@ describe('M1: the root of an expression is what it was built over, and is checke
       Expr.match($.mode, { a: env.n, b: 0 }),
     ]
     for (const term of terms) {
-      const untyped = Expr.fromNode<unknown, unknown>(term.node)
+      const untyped = Expr.fromNode<unknown, unknown>(Path.nodeOf(term))
       expect(() => Graph.readsOf(untyped, L)).toThrow(/Graph\.readsOf/)
     }
   })
@@ -128,7 +130,7 @@ describe('M1: the root of an expression is what it was built over, and is checke
   })
 
   it('keeps one walk per expression for both roots', () => {
-    const raw = Expr.fromNode<unknown, number>(Path.make<unknown, number>(['n']).node)
+    const raw = Expr.fromNode<unknown, number>(Path.nodeOf(Path.make<unknown, number>(['n'])))
     expect(Graph.readsOf(raw, S).root).toBe(Graph.Root.State)
     expect(() => Graph.readsOf(raw, { state: S })).toThrow(/Graph\.readsOf/)
     expect(Graph.readsOf(raw, S).must).toEqual([['n']])

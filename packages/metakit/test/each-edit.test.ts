@@ -129,7 +129,7 @@ it('specializes the same inputs in a packed write and its patch', () => {
   const step = Machine.each(Path.from(root).rows, inner).transitions.update
   const input = { name: 'r', skip: true, item: fresh }
   const rewritten = Compile.Front.transition(specializingFront({ partial: { input } }), step)
-  const patch = rewritten.writes[0]!.value.node
+  const patch = Path.nodeOf(rewritten.writes[0]!.value)
   if (patch._tag !== 'Rows') throw new Error('expected row patch')
   const pack = Option.getOrThrow(patch.value)
   if (pack._tag !== 'Call') throw new Error('expected packed checks')

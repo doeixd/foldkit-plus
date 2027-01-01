@@ -67,19 +67,21 @@ describe('H1: If key-declaration inheritance and unkeyed patch key rename', () =
       input: Input,
       apply: ({ state }) => [Transition.patch(state.plain, 'a', () => ({ id: 'b' }))],
     })
-    const innerPatch = renameT.writes[0]!.value.node
+    const innerPatch = Path.nodeOf(renameT.writes[0]!.value)
     const chosen = Node.If({
-      cond: $.state.flag.node,
-      then: $.state.rows.node,
+      cond: Path.nodeOf($.state.flag),
+      then: Path.nodeOf($.state.rows),
       otherwise: innerPatch,
     })
     const binder = Node.binder()
     const findFold = findFoldOf(
-      Arr.find(
-        $.state.rows,
-        r => Eq.is(r.id, 'b'),
-        r => r.qty,
-      ).node,
+      Path.nodeOf(
+        Arr.find(
+          $.state.rows,
+          r => Eq.is(r.id, 'b'),
+          r => r.qty,
+        ),
+      ),
     )
     const derived = Expr.fromNode(
       Node.Rows({
@@ -113,8 +115,8 @@ describe('H1: If key-declaration inheritance and unkeyed patch key rename', () =
       plain: [{ id: 'a', qty: 1, flag: true }],
     }
     const s1 = Result.getOrThrow(Transition.step(patchPlainQty, s0, { n: 99, b: true })).state
-    expect(evalNode(derived.node, { state: s0 })).toBe(1)
-    expect(evalNode(derived.node, { state: s1 })).toBe(99)
+    expect(evalNode(Path.nodeOf(derived), { state: s0 })).toBe(1)
+    expect(evalNode(Path.nodeOf(derived), { state: s1 })).toBe(99)
     expect(
       Graph.disjoint(
         Transition.footprint(patchPlainQty).writes,
@@ -243,10 +245,12 @@ describe('H2: ops/reads.ts emits whole-row reads for byKey, find, keep, and patc
 
   it('covers whole-row reads in residualSettled and prevents false Verdict.True in Pairs.commutes', () => {
     const settled = residualSettled(
-      Eq.is(
-        Rec.get(Arr.byKey($.state.rows, 'a'), r => r.qty),
-        99,
-      ).node,
+      Path.nodeOf(
+        Eq.is(
+          Rec.get(Arr.byKey($.state.rows, 'a'), r => r.qty),
+          99,
+        ),
+      ),
       {},
     )
     expect(settled._tag).toBe('Open')
@@ -1291,19 +1295,21 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
       },
     ]
 
-    const renamePlainNode = PatchPlainARename.writes[0]!.value.node
+    const renamePlainNode = Path.nodeOf(PatchPlainARename.writes[0]!.value)
     const mixedRenameList = Node.If({
-      cond: $.state.useKeyed.node,
-      then: $.state.lines.node,
+      cond: Path.nodeOf($.state.useKeyed),
+      then: Path.nodeOf($.state.lines),
       otherwise: renamePlainNode,
     })
     const mixedBinder = Node.binder()
     const findFold = findFoldOf(
-      Arr.find(
-        $.state.lines,
-        r => Eq.is(r.id, 'b'),
-        r => r.qty,
-      ).node,
+      Path.nodeOf(
+        Arr.find(
+          $.state.lines,
+          r => Eq.is(r.id, 'b'),
+          r => r.qty,
+        ),
+      ),
     )
     const mixedRenameFindNode = Node.Rows({
       fold: findFold,
@@ -1466,7 +1472,7 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
     }> = [
       ...exprTerms.map(({ name, expr }) => ({
         name,
-        node: expr.node,
+        node: Path.nodeOf(expr),
         evalTerm: (state: StateValue) => Expr.evalResult(expr, { state }),
         readsOfTerm: Graph.readsOf(expr, { state: State }),
         flatReads: Expr.reads(expr),
@@ -1479,7 +1485,7 @@ describe('widened seeded footprint soundness search (H1-H7 shapes)', () => {
         flatReads: Option.none(),
       },
       (() => {
-        const placedWrite = PlacedSetSubX.writes[0]!.value.node
+        const placedWrite = Path.nodeOf(PlacedSetSubX.writes[0]!.value)
         const placedBinder = Node.binder()
         const placedFindNode = Node.Rows({
           fold: findFold,

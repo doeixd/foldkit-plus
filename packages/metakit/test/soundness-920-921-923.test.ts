@@ -9,7 +9,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Sets, Transition } from '@doeixd/metakit'
+import { Path, Expr, Sets, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Interpreter from '@doeixd/metakit/interpreter'
@@ -142,7 +142,9 @@ describe('#920 (P7): Transition.assemble drops stale write hold plans under a ne
     const setTransition = Transition.make({
       state: SetState,
       input: ArrState,
-      apply: ({ state, input }) => [Transition.set(state.tags, Expr.fromNode(input.tags.node))],
+      apply: ({ state, input }) => [
+        Transition.set(state.tags, Expr.fromNode(Path.nodeOf(input.tags))),
+      ],
     })
     const source = setTransition.writes[0]!
     expect(source.holds).toBeDefined()
@@ -154,7 +156,7 @@ describe('#920 (P7): Transition.assemble drops stale write hold plans under a ne
     })
     const reassembled = Transition.assemble({
       ...fresh,
-      writes: [{ ...source, value: Expr.fromNode(source.value.node) }],
+      writes: [{ ...source, value: Expr.fromNode(Path.nodeOf(source.value)) }],
     })
     expect(reassembled.writes[0]!.holds).toBeUndefined()
     expect(reassembled.writes[0]!.optionHold?.held).toEqual(

@@ -51,7 +51,7 @@ const recording = () => {
   return { seen, witness }
 }
 
-const folded = [twice(3).node, Node.Lit({ value: 6 })] as const
+const folded = [Path.nodeOf(twice(3)), Node.Lit({ value: 6 })] as const
 
 describe('Law.trace finds an author’s front pass inside a target’s pipeline by the pass value', () => {
   // `terms`: what the pass is checked on, `Bump`'s guard and written value, or the one term
@@ -63,7 +63,7 @@ describe('Law.trace finds an author’s front pass inside a target’s pipeline 
     {
       name: 'the JavaScript expression pipeline',
       terms: 1,
-      run: () => Pipeline.runSyncWithTrace(jsPipelines(front).expr, twice(3).node),
+      run: () => Pipeline.runSyncWithTrace(jsPipelines(front).expr, Path.nodeOf(twice(3))),
     },
     {
       name: 'the JavaScript transition pipeline',
@@ -80,7 +80,7 @@ describe('Law.trace finds an author’s front pass inside a target’s pipeline 
       terms: 1,
       run: () =>
         Pipeline.runSyncWithTrace(sqlPipelines(front).expr, {
-          node: twice(3).node,
+          node: Path.nodeOf(twice(3)),
           options: undefined,
           observe: 'value',
         }),
@@ -157,7 +157,7 @@ describe('Law.trace finds an author’s front pass inside a target’s pipeline 
     })
     const run = Pipeline.runSyncWithTrace(
       Pipeline.start(failing).pipe(Pipeline.andThen(foldTwice)),
-      twice(3).node,
+      Path.nodeOf(twice(3)),
     )
     const { witness } = recording()
     expect(Law.trace(run, [witness])).toEqual(

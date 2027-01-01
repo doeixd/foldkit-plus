@@ -31,7 +31,7 @@ const layout = <A>(
       if (!Path.isPath(child)) throw new Error('No path at ' + segment)
       return child
     }, start)
-    return Eq.is(Expr.fromNode<Env, unknown>(path.node), 7)
+    return Eq.is(Expr.fromNode<Env, unknown>(Path.nodeOf(path)), 7)
   }
   const samples = [present, ...missing].map((one, index) => ({
     input: { one, items: [one] },

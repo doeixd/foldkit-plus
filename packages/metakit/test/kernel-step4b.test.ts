@@ -70,9 +70,9 @@ describe('eq.among of no candidate is false, whatever the value', () => {
   })
 
   it('in partial evaluation, over a value not known', () => {
-    expect(Expr.residualize(Eq.among($.n, []), {}).node).toEqual(Node.Lit({ value: false }))
+    expect(Path.nodeOf(Expr.residualize(Eq.among($.n, []), {}))).toEqual(Node.Lit({ value: false }))
     // A value that may be refused is refused first.
-    expect(Expr.residualize(Eq.among(Ord.gt($.x, 0), []), {}).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Eq.among(Ord.gt($.x, 0), []), {}))._tag).toBe('Call')
     expect(Expr.judge(Bool.not(Eq.among($.n, [])), {})._tag).toBe('True')
   })
 
@@ -166,8 +166,8 @@ describe('a refusal decides before null and is not absorbed', () => {
 
   it('so partial evaluation drops an operand of and only where it cannot be refused', () => {
     const plain = Bool.and(Eq.equals($.n, 1), Str.contains($.s, 'a'))
-    expect(Expr.residualize(plain, { n: 2 }).node._tag).toBe('Call')
-    expect(Expr.residualize(Bool.and(Eq.equals($.n, 1), $.b), { n: 2 }).node).toEqual(
+    expect(Path.nodeOf(Expr.residualize(plain, { n: 2 }))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Bool.and(Eq.equals($.n, 1), $.b), { n: 2 }))).toEqual(
       Node.Lit({ value: false }),
     )
   })
@@ -225,7 +225,7 @@ describe('a refusal decides before null and is not absorbed', () => {
     const illTyped = call<typeof Named.Type, boolean>(Ord.ltOp, [n.t, 1])
     const both = Bool.and(Eq.equals(n.k, 1), illTyped)
     expect(Result.isFailure(Expr.evalResult(both, { k: 2, t: 'a' }))).toBe(true)
-    expect(Expr.residualize(both, { k: 2 }).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(both, { k: 2 }))._tag).toBe('Call')
   })
 })
 
@@ -235,14 +235,14 @@ describe('partial evaluation folds a strict call beside a known null by the Sche
     ['a boolean', Eq.equals($.b, Bool.not($.b)), {}],
     ['a literal', Ord.lt($.n, 3), {}],
   ])('beside %s', (_, expr, known) => {
-    expect(Expr.residualize(expr, { ...known, n: null, b: null }).node).toEqual(
+    expect(Path.nodeOf(Expr.residualize(expr, { ...known, n: null, b: null }))).toEqual(
       Node.Lit({ value: null }),
     )
   })
 
   it('and keeps it beside text that may hold a NUL, or a number that may be NaN', () => {
-    expect(Expr.residualize(Eq.equals($.s, $.t), { s: null }).node._tag).toBe('Call')
-    expect(Expr.residualize(Eq.equals($.x, $.n), { n: null }).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Eq.equals($.s, $.t), { s: null }))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Eq.equals($.x, $.n), { n: null }))._tag).toBe('Call')
   })
 })
 
@@ -264,7 +264,7 @@ describe('a lone surrogate is U+FFFD to every reader, as a database driver holds
     const solver = new z3.Solver()
     try {
       const lowered = lowering(z3, solver, shapeOf([[[], Pair]]))
-      const apart = lowered.lower(Eq.isNot(pair.a, pair.b).node)
+      const apart = lowered.lower(Path.nodeOf(Eq.isNot(pair.a, pair.b)))
       expect(await solver.check()).toBe('sat')
       solver.add(lowered.holds(apart))
       expect(await solver.check()).toBe('unsat')
@@ -403,13 +403,13 @@ describe('Text.schema: text holding no NUL', () => {
   }, 30_000)
 
   it('lets partial evaluation fold beside a known null and drop an operand of and', () => {
-    expect(Expr.residualize(Eq.equals(n.s, n.t), { s: null }).node).toEqual(
+    expect(Path.nodeOf(Expr.residualize(Eq.equals(n.s, n.t), { s: null }))).toEqual(
       Node.Lit({ value: null }),
     )
     expect(Expr.judge(Eq.equals(n.s, n.t), { s: null })._tag).toBe('False')
-    expect(Expr.residualize(Eq.equals(p.s, p.t), { s: null }).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Eq.equals(p.s, p.t), { s: null }))._tag).toBe('Call')
     const dropped = Bool.and(Eq.equals(n.k, 1), Str.contains(n.t, 'a'))
-    expect(Expr.residualize(dropped, { k: 2 }).node).toEqual(Node.Lit({ value: false }))
+    expect(Path.nodeOf(Expr.residualize(dropped, { k: 2 }))).toEqual(Node.Lit({ value: false }))
   })
 
   it('carries the metakit/domain kind text, and an annotation alone does not make text NUL-free', () => {

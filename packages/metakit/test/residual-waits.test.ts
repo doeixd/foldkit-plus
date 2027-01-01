@@ -290,8 +290,8 @@ describe(`a residual keeps what a fold in it still waits on (seed ${seed}, ${cas
 
   it('is what the judge says is left, its reads included', () => {
     const failed = drawn.filter(({ bool, parts: [part] }) => {
-      const judged = judgeNode(bool.node, part)
-      return JSON.stringify(judged) !== JSON.stringify(residualVerdict(bool.node, part))
+      const judged = judgeNode(Path.nodeOf(bool), part)
+      return JSON.stringify(judged) !== JSON.stringify(residualVerdict(Path.nodeOf(bool), part))
     })
     expect(failed.map(({ index, bool }) => `${index}: ${Expr.show(bool)}`)).toEqual([])
   }, 60_000)
@@ -303,12 +303,12 @@ describe(`a residual keeps what a fold in it still waits on (seed ${seed}, ${cas
     expect(Expr.show(Expr.residualize(term, part))).toEqual(
       Expr.show(Relation.count(Arr.at($.list, 1), Lines)),
     )
-    expect(judgeNode(Ord.gt(term, 1).node, part)).toMatchObject({ _tag: 'Unknown' })
+    expect(judgeNode(Path.nodeOf(Ord.gt(term, 1)), part)).toMatchObject({ _tag: 'Unknown' })
   })
 
   it('draws parts that leave terms open, and parts that decide them', () => {
     const settled = drawn.filter(({ num, parts: [part] }) =>
-      Node.$is('Lit')(Expr.residualize(num, part).node),
+      Node.$is('Lit')(Path.nodeOf(Expr.residualize(num, part))),
     )
     expect(settled.length).toBeGreaterThan(cases / 10)
     expect(cases - settled.length).toBeGreaterThan(cases / 4)

@@ -46,34 +46,34 @@ const of = (id: Node.CoreOpId, ...args: ReadonlyArray<Node.Node>): Node.Node =>
 type Operand = (typeof operands)[Node.CoreOpId][number]
 type Pool = Readonly<Record<string, Node.Node>>
 /** Past the safe range, and what is made of it, refused in each kind. */
-const past = of('num.add', $.most.node, $.three.node)
+const past = of('num.add', Path.nodeOf($.most), Path.nodeOf($.three))
 const pastTruth = of('ord.gt', past, lit(1))
-const pastText = Node.If({ cond: pastTruth, then: $.word.node, otherwise: lit('x') })
+const pastText = Node.If({ cond: pastTruth, then: Path.nodeOf($.word), otherwise: lit('x') })
 const numbers: Pool = {
   null: lit(null),
-  'a null field': $.none.node,
-  'a field': $.three.node,
+  'a null field': Path.nodeOf($.none),
+  'a field': Path.nodeOf($.three),
   'a refused sum': past,
 }
 const texts: Pool = {
   null: lit(null),
-  'a null field': $.wordless.node,
-  'a field': $.word.node,
+  'a null field': Path.nodeOf($.wordless),
+  'a field': Path.nodeOf($.word),
   'a refused text': pastText,
 }
 const pools: Readonly<Record<Operand, Pool>> = {
   number: numbers,
   calendar: numbers,
   day: numbers,
-  value: { ...numbers, text: $.word.node, 'a refused text': pastText },
+  value: { ...numbers, text: Path.nodeOf($.word), 'a refused text': pastText },
   boolean: {
     null: lit(null),
-    'a null field': $.unknown.node,
-    'a field': $.yes.node,
+    'a null field': Path.nodeOf($.unknown),
+    'a field': Path.nodeOf($.yes),
     'a refused truth': pastTruth,
   },
   text: texts,
-  items: { 'a null list': $.listless.node, 'a list': $.words.node },
+  items: { 'a null list': Path.nodeOf($.listless), 'a list': Path.nodeOf($.words) },
   candidates: { null: lit(null), none: lit([]), three: lit([3]), 'three or null': lit([3, null]) },
   shift: { two: lit(2) },
   rounding: { floor: lit('floor') },
@@ -116,11 +116,11 @@ const declined: ReadonlyArray<Node.CoreOpId> = [
 /** No operand of these is refused by one the pools hold, so there is no refusal to compare. */
 const neverRefused: ReadonlyArray<Node.CoreOpId> = ['arr.count', 'arr.isEmpty']
 
-const unknown = of('ord.gt', $.none.node, lit(1))
+const unknown = of('ord.gt', Path.nodeOf($.none), lit(1))
 const around: Readonly<Record<string, (term: Node.Node) => Node.Node>> = {
   isNull: term => of('null.isNull', term),
   'not isNull': term => of('bool.not', of('null.isNull', term)),
-  'or with isNull': term => of('bool.or', of('null.isNull', term), $.yes.node),
+  'or with isNull': term => of('bool.or', of('null.isNull', term), Path.nodeOf($.yes)),
   'isNull of a comparison with null': term =>
     of('null.isNull', of('bool.and', of('null.isNull', term), unknown)),
 }

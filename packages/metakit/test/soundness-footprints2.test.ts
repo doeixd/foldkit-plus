@@ -514,7 +514,7 @@ describe('H2: ops/reads.ts separates reads from provenance for RowsOver.Related'
     const t1Writes = Transition.footprint(T1).writes
     expect(Graph.writesOverlapReads(t1Writes, readsAt(Graph.Root.Env, reads))).toBe(true)
 
-    const settled = residualSettled(relatedOverAt.node, {})
+    const settled = residualSettled(Path.nodeOf(relatedOverAt), {})
     expect(settled._tag).toBe('Open')
     if (settled._tag === 'Open') {
       expect(Graph.writesOverlapReads(t1Writes, readsAt(Graph.Root.Env, settled.reads))).toBe(true)
@@ -650,7 +650,7 @@ describe('H2: ops/reads.ts separates reads from provenance for RowsOver.Related'
     expect(reads).not.toContainEqual(['state', 'wrappers', '*', 'active', '<lines', '*', 'qty'])
     expect(reads).toContainEqual(['state', 'wrappers', '*', 'primary', '<lines', '*', 'qty'])
     expect(reads).toContainEqual(['state', 'wrappers', '*', 'backup', '<lines', '*', 'qty'])
-    expect(evalNode(nested.node, { state: { wrappers: [] } })).toBe(0)
+    expect(evalNode(Path.nodeOf(nested), { state: { wrappers: [] } })).toBe(0)
   })
 })
 
@@ -690,10 +690,10 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
           Node.Call({
             op: moveOp,
             args: [
-              state.rows.node,
+              Path.nodeOf(state.rows),
               Node.Lit({ value: { tuple: ['org', 'seq'] } }),
-              input.key.node,
-              input.to.node,
+              Path.nodeOf(input.key),
+              Path.nodeOf(input.to),
             ],
           }),
         ),
@@ -968,7 +968,7 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
         readonly input: { readonly id: string; readonly n: number }
       },
       ReadonlyArray<typeof Row.Type>
-    >(Parent.transitions.SetX.writes[0]!.value.node)
+    >(Path.nodeOf(Parent.transitions.SetX.writes[0]!.value))
     const findOverWrite = Arr.find(
       writeExpr,
       r => Eq.is(r.id, 'b'),
@@ -1085,7 +1085,7 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
         ]),
         other: nextInt(20),
       }
-      const atStart = evalNode(findOverWrite.node, {
+      const atStart = evalNode(Path.nodeOf(findOverWrite), {
         state: s0,
         input: { id: 'a', n: 5 },
         supplied: {},
@@ -1102,16 +1102,32 @@ describe('H3: loweredStructured.move agrees with Transition.step and in-process 
         const s1 = stepped.success.state
         if (Graph.disjoint(writes, findReads)) {
           expect(
-            evalNode(findOverWrite.node, { state: s1, input: { id: 'a', n: 5 }, supplied: {} }),
+            evalNode(Path.nodeOf(findOverWrite), {
+              state: s1,
+              input: { id: 'a', n: 5 },
+              supplied: {},
+            }),
           ).toEqual(
-            evalNode(findOverWrite.node, { state: s0, input: { id: 'a', n: 5 }, supplied: {} }),
+            evalNode(Path.nodeOf(findOverWrite), {
+              state: s0,
+              input: { id: 'a', n: 5 },
+              supplied: {},
+            }),
           )
         }
         if (!Graph.writesOverlapReads(writes, readsAt(Graph.Root.Env, findFlat))) {
           expect(
-            evalNode(findOverWrite.node, { state: s1, input: { id: 'a', n: 5 }, supplied: {} }),
+            evalNode(Path.nodeOf(findOverWrite), {
+              state: s1,
+              input: { id: 'a', n: 5 },
+              supplied: {},
+            }),
           ).toEqual(
-            evalNode(findOverWrite.node, { state: s0, input: { id: 'a', n: 5 }, supplied: {} }),
+            evalNode(Path.nodeOf(findOverWrite), {
+              state: s0,
+              input: { id: 'a', n: 5 },
+              supplied: {},
+            }),
           )
         }
         if (Graph.disjoint(writes, liftReads)) {

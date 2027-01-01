@@ -1,6 +1,6 @@
 import { Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Node, Num } from '../src/index.js'
+import { Path, Expr, Node, Num } from '../src/index.js'
 import * as Fn from '../src/fn.js'
 import * as Operation from '../src/operation.js'
 
@@ -33,7 +33,7 @@ describe('W2 r4 finding E: expandDerived preserves non-finite refusals', () => {
     const FiniteRow = Schema.Struct({ x: Schema.Finite })
     const finiteExpr = Expr.in({ row: FiniteRow }, ({ row }) => derived(row.x))
     const finiteExpanded = Operation.expandDerived(finiteExpr, [derived])
-    expect(Node.$is('Call')(finiteExpanded.node)).toBe(false)
+    expect(Node.$is('Call')(Path.nodeOf(finiteExpanded))).toBe(false)
     expect(Expr.evalResult(finiteExpanded, { row: { x: 42 } })).toEqual(Result.succeed(42))
 
     const addOneDefinition = Fn.make({ a: Schema.Number }, ({ a }) => Num.add(a, 1)).returns(
@@ -48,7 +48,7 @@ describe('W2 r4 finding E: expandDerived preserves non-finite refusals', () => {
     const NumRow = Schema.Struct({ x: Schema.Number })
     const addExpr = Expr.in({ row: NumRow }, ({ row }) => addOne(row.x))
     const addExpanded = Operation.expandDerived(addExpr, [addOne])
-    expect(Node.$is('Call')(addExpanded.node)).toBe(false)
+    expect(Node.$is('Call')(Path.nodeOf(addExpanded))).toBe(false)
     expect(Expr.evalResult(addExpanded, { row: { x: Infinity } })).toMatchObject({
       failure: { reason: 'non-finite' },
     })

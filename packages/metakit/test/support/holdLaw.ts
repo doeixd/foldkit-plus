@@ -149,7 +149,7 @@ const residualOverParts = <Env, A>(
   if (!covers(schema)(env)) return declined('outside the domain of an answer')
   for (const part of partsOf(env)) {
     const got = caught(() =>
-      referenceOutcome(Expr.fromNode<Env, A>(residualizeNode(expr.node, part)), env),
+      referenceOutcome(Expr.fromNode<Env, A>(residualizeNode(Path.nodeOf(expr), part)), env),
     )
     if (!agrees(want, got)) return got
   }
@@ -323,7 +323,7 @@ export const lawCase = <S extends Schema.Top>(c: {
   readonly twin?: () => Outcome
 }): LawCase => ({
   family: c.family,
-  node: c.expr.node,
+  node: Path.nodeOf(c.expr),
   env: node => {
     const env: unknown = c.env
     return typeof env === 'object' && env !== null
@@ -363,9 +363,12 @@ export const lawCase = <S extends Schema.Top>(c: {
       'visible, enqueued': () => visible()[1],
       // The declared Schema is carried by the term built, not its node: a shrunk term has none.
       'declared result': () =>
-        node === c.expr.node ? declaredResult(c.expr, want) : declined('no declared Schema'),
+        node === Path.nodeOf(c.expr)
+          ? declaredResult(c.expr, want)
+          : declined('no declared Schema'),
       // The twin is of the drawn term; a shrunk term has none.
-      twin: () => (c.twin === undefined || node !== c.expr.node ? declined('no twin') : c.twin()),
+      twin: () =>
+        c.twin === undefined || node !== Path.nodeOf(c.expr) ? declined('no twin') : c.twin(),
     }
     return { want, got: reader => table[reader]() }
   },

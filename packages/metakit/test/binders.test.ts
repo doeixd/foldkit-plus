@@ -39,8 +39,8 @@ describe('Node.key', () => {
       inside = Arr.any($.ys, y => Ord.gt(y.q, 0))
       return true
     })
-    expect(Node.key(inside!.node)).toBe(Node.key(alone.node))
-    expect(Node.key(alone.node)).toBe('rows.any($["ys"];ord.gt(^0["q"],number:0);;)')
+    expect(Node.key(Path.nodeOf(inside!))).toBe(Node.key(Path.nodeOf(alone)))
+    expect(Node.key(Path.nodeOf(alone))).toBe('rows.any($["ys"];ord.gt(^0["q"],number:0);;)')
   })
 
   it('writes a fold inside another as the same key it has alone', () => {
@@ -51,9 +51,9 @@ describe('Node.key', () => {
       ),
     )
     const alone = Arr.any($.ys, y => Ord.gt(y.q, 0))
-    expect(Node.key(outer.node)).toContain(Node.key(alone.node))
+    expect(Node.key(Path.nodeOf(outer))).toContain(Node.key(Path.nodeOf(alone)))
     const crossing = Arr.every($.xs, x => Arr.any($.ys, y => Ord.gt(y.q, x.q)))
-    expect(Node.key(crossing.node)).toContain('ord.gt(^0["q"],^1["q"])')
+    expect(Node.key(Path.nodeOf(crossing))).toContain('ord.gt(^0["q"],^1["q"])')
   })
 })
 
@@ -73,7 +73,7 @@ describe('a read of the element outside its fold', () => {
       term = Ord.gt(x.q, 1)
       return true
     })
-    expect(Option.isSome(Node.unbound(term!.node))).toBe(true)
+    expect(Option.isSome(Node.unbound(Path.nodeOf(term!)))).toBe(true)
     expect(() => Fn.make({ n: Schema.Int }, () => term!)).toThrow(/fold body it is not inside/)
     expect(() =>
       Transition.make({
@@ -83,12 +83,14 @@ describe('a read of the element outside its fold', () => {
         apply: () => [],
       }),
     ).toThrow(/its guard reads the element of a body it is not inside/)
-    expect(() => evalNode(term!.node, env)).toThrow(/outside the fold or write that binds it/)
+    expect(() => evalNode(Path.nodeOf(term!), env)).toThrow(
+      /outside the fold or write that binds it/,
+    )
     expect(() => Expr.judge(term!, env)).toThrow(/outside the fold or write that binds it/)
   })
 
   it('leaves a closed fold free to be used anywhere', () => {
-    expect(Node.unbound(Arr.any($.xs, x => Ord.gt(x.q, 1)).node)).toEqual(Option.none())
+    expect(Node.unbound(Path.nodeOf(Arr.any($.xs, x => Ord.gt(x.q, 1))))).toEqual(Option.none())
   })
 })
 
@@ -101,7 +103,7 @@ describe('a prebuilt term placed in a body', () => {
     // `prebuilt` is 2; were its element the outer one, it would be 0 or 1 by element.
     expect(Expr.eval(outer, { ...env, xs })).toBe(1)
     expect(Verdict.isTrue(Expr.judge(Eq.is(outer, 1), { ...env, xs }))).toBe(true)
-    expect(residualizeNode(outer.node, { ...env, xs })).toEqual(Node.Lit({ value: 1 }))
+    expect(residualizeNode(Path.nodeOf(outer), { ...env, xs })).toEqual(Node.Lit({ value: 1 }))
   })
 
   it('keeps its own binding through a function called inside its own fold', () => {

@@ -27,13 +27,13 @@ describe('a partial reader', () => {
 
   it('is refused a hole by the reader that has the whole', () => {
     const holed: unknown = { nums: new Array(2), at: '' }
-    expect(evalNode(Arr.count($.nums).node, holed)).toMatchObject({ reason: 'unsupported' })
+    expect(evalNode(Path.nodeOf(Arr.count($.nums)), holed)).toMatchObject({ reason: 'unsupported' })
   })
 
   it('takes an instance where the Schema holds text for all that is held', () => {
     const at: unknown = new Date(0)
-    const same = Expr.fromNode<unknown, boolean>(Eq.is($.at, 'x').node)
+    const same = Expr.fromNode<unknown, boolean>(Path.nodeOf(Eq.is($.at, 'x')))
     expect(Verdict.isFalse(Expr.judge(same, { at }))).toBe(true)
-    expect(evalNode(same.node, { at })).toBe(false)
+    expect(evalNode(Path.nodeOf(same), { at })).toBe(false)
   })
 })

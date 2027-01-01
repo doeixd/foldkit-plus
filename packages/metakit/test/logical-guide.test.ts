@@ -278,8 +278,8 @@ it('a read of the whole that names no Schema is refused at a place that has one'
   const refused = /with `Path\.forSchema\(S\)`/
   expect(() => Expr.lift(place, Path.root<typeof Row.Type>())).toThrow(refused)
   expect(() => Expr.lift(family, Path.root<typeof Compound.Type>())).toThrow(refused)
-  expect(Expr.lift(place, Path.forSchema(Row)).node).toEqual(place.node)
-  expect(Expr.lift(family, Path.forSchema(Compound)).node).toEqual(family.node)
+  expect(Path.nodeOf(Expr.lift(place, Path.forSchema(Row)))).toEqual(Path.nodeOf(place))
+  expect(Path.nodeOf(Expr.lift(family, Path.forSchema(Compound)))).toEqual(Path.nodeOf(family))
 })
 
 /** The places whose Schema admits an Option and a record of that shape: what each reader answers of both. */

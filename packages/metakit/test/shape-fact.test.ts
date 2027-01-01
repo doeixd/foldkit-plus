@@ -302,9 +302,9 @@ describe('the node queries', () => {
     Expr.when($.b, { then: $.s, else: $.t }),
     $.v,
     Double($.f),
-    Double(read<number>($.x.node)),
+    Double(read<number>(Path.nodeOf($.x))),
     Echo($.t),
-    Echo(read<string>($.s.node)),
+    Echo(read<string>(Path.nodeOf($.s))),
     Mark($.t),
     // Literals whose value a query must answer from: a fraction, the safe ends and past them,
     // a huge finite number, the non-finite ones and text holding a NUL, alone, in an arm, as a
@@ -381,7 +381,7 @@ describe('the node queries', () => {
     const counts = new Map<string, number>()
     const result = Law.sound({
       pass: annotateExpr,
-      cases: exprs.map(expr => ({ input: expr.node, envs })),
+      cases: exprs.map(expr => ({ input: Path.nodeOf(expr), envs })),
       check: (annotated, env) => {
         const shape = annotated.fact(shapeOfExpr)
         const node = annotated.definition
@@ -421,27 +421,27 @@ describe('the node queries', () => {
 
   it('says what is unknown of the shapes two readers once read apart', () => {
     const shape = Pass.annotate(Node.Lit({ value: 0 })).fact(shapeOfExpr)
-    const untypedText = untyped(['s']).node
+    const untypedText = Path.nodeOf(untyped(['s']))
     // An untyped path may hold anything.
     expect(shape.mayHoldNul(untypedText)).toBe(true)
-    expect(shape.mayBeNaN(untyped(['x']).node)).toBe(true)
+    expect(shape.mayBeNaN(Path.nodeOf(untyped(['x'])))).toBe(true)
     expect(shape.operandKind(untypedText)).toBe('unknown')
     // A text foreign call over a wider argument may hold a NUL, one over its own argument not.
-    expect(shape.mayHoldNul(Echo(read<string>($.s.node)).node)).toBe(true)
-    expect(shape.mayHoldNul(Echo($.t).node)).toBe(false)
-    expect(shape.mayBeNaN(Double(read<number>($.x.node)).node)).toBe(true)
+    expect(shape.mayHoldNul(Path.nodeOf(Echo(read<string>(Path.nodeOf($.s)))))).toBe(true)
+    expect(shape.mayHoldNul(Path.nodeOf(Echo($.t)))).toBe(false)
+    expect(shape.mayBeNaN(Path.nodeOf(Double(read<number>(Path.nodeOf($.x)))))).toBe(true)
     // An enum holding a NUL may hold one; a literal union of integers is integral.
-    expect(shape.mayHoldNul($.nulEnum.node)).toBe(true)
-    expect(shape.isIntegerOrNull($.lits.node)).toBe(true)
-    expect(shape.linearIntegral($.frac.node)).toBe(false)
+    expect(shape.mayHoldNul(Path.nodeOf($.nulEnum))).toBe(true)
+    expect(shape.isIntegerOrNull(Path.nodeOf($.lits))).toBe(true)
+    expect(shape.linearIntegral(Path.nodeOf($.frac))).toBe(false)
     // A union member's own integer Schema is read where the path carries it.
-    expect(shape.operandKind($.v.node)).toBe('unknown')
+    expect(shape.operandKind(Path.nodeOf($.v))).toBe('unknown')
   })
 
   it('answers each query once per node of an annotated definition', () => {
-    const annotated = Pass.annotate($.i.node)
+    const annotated = Pass.annotate(Path.nodeOf($.i))
     const shape = annotated.fact(shapeOfExpr)
     expect(annotated.fact(shapeOfExpr)).toBe(shape)
-    expect(shape.isIntegerOrNull($.i.node)).toBe(true)
+    expect(shape.isIntegerOrNull(Path.nodeOf($.i))).toBe(true)
   })
 })

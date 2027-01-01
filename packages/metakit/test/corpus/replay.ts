@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Effect, Match, Option, Schema, Struct } from 'effect'
-import { Node } from '@doeixd/metakit'
+import { Path, Node } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Build from '@doeixd/metakit/build'
 import * as Conformance from '@doeixd/metakit/conformance'
@@ -110,7 +110,7 @@ export const liveRoots = (
   return Effect.forEach(roots, index =>
     Effect.map(
       Artifact.decodeExpr(artifactOf(bundle.nodes, index), { env, result: Schema.Unknown }),
-      expr => [index, Build.wrap<unknown, unknown>(expr.node)] as const,
+      expr => [index, Build.wrap<unknown, unknown>(Path.nodeOf(expr))] as const,
     ),
   ).pipe(Effect.map(entries => new Map(entries)))
 }

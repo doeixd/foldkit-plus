@@ -2,12 +2,12 @@
 import { Option } from 'effect'
 import { expect, it } from 'vitest'
 import { makeSnapshotExpr } from '../src/historyBudget.js'
-import { Expr, Node } from '../src/index.js'
+import { Path, Expr, Node } from '../src/index.js'
 
 const snapshot = makeSnapshotExpr(value => value)
 const nodeOf = (term: unknown) => {
   if (!Expr.isExpr(term)) throw new Error('a history holds a term')
-  return term.node
+  return Path.nodeOf(term)
 }
 const by = (forms: unknown) => ({
   node: { _tag: 'Path', segments: ['x'], ast: Option.none(), forms },

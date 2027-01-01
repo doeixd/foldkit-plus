@@ -6,7 +6,7 @@
  */
 import { DateTime, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Node, Rec, Sets, Transition } from '@doeixd/metakit'
+import { Path, Arr, Eq, Expr, Node, Rec, Sets, Transition } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Lowered from '@doeixd/metakit/lowered'
 import * as Key from '../src/key.js'
@@ -270,7 +270,10 @@ describe('a set in a literal', () => {
           emits: ({ state }) => [
             Transition.emit('Made', {
               rows: wrap<{ readonly state: typeof State.Type }, ReadonlyArray<typeof Tagged.Type>>(
-                Node.Call({ op: appendOp, args: [state.rows.node, row(tags).node] }),
+                Node.Call({
+                  op: appendOp,
+                  args: [Path.nodeOf(state.rows), Path.nodeOf(row(tags))],
+                }),
               ),
             }),
           ],
@@ -299,7 +302,7 @@ describe('a set in a literal', () => {
                   ReadonlyArray<typeof Tagged.Type>
                 >(
                   Node.If({
-                    cond: state.same.node,
+                    cond: Path.nodeOf(state.same),
                     then: Node.Lit({ value: [{ id: 1, at: 1, tags }] }),
                     otherwise: Node.Lit({ value: [] }),
                   }),

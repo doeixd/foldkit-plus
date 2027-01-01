@@ -136,7 +136,7 @@ const readsOf = ({ field, under }: Shape) => {
   const paths = plans.map(forms => Node.Path({ segments, ast: Option.none(), forms }))
   return { Env, reads, paths }
 }
-const isNullOf = (node: Node.Node) => Opt.isNone(Expr.fromNode(node)).node
+const isNullOf = (node: Node.Node) => Path.nodeOf(Opt.isNone(Expr.fromNode(node)))
 const given = (node: Node.Node, env: unknown) => Expr.evalResult(Expr.fromNode(node), env)
 
 describe('one key for the reads of a place that give one value', () => {

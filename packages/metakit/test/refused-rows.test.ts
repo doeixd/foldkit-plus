@@ -40,11 +40,11 @@ const held: Readonly<Record<string, () => unknown>> = {
 const kinds = Object.keys(held)
 
 const folds = (from: typeof keyed | typeof plain | typeof free) => {
-  const xs: Expr.Expr<unknown, ReadonlyArray<Row>> = Expr.fromNode(from.xs.node)
-  const on: Expr.Expr<unknown, number> = Expr.fromNode(from.on.node)
-  const wide: Expr.Expr<unknown, number> = Expr.fromNode(from.wide.node)
+  const xs: Expr.Expr<unknown, ReadonlyArray<Row>> = Expr.fromNode(Path.nodeOf(from.xs))
+  const on: Expr.Expr<unknown, number> = Expr.fromNode(Path.nodeOf(from.on))
+  const wide: Expr.Expr<unknown, number> = Expr.fromNode(Path.nodeOf(from.wide))
   const kept: Expr.Expr<unknown, ReadonlyArray<Row>> = Expr.fromNode(
-    Arr.keep(xs, row => Eq.is(row.n, on)).node,
+    Path.nodeOf(Arr.keep(xs, row => Eq.is(row.n, on))),
   )
   return {
     'keep some': Arr.keep(xs, row => Eq.is(row.n, on)),
@@ -80,8 +80,10 @@ describe.each([
           ]
           const known = { xs: hold(rows), on }
           const whole = { ...known, wide: on }
-          const evaluated = said(Build.evalNode(term.node, whole))
-          const residual = said(Build.evalNode(Build.residualizeNode(term.node, known), whole))
+          const evaluated = said(Build.evalNode(Path.nodeOf(term), whole))
+          const residual = said(
+            Build.evalNode(Build.residualizeNode(Path.nodeOf(term), known), whole),
+          )
           if ('refused' in evaluated) refused++
           else given++
           if (JSON.stringify(evaluated) !== JSON.stringify(residual))

@@ -955,15 +955,15 @@ describe('H3 / P6: Transition.refusal is wire-safe; Transition.explain stays for
         state: State,
         input: Schema.Struct({ guess: Schema.String }),
         when: ({ state, input }) => {
-          const coalesce = Opt.getOrElse(state.maybe, null).node
+          const coalesce = Path.nodeOf(Opt.getOrElse(state.maybe, null))
           return Expr.fromNode<unknown, boolean>(
             build({
-              api: state.api.node,
+              api: Path.nodeOf(state.api),
               maybeOr: fallback =>
                 Node.$is('Call')(coalesce)
-                  ? Node.Call({ op: coalesce.op, args: [state.maybe.node, lit(fallback)] })
+                  ? Node.Call({ op: coalesce.op, args: [Path.nodeOf(state.maybe), lit(fallback)] })
                   : coalesce,
-              guessIsG: Eq.equals(input.guess, 'g').node,
+              guessIsG: Path.nodeOf(Eq.equals(input.guess, 'g')),
             }),
           )
         },

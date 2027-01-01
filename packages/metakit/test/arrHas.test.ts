@@ -19,7 +19,7 @@ const evalSqlTerm = (
   dialect: 'sqlite' | 'postgres',
   expr: Expr.Expr<{ readonly row: Schema.Schema.Type<typeof Row> }, boolean | null>,
 ): { readonly sql: string; readonly params: ReadonlyArray<unknown> } => {
-  const lowered = Sql.lowerNode(expr.node, { dialect, rowPrefix: $.row })
+  const lowered = Sql.lowerNode(Path.nodeOf(expr), { dialect, rowPrefix: $.row })
   if (Result.isFailure(lowered)) throw new Error(lowered.failure.message)
   const params: Array<unknown> = []
   const text = Sql.pieces(lowered.success)
@@ -156,7 +156,7 @@ describe('Arr.has (Bout 1.4)', () => {
       const $b = Path.forSchema(BoolRow)
       const checkBool = (needle: boolean, expected: boolean) => {
         const expr = Arr.has($b.row.flags, needle)
-        const lowered = Sql.lowerNode(expr.node, { dialect: 'sqlite', rowPrefix: $b.row })
+        const lowered = Sql.lowerNode(Path.nodeOf(expr), { dialect: 'sqlite', rowPrefix: $b.row })
         expect(Result.isSuccess(lowered)).toBe(true)
         if (Result.isSuccess(lowered)) {
           const params: Array<number | string | null> = []

@@ -17,6 +17,7 @@
  *   sets (distinguishing admitted self-loops from dead ends and from TLA+
  *   stuttering), and shortest-path witnesses.
  */
+import * as Path from '../../src/path.js'
 import { Option, type Schema, SchemaAST } from 'effect'
 import { check, parseConfig, type Value } from 'tla'
 import type { AnyMachine, StateOf, TagOf } from '../../src/historyTypes.js'
@@ -547,7 +548,7 @@ export const translateMachineToTla = <M extends AnyMachine>(
         return spec.literals?.map(Number)
       },
     }
-    const guardExpr = translateNode(arm.when.node, scope)
+    const guardExpr = translateNode(Path.nodeOf(arm.when), scope)
 
     const writtenFields = new Map<string, string>()
     for (const write of arm.writes) {
@@ -561,7 +562,7 @@ export const translateMachineToTla = <M extends AnyMachine>(
       if (!stateSpec.byName.has(fieldName)) {
         throw new MachineToTlaUnsupportedError('write', `unknown field "${fieldName}" on "${tag}"`)
       }
-      writtenFields.set(fieldName, translateNode(write.value.node, scope))
+      writtenFields.set(fieldName, translateNode(Path.nodeOf(write.value), scope))
     }
 
     // An admitted guard whose writes the state refuses is not a step but a
@@ -571,7 +572,7 @@ export const translateMachineToTla = <M extends AnyMachine>(
     const admitted = [
       ...stateSpec.fields.map(f => fieldAdmissionPredicate(nextName(f.name), f)),
       ...rules.map(rule => {
-        const holds = translateNode(rule.node, {
+        const holds = translateNode(Path.nodeOf(rule), {
           ...scope,
           root: nextName,
           lengthOf: node =>

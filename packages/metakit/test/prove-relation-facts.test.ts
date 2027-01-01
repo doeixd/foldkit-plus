@@ -72,10 +72,10 @@ const owners = {
 const stored = <E, A>(path: Path.Path<E, A>) =>
   Expr.fromNode<E, A>(
     Node.Path({
-      segments: path.segments,
+      segments: Path.segmentsOf(path),
       ast: Option.none(),
       forms: {
-        positions: [...Node.formsAlong(path.node).slice(0, -1), 'exact'],
+        positions: [...Node.formsAlong(Path.nodeOf(path)).slice(0, -1), 'exact'],
         terminal: 'declared',
       },
     }),
@@ -94,9 +94,9 @@ describe('Prove.whole and Prove.assume explicit slot facts', () => {
       state: Owners,
       input: Option.none(),
       supplied: Option.none(),
-      given: Expr.lit(true).node,
-      before: Node.inSlice(goal.node, ['state']),
-      after: Expr.lit(true).node,
+      given: Path.nodeOf(Expr.lit(true)),
+      before: Node.inSlice(Path.nodeOf(goal), ['state']),
+      after: Path.nodeOf(Expr.lit(true)),
     }
     expect(Schema.is(Owners)(owners)).toBe(true)
     expect(Expr.evaluate(held, owners).id).toBe('b')
@@ -283,9 +283,9 @@ describe('Prove.whole and Prove.assume explicit slot facts', () => {
       state: Order,
       input: Option.none(),
       supplied: Option.none(),
-      given: Expr.lit(true).node,
-      before: Ord.gte(countExpr, 0).node,
-      after: Expr.lit(true).node,
+      given: Path.nodeOf(Expr.lit(true)),
+      before: Path.nodeOf(Ord.gte(countExpr, 0)),
+      after: Path.nodeOf(Expr.lit(true)),
     }
 
     const withWholeFact = [Prove.whole($, Profiles)] as const

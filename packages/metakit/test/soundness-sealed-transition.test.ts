@@ -341,7 +341,10 @@ describe('the checks of a row that Machine.each carries', () => {
     ]
     expect(answers()).toEqual([false, false])
     const carried = (transition: typeof strict): ReadonlyArray<object> =>
-      [transition.when.node, ...transition.writes.map(({ value }) => value.node)].flatMap(node =>
+      [
+        Path.nodeOf(transition.when),
+        ...transition.writes.map(({ value }) => Path.nodeOf(value)),
+      ].flatMap(node =>
         $is('Rows')(node)
           ? Object.getOwnPropertySymbols(node.fold)
               .map(symbol => Reflect.get(node.fold, symbol))
@@ -409,7 +412,7 @@ describe('a nested symbol field with more than one form of absence', () => {
 
   it('keeps a migration carry mark for the record holding it', () => {
     const source = Path.from(Schema.Struct({ previous: schema })).previous
-    const { places } = Option.getOrThrow(carriedPlaces(source.node, schema.ast))
+    const { places } = Option.getOrThrow(carriedPlaces(Path.nodeOf(source), schema.ast))
     expect(places.map(place => place.segments)).toEqual([['previous']])
   })
 

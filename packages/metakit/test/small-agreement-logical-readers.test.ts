@@ -70,7 +70,7 @@ const asked = (term: Expr.Expr<Env, boolean | null>) => term
 /** A term that adds a row to a list, which no public constructor writes in a guard. */
 const added = (list: Expr.Expr<Env, unknown>, row: unknown) =>
   Expr.fromNode<Env, ReadonlyArray<unknown>>(
-    Node.Call({ op: coreOps['arr.append'], args: [list.node, Node.Lit({ value: row })] }),
+    Node.Call({ op: coreOps['arr.append'], args: [Path.nodeOf(list), Node.Lit({ value: row })] }),
   )
 
 const isP = asked(Eq.is($.p, lit(read.p)))
@@ -180,10 +180,10 @@ const partial: ReadonlyArray<Asked> = [
     label: 'one place read with its Schema and without it is two terms, one key',
     want: { key: true, term: false },
     ask: () => {
-      const free = Path.of<Env>().r.note.node
+      const free = Path.nodeOf(Path.of<Env>().r.note)
       return {
-        key: Node.key($.r.note.node) === Node.key(free),
-        term: Node.sameTerm($.r.note.node, free),
+        key: Node.key(Path.nodeOf($.r.note)) === Node.key(free),
+        term: Node.sameTerm(Path.nodeOf($.r.note), free),
       }
     },
   },

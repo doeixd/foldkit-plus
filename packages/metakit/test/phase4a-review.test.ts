@@ -176,7 +176,7 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
     // Must not collapse opV2(opV1(x)) -> opV1(x): for x = 0xab, opV1=0xab, opV2(opV1)=0x0b.
     expect(Expr.eval(p, { x: 0xab }, { foreign: impls })).toBe(0x0b)
     // Judge must not consider opV1(x) and opV2(x) identical.
-    const eq = judgeNode(Eq.is(opV1(row.x), opV2(row.x)).node, {}, impls)
+    const eq = judgeNode(Path.nodeOf(Eq.is(opV1(row.x), opV2(row.x))), {}, impls)
     expect(eq._tag).toBe('Unknown')
   })
 
@@ -263,7 +263,7 @@ describe('Phase 4A adversarial review regressions (core & readers)', () => {
     const env = Path.forSchema(Env)
     const expr = Arr.reduce(env.items, missingOp, item => item.n)
     const p = Expr.residualize(expr, { items: [{ n: 1 }, { n: 2 }] })
-    expect(p.node._tag).not.toBe('Lit')
+    expect(Path.nodeOf(p)._tag).not.toBe('Lit')
   })
 
   it('M5 & L2: Operation.compare ignores claim key order, distinguishes stacked checks, and define validates claims', () => {

@@ -35,7 +35,7 @@ it.each([
 
 it.each(['eq.in', 'eq.among', 'eq.equals'] as const)('%s needs ordered operands', id => {
   const op = Expr.fromNode<typeof State.Type, boolean>(
-    Node.Call({ op: coreOps[id], args: [x.node, y.node] }),
+    Node.Call({ op: coreOps[id], args: [Path.nodeOf(x), Path.nodeOf(y)] }),
   )
   const env = { x: 1, y: new Set([/a/, /b/]) }
   expect(Expr.evalResult(op, env)).toMatchObject({ failure: refused(id) })

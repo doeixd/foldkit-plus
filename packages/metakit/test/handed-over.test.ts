@@ -225,7 +225,7 @@ const ways: Readonly<Record<string, Way>> = {
           name: 'outer',
           gives: Node.termResult,
           reads: Option.none(),
-          run: (env, _, evaluate) => evaluate(touching(given, true).node, env),
+          run: (env, _, evaluate) => evaluate(Path.nodeOf(touching(given, true)), env),
         }),
       ),
       given,

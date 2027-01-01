@@ -35,8 +35,8 @@ describe('a guarded symbolic Fn call states isInt', () => {
     const twice = Fn.params({ x: Schema.Int })
       .returns(Schema.Int)
       .body(({ x }) => Num.mul(x, 2))
-    expect(JSON.stringify(twice({ x: xInt }).node)).not.toContain('num.rem')
-    expect(JSON.stringify(half({ x: xInt }).node)).toContain('num.rem')
+    expect(JSON.stringify(Path.nodeOf(twice({ x: xInt })))).not.toContain('num.rem')
+    expect(JSON.stringify(Path.nodeOf(half({ x: xInt })))).toContain('num.rem')
   })
 
   it('refuses a fractional Int parameter read from a path', () => {
@@ -48,7 +48,7 @@ describe('a guarded symbolic Fn call states isInt', () => {
     expect(Expr.evalResult(id({ x: xOpen }), { x: null })).toMatchObject({
       failure: { reason: 'unmatched', detail: expect.stringContaining('param x') },
     })
-    expect(JSON.stringify(id({ x: xInt }).node)).not.toContain('num.rem')
+    expect(JSON.stringify(Path.nodeOf(id({ x: xInt })))).not.toContain('num.rem')
   })
 
   it('admits null in a nullable Int parameter', () => {

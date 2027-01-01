@@ -587,7 +587,7 @@ describe('a total over keyed rows under a write to one row', () => {
     })
     // The later check for writes to a row's weight also forces Evaluate, masking a
     // classification that mistakes the longer sibling path pt.x for a row field.
-    const { list } = Option.getOrThrow(keptSource(byPoint.node))
+    const { list } = Option.getOrThrow(keptSource(Path.nodeOf(byPoint)))
     const updates = BumpAndMove.writes.filter(write => rowWise(write, list))
     expect(updates.map(write => write.target)).toEqual([list])
     expect(planOf(BumpAndMove, byPoint, ById)._tag).toBe('Evaluate')

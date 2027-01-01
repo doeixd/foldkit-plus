@@ -6,7 +6,7 @@
  */
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Expr, Num, Opt, Rec, Transition } from '@doeixd/metakit'
+import { Path, Arr, Expr, Num, Opt, Rec, Transition } from '@doeixd/metakit'
 import * as Fn from '@doeixd/metakit/fn'
 import * as Operation from '@doeixd/metakit/operation'
 
@@ -111,8 +111,9 @@ describe.each([
 
   it('leaves the read of one in what is left of a term, and no other', () => {
     const left = (from: typeof State.Type) =>
-      Expr.residualize(Fn.make({ state: State }, ({ state: at }) => at.b).body, { state: from })
-        .node._tag
+      Path.nodeOf(
+        Expr.residualize(Fn.make({ state: State }, ({ state: at }) => at.b).body, { state: from }),
+      )._tag
     expect(left(state)).toBe('Path')
     expect(left({ ...state, b: { k: 1, n: Option.some(1) }, list: [] })).toBe('Lit')
   })

@@ -59,9 +59,9 @@ const { row } = Path.forEnv({ row: Row })
 // actual declaration before using them in the same numeric comparisons.
 const integer = (parent: Path.Path<Env, unknown>, key: string) => {
   const child: unknown = Reflect.get(parent, key)
-  if (!Path.isPath(child) || Option.getOrThrow(child.ast) !== Schema.Int.ast)
+  if (!Path.isPath(child) || Option.getOrThrow(Path.astOf(child)) !== Schema.Int.ast)
     throw new Error('Expected an integer path for ' + key)
-  return Expr.fromNode<Env, number | null>(child.node)
+  return Expr.fromNode<Env, number | null>(Path.nodeOf(child))
 }
 
 const comparisons = (value: Expr.Expr<Env, number | null>) => ({

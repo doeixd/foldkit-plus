@@ -19,7 +19,7 @@ const Line = Schema.Struct({ id: Schema.String, owner: Schema.String, open: Sche
 const { row } = Path.forEnv({ row: Owner })
 const Lines = Relation.make('Line.owner', Line)
 
-const node = Relation.any(row, Lines, each => each.open).node
+const node = Path.nodeOf(Relation.any(row, Lines, each => each.open))
 const owned: Node.Node = Node.$is('Rows')(node)
   ? Node.Rows({ ...node, fold: ownFold('Machine.each', { ...anyFold }) })
   : node

@@ -575,7 +575,7 @@ const heldAsSent = async <S extends Schema.Top, Env extends { readonly state: S[
   for (const { term, result, answer } of parts) {
     const wire = await Effect.runPromise(Artifact.encodeExpr(term))
     const decoded = await Effect.runPromise(Artifact.decodeExpr(wire, { env: { state }, result }))
-    expect(Node.key(decoded.node)).toBe(Node.key(term.node))
+    expect(Node.key(Path.nodeOf(decoded))).toBe(Node.key(Path.nodeOf(term)))
     expect(referenceOutcome(term, env)).toEqual({ kind: 'value', value: answer })
     expect(Expr.evaluate(decoded, { state: env.state })).toBe(answer)
   }

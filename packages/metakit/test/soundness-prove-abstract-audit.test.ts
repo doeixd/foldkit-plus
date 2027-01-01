@@ -382,13 +382,13 @@ describe('H2 — single immutable ProofRequest prevents cache-key / execution dr
       supplied: Option.none(),
       given: Node.Lit({ value: true }),
       before: Node.If({
-        cond: Ord.lt(statePaths.x, 0).node,
-        then: statePaths.y.node,
+        cond: Path.nodeOf(Ord.lt(statePaths.x, 0)),
+        then: Path.nodeOf(statePaths.y),
         otherwise: Node.Lit({ value: 0 }),
       }),
       after: Node.If({
-        cond: Ord.lt(statePaths.x, 0).node,
-        then: Num.add(statePaths.y, 1).node,
+        cond: Path.nodeOf(Ord.lt(statePaths.x, 0)),
+        then: Path.nodeOf(Num.add(statePaths.y, 1)),
         otherwise: Node.Lit({ value: 0 }),
       }),
     }
@@ -640,7 +640,7 @@ describe('M3 — mutant writeSafetyGoals uses prefix-substituted parent reachabi
     const statePaths = Transition.pathsOf(ParentState, NoInput, {}).state
     const originallyPresent = Node.Call({
       op: Bool.notOp,
-      args: [Node.Call({ op: isNullOp, args: [statePaths.p.node] })],
+      args: [Node.Call({ op: isNullOp, args: [Path.nodeOf(statePaths.p)] })],
     })
     const res = await Effect.runPromise(
       refute(
@@ -675,7 +675,7 @@ describe('M3 — mutant writeSafetyGoals uses prefix-substituted parent reachabi
     // Even when the original state has `p === null`, write 1 created `p`,
     // so write 2's parent is present and all safety goals MUST prove True!
     const statePaths = Transition.pathsOf(ParentState, NoInput, {}).state
-    const originallyNull = Node.Call({ op: isNullOp, args: [statePaths.p.node] })
+    const originallyNull = Node.Call({ op: isNullOp, args: [Path.nodeOf(statePaths.p)] })
     const res = await Effect.runPromise(
       refute([[['state'], ParentState]], [originallyNull], goals, { timeoutMs: 5_000 }, () => true),
     )

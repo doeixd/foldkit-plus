@@ -52,7 +52,7 @@ const answerOf = (value: unknown): unknown =>
   Node.isRefusal(value) ? { refused: value.reason, at: value.at } : { value }
 
 const evaluated = (expr: Expr.Expr<unknown, unknown>, env: unknown): unknown =>
-  answerOf(evalNode(expr.node, env))
+  answerOf(evalNode(Path.nodeOf(expr), env))
 
 describe('a read with no Schema', () => {
   it.each([
@@ -64,7 +64,7 @@ describe('a read with no Schema', () => {
 
   it.each([NaN, Infinity])('reads %s for the operator to refuse', each => {
     expect(evaluated(read('p'), { p: each })).toEqual({ value: each })
-    const more = Num.add(Expr.fromNode<unknown, number>(read('p').node), 1)
+    const more = Num.add(Expr.fromNode<unknown, number>(Path.nodeOf(read('p'))), 1)
     expect(evaluated(more, { p: each })).toMatchObject({ refused: 'non-finite' })
   })
 
@@ -84,11 +84,11 @@ describe('a read with no Schema', () => {
 
   it.each(cases)('is residualized as it is evaluated, or left open: $name', ({ path, env }) => {
     const left = Expr.residualize(read(...path), env)
-    expect(answerOf(evalNode(left.node, env))).toStrictEqual(evaluated(read(...path), env))
+    expect(answerOf(evalNode(Path.nodeOf(left), env))).toStrictEqual(evaluated(read(...path), env))
   })
 
   it.each(cases)('is judged as it is evaluated, or left open: $name', ({ path, env }) => {
-    const known = Expr.fromNode<unknown, boolean>(Opt.isNone(read(...path)).node)
+    const known = Expr.fromNode<unknown, boolean>(Path.nodeOf(Opt.isNone(read(...path))))
     const want = evaluated(known, env)
     Verdict.match(Expr.judge(known, env), {
       True: () => expect(want).toEqual({ value: true }),
@@ -99,7 +99,7 @@ describe('a read with no Schema', () => {
 
   it('hands an opaque term put under a place what the place reads', () => {
     const under = Node.inSlice(
-      Expr.opaque<{ readonly a: number }, number>({}, held => held.a).node,
+      Path.nodeOf(Expr.opaque<{ readonly a: number }, number>({}, held => held.a)),
       ['p'],
     )
     const env = { p: Option.some(Option.some({ a: 7 })) }
@@ -150,12 +150,12 @@ describe('a row that a fold gives, of a list with no Schema', () => {
   ]
 
   it.each(folds)('is read as the list is, whole: %s', (_, term, want) => {
-    expect(evalNode(term.node, env)).toStrictEqual(want)
-    const known = Expr.residualize(Expr.fromNode<unknown, unknown>(term.node), env)
-    expect(evalNode(known.node, env)).toStrictEqual(want)
-    expect(prepared(Expr.fromNode<unknown, unknown>(term.node)).evaluateSync(env)).toStrictEqual(
-      want,
-    )
+    expect(evalNode(Path.nodeOf(term), env)).toStrictEqual(want)
+    const known = Expr.residualize(Expr.fromNode<unknown, unknown>(Path.nodeOf(term)), env)
+    expect(evalNode(Path.nodeOf(known), env)).toStrictEqual(want)
+    expect(
+      prepared(Expr.fromNode<unknown, unknown>(Path.nodeOf(term))).evaluateSync(env),
+    ).toStrictEqual(want)
   })
 
   it('is read by its Schema where the list has one, as the list read whole is', () => {
@@ -183,7 +183,7 @@ describe('a row that a fold gives, of a list with no Schema', () => {
   it('is refused where the list is, whole', () => {
     const held = { rows: [], some: [new Map()] }
     for (const term of [$.some, Arr.find($.some, () => true), Arr.keep($.some, () => true)])
-      expect(evaluated(Expr.fromNode<unknown, unknown>(term.node), held)).toEqual({
+      expect(evaluated(Expr.fromNode<unknown, unknown>(Path.nodeOf(term)), held)).toEqual({
         refused: 'unsupported',
         at: 'path',
       })
@@ -192,7 +192,7 @@ describe('a row that a fold gives, of a list with no Schema', () => {
 
 it('no checker claims of a read with no Schema what evaluation denies', () => {
   const State = Schema.Struct({ p: Schema.Unknown })
-  const opened = Expr.fromNode<typeof State.Type, boolean>(Opt.isNone(read('p', 'a')).node)
+  const opened = Expr.fromNode<typeof State.Type, boolean>(Path.nodeOf(Opt.isNone(read('p', 'a'))))
   const verdict = Abstract.checkInvariant(State, opened)
   expect(Verdict.isTrue(verdict)).toBe(false)
   expect(Expr.evaluate(Bool.not(opened), { p: Option.some(Option.some({ a: 0 })) })).toBe(true)

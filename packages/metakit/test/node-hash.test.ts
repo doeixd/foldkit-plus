@@ -119,15 +119,15 @@ describe('identity is of the encoding (row 124 terms)', () => {
   it('two separate builds of one term, and a build that shares objects and one that shares none, have one hash', async () => {
     let compared = 0
     for (const [i, { expr }] of first.entries()) {
-      const term = wrap<never, unknown>(expr.node)
+      const term = wrap<never, unknown>(Path.nodeOf(expr))
       const hash = await run(Effect.result(Artifact.fingerprint(term)))
       if (hash._tag === 'Failure') continue
-      expect(await run(Artifact.fingerprint(wrap<never, unknown>(second[i]!.expr.node)))).toBe(
-        hash.success,
-      )
-      expect(await run(Artifact.fingerprint(wrap<never, unknown>(unshared(expr.node))))).toBe(
-        hash.success,
-      )
+      expect(
+        await run(Artifact.fingerprint(wrap<never, unknown>(Path.nodeOf(second[i]!.expr)))),
+      ).toBe(hash.success)
+      expect(
+        await run(Artifact.fingerprint(wrap<never, unknown>(unshared(Path.nodeOf(expr))))),
+      ).toBe(hash.success)
       compared++
     }
     expect(compared).toBeGreaterThan(40)

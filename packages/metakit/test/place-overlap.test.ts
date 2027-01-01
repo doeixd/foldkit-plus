@@ -235,8 +235,8 @@ describe('a key only a check of yours can place', () => {
     )
 
   it('is no question for a field whose own declaration says all the record would', () => {
-    expect(Option.getOrThrow(fieldBeside(Schema.String).id.ast)).toBe(Schema.String.ast)
-    expect(Option.getOrThrow(fieldBeside(Schema.Unknown).id.ast)).toBe(Schema.String.ast)
+    expect(Option.getOrThrow(Path.astOf(fieldBeside(Schema.String).id))).toBe(Schema.String.ast)
+    expect(Option.getOrThrow(Path.astOf(fieldBeside(Schema.Unknown).id))).toBe(Schema.String.ast)
     expect(asked).not.toHaveBeenCalled()
   })
 

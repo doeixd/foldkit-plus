@@ -33,26 +33,26 @@ const append = (list: Node.Node, row: Node.Node) =>
   wrap<Env, unknown>(Node.Call({ op: Arr.appendOp, args: [list, row] }))
 const put = (list: Node.Node, row: Node.Node) =>
   wrap<Env, unknown>(Node.Call({ op: Arr.withOp, args: [list, Node.Lit({ value: 0 }), row] }))
-const choice = Expr.when($.c, { then: $.ta, else: $.tb }).node
+const choice = Path.nodeOf(Expr.when($.c, { then: $.ta, else: $.tb }))
 
 const cases: ReadonlyArray<readonly [string, Expr.Expr<Env, unknown>, unknown]> = [
-  ['a row added to a read list', append($.ta.node, $.t.node), ['x', 'a']],
-  ['a row added to a chosen list', append(choice, $.t.node), ['x', 'a']],
+  ['a row added to a read list', append(Path.nodeOf($.ta), Path.nodeOf($.t)), ['x', 'a']],
+  ['a row added to a chosen list', append(choice, Path.nodeOf($.t)), ['x', 'a']],
   [
     'a row added to a list with no Schema',
-    append(Node.Lit({ value: ['x'] }), $.t.node),
+    append(Node.Lit({ value: ['x'] }), Path.nodeOf($.t)),
     ['x', 'a'],
   ],
-  ['a row set in a read list', put($.ta.node, $.t.node), ['a']],
+  ['a row set in a read list', put(Path.nodeOf($.ta), Path.nodeOf($.t)), ['a']],
   [
     'a set added to a list of sets',
-    append($.sets.node, $.set.node),
+    append(Path.nodeOf($.sets), Path.nodeOf($.set)),
     [
       [1, 2],
       [3, 4],
     ],
   ],
-  ['a set put in a list of sets', put($.sets.node, $.set.node), [[3, 4]]],
+  ['a set put in a list of sets', put(Path.nodeOf($.sets), Path.nodeOf($.set)), [[3, 4]]],
 ]
 
 describe('a list written with an operand still open', () => {

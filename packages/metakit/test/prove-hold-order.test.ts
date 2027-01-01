@@ -1,6 +1,6 @@
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Opt, Rec, Transition } from '@doeixd/metakit'
+import { Path, Arr, Eq, Expr, Opt, Rec, Transition } from '@doeixd/metakit'
 import * as Node from '@doeixd/metakit/node'
 import * as Prove from '@doeixd/metakit/prove'
 import { expectUnknown } from './support/unknownVerdict.js'
@@ -46,17 +46,31 @@ describe('a list operation holds the selected source before a later parent check
               ? Expr.when(Eq.is(input.mode, 'take'), { then: bad, else: state.lines })
               : Expr.match(input.mode, { take: bad, skip: state.lines })
           const operations = {
-            append: Node.Call({ op: Arr.appendOp, args: [base.node, input.row.node] }),
+            append: Node.Call({
+              op: Arr.appendOp,
+              args: [Path.nodeOf(base), Path.nodeOf(input.row)],
+            }),
             // Including or excluding null preserves the source without converting it to a scalar set.
-            include: Node.Call({ op: Arr.includeOp, args: [base.node, Expr.lit(null).node] }),
-            exclude: Node.Call({ op: Arr.excludeOp, args: [base.node, Expr.lit(null).node] }),
+            include: Node.Call({
+              op: Arr.includeOp,
+              args: [Path.nodeOf(base), Path.nodeOf(Expr.lit(null))],
+            }),
+            exclude: Node.Call({
+              op: Arr.excludeOp,
+              args: [Path.nodeOf(base), Path.nodeOf(Expr.lit(null))],
+            }),
             with: Node.Call({
               op: Arr.withOp,
-              args: [base.node, Expr.lit(1).node, input.row.node],
+              args: [Path.nodeOf(base), Path.nodeOf(Expr.lit(1)), Path.nodeOf(input.row)],
             }),
             move: Node.Call({
               op: Arr.moveOp,
-              args: [base.node, Expr.lit('id').node, Expr.lit(1).node, Expr.lit(1).node],
+              args: [
+                Path.nodeOf(base),
+                Path.nodeOf(Expr.lit('id')),
+                Path.nodeOf(Expr.lit(1)),
+                Path.nodeOf(Expr.lit(1)),
+              ],
             }),
           }
           return [
@@ -124,7 +138,9 @@ describe('the keyed destination holds fields after the record constructor', () =
               ? Expr.when(input.take, { then: made, else: other })
               : made
           // Reconstitute a term whose constructor and destination carry different plans.
-          return [Transition.append(state.lines, Expr.fromNode<{}, typeof Line.Type>(row.node))]
+          return [
+            Transition.append(state.lines, Expr.fromNode<{}, typeof Line.Type>(Path.nodeOf(row))),
+          ]
         },
       })
       const before = Schema.decodeUnknownSync(Ledger)({ lines: duplicate ? [held] : [] })
@@ -146,7 +162,7 @@ const step = (appendFirst: boolean) =>
       const taken = Arr.any(state.lines, row => Eq.is(row.id, input.row.id))
       // Exercise the runtime null boundary even though the destination type excludes null.
       const value = Expr.when(taken, {
-        then: Expr.fromNode<{}, number>(Expr.lit(null).node),
+        then: Expr.fromNode<{}, number>(Path.nodeOf(Expr.lit(null))),
         else: 1,
       })
       const write = Transition.set(state.x, value)
@@ -194,7 +210,10 @@ describe('a successful keyed hold constrains only later writes', () => {
             ),
           ),
         apply: ({ state, input }) => [
-          Transition.append(state.lines, Expr.fromNode<{}, typeof Line.Type>(input.row.node)),
+          Transition.append(
+            state.lines,
+            Expr.fromNode<{}, typeof Line.Type>(Path.nodeOf(input.row)),
+          ),
         ],
         ensures: ({ next }) => Eq.is(Arr.count(next.lines), 2),
       })

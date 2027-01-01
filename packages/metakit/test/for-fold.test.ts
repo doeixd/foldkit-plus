@@ -79,9 +79,9 @@ describe('For.tuple', () => {
 
   it('records its origin', () => {
     const doubled = For.tuple(triple.nums, ({ each }) => Num.mul(each, 2))
-    const origin = Option.getOrThrow(For.originOf(doubled.node))
+    const origin = Option.getOrThrow(For.originOf(Path.nodeOf(doubled)))
     expect(origin.combination).toBe('tuple')
-    expect(origin.source).toEqual(For.ForOriginSource.Tuple({ of: triple.nums.node }))
+    expect(origin.source).toEqual(For.ForOriginSource.Tuple({ of: Path.nodeOf(triple.nums) }))
     expect(origin.entries.map(entry => entry.key)).toEqual([0, 1, 2])
   })
 })
@@ -113,7 +113,7 @@ describe('For.fold', () => {
   it('is balanced, as the hand-written conjunction is', () => {
     const word = For.fold(['a', 'b', 'c'] as const, join, ({ each }) => each)
     const handWritten = join(Expr.lit('a'), join(Expr.lit('b'), Expr.lit('c')))
-    expect(Node.key(word.node)).toBe(Node.key(handWritten.node))
+    expect(Node.key(Path.nodeOf(word))).toBe(Node.key(Path.nodeOf(handWritten)))
   })
 
   it('throws for an operation that does not claim associativity and an identity on both sides', () => {
@@ -133,7 +133,7 @@ describe('For.fold', () => {
 
   it('records the operation in its origin', () => {
     const word = For.fold(['a', 'b'] as const, join, ({ each }) => each)
-    const origin = Option.getOrThrow(For.originOf(word.node))
+    const origin = Option.getOrThrow(For.originOf(Path.nodeOf(word)))
     expect(origin.combination).toBe('fold')
     expect(Option.map(origin.operation, Node.foreignName)).toEqual(Option.some('test.join@1'))
   })
@@ -151,10 +151,10 @@ describe('For.table', () => {
     const bare = For.any(LINES, ({ each }) =>
       For.every(each, ({ each: i }) => Eq.is(Arr.at(triple.nums, i), 1)),
     )
-    expect(Node.key(named.node)).toBe(Node.key(bare.node))
+    expect(Node.key(Path.nodeOf(named))).toBe(Node.key(Path.nodeOf(bare)))
     expect(Expr.eval(named, { nums: [0, 1, 1], maybe: null })).toBe(true)
     expect(Expr.eval(named, { nums: [1, 0, 1], maybe: null })).toBe(false)
-    expect(Option.getOrThrow(For.originOf(named.node)).source).toEqual(
+    expect(Option.getOrThrow(For.originOf(Path.nodeOf(named))).source).toEqual(
       For.ForOriginSource.Table({ name: Option.some('lines'), of: Node.Lit({ value: LINES }) }),
     )
   })
@@ -192,7 +192,7 @@ describe('an element read cannot refuse where its index is an integer and its li
   ]
 
   it.each(cases)('%s', (_name, term, expected) => {
-    expect(cannotRefuse(term.node)).toBe(expected)
+    expect(cannotRefuse(Path.nodeOf(term))).toBe(expected)
   })
 })
 
@@ -221,7 +221,7 @@ describe('For agrees with the folds where no body can refuse', () => {
         [For.any(table, ({ each }) => test(each)), Arr.any(table, test)],
       ] as const
       for (const [unrolled, fold] of pairs) {
-        expect(cannotRefuse(unrolled.node)).toBe(true)
+        expect(cannotRefuse(Path.nodeOf(unrolled))).toBe(true)
         for (const value of limits) {
           expect(Expr.evalResult(unrolled, { limit: value })).toEqual(
             Expr.evalResult(fold, { limit: value }),
@@ -276,7 +276,7 @@ describe('For agrees with the folds where no body can refuse', () => {
       cell(),
     ])
     for (const [unrolled, fold] of pairs) {
-      expect(cannotRefuse(unrolled.node)).toBe(true)
+      expect(cannotRefuse(Path.nodeOf(unrolled))).toBe(true)
       for (const each of boards) {
         expect(Expr.evalResult(unrolled, { board: each })).toEqual(
           Expr.evalResult(fold, { board: each }),
@@ -290,7 +290,7 @@ describe('For agrees with the folds where no body can refuse', () => {
     const overflows = (each: Expr.ExprInput<unknown, number>) =>
       Ord.gt(Num.mul(each, Number.MAX_SAFE_INTEGER), limit)
     const unrolled = For.every(table, ({ each }) => overflows(each))
-    expect(cannotRefuse(unrolled.node)).toBe(false)
+    expect(cannotRefuse(Path.nodeOf(unrolled))).toBe(false)
     expect(Expr.evalResult(Arr.every(table, overflows), { limit: 0 })).toEqual(
       Result.succeed(false),
     )

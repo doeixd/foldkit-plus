@@ -102,14 +102,14 @@ describe('Expr.show of a For', () => {
       'For.every(fields($), [(x == 1), (y == 2)])',
     ],
   ] as const)('%s', (_name, expr, text) => {
-    expect(showNode(expr.node)).toBe(text)
+    expect(showNode(Path.nodeOf(expr))).toBe(text)
   })
 
   it('prints the same conjunction written by hand as its expansion', () => {
     const byHand = Expr.any(
       ...LINES.map(line => Expr.all(...line.map(i => Eq.is(Arr.at(state.board, i), state.mover)))),
     )
-    expect(Node.key(byHand.node)).toBe(Node.key(won.node))
+    expect(Node.key(Path.nodeOf(byHand))).toBe(Node.key(Path.nodeOf(won)))
     expect(Expr.show(byHand)).not.toContain('For.')
     expect(Expr.show(byHand)).toContain('(board[2] == mover)')
   })
@@ -149,8 +149,8 @@ describe('Expr.show of nested folds', () => {
 
 describe('rewriteReads carries the origin', () => {
   it('prints a moved term as the iteration over the moved reads', () => {
-    const moved = inSlice(won.node, ['game'])
-    expect(moved).not.toBe(won.node)
+    const moved = inSlice(Path.nodeOf(won), ['game'])
+    expect(moved).not.toBe(Path.nodeOf(won))
     expect(showNode(moved)).toBe(
       'For.any(lines, ({ each }) => For.every(each, ({ each: each2 }) => (game.board[each2] == game.mover)))',
     )

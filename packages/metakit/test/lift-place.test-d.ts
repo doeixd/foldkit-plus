@@ -56,7 +56,10 @@ export const placed = [
   Machine.lift($.note, note),
   Machine.lift($.noted, note),
   // A path typed by hand as the list its place stores.
-  Machine.lift(Path.make<typeof State.Type, typeof Items.Type>(['items'], $.items.ast), list),
+  Machine.lift(
+    Path.make<typeof State.Type, typeof Items.Type>(['items'], Path.astOf($.items)),
+    list,
+  ),
 ]
 
 /** The place is the path's to say, so the child is what is wrong. */

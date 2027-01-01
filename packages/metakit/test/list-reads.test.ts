@@ -23,8 +23,8 @@ const sources = (items: typeof rows) => [
 it('measures arrays, held lists and page tables alike', () => {
   for (const items of [rows, []]) {
     for (const lines of sources(items)) {
-      expect(evalNode(Arr.count(p.lines).node, { lines })).toBe(items.length)
-      expect(evalNode(Arr.isEmpty(p.lines).node, { lines })).toBe(items.length === 0)
+      expect(evalNode(Path.nodeOf(Arr.count(p.lines)), { lines })).toBe(items.length)
+      expect(evalNode(Path.nodeOf(Arr.isEmpty(p.lines)), { lines })).toBe(items.length === 0)
     }
   }
 })
@@ -33,7 +33,7 @@ it('reads by position in row order, including on a page table', () => {
   for (const lines of sources(rows)) {
     for (const index of [-1, -0, 1, 2]) {
       const expected = rows[index] ?? null
-      expect(evalNode(Arr.at(p.lines, index).node, { lines })).toEqual(expected)
+      expect(evalNode(Path.nodeOf(Arr.at(p.lines, index)), { lines })).toEqual(expected)
       expect(readSegments({ lines }, ['lines', String(index)])).toEqual(expected)
       expect(Lowered.at(lines, String(index))).toEqual(expected)
     }
@@ -52,8 +52,8 @@ it('keeps the index on a filtered list a write stores, and the table itself when
   const all = Arr.keep(p.lines, row => Eq.is(row.id, row.id))
   for (const lines of sources(rows)) {
     if (!Lowered.isTable(lines)) continue
-    expect(evaluateWith()(all.node, { lines }, 'state')).toBe(lines)
-    const kept = evaluateWith()(keep.node, { lines }, 'state')
+    expect(evaluateWith()(Path.nodeOf(all), { lines }, 'state')).toBe(lines)
+    const kept = evaluateWith()(Path.nodeOf(keep), { lines }, 'state')
     expect(Lowered.isTable(kept)).toBe(true)
     expect(Lowered.rows('keep', kept)).toEqual([rows[0]])
   }
@@ -68,11 +68,13 @@ it('translates a strict page rebuild refusal to the interpreter', () => {
 })
 
 it('keeps both rows when a patch makes a repeated key', () => {
-  const patch = Transition.make({
-    state: Schema.Struct({ lines: Lines }),
-    input: Schema.Struct({ id: Schema.Int }),
-    apply: ({ state, input }) => [Transition.patch(state.lines, 7, () => ({ id: input.id }))],
-  }).writes[0]!.value.node
+  const patch = Path.nodeOf(
+    Transition.make({
+      state: Schema.Struct({ lines: Lines }),
+      input: Schema.Struct({ id: Schema.Int }),
+      apply: ({ state, input }) => [Transition.patch(state.lines, 7, () => ({ id: input.id }))],
+    }).writes[0]!.value,
+  )
   for (const lines of sources(rows)) {
     expect(evalNode(patch, { state: { lines }, input: { id: 3 } })).toEqual([{ id: 3 }, { id: 3 }])
   }
@@ -81,7 +83,7 @@ it('keeps both rows when a patch makes a repeated key', () => {
 it('folds a page table even at a plain list path', () => {
   const count = Arr.count(p.lines, row => Eq.is(row.id, 7))
   for (const lines of sources(rows)) {
-    expect(evalNode(count.node, { lines })).toBe(1)
+    expect(evalNode(Path.nodeOf(count), { lines })).toBe(1)
     expect(Lowered.rows('count', lines)).toEqual(rows)
   }
 })

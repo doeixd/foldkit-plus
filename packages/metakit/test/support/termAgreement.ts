@@ -31,7 +31,7 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Option, Result, Schema, SchemaAST, Struct } from 'effect'
-import { Expr, Node, Verdict } from '@doeixd/metakit'
+import { Path, Expr, Node, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import * as Artifact from '@doeixd/metakit/artifact'
 import { coreOps } from '@doeixd/metakit/build'
@@ -505,7 +505,7 @@ const askEvaluators = async (
       ),
     )
     if (Result.isFailure(decoded)) return Result.fail(decoded.failure)
-    return prepare(Expr.fromNode(decoded.success.node))
+    return prepare(Expr.fromNode(Path.nodeOf(decoded.success)))
   }
   const loaded = [
     ['loaded, prepared', await prepare(expr)],
@@ -559,7 +559,7 @@ const askEvaluators = async (
         'residualize',
         env,
         want,
-        answered(() => value(reference(residual.node, env))),
+        answered(() => value(reference(Path.nodeOf(residual), env))),
       )
       if (!each.predicate) continue
       const verdict = Expr.judge(Expr.fromNode<unknown, boolean | null>(each.node), partial)

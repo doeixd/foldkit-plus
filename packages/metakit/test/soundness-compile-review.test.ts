@@ -383,11 +383,11 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       const patchExpr = Expr.fromNode<
         { readonly state: typeof State.Type; readonly input: { readonly qty: number | null } },
         unknown
-      >(Patch.writes[0]!.value.node)
+      >(Path.nodeOf(Patch.writes[0]!.value))
       const compiledExpr = Compile.expr(patchExpr)
       const { fn: loweredExpr } = await printed(compiledExpr)
       const env = { state: s0, input: inp }
-      const refVal = evalNode(patchExpr.node, env)
+      const refVal = evalNode(Path.nodeOf(patchExpr), env)
       expect(refVal).toEqual([{ id: 'a', qty: null }])
       expect(compiledExpr(env)).toEqual({ ok: true, value: refVal })
       expect(loweredExpr(env)).toEqual({ ok: true, value: refVal })
@@ -633,13 +633,13 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
           readonly input: { readonly key: unknown; readonly idx: unknown }
         },
         unknown
-      >(Move.writes[0]!.value.node)
+      >(Path.nodeOf(Move.writes[0]!.value))
       const cExpr = Compile.expr(moveExpr)
       const { fn: pExpr } = await printed(cExpr)
       const cyclic: Record<string, unknown> = {}
       cyclic['self'] = cyclic
       const env = { state: sEmpty, input: { key: cyclic, idx: 0 } }
-      const ref3 = evalNode(moveExpr.node, env)
+      const ref3 = evalNode(Path.nodeOf(moveExpr), env)
       const in3 = cExpr(env)
       const pr3 = pExpr(env)
       expect(Node.isRefusal(ref3)).toBe(true)
@@ -669,7 +669,7 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
             Expr.fromNode(
               Node.Call({
                 op: Arr.appendOp,
-                args: [state.lines.node, input.row.node],
+                args: [Path.nodeOf(state.lines), Path.nodeOf(input.row)],
               }),
             ) as never,
           ),
@@ -867,16 +867,16 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       const { fn: pA } = await printed(cA)
 
       const envSome = { a: Option.some(5) }
-      expect(cA(envSome)).toEqual({ ok: true, value: evalNode(pathA.node, envSome) })
+      expect(cA(envSome)).toEqual({ ok: true, value: evalNode(Path.nodeOf(pathA), envSome) })
       expect(pA(envSome)).toEqual({ ok: true, value: 5 })
 
       const envNone = { a: Option.none() }
-      expect(cA(envNone)).toEqual({ ok: true, value: evalNode(pathA.node, envNone) })
+      expect(cA(envNone)).toEqual({ ok: true, value: evalNode(Path.nodeOf(pathA), envNone) })
       expect(pA(envNone)).toEqual({ ok: true, value: null })
 
       // Plain record with _tag: 'Some' is NOT unwrapped under storage form
       const envPlain = { a: { _tag: 'Some', value: 5 } }
-      expect(cA(envPlain)).toEqual({ ok: true, value: evalNode(pathA.node, envPlain) })
+      expect(cA(envPlain)).toEqual({ ok: true, value: evalNode(Path.nodeOf(pathA), envPlain) })
       expect(pA(envPlain)).toEqual({ ok: true, value: { _tag: 'Some', value: 5 } })
 
       // Sibling getter on root plain record is NOT invoked when reading pathA
@@ -1205,7 +1205,7 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       const appendExpr = Expr.fromNode<
         { readonly state: typeof State.Type; readonly input: { readonly sub: unknown } },
         unknown
-      >(AppendRow.writes[0]!.value.node)
+      >(Path.nodeOf(AppendRow.writes[0]!.value))
       const cAppExpr = Compile.expr(appendExpr)
       const { fn: pAppExpr } = await printed(cAppExpr)
 
@@ -1407,7 +1407,7 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       const { fn: pExpr } = await printed(cExpr)
       for (const label of ['direct', null] as const) {
         const env = { input: { label } }
-        const refVal = evalNode(makeNestedExpr.node, env) as { readonly label: unknown }
+        const refVal = evalNode(Path.nodeOf(makeNestedExpr), env) as { readonly label: unknown }
         const inVal = cExpr(env)
         const prVal = pExpr(env)
         expect(inVal.ok && prVal.ok).toBe(true)
@@ -1421,12 +1421,12 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       const appendRowExpr = Expr.fromNode<
         { readonly state: typeof State.Type; readonly input: { readonly note: string | null } },
         ReadonlyArray<{ readonly id: string; readonly note: unknown }>
-      >(InsertRow.writes[0]!.value.node)
+      >(Path.nodeOf(InsertRow.writes[0]!.value))
       const cAppExpr = Compile.expr(appendRowExpr)
       const { fn: pAppExpr } = await printed(cAppExpr)
       for (const note of ['plain', null] as const) {
         const env = { state: sHost, input: { note } }
-        const refRows = evalNode(appendRowExpr.node, env) as ReadonlyArray<{
+        const refRows = evalNode(Path.nodeOf(appendRowExpr), env) as ReadonlyArray<{
           readonly note: unknown
         }>
         const inRows = cAppExpr(env as never)
@@ -1855,7 +1855,7 @@ describe('Outside reader & soundness review fixes (Compile)', () => {
       const appendExpr = Expr.fromNode<
         { readonly state: typeof State.Type; readonly input: { readonly sub: unknown } },
         unknown
-      >(AppendRow.writes[0]!.value.node)
+      >(Path.nodeOf(AppendRow.writes[0]!.value))
       const cAppExpr = Compile.expr(appendExpr)
       const { fn: pAppExpr } = await printed(cAppExpr)
 

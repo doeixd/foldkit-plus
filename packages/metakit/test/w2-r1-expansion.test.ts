@@ -45,7 +45,7 @@ it('keeps an own-nulls call whose unused argument may refuse', () => {
 
   expect(checked).toMatchObject({ failure: { reason: 'unsafe-integer' } })
   expect(Expr.evalResult(expanded, {}, { foreign })).toEqual(checked)
-  expect(expanded.node).toEqual(call.node)
+  expect(Path.nodeOf(expanded)).toEqual(Path.nodeOf(call))
 
   const safe = Constant(0)
   expect(Expr.evalResult(Operation.expandDerived(safe, [Constant]), {})).toEqual(
@@ -67,5 +67,5 @@ it('keeps a derived call returning an unsafe integer literal under Schema.Int', 
 
   expect(Result.isFailure(checked)).toBe(true)
   expect(Expr.evalResult(expanded, {}, { foreign })).toEqual(checked)
-  expect(expanded.node).toEqual(call.node)
+  expect(Path.nodeOf(expanded)).toEqual(Path.nodeOf(call))
 })

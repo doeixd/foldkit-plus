@@ -140,7 +140,7 @@ describe('a copy read with no Schema', () => {
   })
 
   it('stores what the place holds only where the conversion gives data back', () => {
-    const read = Path.of<{ readonly v: number }>().v.node
+    const read = Path.nodeOf(Path.of<{ readonly v: number }>().v)
     for (const { field } of changed) expect(storesAsPlace(read, field.ast)).toBe(false)
     for (const { field } of same) expect(storesAsPlace(read, field.ast)).toBe(true)
     expect(toLogicalValue([1, 'a', { n: null }], 'path')).toEqual([1, 'a', { n: null }])
@@ -165,7 +165,10 @@ const sameAs = (read: 'free' | 'typed', at: any, ...segments: ReadonlyArray<stri
   // `Eq.is` refuses to build the free one (row 323 D); a node made by hand is still asked.
   read === 'free'
     ? Expr.fromNode<any, boolean>(
-        Node.Call({ op: coreOps['eq.is'], args: [at.node, free(...segments).node] }),
+        Node.Call({
+          op: coreOps['eq.is'],
+          args: [Path.nodeOf(at), Path.nodeOf(free(...segments))],
+        }),
       )
     : Eq.is(at, at)
 
@@ -267,10 +270,11 @@ const readers: Readonly<Record<string, Reader>> = {
             state: Env,
             input: Option.none(),
             supplied: Option.none(),
-            given: Expr.lit(true).node,
-            before: sameAs(read, Path.from(Schema.Struct({ state: Env })).state.x, 'state', 'x')
-              .node,
-            after: Expr.lit(true).node,
+            given: Path.nodeOf(Expr.lit(true)),
+            before: Path.nodeOf(
+              sameAs(read, Path.from(Schema.Struct({ state: Env })).state.x, 'state', 'x'),
+            ),
+            after: Path.nodeOf(Expr.lit(true)),
           }),
         )
       )._tag,
@@ -356,14 +360,16 @@ describe('a claim over a read with no Schema', () => {
     expect(Expr.evaluate(logical.n, env)).toBe(Expr.evaluate(typedEnv.n, env))
     expect(Expr.evaluate(logical.x, env)).toEqual({ v: 1 })
     expect(Expr.evaluate(typedEnv.x, env)).toEqual({ v: 1, w: null })
-    for (const read of [logical.n.node, typedEnv.n.node, typedEnv.x.node]) {
+    for (const read of [Path.nodeOf(logical.n), Path.nodeOf(typedEnv.n), Path.nodeOf(typedEnv.x)]) {
       expect(declaredRead(fields, read)?.segments).toEqual(read.segments)
       expect(heldAt(shape, read)?.segments).toEqual(read.segments)
     }
-    expect(declaredRead(fields, logical.x.node)).toBeUndefined()
-    expect(heldAt(shape, logical.x.node)).toBeUndefined()
-    expect(valueName(shape, logical.n.node)).toBe(valueName(shape, typedEnv.n.node))
-    expect(valueName(shape, logical.x.node)).not.toBe(valueName(shape, typedEnv.x.node))
+    expect(declaredRead(fields, Path.nodeOf(logical.x))).toBeUndefined()
+    expect(heldAt(shape, Path.nodeOf(logical.x))).toBeUndefined()
+    expect(valueName(shape, Path.nodeOf(logical.n))).toBe(valueName(shape, Path.nodeOf(typedEnv.n)))
+    expect(valueName(shape, Path.nodeOf(logical.x))).not.toBe(
+      valueName(shape, Path.nodeOf(typedEnv.x)),
+    )
   })
 
   it('is asked of every prover', () => {
@@ -411,9 +417,9 @@ describe('the other way a prover can be wrong of such a read', () => {
         state: Env,
         input: Option.none(),
         supplied: Option.none(),
-        given: Opt.isNone(state.x.w).node,
-        before: sameAs('free', state.x, 'state', 'x').node,
-        after: Expr.lit(false).node,
+        given: Path.nodeOf(Opt.isNone(state.x.w)),
+        before: Path.nodeOf(sameAs('free', state.x, 'state', 'x')),
+        after: Path.nodeOf(Expr.lit(false)),
       }),
     )
     expect(verdict._tag).not.toBe('False')

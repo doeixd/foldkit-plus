@@ -60,7 +60,11 @@ it('keeps each changed read when deduplicating transitions', () => {
 
 it('changes only the case using the requested read', () => {
   const conditional = Expr.when(typed.choose, { then: gate(typed.x), else: gate(raw.x) })
-  const replaced = replaceTerm(conditional.node, gate(typed.x).node, Expr.lit(null).node)
+  const replaced = replaceTerm(
+    Path.nodeOf(conditional),
+    Path.nodeOf(gate(typed.x)),
+    Path.nodeOf(Expr.lit(null)),
+  )
   const result = Expr.fromNode<typeof Row.Type, boolean | null>(replaced)
   expect(Expr.evaluate(result, value)).toBeNull()
   expect(Expr.evaluate(result, { ...value, choose: false })).toBe(false)

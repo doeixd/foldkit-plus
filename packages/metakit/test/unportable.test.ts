@@ -64,10 +64,13 @@ describe('text holding a NUL is refused', () => {
 
 describe('the readers do not answer for text that may hold a NUL', () => {
   it('partial evaluation keeps equality of text with itself', () => {
-    expect(Expr.residualize(Eq.is($.s, $.s), {}).node._tag).toBe('Call')
-    expect(Expr.residualize(Eq.oneOf($.s, []), {}).node._tag).toBe('Call')
-    expect(Expr.residualize(Eq.is($.n, $.n), {}).node).toEqual({ _tag: 'Lit', value: true })
-    expect(Expr.residualize(Eq.is($.st, $.st), {}).node).toEqual({ _tag: 'Lit', value: true })
+    expect(Path.nodeOf(Expr.residualize(Eq.is($.s, $.s), {}))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Eq.oneOf($.s, []), {}))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Eq.is($.n, $.n), {}))).toEqual({ _tag: 'Lit', value: true })
+    expect(Path.nodeOf(Expr.residualize(Eq.is($.st, $.st), {}))).toEqual({
+      _tag: 'Lit',
+      value: true,
+    })
   })
 
   it('the checker proves equality of a field with itself only where it holds no text', () => {

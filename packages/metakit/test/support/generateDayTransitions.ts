@@ -9,7 +9,20 @@
  * back written into a field the step reads, and constants a field's rule
  * refuses (a list longer than its bound, text longer than its bound).
  */
-import { Arr, Bool, Eq, Expr, Node, Opt, Num, Ord, Sets, Time, Transition } from '@doeixd/metakit'
+import {
+  Path,
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Node,
+  Opt,
+  Num,
+  Ord,
+  Sets,
+  Time,
+  Transition,
+} from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import { Option, Schema } from 'effect'
 import {
@@ -294,12 +307,12 @@ const shapesOf = (
   add(shapes.nullContainer, reads.nulIntoXs && states.some(s => s.xs === null))
   for (const transition of transitions) {
     const read = [
-      ...fieldsRead(transition.when.node),
-      ...transition.writes.flatMap(write => fieldsRead(write.value.node)),
+      ...fieldsRead(Path.nodeOf(transition.when)),
+      ...transition.writes.flatMap(write => fieldsRead(Path.nodeOf(write.value))),
     ]
     for (const write of transition.writes) {
       const [key] = write.target
-      const node = write.value.node
+      const node = Path.nodeOf(write.value)
       if (!Node.$is('Lit')(node)) continue
       add(
         shapes.refusedReadBack,

@@ -41,14 +41,16 @@ describe('a computed record substituted for a read with no Schema', () => {
     const built = Rec.make(Box, { x: Path.from(Box).x })
     const env = { x: { v: Option.some(4) } }
     expect(Expr.evaluate(built, env)).toEqual(env)
-    const converted = substitute(built.node, ['b'], 'logical')
+    const converted = substitute(Path.nodeOf(built), ['b'], 'logical')
     expect(Expr.evaluate(Expr.fromNode(converted), env)).toEqual({ x: { v: 4 } })
   })
 
   it('a computed part needs a Schema for conversion or an exact read', () => {
     const computed = Expr.opaque({}, () => ({ x: Option.some(4) }))
-    expect(() => substitute(computed.node, ['b', 'x'], 'logical')).toThrow(/converts a part/)
-    expect(() => substitute(computed.node, ['b', 'x'], 'declared')).toThrow(/takes a part/)
+    expect(() => substitute(Path.nodeOf(computed), ['b', 'x'], 'logical')).toThrow(
+      /converts a part/,
+    )
+    expect(() => substitute(Path.nodeOf(computed), ['b', 'x'], 'declared')).toThrow(/takes a part/)
   })
 })
 type Term = Expr.Expr<any, any>
@@ -79,7 +81,8 @@ const doors: Readonly<Record<string, Door>> = {
 }
 
 /** `term` over one slice of an environment. */
-const within = (term: Term, slice: string): Term => Expr.fromNode(Node.inSlice(term.node, [slice]))
+const within = (term: Term, slice: string): Term =>
+  Expr.fromNode(Node.inSlice(Path.nodeOf(term), [slice]))
 const migrated = (migration: any, value: unknown) =>
   Result.getOrThrow(Migration.run(migration, value) as Result.Result<any, unknown>)
 const moving = (from: Schema.Top, to: Schema.Top, transform: Term): any =>

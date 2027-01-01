@@ -649,7 +649,7 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
         readonly input: { readonly id: string; readonly v: number }
       },
       ReadonlyArray<typeof PlacedRow.Type>
-    >(PlacedSetSubX.writes[0]!.value.node)
+    >(Path.nodeOf(PlacedSetSubX.writes[0]!.value))
     const findOverPlacedWrite = Arr.find(
       placedWriteExpr,
       r => Eq.is(r.id, 'b'),
@@ -678,7 +678,7 @@ describe('H1 & M4: Footprint soundness and provenance separation', () => {
     }))
     const placedInput = { id: 'a', v: 7 }
     const placedIdOver = (state: FpStateValue) =>
-      evalNode(findOverPlacedWrite.node, { state, input: placedInput, supplied: {} })
+      evalNode(Path.nodeOf(findOverPlacedWrite), { state, input: placedInput, supplied: {} })
 
     let checked = 0
     let disjointChecked = 0

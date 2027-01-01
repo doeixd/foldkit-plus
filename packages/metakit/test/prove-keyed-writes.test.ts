@@ -93,7 +93,7 @@ const Nothing = Schema.Struct({})
 describe('the prover and the key of a keyed list', () => {
   it('checks a literal before the step has built the keyed list', () => {
     const state = new AbstractState([], fieldsOf([[[], State]]))
-    const field = Option.getOrThrow(state.fieldOf(Path.from(State).items.node))
+    const field = Option.getOrThrow(state.fieldOf(Path.nodeOf(Path.from(State).items)))
     expect(state.fits(Node.Lit({ value: [apple, banana] }), field)._tag).toBe('True')
     expect(state.fits(Node.Lit({ value: [apple, apple] }), field)._tag).toBe('Unknown')
   })

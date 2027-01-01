@@ -1,3 +1,4 @@
+import * as Path from '../src/path.js'
 import { Effect, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Arr from '../src/ops/arr.js'
@@ -1032,7 +1033,9 @@ describe('History security fixes (H1-H7, M1-M5, L1-L3)', () => {
     const trickyInv = {
       get node() {
         invReads++
-        return invReads <= 2 ? goodInvAuth.invariants[0]!.node : evilInvAuth.invariants[0]!.node
+        return invReads <= 2
+          ? Path.nodeOf(goodInvAuth.invariants[0]!)
+          : Path.nodeOf(evilInvAuth.invariants[0]!)
       },
     }
     const invToctou: History.Decoded<typeof Bank> = {

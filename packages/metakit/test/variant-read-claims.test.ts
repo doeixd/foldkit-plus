@@ -133,7 +133,7 @@ describe('a read across variants', () => {
 const dynamic = () => {
   const child: unknown = Reflect.get(Path.forSchema(Missing), 'v')
   if (!Path.isPath(child)) throw new Error('expected a dynamic path')
-  return Expr.fromNode<typeof Missing.Type, unknown>(child.node)
+  return Expr.fromNode<typeof Missing.Type, unknown>(Path.nodeOf(child))
 }
 
 it.each([false, true])(

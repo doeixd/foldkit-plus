@@ -96,15 +96,23 @@ describe('H1: eachPatchFold writeChecks are visible to expression, footprint, an
         readonly input: { readonly id: string; readonly n: number }
       },
       ReadonlyArray<typeof Row.Type>
-    >(Parent.transitions.SetX.writes[0]!.value.node)
+    >(Path.nodeOf(Parent.transitions.SetX.writes[0]!.value))
     const outerTerm = Arr.find(
       writeExpr,
       r => Eq.is(r.id, 'b'),
       r => r.qty,
     )
 
-    const evBefore = evalNode(outerTerm.node, { state: s0, input: { id: 'a', n: 5 }, supplied: {} })
-    const evAfter = evalNode(outerTerm.node, { state: s1, input: { id: 'a', n: 5 }, supplied: {} })
+    const evBefore = evalNode(Path.nodeOf(outerTerm), {
+      state: s0,
+      input: { id: 'a', n: 5 },
+      supplied: {},
+    })
+    const evAfter = evalNode(Path.nodeOf(outerTerm), {
+      state: s1,
+      input: { id: 'a', n: 5 },
+      supplied: {},
+    })
     expect(evBefore).toBe(20)
     expect(Node.isRefusal(evAfter)).toBe(true)
 
@@ -126,7 +134,7 @@ describe('H1: eachPatchFold writeChecks are visible to expression, footprint, an
     expect(
       Graph.writesOverlapReads(
         Transition.footprint(ClearSubA).writes,
-        readsAt(Graph.Root.Env, readsOfNode(outerTerm.node)),
+        readsAt(Graph.Root.Env, readsOfNode(Path.nodeOf(outerTerm))),
       ),
     ).toBe(true)
   })
@@ -193,16 +201,18 @@ describe('H1: eachPatchFold writeChecks are visible to expression, footprint, an
         readonly input: { readonly id: string; readonly n: number }
       },
       ReadonlyArray<typeof URow.Type>
-    >(UParent.transitions.SetModeX.writes[0]!.value.node)
+    >(Path.nodeOf(UParent.transitions.SetModeX.writes[0]!.value))
     const outerTerm = Arr.find(
       writeExpr,
       r => Eq.is(r.id, 'b'),
       r => r.qty,
     )
-    expect(evalNode(outerTerm.node, { state: u0, input: { id: 'a', n: 5 }, supplied: {} })).toBe(20)
+    expect(
+      evalNode(Path.nodeOf(outerTerm), { state: u0, input: { id: 'a', n: 5 }, supplied: {} }),
+    ).toBe(20)
     expect(
       Node.isRefusal(
-        evalNode(outerTerm.node, { state: u1, input: { id: 'a', n: 5 }, supplied: {} }),
+        evalNode(Path.nodeOf(outerTerm), { state: u1, input: { id: 'a', n: 5 }, supplied: {} }),
       ),
     ).toBe(true)
     expect(

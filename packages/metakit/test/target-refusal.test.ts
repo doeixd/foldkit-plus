@@ -8,7 +8,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Ord } from '@doeixd/metakit'
+import { Path, Expr, Ord } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Node from '@doeixd/metakit/node'
 import * as Operation from '@doeixd/metakit/operation'
@@ -27,7 +27,7 @@ const positive = Expr.in({ row: Row }, ({ row }) => Ord.gt(halve(row.n), 0))
 
 /** The call of `halve` inside `positive`: the node every refusal must name. */
 const call = (() => {
-  const outer = positive.node
+  const outer = Path.nodeOf(positive)
   if (!Node.$is('Call')(outer)) throw new Error('positive is a call of Ord.gt')
   return outer.args[0]
 })()
@@ -52,14 +52,14 @@ const expectShape = (
 describe('every target refuses one shared term with the same LowerUnsupportedError', () => {
   it('JavaScript', () => {
     const pipeline = Target.capability(Compile.jsTarget, 'lowerExpr')
-    const lowered = Pipeline.runSync(pipeline, positive.node)
+    const lowered = Pipeline.runSync(pipeline, Path.nodeOf(positive))
     expectShape(Result.isFailure(lowered) && lowered.failure, Compile.jsTarget, pipeline)
   })
 
   it('SQL', () => {
     const pipeline = Target.capability(Sql.sqlTarget, 'lowerExpr')
     const lowered = Pipeline.runSync(pipeline, {
-      node: positive.node,
+      node: Path.nodeOf(positive),
       options: undefined,
       observe: 'truth',
     })
@@ -73,7 +73,7 @@ describe('every target refuses one shared term with the same LowerUnsupportedErr
         Pipeline.runEffect(pipeline, {
           slices: [[['row'], Row]],
           given: [],
-          goals: [positive.node],
+          goals: [Path.nodeOf(positive)],
           timeoutMs: 10_000,
         }),
       ),

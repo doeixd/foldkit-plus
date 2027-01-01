@@ -69,7 +69,7 @@ describe('Phase 1 adversarial soundness regressions', () => {
       [['state'], State],
       [['input'], Input],
     ])
-    const goals = writtenFits(shape.paths.get('state.x')!, tr.writes[0]!.value.node, shape)
+    const goals = writtenFits(shape.paths.get('state.x')!, Path.nodeOf(tr.writes[0]!.value), shape)
     const fits = (input: typeof Input.Type) =>
       goals.every(goal => Expr.evaluate(Expr.fromNode(goal), { input }) === true)
     expect(fits({ a: null, b: null })).toBe(false)
@@ -83,8 +83,8 @@ describe('Phase 1 adversarial soundness regressions', () => {
     const s = Path.forSchema(State)
     const choice = Opt.getOrElse(s.x, 0)
     const goal = Expr.when(Ord.lte(choice, 5), { then: true, else: true })
-    const facts = new AbstractState([choice.node], fieldsOf([[[], State]]))
-    expect(facts.hasValue(choice.node)).toBe(false)
+    const facts = new AbstractState([Path.nodeOf(choice)], fieldsOf([[[], State]]))
+    expect(facts.hasValue(Path.nodeOf(choice))).toBe(false)
     // { x: NaN } makes the condition's operand NaN, which the comparison refuses.
     expect(() => Expr.evaluate(goal, { x: Number.NaN })).toThrow(/NaN/)
     expect(Verdict.isTrue(Abstract.checkInvariant(State, goal))).toBe(false)

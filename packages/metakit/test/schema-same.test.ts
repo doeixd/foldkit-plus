@@ -15,7 +15,7 @@ import {
   SchemaIssue,
 } from 'effect'
 import { describe, expect, it, test } from 'vitest'
-import { Arr, Eq, Expr, Num, Ord, Rec, Sets, Transition } from '@doeixd/metakit'
+import { Path, Arr, Eq, Expr, Num, Ord, Rec, Sets, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Node from '@doeixd/metakit/node'
 import * as Relation from '@doeixd/metakit/relation'
@@ -646,7 +646,7 @@ describe('two encodings of one value are the same where only the value is read',
         })
       const composed = Policy.compose(reads, writes(other)).rules.write
       const written = writes(own).rules.write
-      expect(Node.key(composed.node)).toBe(Node.key(written.node))
+      expect(Node.key(Path.nodeOf(composed))).toBe(Node.key(Path.nodeOf(written)))
       for (const dialect of ['postgres', 'sqlite'] as const) {
         // A refusal carries the Schemas themselves, so it is compared as it reads.
         const text = (rule: typeof written) =>

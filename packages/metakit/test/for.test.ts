@@ -97,14 +97,14 @@ describe('For compile-time iteration', () => {
     })
 
     it('produces the exact same Node.key and Artifact.fingerprint as the hand-written conjunction', async () => {
-      expect(Node.key(forWin.node)).toBe(Node.key(handWin.node))
+      expect(Node.key(Path.nodeOf(forWin))).toBe(Node.key(Path.nodeOf(handWin)))
       const forHash = await Effect.runPromise(Artifact.fingerprint(forWin))
       const handHash = await Effect.runPromise(Artifact.fingerprint(handWin))
       expect(forHash).toBe(handHash)
     })
 
     it('records origin metadata in side table without affecting Node.key or fingerprint', () => {
-      const origin = For.originOf(forWin.node)
+      const origin = For.originOf(Path.nodeOf(forWin))
       expect(Option.isSome(origin)).toBe(true)
       if (Option.isSome(origin)) {
         expect(origin.value.combination).toBe('any')
@@ -123,7 +123,7 @@ describe('For compile-time iteration', () => {
           expect(innerOrigin.value.entries).toHaveLength(3)
         }
       }
-      expect(Option.isNone(For.originOf(handWin.node))).toBe(true)
+      expect(Option.isNone(For.originOf(Path.nodeOf(handWin)))).toBe(true)
     })
 
     it('For.every over a 9-cell tuple agrees with Arr.every on non-refusing bodies', () => {
@@ -132,11 +132,13 @@ describe('For compile-time iteration', () => {
       for (const { label, game } of boards) {
         expect(Expr.eval(forFull, game), label).toBe(Expr.eval(arrFull, game))
       }
-      const origin = For.originOf(forFull.node)
+      const origin = For.originOf(Path.nodeOf(forFull))
       expect(Option.isSome(origin)).toBe(true)
       if (Option.isSome(origin)) {
         expect(origin.value.combination).toBe('every')
-        expect(origin.value.source).toEqual(For.ForOriginSource.Tuple({ of: state.board.node }))
+        expect(origin.value.source).toEqual(
+          For.ForOriginSource.Tuple({ of: Path.nodeOf(state.board) }),
+        )
         expect(origin.value.entries).toHaveLength(9)
       }
     })
@@ -174,7 +176,7 @@ describe('For compile-time iteration', () => {
         }),
       ).toBe(false)
 
-      const origin = For.originOf(anyXInFirstRow.node)
+      const origin = For.originOf(Path.nodeOf(anyXInFirstRow))
       expect(Option.isSome(origin)).toBe(true)
       if (Option.isSome(origin)) {
         expect(origin.value.source).toEqual(For.ForOriginSource.Range({ start: 0, end: 2 }))
@@ -215,7 +217,7 @@ describe('For compile-time iteration', () => {
       const evens = For.count(For.range(1, 5), ({ each }) => Eq.is(Num.rem(each, 2), 0))
       expect(Expr.eval(evens, {})).toBe(2)
 
-      const origin = For.originOf(xCount.node)
+      const origin = For.originOf(Path.nodeOf(xCount))
       expect(Option.isSome(origin)).toBe(true)
       if (Option.isSome(origin)) {
         expect(origin.value.combination).toBe('count')
@@ -247,11 +249,11 @@ describe('For compile-time iteration', () => {
       const total = For.sum(For.fields(vec), ({ each }) => each)
       expect(Expr.eval(total, { x: 2, y: 3, z: 5 })).toBe(10)
 
-      const origin = For.originOf(total.node)
+      const origin = For.originOf(Path.nodeOf(total))
       expect(Option.isSome(origin)).toBe(true)
       if (Option.isSome(origin)) {
         expect(origin.value.combination).toBe('sum')
-        expect(origin.value.source).toEqual(For.ForOriginSource.Fields({ of: vec.node }))
+        expect(origin.value.source).toEqual(For.ForOriginSource.Fields({ of: Path.nodeOf(vec) }))
         expect(origin.value.entries.map(e => e.key)).toEqual(['x', 'y', 'z'])
       }
 
@@ -305,7 +307,7 @@ describe('For compile-time iteration', () => {
         }),
       ).toBe(null)
 
-      const origin = For.originOf(winningLine.node)
+      const origin = For.originOf(Path.nodeOf(winningLine))
       expect(Option.isSome(origin)).toBe(true)
       if (Option.isSome(origin)) {
         expect(origin.value.combination).toBe('first')
@@ -406,10 +408,10 @@ describe('For compile-time iteration', () => {
       const state = Path.from(Game)
       const inner = For.every([0, 1] as const, ({ each }) => Eq.is(Arr.at(state.board, each), 'X'))
       const outer = For.any([0] as const, () => inner)
-      expect(outer.node).not.toBe(inner.node)
-      expect(Node.key(outer.node)).toBe(Node.key(inner.node))
-      const innerOrigin = For.originOf(inner.node)
-      const outerOrigin = For.originOf(outer.node)
+      expect(Path.nodeOf(outer)).not.toBe(Path.nodeOf(inner))
+      expect(Node.key(Path.nodeOf(outer))).toBe(Node.key(Path.nodeOf(inner)))
+      const innerOrigin = For.originOf(Path.nodeOf(inner))
+      const outerOrigin = For.originOf(Path.nodeOf(outer))
       expect(Option.isSome(innerOrigin) && innerOrigin.value.combination).toBe('every')
       expect(Option.isSome(outerOrigin) && outerOrigin.value.combination).toBe('any')
     })

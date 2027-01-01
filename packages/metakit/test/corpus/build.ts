@@ -403,7 +403,7 @@ export const buildCorpus = Effect.gen(function* () {
       // Built as a node: `Expr.match` takes no subject typed nullable, but a bundle may hold one.
       Build.wrap<OpsEnv, unknown>(
         Node.Match({
-          on: ops.mode.node,
+          on: Path.nodeOf(ops.mode),
           cases: [
             ['x', Node.Lit({ value: 1 })],
             ['y', Node.Lit({ value: 2 })],

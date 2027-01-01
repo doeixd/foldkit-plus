@@ -60,10 +60,10 @@ it('a declared open patch field stores its input over an Effect Option', () => {
   const paths = Path.from(Env)
   const patch = Node.Rows({
     fold: patchFold,
-    over: Node.RowsOver.List({ list: paths.rows.node }),
+    over: Node.RowsOver.List({ list: Path.nodeOf(paths.rows) }),
     where: Option.none(),
     value: Option.none(),
-    set: [['slot', paths.next.node]],
+    set: [['slot', Path.nodeOf(paths.next)]],
     binder: Node.binder(),
   })
   const run = Compile.expr(wrap<typeof Env.Type, unknown>(patch))

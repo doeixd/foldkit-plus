@@ -47,7 +47,7 @@ describe('Decision 21: rewrite policy & checkOperation evidence (T8 #667)', () =
 
     const call = add($.x, 0)
     const residual = Expr.residualize(call, {}, { foreign: honest })
-    expect(Node.$is('Call')(residual.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(residual))).toBe(true)
     expect(Verdict.isUnknown(Expr.judge(Eq.is(call, $.x), {}, { foreign: honest }))).toBe(true)
 
     const trusted = Expr.residualize(
@@ -55,7 +55,7 @@ describe('Decision 21: rewrite policy & checkOperation evidence (T8 #667)', () =
       {},
       { foreign: honest, rewritePolicy: Expr.RewritePolicy.trusted },
     )
-    expect(Node.$is('Path')(trusted.node)).toBe(true)
+    expect(Node.$is('Path')(Path.nodeOf(trusted))).toBe(true)
     expect(
       Verdict.isTrue(
         Expr.judge(
@@ -77,7 +77,7 @@ describe('Decision 21: rewrite policy & checkOperation evidence (T8 #667)', () =
     const emptyPolicy = Expr.RewritePolicy.verified([])
     expect(
       Node.$is('Call')(
-        Expr.residualize(call, {}, { foreign: honest, rewritePolicy: emptyPolicy }).node,
+        Path.nodeOf(Expr.residualize(call, {}, { foreign: honest, rewritePolicy: emptyPolicy })),
       ),
     ).toBe(true)
 
@@ -85,7 +85,7 @@ describe('Decision 21: rewrite policy & checkOperation evidence (T8 #667)', () =
     const verifiedPolicy = Expr.RewritePolicy.verified(report.evidence)
     expect(
       Node.$is('Path')(
-        Expr.residualize(call, {}, { foreign: honest, rewritePolicy: verifiedPolicy }).node,
+        Path.nodeOf(Expr.residualize(call, {}, { foreign: honest, rewritePolicy: verifiedPolicy })),
       ),
     ).toBe(true)
     expect(
@@ -98,7 +98,7 @@ describe('Decision 21: rewrite policy & checkOperation evidence (T8 #667)', () =
     const provenOnly = Expr.RewritePolicy.verified(report.evidence, { minAssurance: 'proven' })
     expect(
       Node.$is('Call')(
-        Expr.residualize(call, {}, { foreign: honest, rewritePolicy: provenOnly }).node,
+        Path.nodeOf(Expr.residualize(call, {}, { foreign: honest, rewritePolicy: provenOnly })),
       ),
     ).toBe(true)
 
@@ -106,14 +106,16 @@ describe('Decision 21: rewrite policy & checkOperation evidence (T8 #667)', () =
     const imposterCall = imposter($.x, 99)
     expect(
       Node.$is('Call')(
-        Expr.residualize(imposterCall, {}, { foreign: honest, rewritePolicy: verifiedPolicy }).node,
+        Path.nodeOf(
+          Expr.residualize(imposterCall, {}, { foreign: honest, rewritePolicy: verifiedPolicy }),
+        ),
       ),
     ).toBe(true)
 
     // Rebinding to another implementation invalidates evidence
     expect(
       Node.$is('Call')(
-        Expr.residualize(call, {}, { foreign: lying, rewritePolicy: verifiedPolicy }).node,
+        Path.nodeOf(Expr.residualize(call, {}, { foreign: lying, rewritePolicy: verifiedPolicy })),
       ),
     ).toBe(true)
 

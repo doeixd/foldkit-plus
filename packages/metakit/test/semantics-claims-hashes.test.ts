@@ -665,8 +665,8 @@ describe('§5 executable and contract hashes', () => {
       })
       const part = async (node: Node.Node) =>
         rootHash(await run(Artifact.encodeExpr(Expr.fromNode<never, unknown>(node))))
-      const when = await part(t.when.node)
-      const value = await part(t.writes[0]!.value.node)
+      const when = await part(Path.nodeOf(t.when))
+      const value = await part(Path.nodeOf(t.writes[0]!.value))
       const field = await part(t.emits[0]!.fields[0]![1])
       const empty = await interfaceText(NoInput)
       const hashes = await run(Artifact.transitionHashes(t))

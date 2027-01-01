@@ -50,7 +50,7 @@ const $ = Path.forSchema(Pair)
 
 /** `a * b` with its third argument replaced: a node the constructor would not build. */
 const withShift = (shift: Node.Node): Expr.Expr<typeof Pair.Type, number> => {
-  const call = Num.mulScaled($.a, $.b, { shift: 2 }).node
+  const call = Path.nodeOf(Num.mulScaled($.a, $.b, { shift: 2 }))
   if (!Node.$is('Call')(call)) throw new Error('not a call')
   return wrap(Node.Call({ op: call.op, args: [call.args[0]!, call.args[1]!, shift] }))
 }
@@ -194,8 +194,8 @@ describe('Decimal.mul and Money.mul build the operation', () => {
       Money.mul(row.net, row.rate, { rateScale: 4 }),
     )
     const opOf = (node: Node.Node) => Node.$is('Call')(node) && node.op.id
-    expect(opOf(decimal.node)).toBe('num.mulScaled')
-    expect(opOf(money.node)).toBe('num.mulScaled')
+    expect(opOf(Path.nodeOf(decimal))).toBe('num.mulScaled')
+    expect(opOf(Path.nodeOf(money))).toBe('num.mulScaled')
     expect(Option.isSome(Expr.reads(decimal))).toBe(true)
     expect(Option.isSome(Expr.reads(money))).toBe(true)
     expect(Expr.show(decimal)).toBe('num.mulScaled(row.price, row.rate, 4)')

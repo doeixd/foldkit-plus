@@ -115,27 +115,33 @@ describe('a node that gives a stored state', () => {
     [
       'the test of a fold',
       Expr.fromNode(
-        rowsOver(patchFold, $.rows.node, { where: stored, set: [], binder: Node.binder() }),
+        rowsOver(patchFold, Path.nodeOf($.rows), { where: stored, set: [], binder: Node.binder() }),
       ),
     ],
     ['an operator', Num.add(given<number>(), 1)],
-    ['a condition', Expr.fromNode(Node.If({ cond: stored, then: $.n.node, otherwise: $.n.node }))],
+    [
+      'a condition',
+      Expr.fromNode(Node.If({ cond: stored, then: Path.nodeOf($.n), otherwise: Path.nodeOf($.n) })),
+    ],
     [
       'an arm',
       Expr.fromNode(
-        Node.If({ cond: Node.Lit({ value: true }), then: stored, otherwise: $.n.node }),
+        Node.If({ cond: Node.Lit({ value: true }), then: stored, otherwise: Path.nodeOf($.n) }),
       ),
     ],
     [
       'a field a patch sets',
       Expr.fromNode(
-        rowsOver(patchFold, $.rows.node, { set: [['number', stored]], binder: Node.binder() }),
+        rowsOver(patchFold, Path.nodeOf($.rows), {
+          set: [['number', stored]],
+          binder: Node.binder(),
+        }),
       ),
     ],
   ]
 
   it.each(terms)('is refused by name under every reader of a term: %s', (_, term) => {
-    expect(evalNode(term.node, env)).toMatchObject(refusal)
+    expect(evalNode(Path.nodeOf(term), env)).toMatchObject(refusal)
     expect(Expr.evalResult(term, env)).toMatchObject({ failure: refusal })
     expect(Effect.runSync(Interpreter.prepare(term)).evaluateSync(env)).toMatchObject(refusal)
     const left = Expr.residualize(term, env)

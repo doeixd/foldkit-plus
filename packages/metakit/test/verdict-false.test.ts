@@ -27,7 +27,7 @@ const refusalOf = (env: typeof State.Type): Node.Refusal =>
 describe('the judge answers False for false, null and a refusal', () => {
   it('a refusal is False carrying the refusal', () => {
     expect(Expr.judge(past, { n: max })).toEqual(Verdict.False(Option.some(refusalOf({ n: max }))))
-    expect(residualVerdict(past.node, { n: max })).toEqual(
+    expect(residualVerdict(Path.nodeOf(past), { n: max })).toEqual(
       Verdict.False(Option.some(refusalOf({ n: max }))),
     )
   })

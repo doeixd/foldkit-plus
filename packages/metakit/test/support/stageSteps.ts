@@ -171,7 +171,7 @@ const illTyped = plainStep(
     input: Amount,
     when: $ =>
       Expr.fromNode<Transition.TransitionEnv<typeof Count.Type, typeof Amount.Type>, boolean>(
-        $.state.a.node,
+        Path.nodeOf($.state.a),
       ),
     apply: $ => [Transition.set($.state.a, $.input.v)],
   }),
@@ -222,7 +222,7 @@ type PhasesEnv = Transition.TransitionEnv<Phases, typeof NoInput.Type>
 const writing = (field: 'draft' | '_tag', value: string) => ({
   _tag: 'WriteEquation' as const,
   target: ['phase', field],
-  value: Expr.fromNode<PhasesEnv, unknown>(Expr.lit(value).node),
+  value: Expr.fromNode<PhasesEnv, unknown>(Path.nodeOf(Expr.lit(value))),
 })
 
 const variants = [
@@ -275,7 +275,9 @@ const Two = Schema.Struct({
 })
 type TwoEnv = Transition.TransitionEnv<typeof Two.Type, typeof NoInput.Type>
 /** `n` as an `Int`, which it is not where it is null: how a null the types refuse reaches a place that takes none. */
-const nAsInt = Expr.fromNode<TwoEnv, number>(Path.from(Schema.Struct({ state: Two })).state.n.node)
+const nAsInt = Expr.fromNode<TwoEnv, number>(
+  Path.nodeOf(Path.from(Schema.Struct({ state: Two })).state.n),
+)
 
 const twoWrites = [
   plainStep(

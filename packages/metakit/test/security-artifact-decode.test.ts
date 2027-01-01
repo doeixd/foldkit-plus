@@ -167,7 +167,7 @@ describe('High 2.1: Match DAG exponential DoS prevention', () => {
           ),
         ),
       )
-      expect(decoded.node._tag).toBe('Match')
+      expect(Path.nodeOf(decoded)._tag).toBe('Match')
       expect(fastest).toBeLessThan(100)
     },
   )
@@ -338,7 +338,7 @@ describe('High 2.2: Path.read = null cannot bypass carried interface checks', ()
         allowUntypedReads: true,
       }),
     )
-    expect(allowed.node._tag).toBe('Call')
+    expect(Path.nodeOf(allowed)._tag).toBe('Call')
   })
 })
 

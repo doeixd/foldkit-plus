@@ -70,7 +70,9 @@ describe('W2 r4 finding F: ForeignRewriteEvidence cannot be forged via Reflect.c
     const policy = Expr.RewritePolicy.verified(report.evidence)
     const call = add($.x, 0)
     expect(
-      Node.$is('Path')(Expr.residualize(call, {}, { foreign: table, rewritePolicy: policy }).node),
+      Node.$is('Path')(
+        Path.nodeOf(Expr.residualize(call, {}, { foreign: table, rewritePolicy: policy })),
+      ),
     ).toBe(true)
   })
 
@@ -114,7 +116,9 @@ describe('W2 r4 finding F: ForeignRewriteEvidence cannot be forged via Reflect.c
     expect(Expr.RewritePolicy.applies(policy, bad.descriptor, 'identity', badTable)).toBe(false)
     expect(
       Node.$is('Call')(
-        Expr.residualize(bad($.x, 0), {}, { foreign: badTable, rewritePolicy: policy }).node,
+        Path.nodeOf(
+          Expr.residualize(bad($.x, 0), {}, { foreign: badTable, rewritePolicy: policy }),
+        ),
       ),
     ).toBe(true)
   })

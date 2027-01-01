@@ -7,7 +7,7 @@ import { reading } from '../src/copyWalk.js'
 import { readSegments } from '../src/pathRead.js'
 import { TableId, LIST_NOT_MADE_HERE } from '../src/loweredTable.js'
 
-const path = Path.of<{ item: unknown }>().item.node
+const path = Path.nodeOf(Path.of<{ item: unknown }>().item)
 const read = (item: unknown) => evalNode(path, { item })
 
 const once = <T extends object>(target: T) => {

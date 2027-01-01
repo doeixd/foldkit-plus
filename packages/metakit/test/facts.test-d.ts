@@ -1,9 +1,9 @@
-import { Expr, type Node } from '@doeixd/metakit'
+import { Path, Expr, type Node } from '@doeixd/metakit'
 import { Facts } from '@doeixd/metakit/build'
 import { type Option, Schema, type SchemaAST } from 'effect'
 import { expectTypeOf } from 'vitest'
 
-const term = Expr.lit(1).node
+const term = Path.nodeOf(Expr.lit(1))
 const ast = Schema.Int.ast
 
 expectTypeOf(Facts.kindOf(term)).toEqualTypeOf<Option.Option<Node.ValueKind>>()

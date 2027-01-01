@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url'
 import { Effect, Option, Schema } from 'effect'
 import { afterEach, describe, expect, it } from 'vitest'
 import type * as Artifact from '../src/artifact.js'
-import { Arr, Bool, Eq, Expr, Num, Opt, Ord } from '../src/index.js'
+import { Path, Arr, Bool, Eq, Expr, Num, Opt, Ord } from '../src/index.js'
 import type * as Kept from '../src/kept.js'
 import { keptFingerprint, type KeptDefinition } from '../src/keptHash.js'
 import * as Kit from '../src/kit.js'
@@ -281,10 +281,9 @@ describe('W9 Security Review Regressions: Medium (M1–M4)', () => {
 
   it('M2: kept@2 distinguishes unbound Arr.the([], r => r.x) from bound RowTerm r => r.x', async () => {
     const Source = Schema.Struct({ x: Schema.Number })
-    const unboundNode = Arr.the(
-      Expr.lit([] as ReadonlyArray<{ readonly x: number }>),
-      r => r.x,
-    ).node
+    const unboundNode = Path.nodeOf(
+      Arr.the(Expr.lit([] as ReadonlyArray<{ readonly x: number }>), r => r.x),
+    )
     const binder = Node.binder()
     const boundNode = Node.Path({ segments: ['x'], ast: Option.none(), bound: binder })
 

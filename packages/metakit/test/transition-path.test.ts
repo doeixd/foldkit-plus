@@ -186,7 +186,7 @@ describe('Path', () => {
   it('reaches a field named as a member of Path by composing', () => {
     const Shadow = Schema.Struct({ segments: Schema.Int, node: Schema.Int })
     const $ = Path.from(Shadow)
-    expect($.segments).toEqual([])
+    expect(Path.segmentsOf($)).toEqual([])
     const field = Path.compose($, Path.field<typeof Shadow.Type, 'segments'>('segments'))
     expect(Expr.eval(Ord.gte(field, 1), { segments: 5, node: 0 })).toBe(true)
   })
@@ -206,7 +206,7 @@ describe('Expr.match', () => {
   })
 
   it('refuses to leave a value of the enumeration without a case', () => {
-    const narrow = Path.accessor<typeof Row.Type, 'open'>(['status'], status.ast)
+    const narrow = Path.accessor<typeof Row.Type, 'open'>(['status'], Path.astOf(status))
     expect(() => Expr.match(narrow, { open: 1 })).toThrow('no case for "frozen" of status')
     expect(Expr.eval(Expr.matchOrElse(narrow, { open: 1 }, 0), { status: 'frozen' })).toBe(0)
   })

@@ -93,7 +93,7 @@ describe('a rule read through a node the parser projects (#758)', () => {
     expect(proves(await Effect.runPromise(Prove.transition(state, next, options)))).toBe(false)
     const y = Path.forSchema(state).child.y
     expect(proves(Abstract.checkInvariant(state, Opt.isNone(y)))).toBe(false)
-    expect(proves(Abstract.facts(state).decide(Opt.isNone(y).node))).toBe(false)
+    expect(proves(Abstract.facts(state).decide(Path.nodeOf(Opt.isNone(y))))).toBe(false)
   })
 
   it('still proves the step where every member declares the field', async () => {

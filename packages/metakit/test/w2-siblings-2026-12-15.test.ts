@@ -67,7 +67,7 @@ describe('H1 (F reopened): ForeignRewriteEvidence cannot be forged via own symbo
 
     const call = badOp($.x, 0)
     const residualized = Expr.residualize(call, {}, { foreign: badTable, rewritePolicy: policy })
-    expect(Node.$is('Call')(residualized.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(residualized))).toBe(true)
     expect(Expr.evalResult(residualized, { x: 7 }, { foreign: badTable })).toEqual(
       Result.succeed(42),
     )
@@ -185,7 +185,7 @@ describe('H4 and H5 (E siblings): expandDerived preserves object non-finite and 
     const expr = Expr.in({ row: Schema.Struct({ r: Box }) }, ({ row }) => echoBoxOp(row.r))
     const expanded = Operation.expandDerived(expr, [echoBoxOp])
 
-    expect(Node.$is('Call')(expanded.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(expanded))).toBe(true)
     for (const bad of [Infinity, -Infinity, Number.NaN]) {
       const ref = Expr.evalResult(expr, { row: { r: { x: bad } } }, { foreign: table })
       const exp = Expr.evalResult(expanded, { row: { r: { x: bad } } }, { foreign: table })
@@ -204,7 +204,7 @@ describe('H4 and H5 (E siblings): expandDerived preserves object non-finite and 
       constBoxOp(row.x),
     )
     const constExpanded = Operation.expandDerived(constExpr, [constBoxOp])
-    expect(Node.$is('Call')(constExpanded.node)).toBe(false)
+    expect(Node.$is('Call')(Path.nodeOf(constExpanded))).toBe(false)
     expect(Expr.evalResult(constExpanded, { row: { x: 1 } })).toEqual(Result.succeed({ x: 7 }))
 
     // A literal object result holding Infinity stays unexpanded and refuses non-finite.
@@ -219,7 +219,7 @@ describe('H4 and H5 (E siblings): expandDerived preserves object non-finite and 
       badLitBoxOp(row.x),
     )
     const badLitExpanded = Operation.expandDerived(badLitExpr, [badLitBoxOp])
-    expect(Node.$is('Call')(badLitExpanded.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(badLitExpanded))).toBe(true)
     const badLitRef = Expr.evalResult(badLitExpr, { row: { x: 1 } }, { foreign: badLitTable })
     expect(badLitRef).toMatchObject({ failure: { reason: 'non-finite' } })
     expect(Expr.evalResult(badLitExpanded, { row: { x: 1 } }, { foreign: badLitTable })).toEqual(
@@ -239,7 +239,7 @@ describe('H4 and H5 (E siblings): expandDerived preserves object non-finite and 
       echoStrOp(row.s),
     )
     const strExpanded = Operation.expandDerived(strExpr, [echoStrOp])
-    expect(Node.$is('Call')(strExpanded.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(strExpanded))).toBe(true)
     const strRef = Expr.evalResult(strExpr, { row: { s: 'a\u0000b' } }, { foreign: strTable })
     const strExp = Expr.evalResult(strExpanded, { row: { s: 'a\u0000b' } }, { foreign: strTable })
     expect(strRef).toMatchObject({ failure: { reason: 'unportable' } })
@@ -255,7 +255,7 @@ describe('H4 and H5 (E siblings): expandDerived preserves object non-finite and 
     const boxTable = Operation.implementations('strBox', echoStrBoxOp.implementation)
     const boxExpr = Expr.in({ row: Schema.Struct({ r: StrBox }) }, ({ row }) => echoStrBoxOp(row.r))
     const boxExpanded = Operation.expandDerived(boxExpr, [echoStrBoxOp])
-    expect(Node.$is('Call')(boxExpanded.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(boxExpanded))).toBe(true)
     const boxRef = Expr.evalResult(
       boxExpr,
       { row: { r: { s: 'a\u0000b' } } },
@@ -274,7 +274,7 @@ describe('H4 and H5 (E siblings): expandDerived preserves object non-finite and 
       echoStrOp(row.s),
     )
     const textExpanded = Operation.expandDerived(textExpr, [echoStrOp])
-    expect(Node.$is('Call')(textExpanded.node)).toBe(false)
+    expect(Node.$is('Call')(Path.nodeOf(textExpanded))).toBe(false)
     expect(Expr.evalResult(textExpanded, { row: { s: 'ok' } })).toEqual(Result.succeed('ok'))
 
     const lowerOp = Operation.derived({
@@ -289,7 +289,7 @@ describe('H4 and H5 (E siblings): expandDerived preserves object non-finite and 
       lowerOp(row.s),
     )
     const lowerExpanded = Operation.expandDerived(lowerExpr, [lowerOp])
-    expect(Node.$is('Call')(lowerExpanded.node)).toBe(false)
+    expect(Node.$is('Call')(Path.nodeOf(lowerExpanded))).toBe(false)
     expect(Expr.evalResult(lowerExpanded, { row: { s: 'a\u0000b' } })).toMatchObject({
       failure: { reason: 'unportable' },
     })

@@ -1,6 +1,6 @@
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Opt, Rec, Transition } from '@doeixd/metakit'
+import { Path, Eq, Expr, Opt, Rec, Transition } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 
 const Row = Schema.Struct({ value: Schema.Int })
@@ -13,8 +13,10 @@ const before = { box: { value: 0 }, rows: [], parent: null }
 const Input = Schema.Struct({ mode: Schema.Literals(['take', 'skip']) })
 
 // A term from the wire can contain a literal the destination type excludes.
-const bad = Expr.fromNode<{}, typeof Row.Type>(Expr.lit({ value: null }).node)
-const badRows = Expr.fromNode<{}, ReadonlyArray<typeof Row.Type>>(Expr.lit([{ value: null }]).node)
+const bad = Expr.fromNode<{}, typeof Row.Type>(Path.nodeOf(Expr.lit({ value: null })))
+const badRows = Expr.fromNode<{}, ReadonlyArray<typeof Row.Type>>(
+  Path.nodeOf(Expr.lit([{ value: null }])),
+)
 
 describe('a literal is held before a later write checks its parent', () => {
   it.each(['record', 'rows', 'if', 'match', 'constructor'] as const)(

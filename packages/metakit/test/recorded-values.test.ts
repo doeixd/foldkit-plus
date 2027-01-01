@@ -162,7 +162,7 @@ describe('a carried reader', () => {
       return Eq.is(carried.a, 1)
     })
     expect(kept).toHaveLength(1)
-    expect(() => kept[0]!.node).toThrow('a body that has returned')
+    expect(() => Path.nodeOf(kept[0]!)).toThrow('a body that has returned')
   })
 
   it('leaves a machine and a lifted child what they were, with their placements', () => {
@@ -183,9 +183,9 @@ describe('a carried reader', () => {
     const Next = Operation.define({ id: 'recorded.next', args: [Schema.Int], returns: Schema.Int })
     const known = {
       ref: Kit.refs('owner', { a: 1 }).a,
-      op: untyped(Reflect.get(Num.add(1, 2).node, 'op')),
+      op: untyped(Reflect.get(Path.nodeOf(Num.add(1, 2)), 'op')),
       relation: Relation.make('rows', Row),
-      node: Num.add(1, 2).node,
+      node: Path.nodeOf(Num.add(1, 2)),
       table: Operation.implementations(
         'recorded',
         Operation.implement(Next, n => n + 1),

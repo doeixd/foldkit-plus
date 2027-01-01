@@ -207,7 +207,7 @@ describe('a Match reads a tag: only text is one', () => {
 
   it('chooses an arm from raw text without canonicalizing a non-text subject', () => {
     // A path already normalizes the text and refuses the lossy set before selection.
-    const choice = chosen.node
+    const choice = Path.nodeOf(chosen)
     if (!Node.$is('Match')(choice)) throw new Error('expected a Match')
     const other = { set: lossy }
     expect(matchArm(choice, '\uD800')).toEqual({ arm: choice.cases[0]![1] })

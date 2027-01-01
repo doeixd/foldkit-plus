@@ -138,8 +138,8 @@ describe('a transition', () => {
       const empty = await text(NoInput)
       const part = async (node: Node.Node) =>
         rootHash(await run(Artifact.encodeExpr(Expr.fromNode<never, unknown>(node))))
-      const when = await part(lifted.when.node)
-      const value = await part(lifted.writes[0]!.value.node)
+      const when = await part(Path.nodeOf(lifted.when))
+      const value = await part(Path.nodeOf(lifted.writes[0]!.value))
       expect(hash.executable).toBe(
         recompute(
           'metakit/transition@8',

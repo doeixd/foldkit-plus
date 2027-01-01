@@ -353,8 +353,8 @@ describe('composition table: Fn combinators', () => {
 
   it.each(foreignCells)('$name keeps rewrite policy', ({ probe }) => {
     const residual = (options: Expr.ReaderOptions) =>
-      Expr.residualize(probe.symbolic, {}, options).node
-    expect(calls(probe.symbolic.node, add)).toBe(true)
+      Path.nodeOf(Expr.residualize(probe.symbolic, {}, options))
+    expect(calls(Path.nodeOf(probe.symbolic), add)).toBe(true)
     expect(calls(residual({ foreign: honest }), add)).toBe(true)
     expect(
       calls(residual({ foreign: honest, rewritePolicy: Expr.RewritePolicy.verified([]) }), add),
@@ -534,7 +534,8 @@ describe('composition table: Operation.derived', () => {
   it('Operation.derived keeps rewrite policy', () => {
     const call = sum(xFlags, 0)
     const sumEvidence = Conformance.checkOperation(sum, sumTable).evidence
-    const residual = (options: Expr.ReaderOptions) => Expr.residualize(call, {}, options).node
+    const residual = (options: Expr.ReaderOptions) =>
+      Path.nodeOf(Expr.residualize(call, {}, options))
     expect(calls(residual({ foreign: sumTable }), sum)).toBe(true)
     expect(
       calls(residual({ foreign: sumTable, rewritePolicy: Expr.RewritePolicy.verified([]) }), sum),
@@ -576,7 +577,7 @@ describe('composition table: Operation.derived', () => {
 
 describe('composition table: Operation.expandDerived', () => {
   it('Operation.expandDerived keeps parameter Schema', () => {
-    expect(calls(sumExpanded.node, sum)).toBe(false)
+    expect(calls(Path.nodeOf(sumExpanded), sum)).toBe(false)
     expect(Expr.evalResult(sumExpanded, { x: 5 })).toEqual(Result.succeed(6))
     expect(Expr.evalResult(sumExpanded, { x: -1 })).toMatchObject({
       failure: { reason: 'unmatched', detail: expect.stringContaining('fn: param a') },
@@ -591,7 +592,7 @@ describe('composition table: Operation.expandDerived', () => {
   })
 
   it('Operation.expandDerived keeps implementations table', () => {
-    expect(calls(viaAddExpanded.node, viaAdd)).toBe(false)
+    expect(calls(Path.nodeOf(viaAddExpanded), viaAdd)).toBe(false)
     expect(Expr.evalResult(viaAddExpanded, { x: 5 }, { foreign: honest })).toEqual(
       Result.succeed(6),
     )
@@ -607,8 +608,9 @@ describe('composition table: Operation.expandDerived', () => {
       args: p => [p.a],
     })
     const expanded = Operation.expandDerived(viaZero(xFlags), [viaZero])
-    const residual = (options: Expr.ReaderOptions) => Expr.residualize(expanded, {}, options).node
-    expect(calls(expanded.node, viaZero)).toBe(false)
+    const residual = (options: Expr.ReaderOptions) =>
+      Path.nodeOf(Expr.residualize(expanded, {}, options))
+    expect(calls(Path.nodeOf(expanded), viaZero)).toBe(false)
     expect(calls(residual({ foreign: honest }), add)).toBe(true)
     expect(
       calls(residual({ foreign: honest, rewritePolicy: Expr.RewritePolicy.verified([]) }), add),

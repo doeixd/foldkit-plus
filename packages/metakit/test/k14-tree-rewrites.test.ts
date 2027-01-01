@@ -112,7 +112,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
           }),
       })
 
-    expect(findRelatedCardinality(lifted.when.node)).toBe('one')
+    expect(findRelatedCardinality(Path.nodeOf(lifted.when))).toBe('one')
   })
 
   it('Transition.lift does not rewrite a read of the element a Rows node binds', () => {
@@ -164,7 +164,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
       apply: () => [],
     })
     expect(
-      Node.key(Transition.lift(Path.from(Outer).child, ReadsElementState).when.node),
+      Node.key(Path.nodeOf(Transition.lift(Path.from(Outer).child, ReadsElementState).when)),
     ).toContain('$["state","child","items"];^0["state"]')
 
     const next = Transition.run(
@@ -196,14 +196,16 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
           list: Node.Path({ segments: ['state', 'items'], ast: Option.none() }),
         }),
         where: Option.some(
-          Ord.gte(
-            Expr.fromNode<unknown, number>(
-              Node.Path({ segments: ['weight'], ast: Option.none(), bound: binder }),
+          Path.nodeOf(
+            Ord.gte(
+              Expr.fromNode<unknown, number>(
+                Node.Path({ segments: ['weight'], ast: Option.none(), bound: binder }),
+              ),
+              Expr.fromNode<unknown, number>(
+                Node.Path({ segments: ['state', 'minWeight'], ast: Option.none() }),
+              ),
             ),
-            Expr.fromNode<unknown, number>(
-              Node.Path({ segments: ['state', 'minWeight'], ast: Option.none() }),
-            ),
-          ).node,
+          ),
         ),
         value: Option.none(),
         set: [],
@@ -244,7 +246,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
   it('Transition.lift and Machine.lift throw at definition time on an Option-held child path', () => {
     const OptOuter = Schema.Struct({ child: Schema.Option(Child) })
     const $opt = Path.from(OptOuter)
-    const optPath = Path.make<typeof OptOuter.Type, Child>(['child'], $opt.child.ast)
+    const optPath = Path.make<typeof OptOuter.Type, Child>(['child'], Path.astOf($opt.child))
 
     expect(() => Transition.lift(optPath, Bump)).toThrow(/nullable/i)
     expect(() => Machine.lift($opt.child, ChildMachine)).toThrow(/nullable/i)
@@ -253,7 +255,7 @@ describe('K14: tree rewrites preserve metadata, respect binders, and refuse Opti
     const $optNull = Path.from(OptFromNullOuter)
     const optNullPath = Path.make<typeof OptFromNullOuter.Type, Child>(
       ['child'],
-      $optNull.child.ast,
+      Path.astOf($optNull.child),
     )
 
     expect(() => Transition.lift(optNullPath, Bump)).toThrow(/nullable/i)

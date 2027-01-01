@@ -17,7 +17,7 @@ it.each([
   const env = { x: -0 }
   const residual = Expr.residualize(expr, {})
 
-  expect(residual.node).toBe(x.node)
+  expect(Path.nodeOf(residual)).toBe(Path.nodeOf(x))
   expect(Expr.evaluate(expr, env)).toBe(0)
   expect(Expr.evaluate(residual, env)).toBe(0)
 })
@@ -26,9 +26,9 @@ it('normalizes a known numeric path in partial evaluation and judgement', () => 
   const env = { x: -0 }
   const residual = Expr.residualize(x, env)
 
-  expect(residual.node).toEqual(Node.Lit({ value: 0 }))
+  expect(Path.nodeOf(residual)).toEqual(Node.Lit({ value: 0 }))
   expect(Expr.evaluate(residual, { x: 1 })).toBe(0)
-  expect(settleNode(x.node, env)).toEqual(Settled.Known({ value: 0 }))
+  expect(settleNode(Path.nodeOf(x), env)).toEqual(Settled.Known({ value: 0 }))
 })
 
 it('reads a negative zero inside a list or struct as zero, as it reads one alone', () => {

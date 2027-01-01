@@ -97,7 +97,7 @@ describe.each(Object.entries(cases))('a record with a field that is %s', (_, giv
   const Env = Schema.Struct({ state: State, input: Input })
   const $ = Path.from(Env)
   type In = typeof Env.Type
-  const made = Rec.make(Row, { id: 'x', f: Build.wrap<In, unknown>($.input.v.node) })
+  const made = Rec.make(Row, { id: 'x', f: Build.wrap<In, unknown>(Path.nodeOf($.input.v)) })
   const [, first] = given.stored[0]!
   const state: typeof State.Type = {
     one: { id: 'o', f: first },
@@ -122,7 +122,7 @@ describe.each(Object.entries(cases))('a record with a field that is %s', (_, giv
       state: State,
       input: Input,
       apply: ({ state: at }) => [
-        Transition.append(at.rows, { id: 'x', f: Build.wrap<In, unknown>($.input.v.node) }),
+        Transition.append(at.rows, { id: 'x', f: Build.wrap<In, unknown>(Path.nodeOf($.input.v)) }),
       ],
     }),
     insert: Transition.make({

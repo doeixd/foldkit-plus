@@ -87,7 +87,7 @@ describe('what the checker asks of an operand that may be a NaN', () => {
 describe('no call that may refuse a NaN is said to have a value', () => {
   const State = Schema.Struct({ n: Schema.Number })
   const step = Transition.make({ state: State, input: Schema.Struct({}), apply: () => [] })
-  const place = Path.from(Schema.Struct({ state: State })).state.n.node
+  const place = Path.nodeOf(Path.from(Schema.Struct({ state: State })).state.n)
   it.each(Object.values(coreOps))('$id', op => {
     const lists = choices(op)
       .map(chosen => chosen.map(each => each.value))

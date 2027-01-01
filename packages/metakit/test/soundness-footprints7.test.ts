@@ -27,8 +27,8 @@ const footprint = Transition.footprint(Bump)
 describe('H1: a write is compared with a read only when they share a root', () => {
   it('finds the write that changes an expression over the state', () => {
     const after = Result.getOrThrow(Transition.step(Bump, before, {})).state
-    expect(evalNode(overN.node, before)).toBe(1)
-    expect(evalNode(overN.node, after)).toBe(2)
+    expect(evalNode(Path.nodeOf(overN), before)).toBe(1)
+    expect(evalNode(Path.nodeOf(overN), after)).toBe(2)
     const writes = Graph.ofState(footprint).writes
     expect(Graph.disjoint(writes, Graph.readsOf(overN, S))).toBe(false)
     expect(Graph.disjoint(writes, Graph.readsOf(overM, S))).toBe(true)
@@ -95,7 +95,9 @@ describe('H1: a write is compared with a read only when they share a root', () =
   })
 
   it('carries a root per call, so one walk read at two roots keeps both', () => {
-    const raw = Expr.fromNode<unknown, number>(Path.make<unknown, number>(['state', 'n']).node)
+    const raw = Expr.fromNode<unknown, number>(
+      Path.nodeOf(Path.make<unknown, number>(['state', 'n'])),
+    )
     const Wrapper = Schema.Struct({ state: S })
     expect(Graph.readsOf(raw, Wrapper).root).toBe(Graph.Root.State)
     expect(Graph.readsOf(raw, { state: S }).root).toBe(Graph.Root.Env)

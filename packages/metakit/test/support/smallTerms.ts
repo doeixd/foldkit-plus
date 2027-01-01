@@ -98,7 +98,7 @@ const pathAt = (start: unknown, segments: ReadonlyArray<string>): AnyRead => {
 
 /** The read the Schema gives at `segments`, its forms carried, as `Path.forSchema` builds it. */
 const typedRead = (schema: Schema.Top, segments: ReadonlyArray<string>): Node.Node =>
-  pathAt(Path.forSchema(schema), segments).node
+  Path.nodeOf(pathAt(Path.forSchema(schema), segments))
 
 /** A read of `segments` as a path with no Schema gives it: the place it starts at, where there are none. */
 const freeRead = (segments: ReadonlyArray<string>): AnyRead =>
@@ -110,7 +110,7 @@ const writtenRead = (
   outer: ReadonlyArray<string>,
   inner: ReadonlyArray<string>,
 ): Node.Node => {
-  const place = pathAt(Path.forSchema(schema), outer).node
+  const place = Path.nodeOf(pathAt(Path.forSchema(schema), outer))
   if (inner.length === 0) {
     const { ast, forms } = place
     return describedPath({ segments: outer, ast, forms })
@@ -145,7 +145,9 @@ const placedRead = (
   inner: ReadonlyArray<string>,
 ): Option.Option<Node.Node> => {
   try {
-    return Option.some(Expr.lift(pathAt(Path.forSchema(schema), outer), freeRead(inner)).node)
+    return Option.some(
+      Path.nodeOf(Expr.lift(pathAt(Path.forSchema(schema), outer), freeRead(inner))),
+    )
   } catch (refusal) {
     if (inner.length === 0 && /the read of a whole value cannot be put at/.test(String(refusal)))
       return Option.none()

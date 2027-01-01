@@ -23,8 +23,8 @@ declare const arbitrary: Record<string, Expression<never, unknown>>
 // @ts-expect-error an arbitrary record does not establish every parameter name
 f.deferred(arbitrary)
 
-const cond = Expr.lit(true).node
-const body = Expr.lit(2).node
+const cond = Path.nodeOf(Expr.lit(true))
+const body = Path.nodeOf(Expr.lit(2))
 const guarded = Fn.guard([{ cond, contract: 'probe: guard' }], body)
 expectTypeOf(guarded).toEqualTypeOf<Node.Node>()
 expectTypeOf(Fn.guardOf(guarded)).toEqualTypeOf<Option.Option<Fn.Guard>>()

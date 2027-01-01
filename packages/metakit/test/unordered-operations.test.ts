@@ -11,10 +11,11 @@ const { bag, row } = Path.forSchema(Input)
 
 // An Unknown path can read a set as a list. Exercise the operators at the node
 // boundary without asserting a static list type for that path.
-const call = (op: Node.Op, ...args: Node.Node[]) => Node.Call({ op, args: [bag.node, ...args] })
+const call = (op: Node.Op, ...args: Node.Node[]) =>
+  Node.Call({ op, args: [Path.nodeOf(bag), ...args] })
 const lit = (value: unknown) => Node.Lit({ value })
 const fold = (id: Node.RowsFold) =>
-  Arr.rowsOver(folds[id], bag.node, { binder: Node.binder(), where: lit(true) })
+  Arr.rowsOver(folds[id], Path.nodeOf(bag), { binder: Node.binder(), where: lit(true) })
 const read = (node: Node.Node, bag: unknown) =>
   Expr.evalResult(Expr.fromNode<typeof Input.Type, unknown>(node), { bag, row: { id: 3 } })
 
@@ -22,7 +23,7 @@ const needsOrder = [
   ['arr.at', call(coreOps['arr.at'], lit(0))],
   ['arr.with', call(coreOps['arr.with'], lit(0), lit(1))],
   ['arr.append', call(coreOps['arr.append'], lit(1))],
-  ['arr.append', call(coreOps['arr.append'], row.node)],
+  ['arr.append', call(coreOps['arr.append'], Path.nodeOf(row))],
   ['arr.has', call(coreOps['arr.has'], lit(1))],
   ['rows.find', fold('find')],
   ['rows.keep', fold('keep')],
@@ -73,7 +74,7 @@ it('a null or invalid index decides before the operation needs a position', () =
 it('specializing a known set leaves a position open even when its index is known', () => {
   const known = { bag: new Set([/a/, /b/]) }
   const env = { ...known, row: { id: 0 } }
-  for (const index of [lit(0), row.id.node]) {
+  for (const index of [lit(0), Path.nodeOf(row.id)]) {
     const expr = Expr.fromNode<typeof Input.Type, unknown>(call(coreOps['arr.at'], index))
     for (const partial of [known, env]) {
       expect(Expr.evalResult(Expr.residualize(expr, partial), env)).toMatchObject({
@@ -81,16 +82,16 @@ it('specializing a known set leaves a position open even when its index is known
       })
     }
   }
-  expect(readLiteral(bag.node, 1, known.bag)).toMatchObject({
+  expect(readLiteral(Path.nodeOf(bag), 1, known.bag)).toMatchObject({
     reason: 'unsupported',
     at: 'path',
     detail: UNORDERED_MEMBER,
   })
-  expect(readLiteral(bag.node, 1, new Set([2, 1]))).toMatchObject({ value: [1, 2] })
+  expect(readLiteral(Path.nodeOf(bag), 1, new Set([2, 1]))).toMatchObject({ value: [1, 2] })
 })
 
 it('a residual position still reads a set held as an element', () => {
-  for (const index of [lit(0), row.id.node]) {
+  for (const index of [lit(0), Path.nodeOf(row.id)]) {
     const element = call(coreOps['arr.at'], index)
     const at = Expr.fromNode<typeof Input.Type, unknown>(
       Node.Call({ op: coreOps['arr.at'], args: [element, lit(0)] }),

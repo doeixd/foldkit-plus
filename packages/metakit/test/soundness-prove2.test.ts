@@ -40,11 +40,11 @@ const run = Effect.runPromise
 
 /** `expr` read as a number, which it is not where it is null: the shape the readers must not prove. */
 const asNumber = <Env>(expr: Expr.Expr<Env, number | null>): Expr.Expr<Env, number> =>
-  Expr.fromNode<Env, number>(expr.node)
+  Expr.fromNode<Env, number>(Path.nodeOf(expr))
 
 /** `if cond then a else b` over `Env`, whatever `cond` is: a null literal or a nullable boolean. */
 const ifOf = <Env>(cond: Node.Node, then: number, otherwise: Node.Node): Expr.Expr<Env, number> =>
-  Expr.fromNode<Env, number>(Node.If({ cond, then: Expr.lit(then).node, otherwise }))
+  Expr.fromNode<Env, number>(Node.If({ cond, then: Path.nodeOf(Expr.lit(then)), otherwise }))
 
 const evaluated = <Env>(expr: Expr.Expr<Env, unknown>, env: Env): unknown =>
   Result.getOrThrow(Expr.evalResult(expr, env))
@@ -54,7 +54,10 @@ describe('a conditional whose condition may be null', () => {
   const u = Path.from(U)
   // Where `bn` is null, `if bn then 2 else 3` is null, so the product and the comparison are.
   const goal = Expr.when(Opt.isNone(u.bn), {
-    then: Ord.gt(Num.mul(ifOf<typeof U.Type>(u.bn.node, 2, Expr.lit(3).node), u.x), 5),
+    then: Ord.gt(
+      Num.mul(ifOf<typeof U.Type>(Path.nodeOf(u.bn), 2, Path.nodeOf(Expr.lit(3))), u.x),
+      5,
+    ),
     else: true,
   })
 
@@ -63,8 +66,8 @@ describe('a conditional whose condition may be null', () => {
     expect(Verdict.isTrue(Abstract.checkInvariant(U, goal))).toBe(false)
     expect(Verdict.isTrue(await run(Prove.invariant(U, goal, opts)))).toBe(false)
     const facts = Abstract.facts(U)
-    expect(Verdict.isTrue(facts.decide(goal.node))).toBe(false)
-    expect(Verdict.isTrue(facts.decide(Bool.not(goal).node))).toBe(false)
+    expect(Verdict.isTrue(facts.decide(Path.nodeOf(goal)))).toBe(false)
+    expect(Verdict.isTrue(facts.decide(Path.nodeOf(Bool.not(goal))))).toBe(false)
     const specialized = Expr.specialize(goal, {}, { facts })
     for (const env of [
       { x: 0, bn: null },
@@ -78,7 +81,7 @@ describe('a conditional whose condition may be null', () => {
   it('under a null literal condition, neither proves false nor a bound the term never has', async () => {
     const S = Schema.Struct({ x: Schema.Int })
     const $ = Path.from(S)
-    const t = Num.sub(7, ifOf<typeof S.Type>(Expr.lit(null).node, 2, $.x.node))
+    const t = Num.sub(7, ifOf<typeof S.Type>(Path.nodeOf(Expr.lit(null)), 2, Path.nodeOf($.x)))
     const contradiction = Bool.and(Eq.is(t, t), false)
     expect(evaluated(contradiction, { x: 0 })).toBe(false)
     expect(Verdict.isTrue(Abstract.checkInvariant(S, contradiction))).toBe(false)
@@ -93,8 +96,8 @@ describe('a conditional whose condition may be null', () => {
     // A match without `otherwise` whose subject no case takes is refused: it has no value.
     const untaken = Expr.fromNode<typeof S.Type, number>(
       Node.Match({
-        on: Expr.lit('z').node,
-        cases: [['a', Expr.lit(1).node]],
+        on: Path.nodeOf(Expr.lit('z')),
+        cases: [['a', Path.nodeOf(Expr.lit(1))]],
         otherwise: Option.none(),
       }),
     )
@@ -135,7 +138,7 @@ describe('a conditional whose condition may be null', () => {
       rules: ({ row, principal }) => ({
         Admin: Bool.or(
           Eq.is(principal.role, 'admin'),
-          Ord.lt(Num.sub(7, ifOf<Env>(Expr.lit(null).node, 2, row.x.node)), 0),
+          Ord.lt(Num.sub(7, ifOf<Env>(Path.nodeOf(Expr.lit(null)), 2, Path.nodeOf(row.x))), 0),
         ),
         Never: Expr.lit(false),
       }),
@@ -181,7 +184,7 @@ describe('a conditional whose condition is decided in a propagated state', () =>
     numsb: Schema.Array(Schema.Int).check(Schema.isMaxLength(2)),
   }).pipe(Expr.refine($ => Ord.lte($.lo, $.hi)))
   const $ = Path.from(Env)
-  const tagn = Expr.fromNode<typeof Env.Type, string>($.tagn.node)
+  const tagn = Expr.fromNode<typeof Env.Type, string>(Path.nodeOf($.tagn))
   const goal = Expr.matchOrElse(
     $.tagn,
     {
@@ -199,7 +202,7 @@ describe('a conditional whose condition is decided in a propagated state', () =>
   it('returns a verdict from each reader', () => {
     expect(Verdict.isTrue(Abstract.checkInvariant(Env, goal))).toBe(false)
     const facts = Abstract.facts(Env)
-    expect(Verdict.isTrue(facts.decide(goal.node))).toBe(false)
+    expect(Verdict.isTrue(facts.decide(Path.nodeOf(goal)))).toBe(false)
     expect(Expr.isExpr(Expr.specialize(goal, {}, { facts }).expr)).toBe(true)
   })
 })
