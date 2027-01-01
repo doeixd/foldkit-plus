@@ -7,7 +7,7 @@
 import { Option, Result } from 'effect'
 import { type AnyExpr } from 'foldkit-entity'
 import { ASKER, foreignOf, givenProblem, readingOf, type Reading } from 'foldkit-entity/lowering'
-import { Eq, Node, Opt } from '@doeixd/metakit'
+import { Eq, Node, Opt, Path } from '@doeixd/metakit'
 import { EMPTY_FOREIGN, residualizeNode, withValues } from '@doeixd/metakit/build'
 import { walk, rewrite } from './nodes.js'
 import { QueryCompileError, operatorsOf, type CompileTarget } from './target.js'
@@ -138,7 +138,7 @@ export const decided = (
   input: Readonly<Record<string, unknown>>,
   query: string,
 ): Node.Node => {
-  const { node } = expr
+  const node = Path.nodeOf(expr)
   const residual = residualizeNode(
     node,
     envFor(expr, node, reading, target, input, `query "${query}"`),

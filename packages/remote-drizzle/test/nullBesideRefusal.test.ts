@@ -10,7 +10,7 @@
  */
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
-import { Node, type Expression } from '@doeixd/metakit'
+import { Node, Path, type Expression } from '@doeixd/metakit'
 import { evalNode, residualizeNode, settleNode, Settled } from '@doeixd/metakit/build'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { bigint, doublePrecision, pgTable, text as pgText } from 'drizzle-orm/pg-core'
@@ -188,7 +188,7 @@ const askable =
 const env = (row: object) => ({ row, input: absent })
 /** What evaluation gives: a truth, null, or that it is refused. */
 const plain = (value: unknown): unknown => (Node.isRefusal(value) ? 'refused' : value)
-const reference = (term: Predicate, row: object) => plain(evalNode(term.node, env(row)))
+const reference = (term: Predicate, row: object) => plain(evalNode(Path.nodeOf(term), env(row)))
 
 const asQuery = (term: Predicate) =>
   Query.define('Rows', inputs, () =>
@@ -217,7 +217,7 @@ describe('a null operand beside one evaluation refuses', () => {
   it('answers the same once metakit has simplified it by the inputs', () => {
     expect(
       wrong((term, rows) => {
-        const left = residualizeNode(term.node, { input: absent })
+        const left = residualizeNode(Path.nodeOf(term), { input: absent })
         return {
           got: rows.map(row => plain(evalNode(left, env(row)))),
           want: rows.map(row => reference(term, row)),
@@ -230,7 +230,7 @@ describe('a null operand beside one evaluation refuses', () => {
     expect(
       wrong((term, rows) => {
         const want = rows.map(row => reference(term, row))
-        return Settled.$match(settleNode(term.node, { input: absent }), {
+        return Settled.$match(settleNode(Path.nodeOf(term), { input: absent }), {
           Known: ({ value }) => ({ got: rows.map(() => plain(value)), want }),
           Open: () => ({ got: want, want }),
         })

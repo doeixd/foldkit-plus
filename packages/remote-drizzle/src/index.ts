@@ -62,7 +62,7 @@ import {
   type Invariant,
   type WriteAssignment,
 } from 'foldkit-entity'
-import { Node } from '@doeixd/metakit'
+import { Node, Path } from '@doeixd/metakit'
 import {
   checkReaderOptions,
   RewritePolicy,
@@ -2163,7 +2163,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
    */
   const commutes = (assignment: WriteAssignment): boolean => {
     const { expr, field } = assignment
-    const { node } = expr
+    const node = Path.nodeOf(expr)
     if (!Node.$is('Call')(node) || node.args.length !== 2) return false
     const [own, amount] = node.args
     if (own === undefined || amount === undefined) return false
@@ -3898,7 +3898,7 @@ export const writer = <P = unknown, B extends AnyEntityBinding = AnyEntityBindin
       ...write.assignments.flatMap(({ field, expr }) => {
         const what = `its assignment to "${field.key}"`
         if (keyOf(field.key) === undefined) return [`${what} has no column in its table`]
-        const problems = isCopy(expr.node, field.key, binding)
+        const problems = isCopy(Path.nodeOf(expr), field.key, binding)
           ? []
           : operatorProblems([expr], { ...binding, exactNumbers: true }, what)
         if (problems.length > 0) return problems

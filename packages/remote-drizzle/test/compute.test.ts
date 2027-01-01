@@ -15,7 +15,7 @@ import { integer as pgInteger, pgTable, text as pgText } from 'drizzle-orm/pg-co
 import { SQLiteDialect, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Schema } from 'effect'
 import { Collation, Entity, Expr, Operators, Write } from 'foldkit-entity'
-import { Expr as MetakitExpr, Node } from '@doeixd/metakit'
+import { Expr as MetakitExpr, Node, Path } from '@doeixd/metakit'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -370,7 +370,8 @@ const selectingSqlite =
       }
     ).value
     // SQLite answers a truth as 1 or 0.
-    const truth = Node.$is('Call')(call.node) && call.node.op.returns === 'boolean'
+    const node = Path.nodeOf(call)
+    const truth = Node.$is('Call')(node) && node.op.returns === 'boolean'
     return truth && typeof value === 'number' ? value === 1 : value
   }
 

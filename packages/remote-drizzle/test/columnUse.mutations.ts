@@ -108,7 +108,7 @@ export default [
   edit(
     'a rule is not asked what its columns give',
     '../src/compile.ts',
-    '    for (const key of keysRead(each.node)) checkTerm(target, key, `query "${rule}"`)\n',
+    '    for (const key of keysRead(Path.nodeOf(each))) checkTerm(target, key, `query "${rule}"`)\n',
     '',
   ),
   edit(

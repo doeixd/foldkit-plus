@@ -40,8 +40,8 @@ import type {
   Predicate,
   Ordering,
 } from 'foldkit-entity'
-import { Node, Str } from '@doeixd/metakit'
-import { describedPath, wrap } from '@doeixd/metakit/build'
+import { Node, Path, Str } from '@doeixd/metakit'
+import { describedPath, isExpr, wrap } from '@doeixd/metakit/build'
 import type { OrderTerm } from './cursor.js'
 import { isKernelOperator } from './kernel.js'
 import { isPostgresColumn } from './dialect.js'
@@ -126,17 +126,10 @@ const linkEqualities = (
   return hidden ? [node] : []
 }
 
-/** Whether `expr` is a call that calls an operator: what `compileCall` selects. */
-const callsAnOperator = (expr: AnyExpr): boolean =>
-  Node.$is('Call')(expr.node) && dependenciesOf(expr).operators.length > 0
-
-/**
- * Whether an order term's `expr`, no field, is an operator's call: one that
- * gives a value, since `Order` refuses a call giving a truth, so a truth here
- * is a predicate, which orders nowhere.
- */
-const ordersByCall = (expr: AnyExpr): boolean =>
-  callsAnOperator(expr) && Node.$is('Call')(expr.node) && expr.node.op.returns !== 'boolean'
+const operatorCall = (expr: AnyExpr, node: Node.Node): Option.Option<Node.Call> =>
+  Node.$is('Call')(node) && dependenciesOf(expr).operators.length > 0
+    ? Option.some(node)
+    : Option.none()
 
 /** What the write's Entity says `key` holds. */
 const fieldSchema = (of: AnyEntity, key: string, query: string): Schema.Top => {
@@ -258,10 +251,11 @@ export const assignmentProblem = (
   target: CompileTarget,
   what: string,
 ): Option.Option<string> => {
-  if (isCopy(expr.node, field, target)) return Option.none()
+  const node = Path.nodeOf(expr)
+  if (isCopy(node, field, target)) return Option.none()
   try {
     toSql(
-      expr.node,
+      node,
       frameOf(
         readingOf([expr]),
         { ...target, exactNumbers: true },
@@ -407,7 +401,7 @@ const checkReach = (reached: Reach, target: CompileTarget, query: string): void 
   columnFor(at, 'id', query)
   Option.map(reached.where, where => {
     for (const field of dependenciesOf(where).fields) columnFor(pointing, field.key, query)
-    for (const key of keysRead(where.node)) checkTerm(pointing, key, `query "${query}"`)
+    for (const key of keysRead(Path.nodeOf(where))) checkTerm(pointing, key, `query "${query}"`)
   })
 }
 
@@ -428,7 +422,7 @@ const checkReaches = (read: AnyExpr | Ordering, target: CompileTarget, query: st
 export const checkRule = (body: AnyQuery, target: CompileTarget, rule: string): void => {
   for (const each of body.where) {
     checkReaches(each, target, rule)
-    for (const key of keysRead(each.node)) checkTerm(target, key, `query "${rule}"`)
+    for (const key of keysRead(Path.nodeOf(each))) checkTerm(target, key, `query "${rule}"`)
   }
 }
 
@@ -453,12 +447,13 @@ export const checkFields = (body: AnyQuery, target: CompileTarget, query: string
     }),
   )
   for (const { expr, collation } of ordered) {
-    Option.match(ownFieldKey(expr.node), {
+    const node = Path.nodeOf(expr)
+    Option.match(ownFieldKey(node), {
       onSome: key => {
         localeOnSqlite(columnFor(target, key, query), key, collation, query)
         checkOrder(target, key, collation, query)
       },
-      onNone: () => keysRead(expr.node).forEach(key => checkTerm(target, key, `query "${query}"`)),
+      onNone: () => keysRead(node).forEach(key => checkTerm(target, key, `query "${query}"`)),
     })
   }
 }
@@ -545,7 +540,7 @@ export const operatorProblems = (
       `${what} needs ${inMemory.join(', ')}, which this binding's memory operators do not run`,
     ]
   // An ordering reads a column as it sorts, which `checkFields` asks of each.
-  const read = nodes.flatMap(each => ('node' in each ? keysRead(each.node) : []))
+  const read = nodes.flatMap(each => (isExpr(each) ? keysRead(Path.nodeOf(each)) : []))
   return [...new Set(read)].flatMap(key => Option.toArray(termProblem(target, key, what)))
 }
 
@@ -588,11 +583,12 @@ export const compileCheckPredicates = (
  * though its arguments read no row; anything that is not a call is refused.
  */
 export const compileCall = (call: AnyExpr, target: CompileTarget, query: string): SQL => {
-  if (!callsAnOperator(call)) {
+  const operator = operatorCall(call, Path.nodeOf(call))
+  if (Option.isNone(operator)) {
     throw new QueryCompileError(`${query}: only a call of an operator compiles alone`)
   }
   const reading = readingFor(call)
-  const node = bindNode(call.node, envFor(call, call.node, reading, target, {}, query))
+  const node = bindNode(operator.value, envFor(call, operator.value, reading, target, {}, query))
   return toSql(node, frameOf(reading, target, undefined, query, true))
 }
 
@@ -616,7 +612,8 @@ export const compileOrderBy = (
   }
   return terms.map(term => {
     const { direction, nulls } = term
-    return Option.match(ownFieldKey(term.expr.node), {
+    const node = Path.nodeOf(term.expr)
+    return Option.match(ownFieldKey(node), {
       onSome: key => {
         const column = columnFor(target, key, query)
         localeOnSqlite(column, key, term.collation, query)
@@ -630,7 +627,8 @@ export const compileOrderBy = (
         return { key: column, direction, nulls, collation: Option.getOrUndefined(term.collation) }
       },
       onNone: () => {
-        if (!ordersByCall(term.expr)) {
+        // Order accepts scalar calls only. A call returning a truth is a predicate.
+        if (!Option.exists(operatorCall(term.expr, node), call => call.op.returns !== 'boolean')) {
           throw new QueryCompileError(
             `query "${query}" orders by something that is neither a field nor a call`,
           )

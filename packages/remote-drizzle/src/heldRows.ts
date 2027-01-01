@@ -17,7 +17,7 @@ import {
   type Reach,
 } from 'foldkit-entity'
 import { RowRequirement } from 'foldkit-remote-server'
-import { Bool, Eq, Node, Opt, Ord, Str } from '@doeixd/metakit'
+import { Bool, Eq, Node, Opt, Ord, Path, Str } from '@doeixd/metakit'
 import { compilePredicates } from './compile.js'
 import { children } from './nodes.js'
 import { amongRows, pointsAt } from './pointsAt.js'
@@ -67,7 +67,7 @@ const flipped = { true: 'false', false: 'true', any: 'any' } as const
 
 const restsIn = (rule: Predicate): Option.Option<string> => {
   const reaches = new Map<Node.Node, Reach>(
-    dependenciesOf(rule).reaches.map(reached => [reached.expr.node, reached] as const),
+    dependenciesOf(rule).reaches.map(reached => [Path.nodeOf(reached.expr), reached] as const),
   )
   const readIn = (node: Node.Node): ReadonlyArray<Reach> => {
     const reached = reaches.get(node)
@@ -99,7 +99,7 @@ const restsIn = (rule: Predicate): Option.Option<string> => {
     }
     return Option.some(`it gives ${naming(readIn(node))} to an operation that may take a null`)
   }
-  return asked(rule.node, 'true')
+  return asked(Path.nodeOf(rule), 'true')
 }
 
 /**

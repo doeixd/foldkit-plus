@@ -14,7 +14,7 @@ import { SQLiteDialect, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Schema } from 'effect'
 import { Conformance, type Runner } from 'foldkit-entity/conformance'
 import { Expr, Operators, Text } from 'foldkit-entity'
-import { Node } from '@doeixd/metakit'
+import { Node, Path } from '@doeixd/metakit'
 import { afterAll, describe, expect, it } from 'vitest'
 import { DrizzleOperators, compileCall, entity, type CompileTarget } from '../src/index.js'
 import { startPglite } from '../../../test-support/pglite.mjs'
@@ -61,7 +61,8 @@ const selecting =
     const query = render(sql`select ${compileCall(call, binding, 'conformance')} as value`)
     const value = await run(query.sql, query.params)
     // SQLite answers a truth as 1 or 0.
-    const truth = Node.$is('Call')(call.node) && call.node.op.returns === 'boolean'
+    const node = Path.nodeOf(call)
+    const truth = Node.$is('Call')(node) && node.op.returns === 'boolean'
     return truth && typeof value === 'number' ? value === 1 : value
   }
 
