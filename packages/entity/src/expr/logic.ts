@@ -3,7 +3,7 @@
  * operations: `eq.equals` and `eq.among` (SQL's `=` and `in`, null-giving),
  * `null.isNull`, and Kleene's `bool.and`, `bool.or`, `bool.not`.
  */
-import { Node } from '@doeixd/metakit'
+import { Node, Path } from '@doeixd/metakit'
 import * as Bool from '@doeixd/metakit/bool'
 import { isExpr } from '@doeixd/metakit/build'
 import * as Eq from '@doeixd/metakit/eq'
@@ -186,7 +186,7 @@ const connective =
   (step: 'and' | 'or', op: Node.Op): Connective =>
   (...given: ReadonlyArray<Predicate>): never => {
     const [only, ...rest] = given
-    if (rest.length === 0 && isExpr(only) && kindOf(only.node) === 'boolean') {
+    if (rest.length === 0 && isExpr(only) && kindOf(Path.nodeOf(only)) === 'boolean') {
       return only as never
     }
     const operands = connected(step, op, given)

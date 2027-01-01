@@ -4,7 +4,7 @@
  * kernel's own operators, read by every reader as any primitive call is.
  */
 import { Result, Schema } from 'effect'
-import { Node } from '@doeixd/metakit'
+import { Node, Path } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import {
   Computation,
@@ -37,8 +37,8 @@ const covered = Expr.gte(balance, 0)
 
 describe('Expr.implies', () => {
   it('is the or of the condition negated and the consequence, as nodes', () => {
-    expect(Node.key(Expr.implies(open, covered).node)).toBe(
-      Node.key(Expr.or(Expr.not(open), covered).node),
+    expect(Node.key(Path.nodeOf(Expr.implies(open, covered)))).toBe(
+      Node.key(Path.nodeOf(Expr.or(Expr.not(open), covered))),
     )
   })
 

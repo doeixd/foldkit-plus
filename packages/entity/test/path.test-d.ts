@@ -1,4 +1,5 @@
 import { Schema } from 'effect'
+import { Path } from '@doeixd/metakit'
 import { describe, expectTypeOf, it } from 'vitest'
 import { Expr, Query, type Expr as ExprOf, type Predicate, type Reads } from '../src/index.js'
 import { Relational } from '../src/conformance/index.js'
@@ -6,6 +7,15 @@ import { Relational } from '../src/conformance/index.js'
 const { Team, Member, Badge, Pin } = Relational
 
 describe('Expr.path types', () => {
+  it('prints a term or its node', () => {
+    const path = Expr.path(Member.relations.team, Team.fields.name)
+    const node = Path.nodeOf(path)
+    expectTypeOf(Expr.show(path)).toEqualTypeOf<string>()
+    expectTypeOf(Expr.show(node)).toEqualTypeOf<string>()
+    // @ts-expect-error a structural copy lacks the expression identity
+    Expr.show({ node })
+  })
+
   it("reads the end field's type, or null when no row is reached", () => {
     const name = Expr.path(Member.relations.team, Team.fields.name)
     expectTypeOf(name).toExtend<ExprOf<string | null> & Reads<'Member'>>()

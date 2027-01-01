@@ -1,5 +1,5 @@
 import { Option, Result } from 'effect'
-import { Node } from '@doeixd/metakit'
+import { Node, Path } from '@doeixd/metakit'
 import { withValues } from '@doeixd/metakit/build'
 import { exprOf } from '../src/expr/operand.js'
 import type { Predicate } from '../src/index.js'
@@ -15,7 +15,7 @@ export const substituteNext = (
 ): Predicate =>
   exprOf(
     Result.getOrThrowWith(
-      withValues(predicate.node, ({ segments }) =>
+      withValues(Path.nodeOf(predicate), ({ segments }) =>
         segments[0] === 'next' && segments.length === 2 && Object.hasOwn(values, segments[1]!)
           ? Option.some(Node.Lit({ value: values[segments[1]!] }))
           : Option.none(),

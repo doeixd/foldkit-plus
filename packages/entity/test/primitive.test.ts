@@ -3,6 +3,7 @@
  * of in-memory implementations. See `docs/design/expr-operations-DESIGN.md` §5.4.
  */
 import { Option, Schema } from 'effect'
+import { Path } from '@doeixd/metakit'
 import { evalNode } from '@doeixd/metakit/build'
 import { describe, expect, it } from 'vitest'
 import {
@@ -227,14 +228,14 @@ describe('A call carrying a collation', () => {
     // `code` is binary: 'ab-2' + '!' does not reach 'AB-' + '2!' and above.
     const body = where(Expr.gte(joined(fields.code, '!'), 'AB-2!'))
     expect(ids(body, table)).toEqual(['i2', 'i3'])
-    expect(collationOf(joined(fields.code, '!').node)).toEqual(
+    expect(collationOf(Path.nodeOf(joined(fields.code, '!')))).toEqual(
       Collation.declared(fields.code.metadata),
     )
   })
 
   it('carries none when no operand holds one, and its text is then refused in a comparison', () => {
     const bare = joined(Expr.input('a', Schema.String), 'b')
-    expect(collationOf(bare.node)._tag).toBe('None')
+    expect(collationOf(Path.nodeOf(bare))._tag).toBe('None')
     expect(() => Expr.lt(bare, 'x')).toThrow(
       'acme.joined($a, "b") is text with no declared collation',
     )
@@ -246,7 +247,7 @@ describe('A call carrying a collation', () => {
 
   it('may be given one, in place of its operands', () => {
     const given = joined(fields.code, '!', { collation: Collation.asciiFold })
-    expect(collationOf(given.node)).toEqual(Collation.declared(fields.name.metadata))
+    expect(collationOf(Path.nodeOf(given))).toEqual(Collation.declared(fields.name.metadata))
   })
 })
 

@@ -4,7 +4,7 @@
  * `Schema.toEncoded` of it, and one case of a variant Entity with no adapter
  * and no cast.
  */
-import { Option, Result, Schema } from 'effect'
+import { Option, Result, Schema, pipe } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Expr, Num, Path, Rec } from '@doeixd/metakit'
 import { Entity } from '../src/index.js'
@@ -61,14 +61,17 @@ describe('Rec compatibility with Entity schemas (no adapter, no cast)', () => {
     })
 
     const getTitle = Rec.get(item, i => i.title)
-    const getNote = item.pipe(Rec.get(i => i.note))
+    const getNote = pipe(
+      item,
+      Rec.get(i => i.note),
+    )
     const getBuiltPrice = Rec.get(built, i => i.price)
     expect(Result.getOrThrow(Expr.evalResult(getTitle, sample))).toBe('Book')
     expect(Result.getOrThrow(Expr.evalResult(getNote, sample))).toBe('paperback')
     expect(Result.getOrThrow(Expr.evalResult(getBuiltPrice, {}))).toBe(35)
 
     const raised = Rec.with(item, { price: Num.add(item.price, 5) })
-    const renamed = item.pipe(Rec.with({ title: 'Hardcover', note: null }))
+    const renamed = pipe(item, Rec.with({ title: 'Hardcover', note: null }))
     expect(Result.getOrThrow(Expr.evalResult(raised, sample))).toEqual({
       id: 'item-1',
       title: 'Book',
@@ -83,7 +86,10 @@ describe('Rec compatibility with Entity schemas (no adapter, no cast)', () => {
     })
 
     const summary = Rec.pick(item, i => [i.id, i.price])
-    const summaryPiped = item.pipe(Rec.pick(i => [i.id, i.note]))
+    const summaryPiped = pipe(
+      item,
+      Rec.pick(i => [i.id, i.note]),
+    )
     expect(Result.getOrThrow(Expr.evalResult(summary, sample))).toEqual({
       id: 'item-1',
       price: 20,
@@ -117,7 +123,10 @@ describe('Rec compatibility with Entity schemas (no adapter, no cast)', () => {
     })
 
     const getNote = Rec.get(encoded, e => e.note)
-    const getPrice = encoded.pipe(Rec.get(e => e.price))
+    const getPrice = pipe(
+      encoded,
+      Rec.get(e => e.price),
+    )
     expect(Result.getOrThrow(Expr.evalResult(getNote, sample))).toBe('paperback')
     expect(Result.getOrThrow(Expr.evalResult(getPrice, sample))).toBe(20)
 
@@ -160,7 +169,10 @@ describe('Rec compatibility with Entity schemas (no adapter, no cast)', () => {
     })
 
     const getTag = Rec.get(avail, a => a._tag)
-    const getPrice = avail.pipe(Rec.get(a => a.price))
+    const getPrice = pipe(
+      avail,
+      Rec.get(a => a.price),
+    )
     const getNote = Rec.get(built, a => a.note)
     expect(Result.getOrThrow(Expr.evalResult(getTag, sample))).toBe('Available')
     expect(Result.getOrThrow(Expr.evalResult(getPrice, sample))).toBe(12)

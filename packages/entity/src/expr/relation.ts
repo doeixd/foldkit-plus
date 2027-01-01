@@ -7,7 +7,7 @@
  * reads the pointing row under `each`. `Expr.is` asks a row's case.
  */
 import { Match, Option, type Schema } from 'effect'
-import { anyFold, Node } from '@doeixd/metakit'
+import { anyFold, Node, Path } from '@doeixd/metakit'
 import { isExpr, wrap } from '@doeixd/metakit/build'
 import type { ViewerExpr, ViewerPathExpr } from '../context.js'
 import type { AnyEntity, AnyVariantEntity, EntityField, EntityRelation } from '../index.js'
@@ -164,7 +164,7 @@ const viewerPathOf = (from: AnyEntity, end: unknown): ViewerPathExpr<unknown> =>
 /** `Expr.path`: `relation` followed first, then whatever `end` reads, checked to be on its target. */
 const pathOf = (relation: unknown, end: unknown): Expr<unknown> => {
   if (isExpr(relation)) {
-    const viewer = originTagged(relation.node, 'Viewer')
+    const viewer = originTagged(Path.nodeOf(relation), 'Viewer')
     if (Option.isSome(viewer)) return viewerPathOf(viewer.value.entity, end)
   }
   const first = oneRelation('path', relation)
@@ -437,7 +437,7 @@ const isOf = (
     put(caseFields, key, read(amended(stored[key]!, { schema })))
   }
   const asked = build(Object.freeze(caseFields))
-  if (!isExpr(asked) || kindOf(asked.node) !== 'boolean') {
+  if (!isExpr(asked) || kindOf(Path.nodeOf(asked)) !== 'boolean') {
     throw new Error(`[foldkit-entity] Expr.is: what is asked of a ${tag} is a predicate`)
   }
   return and(is, asked as Predicate)

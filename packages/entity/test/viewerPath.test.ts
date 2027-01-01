@@ -6,7 +6,7 @@
  * operations-phase3-DESIGN.
  */
 import { Effect, Option, Schema } from 'effect'
-import { Node, Verdict } from '@doeixd/metakit'
+import { Node, Path, Verdict } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import {
   Entity,
@@ -210,8 +210,8 @@ describe('a path from the viewer', () => {
       expect(read.operations).toEqual(expect.arrayContaining(['viewer', 'path']))
       expect(read.fields.map(field => field.key)).toEqual(['orgId'])
       expect(read.reaches.map(reach => reach._tag)).toEqual(['ViewerPath'])
-      expect(read.reaches.map(reach => Node.key(reach.expr.node))).toEqual([
-        Node.key(orgOfViewer.node),
+      expect(read.reaches.map(reach => Node.key(Path.nodeOf(reach.expr)))).toEqual([
+        Node.key(Path.nodeOf(orgOfViewer)),
       ])
       expect(Expr.show(orgOfViewer)).toBe('viewer Member.team.orgId')
       expect(Query.reached(InOrg).map(({ name }) => name)).toEqual(['Member', 'Team'])

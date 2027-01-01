@@ -14,7 +14,7 @@
  * Entity having a field does not mean anyone may set it.
  */
 import { Data, Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
-import { Node } from '@doeixd/metakit'
+import { Node, Path } from '@doeixd/metakit'
 import * as Num from '@doeixd/metakit/num'
 import * as Str from '@doeixd/metakit/str'
 import { evalNode } from '@doeixd/metakit/build'
@@ -705,7 +705,7 @@ const walked = <E, R>(
 /** What a path from the viewer reads: the viewer's Entity, the relations from it, the field. */
 const viewerHopOf = (value: ViewerPathExpr<unknown>) =>
   Option.getOrThrowWith(
-    originTagged(value.node, 'ViewerHop'),
+    originTagged(Path.nodeOf(value), 'ViewerHop'),
     () => new Error('[foldkit-entity] a path from the viewer was not built by Expr.path'),
   )
 
@@ -878,8 +878,9 @@ const assignmentOf = (
     return fail(input, `computes "${fieldKey}", which the write also sets`)
   }
   // A field on its own is the value it holds.
-  const expr: AnyExpr = exprOf(toNode(compute()))
-  if (holdsPredicate(expr.node)) {
+  const node = toNode(compute())
+  const expr = exprOf(node)
+  if (holdsPredicate(node)) {
     return fail(
       input,
       `computes "${fieldKey}" with a predicate, which an assignment carries only as a value`,
@@ -912,24 +913,24 @@ const assignmentOf = (
       `computes "${fieldKey}" from ${stranger.owner.name}.${stranger.key}, another Entity's field`,
     )
   }
-  if (Option.isNone(computedFields(expr.node))) {
+  if (Option.isNone(computedFields(node))) {
     return fail(
       input,
       `computes "${fieldKey}" from what is neither its row, its input nor a constant`,
     )
   }
   const stored = storedKinds(Schema.toEncoded(field.schema as unknown as Schema.Top).ast)
-  const comes = [...kindsOf(expr.node)].filter(kind => kind !== 'null' && !stored.has(kind))
+  const comes = [...kindsOf(node)].filter(kind => kind !== 'null' && !stored.has(kind))
   if (comes.length > 0) {
     return fail(input, `computes "${fieldKey}" as ${comes.join(' or ')}, which it does not store`)
   }
   // Memory would show the null, and the database refuse it as NOT NULL.
-  if (!stored.has('null') && mayBeNull(expr.node)) {
+  if (!stored.has('null') && mayBeNull(node)) {
     return fail(input, `computes "${fieldKey}" as possibly null, which it does not store`)
   }
   // As with an increment's amount: Postgres rounds a fraction written to an integer
   // column, SQLite stores it, and memory keeps it. So it never reaches either.
-  const integer = comesToInteger(expr.node)
+  const integer = comesToInteger(node)
   if (storesIntegers(field.schema as unknown as Schema.Top) && !integer) {
     return fail(
       input,
@@ -1367,7 +1368,7 @@ export const computedFrom = (write: AnyWrite): ReadonlyArray<Computed> =>
   write.assignments.map(({ field, expr }) => ({
     field,
     // Any other computation is refused where it is declared.
-    from: Option.getOrThrow(computedFields(expr.node)),
+    from: Option.getOrThrow(computedFields(Path.nodeOf(expr))),
   }))
 
 /** The id of the row this input writes, as the store holds it. */
@@ -1438,7 +1439,7 @@ export const bind = <Fields extends Schema.Struct.Fields>(
     // Every assignment: it reads the row as well as the input, so no key alone asks for it.
     const assignments: Record<string, Computation> = {}
     for (const { field, expr } of write.assignments) {
-      put(assignments, field.key, yield* computationOf(write, field.key, expr.node, input))
+      put(assignments, field.key, yield* computationOf(write, field.key, Path.nodeOf(expr), input))
     }
     return {
       entity: entity.name,

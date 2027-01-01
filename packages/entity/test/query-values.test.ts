@@ -6,7 +6,7 @@
  */
 import { Schema } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
-import type { Node } from '@doeixd/metakit'
+import { type Node, Path } from '@doeixd/metakit'
 import {
   Collation,
   Entity,
@@ -41,7 +41,7 @@ vi.mock('@doeixd/metakit', async importOriginal => {
 /** A predicate, and how often a walk has visited its node. */
 const counted = (): { readonly predicate: Predicate; readonly visits: () => number } => {
   const predicate = Expr.eq(Item.fields.id, 'a')
-  return { predicate, visits: () => asked.get(predicate.node) ?? 0 }
+  return { predicate, visits: () => asked.get(Path.nodeOf(predicate)) ?? 0 }
 }
 
 /** `leaf` reached through `depth` levels of `eq(n, n)`: 2^depth paths, depth + 1 nodes. */

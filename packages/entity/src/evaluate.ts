@@ -19,7 +19,7 @@
 import { Match, Option, Schema, SchemaAST } from 'effect'
 import type { Collation } from './collation.js'
 import type { EntityIdentity } from './index.js'
-import { Node, Verdict } from '@doeixd/metakit'
+import { Node, Verdict, Path } from '@doeixd/metakit'
 import { evalNode } from '@doeixd/metakit/build'
 import type { ExprContext } from './context.js'
 import {
@@ -321,11 +321,7 @@ export const judgePins = (
   options: { readonly input?: Row | undefined; readonly context?: ExprContext | undefined } = {},
 ): Pins => {
   for (const predicate of predicates) checkGiven(predicate, [predicate], options.input ?? {})
-  return pinsOf(
-    predicates.map(predicate => predicate.node),
-    options.input ?? {},
-    options.context,
-  )
+  return pinsOf(predicates.map(Path.nodeOf), options.input ?? {}, options.context)
 }
 
 const owners = new WeakMap<Predicate, Option.Option<EntityIdentity<string>>>()

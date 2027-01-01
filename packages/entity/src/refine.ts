@@ -6,7 +6,7 @@
  * guard rule or a write's `from` and `becomes` read the predicate it holds.
  */
 import { Match, Option, Schema } from 'effect'
-import { Verdict } from '@doeixd/metakit'
+import { Verdict, Path } from '@doeixd/metakit'
 import { Judge, OperatorMissingError, type Row } from './evaluate.js'
 import { and, eq, isNull } from './expr/logic.js'
 import {
@@ -180,8 +180,8 @@ export function refine(
   const after = local
     ? Option.some(build(rowOf(entity, member => next(member as AnyField))))
     : Option.none<Predicate>()
-  nameNode(predicate.node, `${entity.name}.${name}`)
-  Option.map(after, node => nameNode(node.node, `next ${entity.name}.${name}`))
+  nameNode(Path.nodeOf(predicate), `${entity.name}.${name}`)
+  Option.map(after, node => nameNode(Path.nodeOf(node), `next ${entity.name}.${name}`))
   const reads = Object.freeze(read.predicate.map(field => field.key))
   const refinement: AnyRefinement = enroll('refinement', {
     _tag: 'Refinement' as const,

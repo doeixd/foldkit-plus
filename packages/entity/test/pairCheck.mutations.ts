@@ -15,7 +15,7 @@ export default [
     edits: [
       {
         file: '../src/pairCheck.ts',
-        find: "      assume.push(expr(underStates(held.predicate.node, 'state', false)))",
+        find: "      assume.push(expr(underStates(Path.nodeOf(held.predicate), 'state', false)))",
         replace: '      void held',
       },
     ],
@@ -94,7 +94,7 @@ export default [
     edits: [
       {
         file: '../src/pairCheck.ts',
-        find: '    if (evaluate(transition.when.node, env) !== true) continue\n',
+        find: '    if (evaluate(when, env) !== true) continue\n',
         replace: '',
       },
     ],

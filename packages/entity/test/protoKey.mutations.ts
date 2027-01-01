@@ -49,8 +49,8 @@ export default [
   edit(
     'a bound assignment is assigned',
     write,
-    'put(assignments, field.key, yield* computationOf(write, field.key, expr.node, input))',
-    'assignments[field.key] = yield* computationOf(write, field.key, expr.node, input)',
+    'put(assignments, field.key, yield* computationOf(write, field.key, Path.nodeOf(expr), input))',
+    'assignments[field.key] = yield* computationOf(write, field.key, Path.nodeOf(expr), input)',
   ),
   edit(
     'a computed field is assigned to the row after',

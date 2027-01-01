@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { Node as MetaNode } from '@doeixd/metakit'
+import { Node as MetaNode, Path } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import {
   Entity,
@@ -161,9 +161,9 @@ describe('what a path and an exists read', () => {
   it("names each in `reaches`, its filter's inputs and operations in the lists, and no other row's field", () => {
     const read = dependenciesOf(Expr.and(Expr.eq(path, 'Red'), exists))
     expect(read.reaches.map(reach => reach._tag)).toEqual(['Path', 'Exists'])
-    expect(read.reaches.map(reach => MetaNode.key(reach.expr.node))).toEqual([
-      MetaNode.key(path.node),
-      MetaNode.key(exists.node),
+    expect(read.reaches.map(reach => MetaNode.key(Path.nodeOf(reach.expr)))).toEqual([
+      MetaNode.key(Path.nodeOf(path)),
+      MetaNode.key(Path.nodeOf(exists)),
     ])
     expect(read.fields).toEqual([])
     expect(read.inputs).toEqual(['kind'])

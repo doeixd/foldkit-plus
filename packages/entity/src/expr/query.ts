@@ -147,7 +147,7 @@ const checkSize = (
       Chosen: ({ choices }) => Object.values(choices),
     }),
   )
-  const size = [...where, ...terms].reduce((sum, each) => sum + writtenSize(each.node, sizes), 0)
+  const size = [...where, ...terms].reduce((sum, each) => sum + writtenSize(nodeOf(each), sizes), 0)
   if (size > maxQueryNodes) {
     throw new Error(
       `[foldkit-entity] Query.${step}: the query expands to more than ${maxQueryNodes} nodes, counting a shared node on every path that reaches it`,
@@ -254,7 +254,7 @@ export const orderFor = (
     each =>
       !Option.exists(each.collation, ({ _tag }) => _tag === 'AsciiFold') &&
       Option.exists(
-        fieldRead(each.expr.node),
+        fieldRead(nodeOf(each.expr)),
         read => read.slice === 'row' && read.field.key === 'id',
       ),
   )
@@ -265,7 +265,7 @@ const neither = Option.some('it orders by something that is neither a field nor 
 
 /** Why a term cannot be placed by a client running `operators`, if it cannot. */
 const unplaceable = (orderTerm: OrderTerm, operators: OperatorTable): Option.Option<string> =>
-  Option.match(originOf(orderTerm.expr.node), {
+  Option.match(originOf(nodeOf(orderTerm.expr)), {
     onNone: () => neither,
     onSome: origin =>
       Match.value(origin).pipe(
@@ -413,7 +413,7 @@ export const show = (self: AnyQuery): string =>
     ...self.where.map(
       (predicate, index) =>
         `${index === 0 ? 'WHERE' : '  AND'} ${
-          isOr(predicate.node) && self.where.length > 1
+          isOr(nodeOf(predicate)) && self.where.length > 1
             ? `(${showExpr(predicate)})`
             : showExpr(predicate)
         }`,

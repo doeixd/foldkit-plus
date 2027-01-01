@@ -3,6 +3,7 @@
  * keys worked out once (a term's call through metakit, as every judge runs
  * it), then compared term by term, text by code point under its collation.
  */
+import { Path } from '@doeixd/metakit'
 import * as Str from '@doeixd/metakit/str'
 import { Option } from 'effect'
 import { checkTermsGiven } from './given.js'
@@ -93,8 +94,9 @@ export const keysOf = (
  */
 export const checkTerms = (terms: ReadonlyArray<OrderTerm>, query: string) =>
   terms.forEach(term => {
-    const field = Option.exists(fieldRead(term.expr.node), read => read.slice === 'row')
-    if (!field && Option.isNone(originTagged(term.expr.node, 'Call'))) {
+    const node = Path.nodeOf(term.expr)
+    const field = Option.exists(fieldRead(node), read => read.slice === 'row')
+    if (!field && Option.isNone(originTagged(node, 'Call'))) {
       throw new QueryEvaluateError(
         `query "${query}" orders by something that is neither a field nor a call`,
       )

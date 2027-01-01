@@ -167,10 +167,10 @@ export const childrenOf = (node: Node.Node): ReadonlyArray<Node.Node> =>
 
 /** The nodes an entry of an ordering, or an expression, is read through. */
 export const nodesOf = (walked: Walked): ReadonlyArray<Node.Node> => {
-  if (isExpr(walked)) return [walked.node]
-  if (isMade('term', walked)) return [walked.expr.node]
+  if (isExpr(walked)) return [nodeOf(walked)]
+  if (isMade('term', walked)) return [nodeOf(walked.expr)]
   if (isMade('chosen', walked)) {
-    return [walked.sort.node, ...Object.values(walked.choices).map(choice => choice.node)]
+    return [nodeOf(walked.sort), ...Object.values(walked.choices).map(nodeOf)]
   }
   throw notMadeHere('a reader', 'an expression or an order term')
 }
@@ -444,7 +444,7 @@ export const askedMembers = (
     return [...fields.map(asked(false)), ...reaches.flatMap(readsOf).map(asked(true))]
   }
   return [
-    ...where.flatMap(each => conjuncts(each.node)).flatMap(node => told(exprOf(node), 'Filter')),
+    ...where.flatMap(each => conjuncts(nodeOf(each))).flatMap(node => told(exprOf(node), 'Filter')),
     ...orderBy.flatMap(each => told(each, 'Order')),
   ].filter(({ key }) => key !== 'id')
 }

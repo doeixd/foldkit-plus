@@ -13,7 +13,7 @@
  * that *is* the whole expression is not: nothing encloses it.
  */
 import { Option } from 'effect'
-import { Node } from '@doeixd/metakit'
+import { Node, Path, type Expression } from '@doeixd/metakit'
 import * as Bool from '@doeixd/metakit/bool'
 import { isExpr } from '@doeixd/metakit/build'
 import * as Eq from '@doeixd/metakit/eq'
@@ -179,5 +179,5 @@ const showNode = (node: Node.Node): string =>
   names.get(node) ?? Option.getOrElse(showOrigin(node), () => showStructure(node))
 
 /** An expression as readable text; see this module's comment for what it is and is not. */
-export const show = (expr: { readonly node: Node.Node } | Node.Node): string =>
-  showNode(isExpr(expr) ? expr.node : (expr as Node.Node))
+export const show = (expr: Expression<never, unknown> | Node.Node): string =>
+  showNode(isExpr(expr) ? Path.nodeOf(expr) : expr)

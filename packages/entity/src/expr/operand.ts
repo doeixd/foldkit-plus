@@ -12,7 +12,7 @@
  * built read it, and so do `Expr.show` and `dependenciesOf`.
  */
 import { Match, Option, Schema, SchemaAST } from 'effect'
-import { Node, type Expr as MetaKit } from '@doeixd/metakit'
+import { Node, type Expr as MetaKit, Path } from '@doeixd/metakit'
 import * as Str from '@doeixd/metakit/str'
 import { describedPath, isExpr, refuseClaim, wrap } from '@doeixd/metakit/build'
 import { Text } from '@doeixd/metakit/domain'
@@ -392,7 +392,7 @@ export const asOne = (step: string, value: unknown, instead: string): OneRelatio
  * A value that only spells a member is refused: a sender may have written it.
  */
 export const toNode = (value: unknown): Node.Node => {
-  if (isExpr(value)) return value.node
+  if (isExpr(value)) return Path.nodeOf(value)
   refuseClaim(value)
   if (isMade('field', value)) return fieldNode(fieldOrigin('an operand', value), 'row')
   if (isMade('relation', value)) {

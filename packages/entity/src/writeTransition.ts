@@ -17,7 +17,7 @@
  * - an insert is `set` of `present` to true, and a delete to false.
  */
 import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
-import { Node } from '@doeixd/metakit'
+import { Node, Path } from '@doeixd/metakit'
 import { describedPath } from '@doeixd/metakit/build'
 import * as Bool from '@doeixd/metakit/bool'
 import * as Eq from '@doeixd/metakit/eq'
@@ -187,9 +187,9 @@ const build = (write: AnyWrite): WriteTransition => {
 
   const conditions = Option.match(write.when, {
     onNone: () => [],
-    onSome: query => query.where.map(predicate => predicate.node),
+    onSome: query => query.where.map(Path.nodeOf),
   })
-  const assigned = write.assignments.map(assignment => assignment.expr.node)
+  const assigned = write.assignments.map(assignment => Path.nodeOf(assignment.expr))
   const guard = [
     Match.value(write._tag).pipe(
       Match.when('Insert', () => Node.Call({ op: Bool.notOp, args: [present] })),

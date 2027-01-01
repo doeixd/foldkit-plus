@@ -3,6 +3,7 @@
  * input, and the writes that set them. A module apart from `Entity.define`,
  * so a page that defines Entities and sets none keeps no expression reader.
  */
+import { Path } from '@doeixd/metakit'
 import { Option, Schema, SchemaAST } from 'effect'
 import { isExpr } from '@doeixd/metakit/build'
 import type { ContextValue } from './context.js'
@@ -93,7 +94,7 @@ export const checkedSet = (
       }
       break
     case 'viewerPath':
-      Option.map(originTagged(context.node, 'ViewerHop'), ({ field }) => {
+      Option.map(originTagged(Path.nodeOf(context), 'ViewerHop'), ({ field }) => {
         if (stored === 'other' || storedAs(field.schema) !== stored) {
           fail(
             entity,

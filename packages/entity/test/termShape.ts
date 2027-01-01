@@ -1,4 +1,4 @@
-import { Node } from '@doeixd/metakit'
+import { Node, Path } from '@doeixd/metakit'
 import type { Ordering } from '../src/index.js'
 
 /**
@@ -8,12 +8,15 @@ import type { Ordering } from '../src/index.js'
  */
 export const shapeOf = (ordering: Ordering) =>
   ordering._tag === 'Term'
-    ? { ...ordering, expr: Node.key(ordering.expr.node) }
+    ? { ...ordering, expr: Node.key(Path.nodeOf(ordering.expr)) }
     : {
         ...ordering,
-        sort: Node.key(ordering.sort.node),
+        sort: Node.key(Path.nodeOf(ordering.sort)),
         choices: Object.fromEntries(
-          Object.entries(ordering.choices).map(([name, expr]) => [name, Node.key(expr.node)]),
+          Object.entries(ordering.choices).map(([name, expr]) => [
+            name,
+            Node.key(Path.nodeOf(expr)),
+          ]),
         ),
       }
 

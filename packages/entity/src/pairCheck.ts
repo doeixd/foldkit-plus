@@ -9,7 +9,7 @@
  * Its own file, imported by `laws.ts` alone: a page never carries the checker.
  */
 import { Data, Match, Option, Schema } from 'effect'
-import { Expr, Node, Verdict } from '@doeixd/metakit'
+import { Expr, Node, Verdict, Path } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import { evaluateWith } from '@doeixd/metakit/build'
 import { finiteValues } from './enumerate.js'
@@ -136,7 +136,7 @@ const build = (write: AnyWrite, assumed: ReadonlyArray<Invariant>): Built => {
   const assume: Array<ReturnType<typeof expr>> = []
   for (const held of assumed) {
     try {
-      assume.push(expr(underStates(held.predicate.node, 'state', false)))
+      assume.push(expr(underStates(Path.nodeOf(held.predicate), 'state', false)))
     } catch (error) {
       // An assumption this pass cannot read is one fewer, which only loses power.
       if (!(error instanceof Unreadable)) throw error
@@ -200,7 +200,7 @@ export const decide = (
   const assumed = assumedOf(write, invariants)
   let verdict: Verdict.Verdict<Abstract.Witness>
   try {
-    const goal = underStates(held.predicate.node, 'next', true)
+    const goal = underStates(Path.nodeOf(held.predicate), 'next', true)
     verdict = checkOver(write, assumed, goal)
   } catch (error) {
     if (error instanceof Unreadable) return Decision.Undecided({ reason: error.message })
@@ -346,7 +346,7 @@ const search = (
     ...assumed.map(other => other.predicate),
     ...Option.match(write.when, { onNone: () => [], onSome: query => query.where }),
     ...write.assignments.map(assignment => assignment.expr),
-  ].map(expr => expr.node)
+  ].map(Path.nodeOf)
   const named = mentioned.flatMap(literalsOf)
   const ends = [
     ...Object.values(fields).flatMap(field => rangeOf(field.schema as unknown as Schema.Top).ends),
@@ -405,6 +405,11 @@ const search = (
     operators,
   )
   const evaluate = evaluateWith(foreign)
+  const when = Path.nodeOf(transition.when)
+  const writes = transition.writes.map(({ target, value }) => ({
+    target,
+    node: Path.nodeOf(value),
+  }))
   for (const combo of ordered) {
     const before: Record<string, unknown> = {}
     const input: Record<string, unknown> = {}
@@ -412,10 +417,8 @@ const search = (
     const state = { present: !insert, row: before }
     const env = { state, input, supplied: {} }
     // The transition's guard holds only where true, as `Transition.step` reads it.
-    if (evaluate(transition.when.node, env) !== true) continue
-    const values = transition.writes.map(
-      each => [each.target, evaluate(each.value.node, env, 'state')] as const,
-    )
+    if (evaluate(when, env) !== true) continue
+    const values = writes.map(({ target, node }) => [target, evaluate(node, env, 'state')] as const)
     // A member the table cannot compute (an operator it lacks) need not be, where the rule does not read it.
     const unworked = (target: ReadonlyArray<string>, value: unknown): boolean =>
       Node.isRefusal(value) && value.reason === 'unsupported' && !held.after.includes(target[1]!)

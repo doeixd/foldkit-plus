@@ -1,3 +1,4 @@
+import { Path } from '@doeixd/metakit'
 import { Option, Predicate, Schema, SchemaAST } from 'effect'
 import { fieldRead } from './expr/operand.js'
 import type { OrderTerm } from './expr/order.js'
@@ -37,7 +38,7 @@ const storedAs = (ast: SchemaAST.AST): Option.Option<string> => {
  * compares the others, so `Query.placement` and `evaluate` both refuse it.
  */
 export const uncollatedText = (orderTerm: OrderTerm): Option.Option<string> =>
-  Option.flatMap(fieldRead(orderTerm.expr.node), ({ field }) =>
+  Option.flatMap(fieldRead(Path.nodeOf(orderTerm.expr)), ({ field }) =>
     Option.isNone(orderTerm.collation) && !ordersIntrinsically(Schema.toEncoded(field.schema).ast)
       ? Option.some(
           `it orders by ${field.owner.name}.${field.key}, ${Option.match(

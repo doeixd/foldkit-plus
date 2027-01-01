@@ -45,7 +45,7 @@ export default [
     edits: [
       {
         file: logic,
-        find: "if (rest.length === 0 && isExpr(only) && kindOf(only.node) === 'boolean') {",
+        find: "if (rest.length === 0 && isExpr(only) && kindOf(Path.nodeOf(only)) === 'boolean') {",
         replace: 'if (false) {',
       },
     ],
@@ -95,7 +95,7 @@ export default [
   {
     name: 'an or among several wheres is shown ungrouped',
     edits: [
-      { file: query, find: 'isOr(predicate.node) && self.where.length > 1', replace: 'false' },
+      { file: query, find: 'isOr(nodeOf(predicate)) && self.where.length > 1', replace: 'false' },
     ],
     tests: ir,
   },

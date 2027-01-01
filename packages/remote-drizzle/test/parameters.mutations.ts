@@ -45,7 +45,7 @@ export default [
     edits: [
       {
         file: '../../entity/src/expr/order.ts',
-        find: "const number = kindOf(expr.node) === 'number'",
+        find: "const number = kindOf(node) === 'number'",
         replace: 'const number = false',
       },
     ],
