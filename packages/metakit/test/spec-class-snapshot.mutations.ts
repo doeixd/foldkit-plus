@@ -6,6 +6,66 @@ const edit = (name: string, find: string, replace: string, file = '../src/stateC
 
 export default [
   edit(
+    'let an undeclared field preempt an earlier class accessor',
+    '            checkClassKey(owner, key)\n            return [key, child(value, key)]',
+    '            for (const name of keys) checkClassKey(owner, name)\n            return [key, child(value, key)]',
+    './spec/held.ts',
+  ),
+  edit(
+    'treat absence as a competing class maker',
+    '      ast => !SchemaAST.isNull(ast) && !SchemaAST.isUndefined(ast),',
+    '      () => true,',
+    './spec/held.ts',
+  ),
+  edit(
+    'trust every own field a class constructor reproduces',
+    'if (Option.isNone(fieldOf(owner, key)))',
+    'if (false)',
+    './spec/held.ts',
+  ),
+  edit(
+    'a struct parameter suffices for independent class reconstruction',
+    "if (typeof maker?.value !== 'function') return Option.none()",
+    '',
+    './spec/classes.ts',
+  ),
+  edit(
+    'accept a matching identifier without checking the declared prototype',
+    'if (Object.getPrototypeOf(result) !== prototype)',
+    'if (false)',
+    './spec/classes.ts',
+  ),
+  edit(
+    'skip field predicates when making a class in the comparison',
+    'schema.makeEffect(fields)',
+    'schema.makeEffect(fields, { disableChecks: true })',
+    './spec/classes.ts',
+  ),
+  edit(
+    'ignore fields lost or changed during independent reconstruction',
+    'if (Reflect.ownKeys(result).length !== keys.length || !keys.every(preserved))',
+    'if (false)',
+    './spec/classes.ts',
+  ),
+  edit(
+    'reuse a cached class under a different declaration',
+    'if (required !== undefined && required !== declarationAtPath())',
+    'if (false)',
+    './spec/held.ts',
+  ),
+  edit(
+    'forget that a cached child made its container depend on a class',
+    'if (required !== undefined) classUses++',
+    '',
+    './spec/held.ts',
+  ),
+  edit(
+    'flatten the independent class edit to a record',
+    '  return rebuildClass(declaration, proto, fields)\n}',
+    '  return fields\n}',
+    './spec/held.ts',
+  ),
+  edit(
     'hand the comparison fields to the class maker',
     'decodedBy(decode, { ...input })',
     'decodedBy(decode, input)',

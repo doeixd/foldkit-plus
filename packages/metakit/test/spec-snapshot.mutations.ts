@@ -5,6 +5,17 @@ const edit = (name: string, find: string, replace: string, file = './spec/held.t
 })
 export default [
   edit(
+    'store an equal fresh copy even on a shared record write',
+    'if (isSameStored(now, stored)) return Result.succeed(held)',
+    '',
+    './spec/step.ts',
+  ),
+  edit(
+    'keep the original Some payload descriptor',
+    'return Option.some(copyOf(payload.value))',
+    'return captured',
+  ),
+  edit(
     'read the prototype again',
     'const proto = observe(() => Object.getPrototypeOf(value))\n    if (observe(() => Array.isArray(value)))',
     'const proto = observe(() => Object.getPrototypeOf(value)); Object.getPrototypeOf(value)\n    if (observe(() => Array.isArray(value)))',
@@ -26,7 +37,7 @@ export default [
   ),
   edit(
     'report every failed read at the root',
-    'const at = copyPath(schema, path)',
+    'const at = copyPath(schema, path).at',
     'const at = []',
   ),
   edit(

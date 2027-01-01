@@ -6,6 +6,39 @@ export class NotSpecified extends Error {
   override readonly name = 'NotSpecified'
 }
 
+const somePrototype: object = Object.getPrototypeOf(Option.some(0))
+const storedPrototypes = new Set<object>([
+  somePrototype,
+  Object.getPrototypeOf(Option.none()),
+  Object.getPrototypeOf(BigDecimal.make(0n, 0)),
+  Object.getPrototypeOf(DateTime.makeUnsafe(0)),
+])
+const optionBase: object = Object.getPrototypeOf(somePrototype)
+
+// A step cannot rebuild a derived prototype from a marker inherited from
+// Effect. Logical reads below also recognize values from other installations.
+export const snapshotPrototype = (
+  proto: object,
+  observe: <A>(read: () => A) => A,
+): 'local' | 'derived' | 'other' => {
+  if (storedPrototypes.has(proto)) return 'local'
+  const seen = new Set<object>()
+  let current = proto
+  for (;;) {
+    if (seen.has(current)) throw new NotSpecified('cyclic prototype chain')
+    seen.add(current)
+    const parent: object | null = observe(() => Object.getPrototypeOf(current))
+    if (parent === Error.prototype) throw new NotSpecified('Error bookkeeping')
+    if (parent === null || parent === Object.prototype) return 'other'
+    if (parent === optionBase || storedPrototypes.has(parent)) {
+      const ctor = observe(() => Object.getOwnPropertyDescriptor(proto, 'constructor'))
+      if (typeof ctor?.value === 'function') throw new NotSpecified('named Effect subclass')
+      return 'derived'
+    }
+    current = parent
+  }
+}
+
 const data = (value: object, key: PropertyKey): unknown => {
   for (let at: object | null = value; at !== null; at = Object.getPrototypeOf(at)) {
     const slot = Object.getOwnPropertyDescriptor(at, key)

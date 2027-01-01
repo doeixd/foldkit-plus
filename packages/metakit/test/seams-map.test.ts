@@ -1242,6 +1242,7 @@ describe('the seam map', () => {
     )
     expect(elsewhere).toEqual([])
     expect([...specTexts.keys()].sort()).toEqual([
+      'classes.ts',
       'evaluate.ts',
       'held.ts',
       'setOrder.ts',

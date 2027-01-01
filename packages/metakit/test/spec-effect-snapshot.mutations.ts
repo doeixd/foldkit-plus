@@ -1,10 +1,47 @@
-const edit = (name: string, find: string, replace: string) => ({
+const edit = (name: string, find: string, replace: string, file = './spec/held.ts') => ({
   name,
-  edits: [{ file: './spec/held.ts', find, replace }],
+  edits: [{ file, find, replace }],
   tests: ['packages/metakit/test/spec-effect-snapshot.test.ts'],
 })
 
 export default [
+  edit('ask an unknown prototype for an Effect marker', "if (kind === 'other') {", 'if (false) {'),
+  edit(
+    'copy Error bookkeeping as declared fields',
+    "if (parent === Error.prototype) throw new NotSpecified('Error bookkeeping')",
+    '',
+    './spec/values.ts',
+  ),
+  edit(
+    'accept an inherited Effect prototype',
+    'parent === optionBase || storedPrototypes.has(parent)',
+    'parent === optionBase',
+    './spec/values.ts',
+  ),
+  edit(
+    'accept an exact copy of the Option prototype',
+    'parent === optionBase || storedPrototypes.has(parent)',
+    'storedPrototypes.has(parent)',
+    './spec/values.ts',
+  ),
+  edit(
+    'let a prototype trap escape the snapshot',
+    'observe(() => Object.getPrototypeOf(current))',
+    'Object.getPrototypeOf(current)',
+    './spec/values.ts',
+  ),
+  edit(
+    'invent a generic refusal for a named subclass',
+    "if (typeof ctor?.value === 'function')",
+    'if (false)',
+    './spec/values.ts',
+  ),
+  edit(
+    'visit a cyclic prototype twice',
+    "if (seen.has(current)) throw new NotSpecified('cyclic prototype chain')",
+    '',
+    './spec/values.ts',
+  ),
   edit(
     'let a failed Effect descriptor escape',
     'observe(() => Object.getOwnPropertyDescriptors(value))',

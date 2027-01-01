@@ -12,12 +12,14 @@
  * the reason to change this.
  *
  * It covers acyclic plain data, selected atomic values and their snapshot
- * traps. Generic class reconstruction remains outside this comparison.
+ * traps, and classes with one unambiguous maker and reproducible fields.
  */
 import type { Node, TransitionDef } from '@doeixd/metakit'
 import { Cause, Equal, Exit, Match, Option, Result, Schema, SchemaAST, SchemaIssue } from 'effect'
+import { ClassMismatch } from './classes.js'
 import { evaluate, evaluateWrite, NotSpecified, Refused, type Evaluated } from './evaluate.js'
 import {
+  editedRecord,
   fields,
   holdWritten,
   isRecord,
@@ -191,11 +193,12 @@ const writePlace = (
 
 /** `held` with `write` stored at `target`: `held` itself where that changes nothing, a refusal by the check it fails. */
 const put = (
+  schema: Schema.Top,
   place: Place,
   held: unknown,
   write: Write,
   target: Target,
-): Stage<Readonly<Record<string, unknown>>> => {
+): Stage<unknown> => {
   const [name, ...rest] = target
   // Nothing is written inside an `Option` or under a field that holds no value.
   if (name === undefined || !isRecord(held))
@@ -203,7 +206,7 @@ const put = (
   const now = ownOf(held, name)
   const left: Stage<Stored> =
     rest.length > 0
-      ? Result.map(put(place, Option.getOrUndefined(now), write, rest), Option.some)
+      ? Result.map(put(schema, place, Option.getOrUndefined(now), write, rest), Option.some)
       : Result.mapError(holdWritten(place, write.value, now), (failure): SpecWhy => {
           if (failure === 'key selection')
             return { _tag: 'Evaluation', refusal: Refused.named('failed', failure) }
@@ -215,15 +218,24 @@ const put = (
             origin: { _tag: 'Write', target: write.target },
           }
         })
-  return Result.map(left, stored => {
-    if (isSameStored(now, stored)) return held
+  return Result.flatMap(left, (stored): Stage<unknown> => {
+    if (isSameStored(now, stored)) return Result.succeed(held)
     const others = fields(held)
       .filter(key => key !== name)
       .map(key => [key, held[key]])
-    return Object.fromEntries([
+    const updated = Object.fromEntries([
       ...others,
       ...Option.toArray(Option.map(stored, value => [name, value] as const)),
     ])
+    try {
+      return Result.succeed(
+        editedRecord(schema, write.target.slice(0, -target.length), held, updated),
+      )
+    } catch (cause) {
+      if (cause instanceof ClassMismatch)
+        return Result.fail({ _tag: 'Unwritable', target: write.target })
+      throw cause
+    }
   })
 }
 
@@ -358,7 +370,7 @@ export const specStep = <State, Input, Emit, Supplied>(
   for (const write of writes) {
     const place = writePlace([bound.ast], state, write)
     if (Option.isNone(place)) return refuse({ _tag: 'Unwritable', target: write.target })
-    const left = put(place.value, after, write, write.target)
+    const left = put(bound, place.value, after, write, write.target)
     if (Result.isFailure(left)) return refuse(left.failure)
     after = left.success
   }

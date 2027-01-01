@@ -7,7 +7,16 @@
  * alone and imports nothing of MetaKit: Effect's Schema answers every question
  * about a Schema.
  */
-import { isAtomic, isDecimal, isOption, isTime, NotSpecified, optionTag } from './values.js'
+import { classFields, ClassMismatch, rebuildClass } from './classes.js'
+import {
+  snapshotPrototype,
+  isAtomic,
+  isDecimal,
+  isOption,
+  isTime,
+  NotSpecified,
+  optionTag,
+} from './values.js'
 import { BigDecimal, DateTime, Cause, Exit, Option, Result, Schema, SchemaAST } from 'effect'
 import { orderedMembers, withAttachments } from './setOrder.js'
 
@@ -73,7 +82,9 @@ const isOpen = (place: Place): boolean =>
 
 /** The structs and records a value at `place` may be. */
 export const structsOf = (place: Place): ReadonlyArray<SchemaAST.Objects> =>
-  membersOf(place).filter(SchemaAST.isObjects)
+  membersOf(place).flatMap(ast =>
+    SchemaAST.isObjects(ast) ? [ast] : Option.toArray(classFields(ast)),
+  )
 
 const fieldOf = (struct: SchemaAST.Objects, name: PropertyKey): Option.Option<SchemaAST.AST> =>
   Option.fromUndefinedOr(struct.propertySignatures.find(each => each.name === name)?.type)
@@ -878,6 +889,8 @@ class CopyProblem {
   constructor(
     readonly reason:
       | Option.Option<unknown>
+      | ClassMismatch['kind']
+      | 'an object of a kind no copy rebuilds'
       | 'an array whose length cannot be read'
       | 'an array whose own keys disagree with its index descriptors',
   ) {}
@@ -895,10 +908,10 @@ const observe = <A>(read: () => A): A => {
 // or an object. Keep it distinct from array positions and record fields.
 type CopyKey = PropertyKey | { readonly mapKey: unknown }
 
-// Diagnose only the failing path. Never run a key filter to classify a copy failure.
-const copyPath = (schema: Schema.Top, keys: ReadonlyArray<CopyKey>): Segment<unknown>[] => {
+// Resolve only a class or failure path. No key filter runs to diagnose a copy.
+const copyPath = (schema: Schema.Top, keys: ReadonlyArray<CopyKey>) => {
   let place: Place = [schema.ast]
-  return keys.map((key): Segment<unknown> => {
+  const at = keys.map((key): Segment<unknown> => {
     if (typeof key === 'object') {
       place = []
       return { _tag: 'Key', key: key.mapKey }
@@ -911,11 +924,44 @@ const copyPath = (schema: Schema.Top, keys: ReadonlyArray<CopyKey>): Segment<unk
       })
       return { _tag: 'Index', index: key }
     }
-    const structs = members.filter(SchemaAST.isObjects)
+    const structs = structsOf(members)
     place = structs.flatMap(struct => Option.toArray(fieldOf(struct, key)))
     const owner = structs.find(struct => Option.isSome(fieldOf(struct, key)))
     return owner === undefined ? { _tag: 'Key', key } : segmentIn(owner, key)
   })
+  return { at, place }
+}
+
+// The maker can itself supply extra fields. Matching its result alone
+// would then treat undeclared state as if the Schema had authorized it.
+const classAt = (members: Schemas) => {
+  const owners = members.flatMap(declaration =>
+    Option.toArray(classFields(declaration)).map(owner => ({ declaration, owner })),
+  )
+  const [candidate] = owners
+  if (!candidate || owners.length !== 1 || candidate.owner.indexSignatures.length)
+    throw new NotSpecified('no unique class field struct')
+  return candidate
+}
+
+const checkClassKey = (owner: SchemaAST.Objects, key: PropertyKey) => {
+  if (Option.isNone(fieldOf(owner, key)))
+    throw new ClassMismatch('a class whose maker changes its fields')
+}
+
+/** Only an instance rebuilt at admission needs its declaration on the way back up a write. */
+export const editedRecord = (
+  schema: Schema.Top,
+  path: ReadonlyArray<string>,
+  held: object,
+  fields: object,
+): object => {
+  const proto: object | null = Object.getPrototypeOf(held)
+  if (proto === null || proto === Object.prototype) return fields
+  const members = membersOf(copyPath(schema, path).place)
+  const { declaration, owner } = classAt(members)
+  for (const key of Reflect.ownKeys(fields)) checkClassKey(owner, key)
+  return rebuildClass(declaration, proto, fields)
 }
 
 // A step shares copies between roots. A repeated reference to an unfinished
@@ -924,16 +970,34 @@ export const snapshot = () => {
   const active = Symbol()
   const copies = new WeakMap<object, unknown>()
   const path: CopyKey[] = []
+  let root: Schema.Top
+  // A cached container can hide a class too. Reuse it only under the same
+  // declaration, without reading a caller's fields a second time.
+  const declarations = new WeakMap<object, SchemaAST.AST>()
+  let classUses = 0
+  const declarationAtPath = () => {
+    const members = membersOf(copyPath(root, path).place).filter(
+      ast => !SchemaAST.isNull(ast) && !SchemaAST.isUndefined(ast),
+    )
+    if (members.length !== 1) throw new NotSpecified('ambiguous class placement')
+    return members[0]!
+  }
   const copyOf = (value: unknown): unknown => {
     if (typeof value === 'function') throw new NotSpecified('function in step input')
     if (!isObject(value)) return value
     if (copies.has(value)) {
       const prior = copies.get(value)
       if (prior === active) throw new NotSpecified('cyclic step input')
+      const required = declarations.get(value)
+      if (required !== undefined && required !== declarationAtPath())
+        throw new NotSpecified('class alias across different declarations')
+      if (required !== undefined) classUses++
       return prior
     }
     copies.set(value, active)
+    const before = classUses
     const copy = rebuild(value)
+    if (classUses !== before) declarations.set(value, declarationAtPath())
     copies.set(value, copy)
     return copy
   }
@@ -1044,6 +1108,25 @@ export const snapshot = () => {
       }
       return new Set(Array.from(members).map(member))
     }
+    const kind = snapshotPrototype(proto, observe)
+    if (kind === 'derived') throw new CopyProblem('an object of a kind no copy rebuilds')
+    if (kind === 'other') {
+      const { declaration, owner } = classAt(membersOf(copyPath(root, path).place))
+      const keys = observe(() => Reflect.ownKeys(value))
+      try {
+        const fields = Object.fromEntries(
+          keys.map(key => {
+            checkClassKey(owner, key)
+            return [key, child(value, key)]
+          }),
+        )
+        classUses++
+        return rebuildClass(declaration, proto, fields)
+      } catch (cause) {
+        if (cause instanceof ClassMismatch) throw new CopyProblem(cause.kind)
+        throw cause
+      }
+    }
     // Effect's guards and the copy must see the same fields, even if a
     // descriptor trap changes them. Keep accessors inert for the guards.
     const descriptors = observe(() => Object.getOwnPropertyDescriptors(value))
@@ -1074,14 +1157,15 @@ export const snapshot = () => {
       if (typeof millis !== 'number') throw new NotSpecified('malformed instant')
       return DateTime.makeUnsafe(millis)
     }
-    throw new NotSpecified('unsupported step value')
+    throw new NotSpecified('unrecognized Effect value')
   }
   return (schema: Schema.Top, value: unknown) => {
     try {
+      root = schema
       return Result.succeed(copyOf(value))
     } catch (problem) {
       if (!(problem instanceof CopyProblem)) throw problem
-      const at = copyPath(schema, path)
+      const at = copyPath(schema, path).at
       return Result.fail(
         typeof problem.reason === 'string'
           ? { at, kind: problem.reason }

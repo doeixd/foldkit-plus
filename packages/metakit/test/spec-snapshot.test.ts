@@ -1,4 +1,4 @@
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Transition } from '@doeixd/metakit'
 import { specStep } from './spec/step.js'
@@ -16,6 +16,47 @@ const here = [
   { _tag: 'Field', name: 'list' },
   { _tag: 'Index', index: 0 },
 ]
+
+it('distinguishes shared input from an equal fresh record when writing it back', () => {
+  const container = Schema.Struct({ row: item })
+  const assign = Transition.make({
+    state: container,
+    input: container,
+    apply: ({ state, input }) => [Transition.set(state.row, input.row)],
+  })
+  const state = { row: { n: 1 } }
+  for (const row of [state.row, { n: 1 }]) {
+    for (const after of [
+      Result.getOrThrow(Transition.step(assign, state, { row })).state,
+      Result.getOrThrow(specStep(assign, state, { row }, {})).state,
+    ]) {
+      expect(after === state).toBe(row === state.row)
+      expect(after).toStrictEqual(state)
+    }
+  }
+})
+
+it('admits a data payload on the genuine Some prototype and snapshots the payload', () => {
+  const container = Schema.Struct({ some: Schema.Option(Schema.Int), n: Schema.Int })
+  const write = Transition.make({
+    state: container,
+    input: Schema.Struct({}),
+    apply: ({ state }) => [Transition.set(state.n, 1)],
+  })
+  const some: Option.Option<number> = Object.create(Object.getPrototypeOf(Option.some(0)), {
+    value: { value: 7 },
+  })
+  const state = { n: 0, some }
+  for (const after of [
+    Result.getOrThrow(Transition.step(write, state, {})).state,
+    Result.getOrThrow(specStep(write, state, {}, {})).state,
+  ]) {
+    if (!Schema.is(container)(after)) throw new Error('expected a stored Option')
+    expect(after.some).not.toBe(some)
+    expect(Option.getOrThrow(after.some)).toBe(7)
+    expect(Object.keys(after.some)).toEqual(['value'])
+  }
+})
 
 it('reads a proxy shared by all three roots once, by descriptor', () => {
   const write = Transition.make({

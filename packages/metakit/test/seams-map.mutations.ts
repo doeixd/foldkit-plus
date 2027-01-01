@@ -57,6 +57,20 @@ export default [
     tests,
   },
   {
+    name: 'the independent class maker importing the step copier is caught',
+    edits: [
+      {
+        file: './seams-map.test.ts',
+        find: specAnchor,
+        replace: plantInSpec(
+          'classes.ts',
+          "import { classCopy } from '../../src/stateCopyClass.js'",
+        ),
+      },
+    ],
+    tests,
+  },
+  {
     name: "the specification step importing the kernel's table of absence is caught",
     edits: [
       {
