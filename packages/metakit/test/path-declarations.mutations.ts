@@ -50,8 +50,8 @@ export default [
   change(
     'a composed path outlives the body that supplied its element',
     'path',
-    'scopeNode(path, path.node, elementOf(source))',
-    'scopeNode(path, path.node, undefined)',
+    'scopeNode(path, path[NodeKey], elementOf(source))',
+    'scopeNode(path, path[NodeKey], undefined)',
   ),
   change(
     'reflection can reopen a fold element',

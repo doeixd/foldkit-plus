@@ -87,8 +87,8 @@ export default [
     ...each(
       '',
       'passes/frontTerm',
-      "made('term', openCopy(expression, { node }))",
-      'openCopy(expression, { node })',
+      "made('term', openReplacement(expression, wrap<Env, A>(node)))",
+      'openReplacement(expression, wrap<Env, A>(node))',
     ),
     name: 'a term a front rewrote is a copy nobody made',
   },

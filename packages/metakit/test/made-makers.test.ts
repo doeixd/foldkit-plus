@@ -26,9 +26,8 @@ const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   node: ['nodeTree.ts'],
   'opaque-result': ['node.ts'],
   binder: ['nodeTree.ts'],
-  term: ['carriedCopy.ts', 'ops/core.ts', 'passes/frontTerm.ts'],
+  term: ['carriedCopy.ts', 'passes/frontTerm.ts', 'termPrototype.ts'],
   path: ['carriedCopy.ts', 'path.ts'],
-  'path-member': ['path.ts'],
   op: ['operationDefine.ts', 'ops/coreOp.ts'],
   fold: ['foldMade.ts'],
   relation: ['foldMade.ts', 'relation.ts'],
@@ -79,7 +78,8 @@ const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
   'operationDefine.ts': ['define'],
   'operationDerived.ts': ['derived'],
   'operationImplementations.ts': ['implement', 'implementations', 'override', 'restrict'],
-  'ops/core.ts': ['toNode', 'wrap'],
+  'ops/core.ts': ['toNode'],
+  'termPrototype.ts': ['wrap'],
   'ops/forSource.ts': ['fields', 'range', 'table'],
   'ops/rewritePolicy.ts': ['verified'],
   'passes/front.ts': ['expr'],
@@ -363,7 +363,7 @@ describe('no caller of a published entry', () => {
     expect(makers.size).toBeGreaterThan(Object.values(MAKERS).flat().length)
     expect(asking).toEqual(ASKS)
     // The walk reads what an entry exports, a namespace's members included.
-    expect(reached.has((await load('ops/core.ts'))['wrap'])).toBe(true)
+    expect(reached.has((await load('termPrototype.ts'))['wrap'])).toBe(true)
     for (const names of Object.values(found)) names.sort()
     expect(found).toEqual(PUBLISHED)
   }, 60_000)

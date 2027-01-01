@@ -2153,9 +2153,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `HeldList` | interface |
 | `HeldListId` | const |
 | `KEYED_ANNOTATION_KEY` | const |
-| `OfNoPath` | type |
 | `Operand` | type |
-| `OwnSegments` | interface |
 | `Passed` | interface |
 | `Path` | interface |
 | `PathAccessor` | type |

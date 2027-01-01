@@ -16,7 +16,7 @@ A **pass** is one named, versioned translation step. A **pipeline** runs passes 
 
 ```ts
 import { Result, Schema } from 'effect'
-import { Expr, Ord } from '@doeixd/metakit'
+import { Expr, Ord, Path } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
 import * as Operation from '@doeixd/metakit/operation'
 import { Pipeline, Target } from '@doeixd/metakit/pass'
@@ -32,7 +32,7 @@ const positive = Expr.in({ row: Row }, ({ row }) => Ord.gt(halve(row.n), 0))
 
 const lowered = Pipeline.runSync(
   Target.capability(Compile.jsTarget, 'lowerExpr'),
-  positive.node,
+  Path.nodeOf(positive),
 )
 if (Result.isFailure(lowered)) {
   const { target, pass, parts } = lowered.failure

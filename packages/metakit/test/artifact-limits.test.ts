@@ -188,9 +188,8 @@ it.each([
   const atWire = wire({ _tag: 'Lit', value: at })
   const atNode = Node.Lit({ value: at })
   expect(await Effect.runPromise(Artifact.encodeExpr(wrap(atNode), { limits }))).toEqual(atWire)
-  expect(
-    await Effect.runPromise(Artifact.decodeExpr(atWire, { ...options, limits })),
-  ).toMatchObject({ node: atNode })
+  const decoded = await Effect.runPromise(Artifact.decodeExpr(atWire, { ...options, limits }))
+  expect(Path.nodeOf(decoded)).toEqual(atNode)
 
   const expected = { _tag: 'ArtifactLimitError', kind, limit, actual: limit + 1 }
   expect(

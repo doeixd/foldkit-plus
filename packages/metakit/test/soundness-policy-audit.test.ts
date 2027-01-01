@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { Arr, Bool, Eq, Expr, Ord, Path } from '@doeixd/metakit'
 import * as Policy from '@doeixd/metakit/policy'
 import { policyFingerprint } from '../src/policyHash.js'
+import { NodeKey } from '../src/term.js'
 import { unfrozenIn } from './support/frozenReach.js'
 
 const Row = Schema.Struct({
@@ -273,8 +274,7 @@ describe('C1: immutable authoritative policy rules', () => {
     expect(Object.isFrozen(pol.rules.read)).toBe(true)
     expect(Object.isFrozen(Path.nodeOf(pol.rules.read))).toBe(true)
 
-    // Attempting to swap rule.node fails
-    expect(Reflect.set(pol.rules.read, 'node', Path.nodeOf(Expr.lit(true)))).toBe(false)
+    expect(Reflect.set(pol.rules.read, NodeKey, Path.nodeOf(Expr.lit(true)))).toBe(false)
     // Attempting to swap policy.rules fails
     expect(Reflect.set(pol, 'rules', { read: Expr.lit(true) })).toBe(false)
     // Attempting to mutate Call.args fails

@@ -949,6 +949,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Paths compute the same absence diagnostic when reading the Schema. The input and supplied stages still admit their own values in order and install the same checked copies.',
       },
+      {
+        version: '81',
+        hash: '017d7c032764b227e1bff28a41bdc9fa45064a65e6608bf09c39547bd5498c47',
+        unchanged:
+          'Term readers take the same nodes and declarations from symbol keys. JavaScript probes affect only path construction. The shared expression prototype reads the same node for equality and display. Copies still install original properties before replacements.',
+      },
     ],
   },
   {
@@ -2611,6 +2617,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Min and max reuse the scalar nodes in the comparison and branches. The solver sees the same operators and operands. The artifact identity check only rejects foreign terms, and the recorded checks retain their labels and order.',
       },
+      {
+        version: '+prove@37 1',
+        hash: 'd20df172dd68507ea046101d5117730d7d036e152f098e20cddf9d9460edc832',
+        unchanged:
+          'The array operand edit is type-only. Front passes put the same rewritten node in the new term slot with the original reader metadata. Solver goals and witness replay read that node.',
+      },
     ],
   },
   {
@@ -3652,6 +3664,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7d7ecf1ea81f035f9269f0669f42ac60588446a322a5f7d8b4ecc7351fe60d04',
         unchanged:
           'Input and supplied checks and writes are lowered before the shared state check as before. The two stages use the same hoisted plan and the generated failure returns are unchanged.',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@44 metakit/lowered-structured@7 11',
+        hash: '9ee46eddad6e904a6c24e423f2ff91cd432a79d77e132bd64ee9b44cdff68332',
+        unchanged:
+          'Front passes wrap the rewritten node on the general expression prototype and retain the original metadata. JavaScript lowering still takes that node, including the sign of a zero literal.',
       },
     ],
   },
@@ -4820,6 +4838,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Min and max share literal nodes between comparison and branches. SQL still sees the same conditional, operator and operands in the same positions.',
       },
+      {
+        version: '2,2 2 29',
+        hash: '693f3975f7b9e53873e10766c2e6a1e29a38a6ab1ee67da7249e9c409dee3705',
+        unchanged:
+          'The array operand edit is type-only. The replacement term carries the same front-pass node and metadata, so SQL lowering receives the same operators and operands.',
+      },
     ],
   },
   {
@@ -5391,6 +5415,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'fa7a2b38c27ed11d78dd816ea67d50747012f66dad5250a5050fd933c6c5fabd',
         unchanged:
           'The min and max builders reuse operands and clamp returns the existing minimum. Their term keys and the forms matched by rewrites are unchanged.',
+      },
+      {
+        version: '6,6,5 1 3,1 5',
+        hash: 'b48ce238db22e23512544782d34a154b75695f12bc53fd258ddb5d159801fb3a',
+        unchanged:
+          'The front still returns unchanged terms by identity and installs each replacement node over the original metadata. Only its in-memory slot and wrapper prototype changed.',
       },
     ],
   },
@@ -6318,6 +6348,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The shared operands of min and max give the same comparison and conditional branches. No write target or value check changed.',
       },
+      {
+        version: '3',
+        hash: 'dd91e9ef7ecebf72ff0ab633cedd6737340b3d79426a03968fbaf2abd656f224',
+        unchanged:
+          'The change to array operands is type-only. Write checks still see the same nodes.',
+      },
     ],
   },
   {
@@ -6819,6 +6855,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Redaction, write flow and Schema checks now read nodes through nodeOf. They check the same reads and writes, and the history fields keep their encoding.',
       },
+      {
+        version: 'metakit-history@3 metakit/history@1 1',
+        hash: '5d222cad0cbfbcfd29b34e6bfcf578f5933bc80888d261219fb73d0938d6eaff',
+        unchanged:
+          'The removed path-member stamp was never encoded. The copy helper still copies all own properties in order, and term replacement is outside history decoding.',
+      },
     ],
   },
   {
@@ -6982,6 +7024,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '170a9fb5d6211b2feb06e46349c36a6fb1ff08993dec084f7e023f9743c58808',
         unchanged:
           'The shared history flow and Schema checks use the same write and rule nodes. Neither journal entries nor their decoding changed.',
+      },
+      {
+        version: "'metakit-journal@4' metakit-journal@4 1",
+        hash: '465f0f149c9da936f53d5e2c5dcdf2a2ee2f428cbc53aeb4ce0e139719604bc5',
+        unchanged:
+          'The path-member stamp was local to expression construction. Journal copies retain the same properties in the same order and never use term replacement.',
       },
     ],
   },
@@ -7420,6 +7468,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '4082bcc8f3b4f3d3842e6034518691a420bf644b866321a4389be9b7f0b05fd0',
         unchanged:
           'Recorded input and supplied checks share one traversal helper. Each retains its own label, check order and null for absence.',
+      },
+      {
+        version: '8 2',
+        hash: '286a7399efabcdac3db4acd7e2c44e022b2496c033ca408778d0d0355f1082a9',
+        unchanged:
+          'The removed path-member stamp never entered a transition digest. Existing copies keep all own properties and the hash reads the same write targets and nodes.',
       },
     ],
   },

@@ -17,12 +17,23 @@ const put = (copy: object, from: object): void => {
 
 /**
  * A copy of `original`, not frozen yet for `made` to record and freeze, with the properties of `changes` in it or in
- * place of its own: its prototype, and every own property of both, hidden and
+ * place of its own: its prototype unless a rewrite supplies another, and every own property of both, hidden and
  * symbol ones too. What a getter gives is asked for once and kept, so the
  * copy answers the same each time.
  */
-export const openCopy = <T extends object, N extends object>(original: T, changes: N): T & N => {
-  const copy: object = create(protoOf(original))
+export const openCopy = <T extends object, N extends object>(original: T, changes: N): T & N =>
+  merge(original, original, changes)
+
+/** A rewrite keeps the original's metadata but takes its behavior from the replacement. */
+export const openReplacement = <T extends object>(original: T, replacement: T): T =>
+  merge(replacement, original, replacement)
+
+const merge = <T extends object, N extends object>(
+  source: object,
+  original: T,
+  changes: N,
+): T & N => {
+  const copy: object = create(protoOf(source))
   put(copy, original)
   put(copy, changes)
   // cast: the copy holds every property of both

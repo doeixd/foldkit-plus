@@ -6,7 +6,7 @@ export default [
     edits: [
       {
         file: '../src/pathReadOf.ts',
-        find: "if (found.kind === 'unsupported' && name !== 'then') throw unresolved(name, found.detail)",
+        find: "if (found.kind === 'unsupported') throw unresolved(name, found.detail)",
         replace: 'return Option.none()',
       },
     ],

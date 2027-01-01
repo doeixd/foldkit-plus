@@ -25,7 +25,7 @@ export default [
   edit(
     'Machine.make writes the name onto the transition it was given',
     '../src/copiedWith.ts',
-    'const copy: object = create(protoOf(original))',
+    'const copy: object = create(protoOf(source))',
     'const copy: object = original',
     arms,
   ),

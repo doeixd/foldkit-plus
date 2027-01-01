@@ -89,10 +89,10 @@ const CALLS: Readonly<Record<string, Readonly<Record<string, readonly [string, u
     'Path, given a Schema': [`refused(() => M.Path({ segments: ['n'], ast: int }))`, true],
   },
   './path': {
-    make: [`M.make(['n'], int).segments`, ['n']],
-    root: [`M.root(Option.some(Row.ast)).segments`, []],
-    from: [`M.from(Row).o.segments`, ['o']],
-    forEnv: [`M.forEnv({ row: Row }).row.o.segments`, ['row', 'o']],
+    make: [`M.segmentsOf(M.make(['n'], int))`, ['n']],
+    root: [`M.segmentsOf(M.root(Option.some(Row.ast)))`, []],
+    from: [`M.segmentsOf(M.from(Row).o)`, ['o']],
+    forEnv: [`M.segmentsOf(M.forEnv({ row: Row }).row.o)`, ['row', 'o']],
     get: [`Option.isSome(M.get(M.from(Row).o, row))`, true],
   },
   './transition': {

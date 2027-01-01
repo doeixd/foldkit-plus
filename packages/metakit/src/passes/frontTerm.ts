@@ -1,5 +1,6 @@
-import { openCopy } from '../copiedWith.js'
+import { openReplacement } from '../copiedWith.js'
 import { made } from '../made.js'
+import { wrap } from '../termPrototype.js'
 import type { Node } from '../nodeTree.js'
 import type { Expr } from '../path.js'
 import { nodeOf } from '../term.js'
@@ -11,5 +12,7 @@ export const mapTerm = <Env, A>(
 ): Expr<Env, A> => {
   const held = nodeOf(expression)
   const node = rewrite(held)
-  return node === held ? expression : made('term', openCopy(expression, { node }))
+  if (node === held) return expression
+  // A new node needs the general expression prototype, even for a literal or path input.
+  return made('term', openReplacement(expression, wrap<Env, A>(node)))
 }

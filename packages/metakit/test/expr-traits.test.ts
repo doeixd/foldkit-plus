@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { sameTerm } from '../src/nodeKey.js'
 import { wrap } from '../src/ops/core.js'
 import { isPlainObject } from '../src/platform.js'
+import { NodeKey } from '../src/term.js'
 import { generate } from './support/generate.js'
 
 const Sample = Schema.Struct({
@@ -194,7 +195,6 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
       expect(Hash.hash(literal)).toBe(Hash.hash(other))
       expect(String(literal)).toBe(String(other))
       expect(inspect(literal)).toBe(inspect(other))
-      expect(JSON.stringify(literal)).toBe(JSON.stringify(other))
     }
   })
 
@@ -202,19 +202,24 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     const literal = Expr.lit(1)
     const sum = Num.add(1, 2)
     const receiver = {
-      get node() {
+      get [NodeKey]() {
         throw new Error('read forged receiver')
       },
     }
     for (const expr of [literal, sum]) {
-      for (const method of [expr[Equal.symbol], expr[Hash.symbol], expr.toString, expr.toJSON]) {
+      for (const method of [
+        expr[Equal.symbol],
+        expr[Hash.symbol],
+        expr[Symbol.toPrimitive],
+        expr[Inspectable.NodeInspectSymbol],
+      ]) {
         expect(() => Reflect.apply(method, receiver, [expr])).toThrow(/an expression this copy/)
       }
     }
     // Borrowed for another expression, the method answers for that one.
     expect(Reflect.apply(literal[Hash.symbol], sum, [])).toBe(Hash.hash(sum))
     // A literal's own text is of literals alone, and leaves no key behind for the call.
-    expect(() => Reflect.apply(literal.toString, sum, [])).toThrow(/literal/)
+    expect(() => Reflect.apply(literal[Symbol.toPrimitive], sum, [])).toThrow(/literal/)
     expect(Node.key(Path.nodeOf(sum))).toBe(Node.key(Path.nodeOf(Num.add(1, 2))))
   })
 
@@ -222,7 +227,7 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     const path = Path.make(['x'])
     const other = wrap(Path.nodeOf(path))
     const receiver = {
-      get node() {
+      get [NodeKey]() {
         throw new Error('read a forged receiver')
       },
     }
@@ -245,21 +250,12 @@ describe('Expr and Path Equal / Hash / Inspectable traits', () => {
     )
   })
 
-  it('supports Inspectable without importing exprShow.ts', () => {
+  it('prints through symbols without serializing term internals or importing exprShow.ts', () => {
     const $ = Path.from(Sample)
     const expr = Num.add($.x, 1)
     const path = $.x
 
-    expect(Inspectable.toStringUnknown(expr)).toContain('metakit/Expr')
-    expect(Inspectable.toStringUnknown(path)).toContain('metakit/Path')
-    expect(JSON.parse(JSON.stringify(expr))).toEqual({
-      _id: 'metakit/Expr',
-      expr: Node.key(Path.nodeOf(expr)),
-    })
-    expect(JSON.parse(JSON.stringify(path))).toEqual({
-      _id: 'metakit/Path',
-      path: 'x',
-    })
+    expect(JSON.stringify([expr, path])).toBe('[{},{}]')
     expect(String(expr)).toBe(`Expr(${Node.key(Path.nodeOf(expr))})`)
     expect(String(path)).toBe('Path(x)')
     expect(inspect(expr)).toBe(`Expr(${Node.key(Path.nodeOf(expr))})`)

@@ -265,7 +265,7 @@ describe('at every argument of every operator', () => {
       if (typeof module !== 'object' || space === 'Node' || space === 'Path') continue
       for (const [name, builder] of Object.entries(module)) {
         if (typeof builder !== 'function' || !/^[a-z]/.test(name)) continue
-        for (const fill of [s.n, s.b, s.t, s.list, s.list.pipe(list => Arr.count(list))]) {
+        for (const fill of [s.n, s.b, s.t, s.list, Arr.count(s.list)]) {
           for (let length = 1; length <= 4; length++) {
             for (let at = 0; at < length; at++) {
               const args = (given: unknown) =>
@@ -306,7 +306,12 @@ it('makes a term that cannot be changed, and takes no copy of one for it', () =>
   const term = Num.add(s.n, 1)
   for (const made of [term, s.n, Path.make<unknown, number>(['n']), Path.compose(s, Path.root())]) {
     expect(Object.isFrozen(made)).toBe(true)
-    expect(Reflect.set(made, 'node', chosen('s', 'it').node)).toBe(false)
+    const node = Path.nodeOf(made)
+    const key = Object.getOwnPropertySymbols(made).find(
+      symbol => Reflect.get(made, symbol) === node,
+    )
+    if (key === undefined) throw new Error('expected to find the term’s node')
+    expect(Reflect.set(made, key, chosen('s', 'it').node)).toBe(false)
     expect(Expr.isExpr({ ...made })).toBe(false)
     expect(Expr.isExpr(Object.create(made))).toBe(false)
   }

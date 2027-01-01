@@ -1,5 +1,6 @@
 import { Effect, Option, Schema } from 'effect'
 import { expect, it } from 'vitest'
+import { NodeKey } from '../src/term.js'
 import * as Artifact from '../src/artifact.js'
 import * as Graph from '../src/graph.js'
 import { Arr, Eq, Expr, Path, Verdict } from '../src/index.js'
@@ -73,7 +74,7 @@ it('an unbounded opaque lift still reads everything and stays undecided', () => 
 
 it('a forged lifting place cannot supply a path node', () => {
   const fake = {
-    get node() {
+    get [NodeKey]() {
       throw new Error('read forged node')
     },
   }

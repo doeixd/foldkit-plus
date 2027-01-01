@@ -106,9 +106,9 @@ export default [
     name: 'C1: a rule wrapper stays writable',
     edits: [
       {
-        file: '../src/ops/core.ts',
-        find: '      node,\n    }),\n',
-        replace: '      node,\n    }),\n    {},\n',
+        file: '../src/termPrototype.ts',
+        find: '      [NodeKey]: node,\n    }),\n',
+        replace: '      [NodeKey]: node,\n    }),\n    {},\n',
       },
     ],
     tests,

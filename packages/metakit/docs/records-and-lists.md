@@ -8,10 +8,10 @@ Write those rules as typed data instead of host-language code. One expression th
 
 ## Check items in a list with `Arr`
 
-`Path.from` turns a `Schema` into typed field accessors, `.pipe(...)` chains data-last operators onto an expression, `Eq.is` tests strict equality, and `Expr.eval` runs the expression on a value. This example checks whether any piece sits under the cursor:
+`Path.from` turns a `Schema` into typed field accessors, Effect’s `pipe` chains data-last operators onto an expression, `Eq.is` tests strict equality, and `Expr.eval` runs the expression on a value. This example checks whether any piece sits under the cursor:
 
 ```ts
-import { Schema } from 'effect'
+import { pipe, Schema } from 'effect'
 import { Arr, Eq, Expr, Path } from '@doeixd/metakit'
 
 const Pos = Schema.Struct({ row: Schema.Int, col: Schema.Int })
@@ -19,7 +19,10 @@ const Piece = Schema.Struct({ id: Schema.String, pos: Pos })
 const Board = Schema.Struct({ cursor: Pos, pieces: Schema.Array(Piece) })
 
 const state = Path.from(Board)
-const occupied = state.pieces.pipe(Arr.any(piece => Eq.is(piece.pos, state.cursor)))
+const occupied = pipe(
+  state.pieces,
+  Arr.any(piece => Eq.is(piece.pos, state.cursor)),
+)
 
 const sample = {
   cursor: { row: 0, col: 0 },
@@ -30,7 +33,7 @@ Expr.eval(occupied, sample)
 
 `Expr.eval(occupied, sample)` returns `true` because the rook's `pos` equals `cursor`; moving `cursor` to `{ row: 1, col: 1 }` returns `false`.
 
-Every `Arr` fold (`any`, `every`, `count`, `sum`, `min`, `max`, `reduce`, `find`, `keep`), the scalar-list membership check `Arr.has(items, value)`, and the index operators (`Arr.at`, `Arr.with`) work both data-first (`Arr.any(state.pieces, test)`) and data-last inside `.pipe(...)`. `Arr.at` returns `null` when an index is out of bounds on a `Schema.Array` or a dynamic index on a `Schema.Tuple`; a literal out-of-bounds index on a fixed `Schema.Tuple` is rejected at compile and build time.
+Every `Arr` fold (`any`, `every`, `count`, `sum`, `min`, `max`, `reduce`, `find`, `keep`), the scalar-list membership check `Arr.has(items, value)`, and the index operators (`Arr.at`, `Arr.with`) work both data-first (`Arr.any(state.pieces, test)`) and data-last inside `pipe`. `Arr.at` returns `null` when an index is out of bounds on a `Schema.Array` or a dynamic index on a `Schema.Tuple`; a literal out-of-bounds index on a fixed `Schema.Tuple` is rejected at compile and build time.
 
 ## Check a fixed board and update one cell
 
@@ -102,10 +105,10 @@ A cell read at a literal index, `Arr.at(board, 4)`, is the same term as the path
 
 ## Build and update nested records with `Rec`
 
-`Rec` constructs and transforms `Schema.Struct` expressions without dropping their Schema. `Expr.in` builds an expression over named environment slices, and `Num.add` performs safe-integer addition. This example builds an origin coordinate, updates two fields with `.pipe(Rec.with(...))`, and projects a subset of fields with `Rec.pick`:
+`Rec` constructs and transforms `Schema.Struct` expressions without dropping their Schema. `Expr.in` builds an expression over named environment slices, and `Num.add` performs safe-integer addition. This example builds an origin coordinate, updates two fields with `Rec.with`, and projects a subset of fields with `Rec.pick`:
 
 ```ts standalone
-import { Schema } from 'effect'
+import { pipe, Schema } from 'effect'
 import { Expr, Num, Path, Rec } from '@doeixd/metakit'
 
 const Pos = Schema.Struct({ row: Schema.Int, col: Schema.Int })
@@ -114,12 +117,13 @@ const Move = Schema.Struct({ dRow: Schema.Int, dCol: Schema.Int })
 
 const origin = Rec.make(Pos, { row: 0, col: 0 })
 const moved = Expr.in({ pos: Pos, move: Move }, ({ pos, move }) =>
-  pos.pipe(
+  pipe(
+    pos,
     Rec.with({ row: Num.add(pos.row, move.dRow) }),
     Rec.with({ col: Num.add(pos.col, move.dCol) }),
   ),
 )
-const coords = Path.from(Piece).pipe(Rec.pick(p => [p.id, p.pos]))
+const coords = pipe(Path.from(Piece), Rec.pick(p => [p.id, p.pos]))
 
 Expr.eval(origin, {})
 Expr.eval(moved, { pos: { row: 1, col: 2 }, move: { dRow: 1, dCol: -1 } })
@@ -133,18 +137,20 @@ Evaluating `origin` returns `{ row: 0, col: 0 }`, `moved` returns `{ row: 2, col
 Any path to `Schema.NullOr`, `Schema.Option`, `Schema.OptionFromNullOr`, or an optional field reads as its value or `null`, just like `Arr.at`. Using `Num.gt` (greater-than) and `Num.mul` (multiplication) inside `Opt` callbacks lets you filter, transform, or fall back when a value is absent:
 
 ```ts
-import { Schema } from 'effect'
+import { pipe, Schema } from 'effect'
 import { Expr, Num, Opt, Path } from '@doeixd/metakit'
 
 const Draft = Schema.Struct({ score: Schema.NullOr(Schema.Int) })
 const draft = Path.from(Draft)
 
-const doubled = draft.score.pipe(
+const doubled = pipe(
+  draft.score,
   Opt.filter(n => Num.gt(n, 0)),
   Opt.map(n => Num.mul(n, 2)),
   Opt.getOrElse(0),
 )
-const label = draft.score.pipe(
+const label = pipe(
+  draft.score,
   Opt.match({ onNone: () => 'unscored', onSome: () => 'scored' }),
 )
 

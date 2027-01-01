@@ -854,6 +854,7 @@ export const roles = {
   'targetTableBuilder.ts': 'reader',
   'targetTableRow.ts': 'reader',
   'term.ts': 'shared',
+  'termPrototype.ts': 'value',
   'temporal.ts': 'reader',
   'temporalBfs.ts': 'reader',
   'temporalDiagnose.ts': 'reader',

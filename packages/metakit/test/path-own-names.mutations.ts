@@ -7,57 +7,45 @@ const change = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   change(
-    'a path`s own segments bear no mark',
-    'path.ts',
-    "segments: made('path-member', [...base.segments]),",
-    'segments: [...base.segments],',
-  ),
-  change(
-    'a path`s own ast bears no mark',
-    'path.ts',
-    "made('path-member', Option.some(base.ast.value))",
-    'Option.some(base.ast.value)',
-  ),
-  change(
-    'a path`s own functions bear no mark',
-    'path.ts',
-    "for (const member of Object.values(members)) made('path-member', member)",
-    '',
-  ),
-  change(
-    'a node is data',
-    'made.ts',
-    "return kind === 'path-member' || kind === 'node'",
-    "return kind === 'path-member'",
-  ),
-  change(
-    'an operand of scalars does not name the member',
-    'ops/core.ts',
-    'if (isPathMember(input)) throw new Error(`[metakit] a literal ${ownNotField(input)}`)',
-    '',
-  ),
-  change(
-    'a path`s own function is a field on an accessor',
+    'a field shadows an Effect protocol method',
     'path.ts',
     'Object.hasOwn(pathProto, prop)',
     'false',
   ),
   change(
-    'at gives a path with no Schema',
+    'a path exposes its segments as metadata',
+    'path.ts',
+    'return childAt(prop)',
+    "return prop === 'segments' ? segments : childAt(prop)",
+  ),
+  change(
+    'a path uses an ordinary string name for inspection',
+    'path.ts',
+    '[Symbol.toPrimitive]: shown,',
+    'toString: shown,',
+  ),
+  change(
+    'a path prints the root for every field',
+    'path.ts',
+    'return `Path(${format(segmentsOf(this))})`',
+    "return 'Path($)'",
+  ),
+  change(
+    'a dynamic field loses the accessor sharing its declaration',
     'path.ts',
     'if (child !== undefined) return child(name)',
     '',
   ),
   change(
-    'a keyed list finds its key by the path`s own member',
+    'a keyed list reads the wrong field',
     'ops/arrKeyed.ts',
     'nodeOf(Path.at(each, name))',
-    'nodeOf(Reflect.get(each, name) as Path.AnyPath)',
+    "nodeOf(Path.at(each, 'other'))",
   ),
   change(
-    'a removal finds its key by the path`s own member',
+    'a removal reads the wrong key',
     'transitionLists.ts',
     'Path.at(each, key)',
-    'Reflect.get(each, key)',
+    "Path.at(each, 'other')",
   ),
 ]

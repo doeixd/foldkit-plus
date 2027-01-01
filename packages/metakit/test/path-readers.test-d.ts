@@ -9,7 +9,7 @@ const { items } = Path.forSchema(State)
 
 expectTypeOf(Path.nodeOf(items)).toEqualTypeOf<Node.PathNode>()
 expectTypeOf(pipe(items, Path.nodeOf)).toEqualTypeOf<Node.PathNode>()
-expectTypeOf(Path.segmentsOf(items)).toEqualTypeOf<Path.OwnSegments>()
+expectTypeOf(Path.segmentsOf(items)).toEqualTypeOf<ReadonlyArray<string>>()
 expectTypeOf(Path.astOf(items)).toEqualTypeOf<Option.Option<SchemaAST.AST>>()
 
 const completed = pipe(

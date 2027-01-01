@@ -26,6 +26,7 @@ import * as Operation from '@doeixd/metakit/operation'
 import * as Policy from '@doeixd/metakit/policy'
 import { CalendarDay, Id, Money, OrderedEnum, Ordinal } from '@doeixd/metakit/domain'
 import { $is, type Node } from '../src/node.js'
+import { AstKey, NodeKey, SegmentsKey } from '../src/term.js'
 import { made } from '../src/made.js'
 import { policyFingerprint } from '../src/policyHash.js'
 import { frozen, frozenTerm } from '../src/schemaFreeze.js'
@@ -641,7 +642,9 @@ describe('each part given is read once', () => {
     const { row } = Path.from(Schema.Struct({ row: Row }))
     const given = made('path', watched(row, 'path', reads), row)
     expect(Transition.isTransition(Transition.lift(given, of(Row)))).toBe(true)
-    expect(['path.segments', 'path.ast', 'path.node'].map(at => reads.get(at))).toEqual([1, 1, 1])
+    expect([SegmentsKey, AstKey, NodeKey].map(key => reads.get(`path.${String(key)}`))).toEqual([
+      1, 1, 1,
+    ])
     expect(twice(reads)).toEqual([])
   })
 
@@ -655,7 +658,7 @@ describe('each part given is read once', () => {
     const given = made(
       'path',
       new Proxy(row, {
-        get: (of, key) => (key === 'node' ? node : Reflect.get(of, key)),
+        get: (of, key) => (key === NodeKey ? node : Reflect.get(of, key)),
       }),
       row,
     )

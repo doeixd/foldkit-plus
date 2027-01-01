@@ -175,13 +175,13 @@ Expr.in({ row: Account }, ({ row }) =>
   Expr.match(row.status, { open: 1, frozen: 2, typo: 3 }),
 )
 
-// 14. A field named as a member of Path reads the member, not the field
+// 14. Declared segments are a field. The path's own segments require its reader.
 const Shadow = Schema.Struct({ segments: Schema.Int })
+const shadowed: Path.Path<typeof Shadow.Type, number> = Path.from(Shadow).segments
+// @ts-expect-error the field is a term, not a list of path components
 const ownSegments: ReadonlyArray<string> = Path.from(Shadow).segments
 void ownSegments
-// @ts-expect-error `segments` is the path's own segments, not a path to the field
-const shadowed: Path.Path<typeof Shadow.Type, number> = Path.from(Shadow).segments
-void shadowed
+Path.segmentsOf(shadowed)
 
 // 15. An operator takes a nullable operand, and its result then may be null
 const Nullable = Schema.Struct({ n: Schema.NullOr(Schema.Int), m: Schema.Int })

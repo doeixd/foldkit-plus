@@ -15,7 +15,7 @@
 import { Option } from 'effect'
 import { effectOption } from './loweredOption.js'
 import { isPart, PARTIAL_LIST } from './loweredTable.js'
-import { isPathMember } from './made.js'
+import { isAuthentic } from './made.js'
 import {
   descriptorOf,
   facts,
@@ -67,7 +67,7 @@ const copyOf = (value: unknown, walk: Walk, inside = false): unknown => {
   if (
     typeof value !== 'object' ||
     !(list ? isPlainArray(value) : isPlainRecord(value)) ||
-    (outside !== undefined && isPathMember(value))
+    (outside !== undefined && isAuthentic('node', value))
   ) {
     if (outside !== undefined || list || typeof value === 'function') return refuse()
     // At the top, as a term reads one: its value, or null. Inside, no Schema says what it means, and it stays what it is.

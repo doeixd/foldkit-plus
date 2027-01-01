@@ -5,7 +5,7 @@
  */
 import { BigDecimal, Cause, Effect, Exit, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Num, Opt, Ord, Sets, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Num, Opt, Ord, Sets, Transition } from '@doeixd/metakit'
 import * as Artifact from '@doeixd/metakit/artifact'
 import { Text } from '@doeixd/metakit/domain'
 import * as History from '@doeixd/metakit/history'
@@ -100,10 +100,11 @@ describe('History outside reader + security review fixes', () => {
       const codec = Schema.toCodecJson(History.schema(SecM))
       const wire = Schema.encodeUnknownSync(codec)(authored)
       const decoded = Schema.decodeUnknownSync(codec)(wire)
-      expect(decoded._tag).toBe('Authored')
-      if (decoded._tag === 'Authored') {
-        expect('node' in decoded.invariants[0]!).toBe(true)
-      }
+      if (decoded._tag !== 'Authored') throw new Error('expected an authored history')
+      expect(Expr.isExpr(decoded.invariants[0])).toBe(true)
+      const outcome = decoded.entries[0]!.expect
+      if (outcome._tag !== 'Admitted') throw new Error('expected an admitted step')
+      expect(Expr.isExpr(outcome.predicates[0])).toBe(true)
 
       const ver = await Effect.runPromise(
         History.verify(SecM, decoded, History.runner, { budget: BUDGET }),

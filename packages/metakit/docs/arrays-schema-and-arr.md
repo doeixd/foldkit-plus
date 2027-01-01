@@ -87,7 +87,7 @@ They are not three separate worlds. `Arr`'s readers read your Schema's checks: t
 
 ## Where `Arr` differs from Effect's `Array`
 
-`Arr` keeps Effect's names and shapes: `any`, `every`, `count`, `find`, `keep` (Effect's `filter`), `reduce`. Each works data-first (`Arr.any(list, test)`) or in a pipe (`list.pipe(Arr.any(test))`), as Effect's functions do through `Function.dual`. `Ord.order(schema)` and `Eq.equivalence(schema)` give you Effect `Order` and `Equivalence` values derived from MetaKit's own operators, so ordinary Effect code and a definition agree on what "less than" means.
+`Arr` keeps Effect's names and shapes: `any`, `every`, `count`, `find`, `keep` (Effect's `filter`), `reduce`. Each works data-first (`Arr.any(list, test)`) or with Effect’s `pipe` (`pipe(list, Arr.any(test))`), as Effect's functions do through `Function.dual`. `Ord.order(schema)` and `Eq.equivalence(schema)` give you Effect `Order` and `Equivalence` values derived from MetaKit's own operators, so ordinary Effect code and a definition agree on what "less than" means.
 
 It differs in four ways, each so every reader gives one answer:
 

@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file: '../../metakit/src/term.ts',
-        find: '  if (!isExpr(expr)) throw refusedTerm()\n  return expr.node',
-        replace: '  return expr.node',
+        find: '  if (!isExpr(expr)) throw refusedTerm()\n  return expr[NodeKey]',
+        replace: '  return expr[NodeKey]',
       },
     ],
     tests,

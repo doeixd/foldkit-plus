@@ -18,7 +18,7 @@ import * as Node from '../node.js'
 import { checkBody, type KeyedBy } from './arrKeyed.js'
 import { appendOp, countOp, excludeOp, hasOp, includeOp, isEmptyOp, moveOp } from './arrOps.js'
 import * as Path from '../path.js'
-import type { Expr, OfNoPath } from '../path.js'
+import type { Expr } from '../path.js'
 import * as Bool from './bool.js'
 import { joinBranches } from '../schemaJoin.js'
 import {
@@ -216,7 +216,7 @@ const isDataFirst = (args: IArguments): boolean =>
 type InferredNull<N> = undefined extends N ? never : N
 
 /** A list's value: the list, or null. */
-type Items = (ReadonlyArray<unknown> & OfNoPath) | null
+type Items = ReadonlyArray<unknown> | null
 
 /** The element of a list's value `L`. */
 type ElementIn<L extends Items> = NonNullable<L>[number]

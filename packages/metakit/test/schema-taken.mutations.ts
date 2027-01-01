@@ -176,8 +176,8 @@ export default [
   each(
     'lift reads segments before proving the path is genuine',
     'path',
-    'assertPath(path)\n  return path.segments',
-    'return path.segments',
+    'assertPath(path)\n  return path[SegmentsKey]',
+    'return path[SegmentsKey]',
   ),
   each(
     'lift asks its path for its segments twice',

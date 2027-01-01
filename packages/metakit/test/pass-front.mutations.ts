@@ -10,6 +10,39 @@ const js = '../src/compileJsPipeline.ts'
 
 export default [
   {
+    name: 'a rewrite keeps the prototype of a path or literal',
+    edits: [
+      {
+        file: '../src/copiedWith.ts',
+        find: 'merge(replacement, original, replacement)',
+        replace: 'merge(original, original, replacement)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a rewrite loses carried readers',
+    edits: [
+      {
+        file: '../src/copiedWith.ts',
+        find: 'merge(replacement, original, replacement)',
+        replace: 'merge(replacement, {}, replacement)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a rewrite retains the old node',
+    edits: [
+      {
+        file: '../src/passes/frontTerm.ts',
+        find: 'openReplacement(expression, wrap<Env, A>(node))',
+        replace: 'openReplacement(expression, wrap<Env, A>(held))',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'Normalize leaves a -0 literal as it is',
     edits: [
       {
@@ -96,7 +129,7 @@ export default [
     edits: [
       {
         file: '../src/copiedWith.ts',
-        find: 'create(protoOf(original))',
+        find: 'create(protoOf(source))',
         replace: 'create(Object.prototype)',
       },
     ],

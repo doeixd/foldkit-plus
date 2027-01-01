@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs'
-import { Option, Result, Schema } from 'effect'
+import { Equal, Hash, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Bool, Eq, Expr, Node, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
@@ -13,6 +13,8 @@ import { Law } from '@doeixd/metakit/pass/laws'
 import * as Sql from '@doeixd/metakit/sql'
 import { executeModule } from '../src/compileJs.js'
 import { lowerExprPass } from '../src/compileJsPipeline.js'
+import * as Kit from '../src/kit.js'
+import { mapTerm } from '../src/passes/frontTerm.js'
 import * as Front from '../src/passes/front.js'
 import { normalize, pass as normalizePass } from '../src/passes/normalize.js'
 import { specializingFront, under } from '../src/passes/specialize.js'
@@ -254,6 +256,22 @@ describe('Specialize', () => {
 })
 
 describe('Compile and SQL see the one front', () => {
+  it('prints and compares a rewritten path or literal by its new node', () => {
+    const sum = Num.add($.x, 1)
+    const slot = Kit.readerSlot<string>()('pass-front')
+    for (const original of [$.x, Expr.lit(2)]) {
+      const rewritten = mapTerm<Env, number>(Kit.carry(original, slot, 'kept'), () =>
+        Path.nodeOf(sum),
+      )
+      expect(Kit.findReader(rewritten, slot)).toEqual(Option.some('kept'))
+      expect(Path.nodeOf(rewritten)).toBe(Path.nodeOf(sum))
+      expect(Path.isPath(rewritten)).toBe(false)
+      expect(String(rewritten)).toBe(String(sum))
+      expect(Equal.equals(rewritten, sum)).toBe(true)
+      expect(Hash.hash(rewritten)).toBe(Hash.hash(sum))
+    }
+  })
+
   it('Compile reads a -0 or undefined literal as evaluation does', () => {
     for (const node of [lit(-0), lit(undefined), Path.nodeOf(Num.mul(-0, 1))]) {
       const answer = Compile.expr(Expr.fromNode<Env, unknown>(node))(drawn.values[0]!)

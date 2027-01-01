@@ -2,60 +2,16 @@
  * Internal helpers for wrapping `Node`s into typed `Expr<Env, A>` values and
  * accepting either an `Expr<Env, A>` or a plain literal `A` at call sites.
  */
-import { Equal, Hash, Inspectable, Pipeable, type Schema } from 'effect'
+import type { Schema } from 'effect'
 import { noteMade } from '../madeBy.js'
 import * as Node from '../node.js'
-import { literalKey, termKey } from '../nodeKey.js'
-import { type Authentic, isPathMember, made, pathMemberName } from '../made.js'
-import { dataLiteral, ownNode, scalar, type Scalar } from '../nodeTree.js'
+import { asLiteral, wrapped, wrap } from '../termPrototype.js'
+export { wrap } from '../termPrototype.js'
+import { dataLiteral, scalar, type Scalar } from '../nodeTree.js'
 import type { Expr, Path } from '../path.js'
-import { nodeOf, claimsTerm, ExprTypeId, isExpr, NOT_MADE_HERE, refuseClaim } from '../term.js'
+import { nodeOf, claimsTerm, isExpr, NOT_MADE_HERE, refuseClaim } from '../term.js'
 
 export { claimsTerm, isExpr, nodeOf, refuseClaim } from '../term.js'
-
-const prototypeFor = (key: typeof Node.key, identity: typeof Node.key) => {
-  function shown(this: Expr<never, unknown>): string {
-    return `Expr(${key(nodeOf(this))})`
-  }
-
-  return {
-    pipe(this: unknown) {
-      return Pipeable.pipeArguments(this, arguments)
-    },
-    [Equal.symbol](this: Expr<never, unknown>, that: unknown): boolean {
-      if (!isExpr(that)) return false
-      const left = nodeOf(this)
-      const id = identity(left)
-      const right = nodeOf(that)
-      return left._tag === right._tag && id === identity(right)
-    },
-    [Hash.symbol](this: Expr<never, unknown>): number {
-      return Hash.string(termKey(nodeOf(this)))
-    },
-    toJSON(this: Expr<never, unknown>) {
-      return { _id: 'metakit/Expr', expr: key(nodeOf(this)) }
-    },
-    toString: shown,
-    [Inspectable.NodeInspectSymbol]: shown,
-  }
-}
-
-const wrapped = <Env, A, Own extends object = {}>(
-  exprProto: object,
-  node: Authentic<Node.Node> | Node.Lit,
-  own?: Own,
-): Expr<Env, A> & Own =>
-  made(
-    'term',
-    Object.assign(Object.create(exprProto) as Expr<Env, A> & Own, own, {
-      // cast: phantom brand: the type says what the expression reads and gives, which no value holds.
-      [ExprTypeId]: undefined as never,
-      node,
-    }),
-  )
-
-const general = /* @__PURE__ */ prototypeFor(Node.key, termKey)
-const asLiteral = /* @__PURE__ */ prototypeFor(literalKey, literalKey)
 
 /**
  * Either an `Expr<Env, A>` or a plain literal value `A`. `Path` is named beside `Expr`, though
@@ -116,15 +72,6 @@ export type EnvOfEach<V> = [V] extends [never]
     ? I
     : never
 
-/**
- * Wrap a `Node` as a typed `Expr<Env, A>`, frozen; throws where this copy of MetaKit did not make it. `own` holds the fields a
- * layer's own terms carry beside the node (a rule's name): given here, since a
- * copy of a term with a field added is no term.
- */
-export const wrap = <Env, A, Own extends object = {}>(
-  node: Node.Node,
-  own?: Own,
-): Expr<Env, A> & Own => wrapped(general, ownNode(node), own)
 export const literalTerm = <A>(value: A): Expr<unknown, A> => wrapped(asLiteral, literal(value))
 
 /**
@@ -177,12 +124,6 @@ export const wrapOver = <Env, A, Says = unknown>(
   return over as Expr<Env, A> & Says
 }
 
-/** Why what a path has under a name of its own is no value, and the call that reads the field meant. */
-const ownNotField = (value: unknown): string => {
-  const name = pathMemberName(value)
-  return `must not hold a path's own ${name}; read a field of that name with Path.at(path, '${name}')`
-}
-
 /**
  * Why a value outside MetaKit's value domain is refused, which no reader can
  * hold: `undefined` (it has no wire form, and readers disagree on it:
@@ -196,9 +137,7 @@ const outsideDomain = (value: unknown): string =>
     ? 'must not hold an expression; build a record of expressions with Rec.make(Schema, { ... })'
     : claimsTerm(value)
       ? `must not hold ${NOT_MADE_HERE}`
-      : isPathMember(value)
-        ? ownNotField(value)
-        : `must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'another object (encode a Date by getTime(), a Map or Set as an array)' : typeof value}`
+      : `must be a number, boolean, string, null, array or plain object; got ${typeof value === 'object' ? 'another object (encode a Date by getTime(), a Map or Set as an array)' : typeof value}`
 
 /** A literal node of `value`; throws where the value is one no reader can hold. */
 export const literal = (value: unknown): Node.Lit => dataLiteral(value, outsideDomain)
@@ -228,7 +167,6 @@ type ScalarInput = Expr<never, unknown> | Scalar
 export const scalarNode = (input: ScalarInput): Node.Node => {
   refuseClaim(input)
   if (isExpr(input)) return nodeOf(input)
-  if (isPathMember(input)) throw new Error(`[metakit] a literal ${ownNotField(input)}`)
   return scalar(input)
 }
 

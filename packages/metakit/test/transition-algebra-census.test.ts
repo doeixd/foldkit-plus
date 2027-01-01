@@ -170,7 +170,7 @@ const COPIED: Readonly<Record<string, string>> = {
   'observedOwn.ts#ownWrites': HELD,
   'sqlParameters.ts#copied': HELD,
   'journalRedactNormalize.ts#normalizeRecordFields': HELD,
-  'copiedWith.ts#openCopy': 'the one copy of any value; a transition stays one by `madeLike`',
+  'copiedWith.ts#merge': 'the one copy of any value; a transition stays one by `madeLike`',
   'carriedCopy.ts#pathWith': 'a path, which is read through a proxy',
   'loweredOption.ts#someLike': 'an Option, which holds a value read and no transition',
 }
@@ -191,7 +191,6 @@ const makerNames = new Set(Object.values(MAKERS).flat())
 const OTHER_KINDS: ReadonlySet<string> = new Set([
   'term',
   'path',
-  'path-member',
   'node',
   'opaque-result',
   'binder',

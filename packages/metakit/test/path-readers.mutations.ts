@@ -5,13 +5,12 @@ const edit = (name: string, find: string, replace: string, file = 'path.ts') => 
 })
 
 export default [
+  edit('drop the place declaration', '[AstKey]: ast,', '[AstKey]: Option.none(),'),
   edit(
-    'substitute the term result for the path declaration',
-    'return path.ast',
-    'return path.node.ast',
-    'term.ts',
+    'lose the last segment',
+    '[SegmentsKey]: node.segments,',
+    '[SegmentsKey]: node.segments.slice(0, -1),',
   ),
-  edit('lose the marked segments', 'return path.segments', 'return path.node.segments'),
   edit('read an unstamped node', 'if (!isExpr(expr)) throw', 'if (false) throw', 'term.ts'),
   edit(
     'accept a non-path expression',
@@ -20,12 +19,12 @@ export default [
     'term.ts',
   ),
   edit('expose a bound node after its body', 'element !== undefined && !element.open()', 'false'),
-  ...['ast', 'segments'].map(key =>
+  ...['AstKey', 'SegmentsKey'].map(key =>
     edit(
       `read an unstamped path's ${key}`,
-      `assertPath(path)\n  return path.${key}`,
-      `return path.${key}`,
-      key === 'ast' ? 'term.ts' : 'path.ts',
+      `assertPath(path)\n  return path[${key}]`,
+      `return path[${key}]`,
+      key === 'AstKey' ? 'term.ts' : 'path.ts',
     ),
   ),
 ]

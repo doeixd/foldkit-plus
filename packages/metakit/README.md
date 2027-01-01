@@ -80,6 +80,8 @@ A rule says what a value may be. A **state change**, such as a withdrawal, says 
 
 Use `Path.nodeOf` to inspect the node of an expression or path. For a path, `Path.segmentsOf` gives the field names and `Path.astOf` gives the declared Schema AST as an Effect `Option`. Read the declaration from the path when you need to know what the field stores. The node describes what reading it returns.
 
+A field named `node`, `segments`, `ast`, `pipe`, `toString` or `toJSON` is read like any other field. Pass the term to Effect’s standalone `pipe`. Use `Path.at` for a dynamic name, including the two keys Effect uses for equality and hashing. To print a term use `String` or Node inspection. JSON serialization of a bare term gives an empty object. Use `Artifact.encodeExpr` for storage.
+
 A reader can use `Facts.resolvePlace` from `@doeixd/metakit/build` to check a path against a Schema AST. Its `Facts.Place` result distinguishes an undeclared key from an unsupported layout. For a described place, `mayMiss` tracks missing ancestors and `excess` warns that a variant can supply an unchecked value. `Facts.optionAmbiguity` explains when several declarations leave a reader unable to tell a record from an Option.
 
 [Write your own typed language](../../docs/guides/write-a-language.md) builds a small billing language this way, from its first operation to SQL and one test that checks the whole language.

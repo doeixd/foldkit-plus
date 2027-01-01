@@ -6,9 +6,21 @@ const change = (name: string, find: string, replace: string, file = '../src/path
 })
 export default [
   change(
+    'an explicit read of a probed key bypasses its unsupported layout',
+    "if (found.kind === 'unsupported') throw unresolved(name, found.detail)",
+    "if (found.kind === 'unsupported' && name !== 'toJSON') throw unresolved(name, found.detail)",
+    '../src/pathReadOf.ts',
+  ),
+  change(
+    'a JSON probe asks a checked record to resolve a field',
+    "prop === 'then' || prop === 'toJSON'",
+    "prop === 'then'",
+    '../src/path.ts',
+  ),
+  change(
     'a promise probe manufactures a path at a checked key',
-    "        if (prop === 'then' && Option.isSome(schema) && Option.isNone(fieldOf(prop)))\n          return undefined",
-    '',
+    "prop === 'then' || prop === 'toJSON'",
+    "prop === 'toJSON'",
     '../src/path.ts',
   ),
   change(
@@ -27,7 +39,7 @@ export default [
     'if (false)',
   ),
   change(
-    'a record index overrides the path protocols',
+    'a record index authorizes a coerced expression key',
     'fixed && !place.explicit',
     'false',
     '../src/pathReadOf.ts',

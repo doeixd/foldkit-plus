@@ -43,7 +43,7 @@ export default [
     name: 'expression wrappers compare only the structural key',
     edits: [
       {
-        file: '../src/ops/core.ts',
+        file: '../src/termPrototype.ts',
         find: 'prototypeFor(Node.key, termKey)',
         replace: 'prototypeFor(Node.key, Node.key)',
       },
@@ -70,9 +70,9 @@ export default [
     name: 'a borrowed expression method reads the receiver',
     edits: [
       {
-        file: '../src/ops/core.ts',
+        file: '../src/termPrototype.ts',
         find: 'const left = nodeOf(this)',
-        replace: 'const left = this.node',
+        replace: 'const left = this[NodeKey]',
       },
     ],
     tests,
@@ -99,7 +99,7 @@ export default [
       {
         file: '../src/path.ts',
         find: 'pathTermKey(pathNode(this))',
-        replace: 'pathTermKey(this.node)',
+        replace: 'pathTermKey(this[NodeKey])',
       },
     ],
     tests,
@@ -110,7 +110,7 @@ export default [
       {
         file: '../src/path.ts',
         find: 'const left = pathNode(this)',
-        replace: 'const left = this.node',
+        replace: 'const left = this[NodeKey]',
       },
     ],
     tests,
@@ -119,7 +119,7 @@ export default [
     name: 'exprProto Equal drops term comparison',
     edits: [
       {
-        file: '../src/ops/core.ts',
+        file: '../src/termPrototype.ts',
         find: 'return left._tag === right._tag && id === identity(right)',
         replace: '    return isExpr(that)',
       },
@@ -130,7 +130,7 @@ export default [
     name: 'exprProto Equal drops isExpr guard',
     edits: [
       {
-        file: '../src/ops/core.ts',
+        file: '../src/termPrototype.ts',
         find: 'if (!isExpr(that)) return false',
         replace: 'if (!isExpr(that)) return true',
       },
@@ -141,7 +141,7 @@ export default [
     name: 'exprProto Hash ignores Node.key',
     edits: [
       {
-        file: '../src/ops/core.ts',
+        file: '../src/termPrototype.ts',
         find: 'return Hash.string(termKey(nodeOf(this)))',
         replace: 'return Hash.random(this)',
       },
@@ -152,7 +152,7 @@ export default [
     name: 'exprProto Inspectable NodeInspectSymbol returns wrong string',
     edits: [
       {
-        file: '../src/ops/core.ts',
+        file: '../src/termPrototype.ts',
         find: '  [Inspectable.NodeInspectSymbol]: shown,',
         replace: "  [Inspectable.NodeInspectSymbol]: () => 'Expr()',",
       },
@@ -186,8 +186,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '      return Hash.string(pathTermKey(pathNode(this)))',
-        replace: '      return Hash.random(this)',
+        find: 'return Hash.string(pathTermKey(pathNode(this)))',
+        replace: 'return Hash.random(this)',
       },
     ],
     tests,
@@ -197,8 +197,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '    [Inspectable.NodeInspectSymbol](this: AnyPath) {\n      return `Path(${format(segmentsOf(this))})`',
-        replace: "    [Inspectable.NodeInspectSymbol](this: AnyPath) {\n      return 'Path()'",
+        find: '[Inspectable.NodeInspectSymbol]: shown,',
+        replace: "[Inspectable.NodeInspectSymbol]: () => 'Path()',",
       },
     ],
     tests,

@@ -16,6 +16,7 @@ import { Path, Arr, Expr, Node, Num, Ord, Rec, Sets } from '../src/index.js'
 import { madeAs } from '../src/made.js'
 import * as Operation from '../src/operation.js'
 import { Path as rawPath, type PathParts } from '../src/nodeTree.js'
+import { NodeKey } from '../src/term.js'
 import { labelled, mapNodes } from '../src/nodeWalks.js'
 import { folds } from '../src/ops/folds.js'
 import * as Front from '../src/passes/front.js'
@@ -521,7 +522,7 @@ describe('a transition is made of terms MetaKit made, and none of them changes a
           value: Schema.Any.ast,
         }),
     ],
-    ['the node of its guard', () => Object.assign(setPositive.when, { node: one })],
+    ['the node of its guard', () => Object.assign(setPositive.when, { [NodeKey]: one })],
   ])('assigning %s throws, and the step refuses what it refused', (_, assign) => {
     expect(assign).toThrow(TypeError)
     expect(stepsBelowZero()).toBe(false)

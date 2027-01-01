@@ -7,16 +7,17 @@ const rows = Path.forEnv({ rows: Schema.Array(Row) }).rows
 
 it('reads the accessor’s own metadata and the node of either kind of term', () => {
   const path = Path.forSchema(Row).score
-  expect(Path.nodeOf(path)).toBe(path.node)
-  expect(Path.segmentsOf(path)).toBe(path.segments)
-  expect(Path.astOf(path)).toBe(path.ast)
+  const node = Path.nodeOf(path)
+  expect(node.segments).toEqual(['score'])
+  expect(Path.segmentsOf(path)).toEqual(node.segments)
+  expect(Path.nodeOf(Expr.fromNode(node))).toBe(node)
   expect(Option.getOrThrow(Path.astOf(path))).toBe(Row.fields.score.ast)
 
   const query = pipe(
     rows,
     Arr.any(row => Eq.is(row.score, 7)),
   )
-  expect(Path.nodeOf(query)).toBe(query.node)
+  expect(Path.nodeOf(query)._tag).toBe('Rows')
   for (const read of [Path.segmentsOf, Path.astOf]) {
     expect(() => Reflect.apply(read, undefined, [query])).toThrow(/a path this copy/)
   }
@@ -29,7 +30,7 @@ it('keeps the node of a bound field scoped to the body', () => {
   Arr.any(rows, row => {
     const field = row.score
     escaped.push(field)
-    expect(Path.nodeOf(field)).toBe(field.node)
+    expect(Path.nodeOf(field).segments).toEqual(['score'])
     return Eq.is(field, 7)
   })
   expect(escaped).toHaveLength(1)

@@ -1,25 +1,14 @@
-/**
- * A path has members of its own (`node`, `segments`, `pipe`), and a Schema may
- * declare fields of the same names. Every name a path or `Object` has is asked
- * here at every kind of place: it is the field, or it is the path's own, which
- * no operand takes. The names are read off a path, so one added later is asked.
- * `pnpm mutate packages/metakit/test/path-own-names.mutations.ts`.
- */
-import { Option, Result, Schema } from 'effect'
+/** Fields remain readable when the object or Effect protocol probes their names. */
+import { inspect } from 'node:util'
+import { Equal, Hash, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Num, Path, Rec, Transition } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Num, Path, Transition } from '@doeixd/metakit'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Relation from '@doeixd/metakit/relation'
 
-const stringNames = (value: object): ReadonlyArray<string> =>
-  Reflect.ownKeys(value).filter(key => typeof key === 'string')
-
-const sample = Path.forSchema(Schema.Struct({ n: Schema.Int }))
-/** What a path answers to under a name of its own. */
-const own = [...stringNames(sample), ...stringNames(Object(Reflect.getPrototypeOf(sample)))]
-/** What every object, or a promise, answers to, none of which a path keeps. */
-const inherited = [...stringNames(Object.prototype), 'then'].filter(name => !own.includes(name))
+const former = ['ast', 'node', 'pipe', 'segments', 'toJSON', 'toString'] as const
+const names = [...new Set([...former, ...Object.getOwnPropertyNames(Object.prototype), 'then'])]
 
 const fields = (name: string) => Schema.Struct({ [name]: Schema.Int, other: Schema.Int })
 
@@ -59,66 +48,88 @@ const places: Readonly<Record<string, (name: string) => unknown>> = {
   },
 }
 
-const { row: typed } = Path.forEnv({
-  row: Schema.Struct({ n: Schema.Int, tags: Schema.Array(Schema.String) }),
-})
-/** What was read, as a reader with no types gives it. */
-type Given = () => ReturnType<typeof Reflect.get>
-const operands: Readonly<Record<string, (given: Given) => unknown>> = {
-  'Eq.is': given => Eq.is(typed.n, given()),
-  'Eq.equals, on the left': given => Eq.equals(given(), Expr.lit(1)),
-  'Eq.among': given => Eq.among(typed.n, given()),
-  'Num.add': given => Num.add(typed.n, given()),
-  'Arr.has': given => Arr.has(given(), 'a'),
-  'Expr.lit': given => Expr.lit(given()),
-  'inside a literal': given => Expr.lit({ held: [given()] }),
-  'Rec.make': given => Rec.make(Schema.Struct({ n: Schema.Int }), { n: given() }),
-  'Transition.set': given =>
-    Transition.make({
-      state: Schema.Struct({ n: Schema.Int }),
-      input: Schema.Struct({}),
-      apply: ({ state }) => [Transition.set(state.n, given())],
-    }),
-}
+describe('a field may have any string name', () => {
+  it('keeps only the Effect protocol methods on string keys', () => {
+    for (const term of [Path.forSchema(fields('node')), Path.make(['n']), Expr.lit(1)]) {
+      expect(Object.getOwnPropertyNames(term)).toEqual([])
+      expect(Object.getOwnPropertyNames(Object.getPrototypeOf(term)).sort()).toEqual(
+        [Equal.symbol, Hash.symbol].sort(),
+      )
+    }
+  })
 
-describe('a field named as a path`s own member', () => {
-  it('asks every name a path has', () => {
-    expect(own).toEqual(
-      expect.arrayContaining(['ast', 'node', 'pipe', 'segments', 'toJSON', 'toString']),
-    )
-    expect(inherited).toContain('constructor')
-    expect(inherited).toContain('__proto__')
+  it('leaves the Effect protocols callable and reads fields of those names by Path.at', () => {
+    const Row = Schema.Struct({ [Equal.symbol]: Schema.Int, [Hash.symbol]: Schema.Int })
+    const row = Path.forSchema(Row)
+    const other = Path.forSchema(Row)
+    expect(Equal.equals(row, other)).toBe(true)
+    expect(Hash.hash(row)).toBe(Hash.hash(other))
+    const env = { [Equal.symbol]: 1, [Hash.symbol]: 2 }
+    for (const name of [Equal.symbol, Hash.symbol] as const) {
+      expect(typeof row[name]).toBe('function')
+      expect(Expr.evaluate(Path.at(row, name), env)).toBe(env[name])
+    }
   })
 
   describe.each(Object.entries(places))('of %s', (_, at) => {
-    it.each(inherited)('%s is the field', name => {
+    it.each(names)('%s is the field', name => {
       const read: unknown = Reflect.get(Object(at(name)), name)
       expect(Path.isPath(read) && Path.segmentsOf(read).at(-1)).toBe(name)
     })
-
-    it.each(own)('%s is the path`s own, which every operand refuses by name', name => {
-      const given: Given = () => Reflect.get(place, name)
-      const place = Object(at(name))
-      expect(Path.isPath(given())).toBe(false)
-      for (const [operand, take] of Object.entries(operands)) {
-        expect(() => take(given), operand).toThrow(
-          // Effect's one Option of nothing is every path's of no Schema, so it bears no mark.
-          at === places['no Schema'] && name === 'ast'
-            ? 'must be a number, boolean'
-            : `must not hold a path's own ${name}; read a field of that name with Path.at(path, '${name}')`,
-        )
-      }
-    })
   })
 
-  it.each([...own, ...inherited])('%s is read by the call the refusal names', name => {
+  it('reads each field in both variants', () => {
+    const schema = {
+      node: Schema.Int,
+      segments: Schema.Int,
+      ast: Schema.Int,
+      pipe: Schema.Int,
+      toString: Schema.Int,
+      toJSON: Schema.Int,
+    }
+    const row = Path.forSchema(
+      Schema.Union([Schema.TaggedStruct('Left', schema), Schema.TaggedStruct('Right', schema)]),
+    )
+    const values = { node: 1, segments: 2, ast: 3, pipe: 4, toString: 5, toJSON: 6 }
+    for (const key of former) {
+      const read = row[key]
+      expect(read).toBe(Path.at(row, key))
+      for (const _tag of ['Left', 'Right'] as const)
+        expect(Expr.evaluate(read, { _tag, ...values })).toBe(values[key])
+    }
+  })
+
+  it('uses the field of the row as the list operand', () => {
+    const { row } = Path.forEnv({
+      row: Schema.Struct({ segments: Schema.Array(Schema.String), tag: Schema.String }),
+    })
+    const includes = Arr.has(row.segments, row.tag)
+    expect(Expr.evaluate(includes, { row: { segments: ['a'], tag: 'row' } })).toBe(false)
+    expect(Expr.evaluate(includes, { row: { segments: ['a'], tag: 'a' } })).toBe(true)
+    expect(Expr.show(Arr.has(Path.segmentsOf(row), 'row'))).toBe('arr.has(["row"], "row")')
+  })
+
+  it('prints and serializes a path without calling either field', () => {
+    const { row } = Path.forEnv({
+      row: Schema.Struct({ toString: Schema.String, toJSON: Schema.String }),
+    })
+    const env = { row: { toString: 'first', toJSON: 'second' } }
+    expect(String(row)).toBe('Path(row)')
+    expect(inspect(row)).toBe('Path(row)')
+    expect(JSON.stringify(row)).toBe('{}')
+    expect(Expr.evaluate(row.toString, env)).toBe('first')
+    expect(Expr.evaluate(row.toJSON, env)).toBe('second')
+  })
+
+  it.each(names)('%s is read by dynamic name', name => {
     const { row } = Path.forEnv({ row: Schema.Record(Schema.String, Schema.Int) })
     const read = Path.at(row, name)
+    expect(read).toBe(Reflect.get(row, name))
     const env = { row: Object.fromEntries([[name, 7]]) }
     expect(Expr.evaluate(Num.add(read, 1), env)).toBe(8)
   })
 
-  it.each(own)('%s, held as an Option, is read as its value or null', name => {
+  it.each(former)('%s, held as an Option, is read as its value or null', name => {
     const { row } = Path.forEnv({ row: Schema.Struct({ [name]: Schema.Option(Schema.Int) }) })
     const read = Path.at(row, name)
     expect(Option.isSome(Path.astOf(read))).toBe(true)
@@ -127,7 +138,7 @@ describe('a field named as a path`s own member', () => {
     expect(Expr.evaluate(Eq.equals(read, 7), held(Option.none()))).toBe(null)
   })
 
-  it.each(own)('%s is a key a keyed list finds and removes by', name => {
+  it.each(former)('%s is a key a keyed list finds and removes by', name => {
     const State = Schema.Struct({
       items: Arr.keyed(
         fields(name),
@@ -146,17 +157,5 @@ describe('a field named as a path`s own member', () => {
     })
     const left = Result.getOrThrow(Transition.step(drop, state, {})).state.items
     expect(Keyed.toArray(left)).toEqual([item(1)])
-  })
-
-  it.each(own)('%s, the path`s own, is no field a key selector picks', name => {
-    expect(() => Arr.keyed(fields(name), each => Reflect.get(each, name))).toThrow(
-      `returned a path's own ${name}; read a field of that name with Path.at(each, '${name}')`,
-    )
-  })
-
-  it('takes a list equal to a path`s segments, which is the caller`s own', () => {
-    expect(Expr.show(Arr.has([...Path.segmentsOf(typed.n)], 'row'))).toBe(
-      'arr.has(["row","n"], "row")',
-    )
   })
 })

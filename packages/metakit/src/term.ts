@@ -7,8 +7,12 @@
 import type { Option, SchemaAST } from 'effect'
 import { madeAs } from './made.js'
 import { notMadeHere, type Refusal, unmadePart } from './nodeOps.js'
-import type { Node, PathNode } from './nodeTree.js'
+import type { PathNode } from './nodeTree.js'
 import type { AnyPath, Expr } from './path.js'
+
+export const NodeKey: unique symbol = Symbol('metakit/Expr.node')
+export const AstKey: unique symbol = Symbol('metakit/Path.ast')
+export const SegmentsKey: unique symbol = Symbol('metakit/Path.segments')
 
 export const ExprTypeId: unique symbol = Symbol.for('metakit/Expr') // global: a value that carries it and was not made here is refused by name (`claimsTerm`); it proves nothing
 export const PathTypeId: unique symbol = Symbol.for('metakit/Path') // global: same reason as ExprTypeId
@@ -29,13 +33,13 @@ export function assertPath(path: object): asserts path is AnyPath {
 /** The Schema declared at the path, which can differ from what its node reads. */
 export const astOf = (path: AnyPath): Option.Option<SchemaAST.AST> => {
   assertPath(path)
-  return path.ast
+  return path[AstKey]
 }
 
 /** The node of a path this copy made; throws for any other value, a term that is no path included. */
-export const pathNode = (path: { readonly node: PathNode }): PathNode => {
+export const pathNode = (path: AnyPath): PathNode => {
   assertPath(path)
-  return path.node
+  return path[NodeKey]
 }
 
 /** Whether `value` carries a term's mark though this copy did not make it: decoded data, a copy of a term, or another copy's term. */
@@ -60,7 +64,7 @@ export const refuseClaim = (value: unknown): void => {
 }
 
 /** The node of a term this copy made; throws for any other value. */
-export const nodeOf = <N extends Node>(expr: { readonly node: N }): N => {
+export const nodeOf = <T extends Expr<never, unknown>>(expr: T): T[typeof NodeKey] => {
   if (!isExpr(expr)) throw refusedTerm()
-  return expr.node
+  return expr[NodeKey]
 }

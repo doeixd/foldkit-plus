@@ -11,7 +11,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Node, Transition } from '@doeixd/metakit'
+import { Expr, Node, Path, Transition } from '@doeixd/metakit'
 import * as Machine from '@doeixd/metakit/machine'
 import { heldOption } from '../src/heldOption.js'
 import * as History from '../src/history.js'
@@ -36,7 +36,13 @@ const copiers: ReadonlyArray<readonly [string, (value: unknown) => unknown]> = [
   ['a history payload', snapshotPayloadOnce],
   [
     LITERAL,
-    value => Reflect.get(Object(snapshotCoreExpr({ node: Node.Lit({ value }) })), 'node').value,
+    value => {
+      const term = snapshotCoreExpr({ node: Node.Lit({ value }) })
+      if (!Expr.isExpr(term)) throw new Error('expected a recorded expression')
+      const node = Path.nodeOf(term)
+      if (!Node.$is('Lit')(node)) throw new Error('expected a literal')
+      return node.value
+    },
   ],
 ]
 

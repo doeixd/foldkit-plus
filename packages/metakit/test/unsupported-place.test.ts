@@ -80,18 +80,22 @@ it('the same untyped artifacts resolve an ordinary record at the root and in a f
   expect(Expr.evaluate(bound, { items: [{ n_7: 3 }] })).toBe(false)
 })
 
-it('probing a checked record for then yields neither a promise nor an unchecked path', async () => {
+it('probing a checked record yields neither a promise nor an unchecked JSON hook', async () => {
   const root = Path.forSchema(checked)
-  expect(Reflect.get(root, 'then')).toBeUndefined()
+  for (const name of ['then', 'toJSON']) {
+    expect(Reflect.get(root, name)).toBeUndefined()
+    expect(() => Path.at(root, name)).toThrow('checked or non-string record keys')
+  }
+  expect(JSON.stringify(root)).toBe('{}')
+  expect(Reflect.get(root, 'toJSON')).toBeUndefined()
   expect(await Promise.resolve(root)).toBe(root)
   expect(predicate).not.toHaveBeenCalled()
 })
 
-it('a string index leaves path methods callable and rejects coerced expression keys', async () => {
+it('a string index preserves symbol printing and rejects coerced expression keys', async () => {
   const root = Path.forSchema(Schema.Record(Schema.String, Schema.Int))
-  expect(root.pipe(value => value)).toBe(root)
   expect(String(root)).toBe('Path($)')
-  expect(JSON.stringify(root)).toBe('{"_id":"metakit/Path","path":"$"}')
+  expect(JSON.stringify(root)).toBe('{}')
   expect(await Promise.resolve(root)).toBe(root)
   const source = Path.forSchema(
     Schema.Struct({ cell: Schema.String, board: Schema.Array(Schema.Int) }),
@@ -100,7 +104,7 @@ it('a string index leaves path methods callable and rejects coerced expression k
     expect(() => Reflect.apply(Reflect.get, undefined, [root, key])).toThrow(
       /indexed by the expression.*Arr.at/,
     )
-  for (const key of ['constructor', '__proto__', 'then']) {
+  for (const key of ['constructor', '__proto__', 'then', 'toJSON', 'pipe']) {
     const child = root[key]!
     expect(Option.getOrThrow(Path.astOf(child))).toBe(Schema.Int.ast)
     expect(Expr.evaluate(child, { [key]: 5 })).toBe(5)

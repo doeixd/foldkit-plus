@@ -55,6 +55,7 @@ import * as Artifact from '../src/artifact.js'
 import * as Sql from '../src/sql.js'
 import * as Syntax from '../src/syntax.js'
 import * as Temporal from '../src/temporal.js'
+import { NodeKey } from '../src/term.js'
 import { declarationFaults } from './support/declarationFaults.js'
 import { publishedTakers } from './support/publishedTakers.js'
 import { Text } from './support/textWriter.js'
@@ -1488,7 +1489,7 @@ describe('the assumptions and goal the abstract checker uses', () => {
         return yes
       },
     }
-    const copied = Object.defineProperty({ ...yes }, 'node', getter)
+    const copied = Object.defineProperty({ ...yes }, NodeKey, getter)
     expect(() =>
       Abstract.checkGoal(State, add, Object.defineProperty({ goal: yes }, 'goal', getter)),
     ).toThrow(/goal.*cannot be read/)

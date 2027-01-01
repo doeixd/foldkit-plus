@@ -193,6 +193,10 @@ it.each([
   expect(Expr.evaluate(term, { items: [{ opt: Option.some(7) }] })).toBe(true)
   for (const path of escaped) {
     for (const key of Object.getOwnPropertySymbols(path)) {
+      if (Object.getOwnPropertyDescriptor(path, key)?.get !== undefined) {
+        expect(() => Reflect.get(path, key)).toThrow(/element of a body that has returned/)
+        continue
+      }
       const value: unknown = Reflect.get(path, key)
       if (typeof value === 'object' && value !== null && Object.hasOwn(value, 'open'))
         Reflect.set(value, 'open', () => true)

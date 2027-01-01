@@ -2,12 +2,12 @@
  * Typed, serializable paths into an environment (`Path<Env, A>`).
  *
  * Every `Path<Env, A>` is also an `Expr<Env, A>` (they share the same carrier
- * brand and `node` field), so paths drop straight into expressions while
+ * brand and node reader), so paths drop straight into expressions while
  * `Transition.set` requires a path from the transition's state accessor.
  */
 import { endingAt, sameRead, type ReadPlan } from './readPlan.js'
-import { Equal, Hash, Inspectable, Option, Pipeable } from 'effect'
-import type { Schema, SchemaAST } from 'effect'
+import { Equal, Hash, Inspectable, Option } from 'effect'
+import type { Pipeable, Schema, SchemaAST } from 'effect'
 import { isTable } from './loweredTable.js'
 import { isEffectOption } from './effectValue.js'
 import type { KeyedArray, KeyedBy } from './keyedArray.js'
@@ -22,11 +22,14 @@ import { readOf, schemaOf, type PathRead, type PathSchema } from './pathReadOf.j
 import { format, readable, readAt as readStored, rowAtSegment, storeAt } from './pathStore.js'
 import { readPresent } from './pathRead.js'
 import { made } from './made.js'
-import { freeze } from './platform.js'
+import { freeze, table } from './platform.js'
 import { keepOuter } from './readFormsJoin.js'
 import { takenAst, takenSegments } from './nodeParts.js'
 import {
   assertPath,
+  AstKey,
+  NodeKey,
+  SegmentsKey,
   astOf,
   ExprTypeId,
   isExpr,
@@ -74,27 +77,15 @@ declare const StatePathTypeId: unique symbol
  * `Env` is contravariant (phantom) so an expression over `{ row }` widens into
  * `{ row, principal }` without adapters.
  */
-export interface Expr<in Env, out A>
-  extends Pipeable.Pipeable, Equal.Equal, Inspectable.Inspectable {
+export interface Expr<in Env, out A> extends Equal.Equal {
+  readonly [Symbol.toPrimitive]: () => string
+  readonly [Inspectable.NodeInspectSymbol]: () => string
   readonly [ExprTypeId]: {
     readonly env: (env: Env) => void
     readonly out: () => A
   }
-  readonly node: Node.Node
+  readonly [NodeKey]: Node.Node
 }
-
-declare const OwnMember: unique symbol
-
-/**
- * The names a path goes through. Marked in the type, so that an operator over a
- * list does not take them for a field named `segments`.
- */
-export interface OwnSegments extends ReadonlyArray<string> {
-  readonly [OwnMember]: true
-}
-
-/** A list no path has as its `segments`. */
-export type OfNoPath = { readonly [OwnMember]?: never }
 
 /**
  * A typed lens into `Env` producing `A`. Subtype of `Expr<Env, A>`.
@@ -104,20 +95,20 @@ export interface Path<Env, A> extends Expr<Env, A> {
     readonly env: (env: Env) => void
     readonly out: () => A
   }
-  readonly node: Node.PathNode
-  readonly segments: OwnSegments
-  readonly ast: Option.Option<SchemaAST.AST>
+  readonly [NodeKey]: Node.PathNode
+  readonly [SegmentsKey]: ReadonlyArray<string>
+  readonly [AstKey]: Option.Option<SchemaAST.AST>
 }
 
 export type AnyPath = Path<never, unknown>
 
 /** The node of an expression or path, while its binders are in scope. */
-export const nodeOf: <T extends Expr<never, unknown>>(term: T) => T['node'] = termNodeOf
+export const nodeOf: <T extends Expr<never, unknown>>(term: T) => T[typeof NodeKey] = termNodeOf
 
 /** The names from the path’s root to its field. */
-export const segmentsOf = (path: AnyPath): OwnSegments => {
+export const segmentsOf = (path: AnyPath): ReadonlyArray<string> => {
   assertPath(path)
-  return path.segments
+  return path[SegmentsKey]
 }
 
 export { astOf } from './term.js'
@@ -136,10 +127,10 @@ export interface Field<E, K extends keyof E & string> extends Path<unknown, Read
 
 /** One `Field` per key of `E`, one level deep: what a field selector is handed. */
 export type Fields<E> = {
-  readonly [K in Exclude<keyof E & string, keyof Path<unknown, unknown>>]: Field<E, K>
-} & { readonly [ElementTypeId]?: E }
+  readonly [K in Exclude<keyof E & string, ProtocolName>]: Field<E, K>
+} & Equal.Equal & { readonly [ElementTypeId]?: E }
 
-/** Any one field of `E`, those with a name of a path's own too. */
+/** Any one field of `E`. */
 export type AnyFieldOf<E> = { readonly [K in keyof E & string]: Field<E, K> }[keyof E & string]
 
 /** Picks field `K` of an element `E`: `each => each.sku`. */
@@ -148,18 +139,17 @@ export type Selector<E, K extends keyof E & string> = (each: Fields<E>) => Field
 /** A path rooted in the state slice of a transition. */
 export type StatePath<Env, A> = Path<Env, A> & { readonly [StatePathTypeId]: true }
 
-/** What every path has beside its data, each marked as its `segments` are (`rootedAccessor`). */
-const pathProto = /*#__PURE__*/ (() => {
-  const members = {
-    pipe(this: unknown) {
-      return Pipeable.pipeArguments(this, arguments)
-    },
-    toJSON(this: AnyPath) {
-      return { _id: 'metakit/Path', path: format(segmentsOf(this)) }
-    },
-    toString(this: AnyPath) {
-      return `Path(${format(segmentsOf(this))})`
-    },
+// Effect 4 calls its equality and hash methods through string keys. Path.at reaches those fields.
+type ProtocolName = keyof typeof pathProto & string
+
+function shown(this: AnyPath): string {
+  return `Path(${format(segmentsOf(this))})`
+}
+
+const pathProto = /*#__PURE__*/ (() =>
+  freeze({
+    [Symbol.toPrimitive]: shown,
+    [Inspectable.NodeInspectSymbol]: shown,
     [Equal.symbol](this: AnyPath, that: unknown): boolean {
       if (!isExpr(that)) return false
       const left = pathNode(this)
@@ -169,13 +159,7 @@ const pathProto = /*#__PURE__*/ (() => {
     [Hash.symbol](this: AnyPath): number {
       return Hash.string(pathTermKey(pathNode(this)))
     },
-    [Inspectable.NodeInspectSymbol](this: AnyPath) {
-      return `Path(${format(segmentsOf(this))})`
-    },
-  }
-  for (const member of Object.values(members)) made('path-member', member)
-  return members
-})()
+  }))()
 
 /** Whether the path's value is an `Option`, read from its Schema when it was built (`readOf`). */
 const HoldsOption: unique symbol = Symbol.for('metakit/Path.holdsOption') // global: read only off a path this copy made (`isPath`), so it proves nothing by itself
@@ -237,16 +221,16 @@ const carrier = <Env, A>(
     [UnderOption]: under,
     ...(rawAst === undefined ? {} : { [RawAstKey]: rawAst }),
     ...(start === undefined ? {} : { [StartKey]: start }),
-    node,
-    segments: node.segments,
-    ast,
+    [NodeKey]: node,
+    [SegmentsKey]: node.segments,
+    [AstKey]: ast,
   })
 }
 
 /** A derived path must stop exposing its node when the body that made its source closes. */
 const finished = <P extends AnyPath>(path: P, source?: AnyPath): P => {
-  if (source !== undefined && path.node.bound !== undefined)
-    scopeNode(path, path.node, elementOf(source))
+  if (source !== undefined && path[NodeKey].bound !== undefined)
+    scopeNode(path, path[NodeKey], elementOf(source))
   return made('path', path)
 }
 
@@ -521,9 +505,6 @@ export type ReadOf<Child> = NoInfer<Read<Child> | Child>
 /**
  * Recursive typed accessor for `A`: plain object properties become nested
  * accessors, and every level is a `Path`. `Option` reads as its value or null.
- * A name `Path` has itself (`node`, `segments`, `ast`, `pipe`, `toString`,
- * `toJSON`) is the path's own, whatever the Schema declares: read a field so
- * named with `Path.at(path, 'segments')`.
  */
 export type PathAccessor<Env, A, Writable extends boolean = false> = Accessor<
   Env,
@@ -668,9 +649,12 @@ type NamedKeys<A> = keyof { [K in keyof A as string extends K ? never : K]: unkn
 /** The named fields beside such a signature, which the fields by `keyof` read as the signature's. */
 type NamedFields<Env, Whole, N, Writable extends boolean, S> = string extends keyof Whole
   ? {
-      readonly [
-        K in Exclude<NamedKeys<Whole>, keyof Path<unknown, unknown>> & keyof Whole
-      ]: Accessor<Env, FieldOf<Whole, K> | N, Writable, StoredField<S, K>>
+      readonly [K in Exclude<NamedKeys<Whole>, ProtocolName> & keyof Whole]: Accessor<
+        Env,
+        FieldOf<Whole, K> | N,
+        Writable,
+        StoredField<S, K>
+      >
     }
   : unknown
 
@@ -691,7 +675,7 @@ type FieldsOf<Env, A, Whole, N, Writable extends boolean, S> = A extends
       }
     : A extends object
       ? {
-          readonly [K in Exclude<keyof Whole & string, keyof Path<unknown, unknown>>]: Accessor<
+          readonly [K in Exclude<keyof Whole & string, ProtocolName>]: Accessor<
             Env,
             FieldOf<Whole, K> | N,
             Writable,
@@ -724,7 +708,7 @@ const scopeNode = (
   if (element === undefined && ambiguity !== undefined)
     throw new Error(`[metakit] Path: ${ambiguity}`)
   if (element !== undefined) Object.defineProperty(target, ElementKey, { value: element })
-  Object.defineProperty(target, 'node', {
+  Object.defineProperty(target, NodeKey, {
     enumerable: true,
     get: () => {
       if (element !== undefined && !element.open()) {
@@ -838,12 +822,12 @@ const rootedAccessor = <Env, A>(
     start,
   )
   // Children need the read plan even after scopeNode installs the guarded getter.
-  const node = base.node
+  const node = base[NodeKey]
   const fieldOf = (name: string): Option.Option<PathSchema> =>
     Option.flatMap(schema, ({ at }) => at(name))
   const declares = (name: string): boolean =>
     Option.exists(schema, ({ field }) => field(name).kind === 'declared')
-  const children = new Map<string, PathAccessor<Env, unknown>>() // state: this accessor's own child accessors, kept so a path read twice is one object; it dies with the accessor
+  const children = table<string, PathAccessor<Env, unknown>>() // state: this accessor's own child accessors, kept so a path read twice is one object; it dies with the accessor
   const childAt = (name: string): PathAccessor<Env, unknown> => {
     let child = children.get(name)
     if (child === undefined) {
@@ -864,35 +848,25 @@ const rootedAccessor = <Env, A>(
   const target: Path<Env, A> = withRoot(
     Object.assign(base, {
       [ChildKey]: childAt,
-      // Marked, so that each is refused where a value is asked for: a field of the name was meant.
-      segments: made('path-member', [...base.segments]),
-      ast: Option.isSome(base.ast) ? made('path-member', Option.some(base.ast.value)) : base.ast,
     }),
     root,
   )
   scopeNode(target, node, element, place?.ambiguity)
   const read = new Proxy(target, {
     get(obj, prop, receiver) {
-      if (
-        typeof prop === 'symbol' ||
-        Object.hasOwn(obj, prop) ||
-        // As the types say: these are a path's own, whatever its Schema declares. `at` reads such a field.
-        Object.hasOwn(pathProto, prop)
-      ) {
+      if (typeof prop === 'symbol' || Object.hasOwn(pathProto, prop))
         return Reflect.get(obj, prop, receiver)
+      const child = children.get(prop)
+      if (child !== undefined) return child
+      // `$.board[input.cell]`: JavaScript names the key by the expression's text, which no
+      // element has, so the read would be null wherever it runs (#727).
+      if (COERCED_EXPR.test(prop) && !declares(prop)) {
+        throw new Error(
+          `[metakit] Path: "${format(segments)}" is indexed by the expression ${prop}, which a path cannot hold; read the element with Arr.at(list, index)`,
+        )
       }
-      if (!children.has(prop)) {
-        // `$.board[input.cell]`: JavaScript names the key by the expression's text, which no
-        // element has, so the read would be null wherever it runs (#727).
-        if (COERCED_EXPR.test(prop) && !declares(prop)) {
-          throw new Error(
-            `[metakit] Path: "${format(segments)}" is indexed by the expression ${prop}, which a path cannot hold; read the element with Arr.at(list, index)`,
-          )
-        }
-        // Promise resolution probes then. An unsupported key must not become a schema-free path.
-        if (prop === 'then' && Option.isSome(schema) && Option.isNone(fieldOf(prop)))
-          return undefined
-      }
+      if ((prop === 'then' || prop === 'toJSON') && place !== undefined && !place.describes(prop))
+        return undefined
       return childAt(prop)
     },
   }) as PathAccessor<Env, A>
@@ -910,9 +884,7 @@ type FieldRead<R, K> = unknown extends R
     : never
 
 /**
- * The field `name` of what `path` reads, as `path[name]` gives it: the way to a
- * field whose name a path has itself (`node`, `segments`, `ast`, `pipe`,
- * `toString`, `toJSON`), and to one whose name is known only at run time.
+ * The field `name` of what `path` reads, for a dynamic name or an Effect protocol key.
  */
 export function at<Env, R, K extends FieldNameOf<R>>(
   path: StatePath<Env, R>,

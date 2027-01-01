@@ -129,6 +129,7 @@ The kernel defines typed paths into Effect Schemas, inspectable expressions, gua
 | `schemaAdmits.ts` | kernel |
 | `schemaChecks.ts` | kernel |
 | `term.ts` | kernel |
+| `termPrototype.ts` | kernel |
 | `transition.ts` | kernel |
 | `transitionAssemble.ts` | kernel |
 | `transitionElement.ts` | kernel |
