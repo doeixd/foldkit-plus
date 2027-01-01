@@ -40,7 +40,7 @@ export interface PathSchema extends PathRead {
   /** A path step, including positions and record keys that may be absent. */
   readonly at: (name: string) => Option.Option<PathSchema>
   /** Implicit JavaScript probes can only see fields with a known read. */
-  readonly describes: (name: string) => boolean
+  readonly canProbe: (name: string) => boolean
   /** A named field or fixed position common to every variant, or why it is none. */
   readonly field: (name: string) => FieldAt
 }
@@ -135,7 +135,10 @@ export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema =>
     collapsed: collapsed(absence),
     underOption,
     field: name => lookup(name, true),
-    describes: name => lookup(name, false).kind === 'declared',
+    canProbe: name => {
+      const found = lookup(name, false)
+      return found.kind === 'declared' && found.read.collapsed === undefined
+    },
     at: name => {
       const found = lookup(name, false)
       if (found.kind === 'declared') return Option.some(found.read)

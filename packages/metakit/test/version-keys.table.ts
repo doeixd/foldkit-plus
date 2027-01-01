@@ -955,6 +955,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Term readers take the same nodes and declarations from symbol keys. JavaScript probes affect only path construction. The shared expression prototype reads the same node for equality and display. Copies still install original properties before replacements.',
       },
+      {
+        version: '81',
+        hash: 'b56f8dcaa83bbd8fc9c98f43ef4350278cfbcc6ef6a65ec738c522ba2fb979e2',
+        unchanged:
+          'The proxy rejects computed indexes before consulting the child cache and skips collapsed fields during implicit probes. Neither change alters evaluation of an existing node.',
+      },
     ],
   },
   {

@@ -6,6 +6,18 @@ const change = (name: string, find: string, replace: string, file = '../src/path
 })
 export default [
   change(
+    'an implicit probe opens a field whose absences collapse',
+    "found.kind === 'declared' && found.read.collapsed === undefined",
+    "found.kind === 'declared'",
+    '../src/pathReadOf.ts',
+  ),
+  change(
+    'a prior dynamic read authorizes a coerced expression key',
+    'COERCED_EXPR.test(prop) && !declares(prop)',
+    'children.get(prop) === undefined && COERCED_EXPR.test(prop) && !declares(prop)',
+    '../src/path.ts',
+  ),
+  change(
     'an explicit read of a probed key bypasses its unsupported layout',
     "if (found.kind === 'unsupported') throw unresolved(name, found.detail)",
     "if (found.kind === 'unsupported' && name !== 'toJSON') throw unresolved(name, found.detail)",

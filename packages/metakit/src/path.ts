@@ -856,8 +856,7 @@ const rootedAccessor = <Env, A>(
     get(obj, prop, receiver) {
       if (typeof prop === 'symbol' || Object.hasOwn(pathProto, prop))
         return Reflect.get(obj, prop, receiver)
-      const child = children.get(prop)
-      if (child !== undefined) return child
+      // Path.at can cache a literal key that would be a mistake as a computed index.
       // `$.board[input.cell]`: JavaScript names the key by the expression's text, which no
       // element has, so the read would be null wherever it runs (#727).
       if (COERCED_EXPR.test(prop) && !declares(prop)) {
@@ -865,7 +864,7 @@ const rootedAccessor = <Env, A>(
           `[metakit] Path: "${format(segments)}" is indexed by the expression ${prop}, which a path cannot hold; read the element with Arr.at(list, index)`,
         )
       }
-      if ((prop === 'then' || prop === 'toJSON') && place !== undefined && !place.describes(prop))
+      if ((prop === 'then' || prop === 'toJSON') && place !== undefined && !place.canProbe(prop))
         return undefined
       return childAt(prop)
     },

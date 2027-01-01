@@ -92,6 +92,15 @@ it('probing a checked record yields neither a promise nor an unchecked JSON hook
   expect(predicate).not.toHaveBeenCalled()
 })
 
+it('implicit probes skip fields whose absences collapse but explicit reads still refuse them', async () => {
+  const nested = Schema.Option(Schema.Option(Schema.Int))
+  const row = Path.forSchema(Schema.Struct({ then: nested, toJSON: nested }))
+  expect(JSON.stringify(row)).toBe('{}')
+  expect(await Promise.resolve(row)).toBe(row)
+  for (const name of ['then', 'toJSON'] as const)
+    expect(() => Path.at(row, name)).toThrow('nested Option')
+})
+
 it('a string index preserves symbol printing and rejects coerced expression keys', async () => {
   const root = Path.forSchema(Schema.Record(Schema.String, Schema.Int))
   expect(String(root)).toBe('Path($)')
@@ -100,10 +109,13 @@ it('a string index preserves symbol printing and rejects coerced expression keys
   const source = Path.forSchema(
     Schema.Struct({ cell: Schema.String, board: Schema.Array(Schema.Int) }),
   )
-  for (const key of [source.cell, Arr.count(source.board)])
-    expect(() => Reflect.apply(Reflect.get, undefined, [root, key])).toThrow(
-      /indexed by the expression.*Arr.at/,
-    )
+  for (const key of [source.cell, Arr.count(source.board)]) {
+    const indexed = () => Reflect.apply(Reflect.get, undefined, [root, key])
+    expect(indexed).toThrow(/indexed by the expression.*Arr.at/)
+    const name = String(key)
+    expect(Expr.evaluate(Path.at(root, name), { [name]: 7 })).toBe(7)
+    expect(indexed).toThrow(/indexed by the expression.*Arr.at/)
+  }
   for (const key of ['constructor', '__proto__', 'then', 'toJSON', 'pipe']) {
     const child = root[key]!
     expect(Option.getOrThrow(Path.astOf(child))).toBe(Schema.Int.ast)
