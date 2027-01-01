@@ -2,6 +2,7 @@
  * A key taken out of a stored value, copied along the spine: how a step
  * stores the `Absent` an opaque write or a hold plan leaves (`transitionStep.ts`).
  */
+import { editRecord } from './stateCopyMarks.js'
 import { Option } from 'effect'
 import { isRefusal } from './nodeOps.js'
 import { isHeldList, rowAtSegment } from './pathStore.js'
@@ -36,10 +37,7 @@ export const removeAt = (
         ? concat(sliced(current, 0, idx), sliced(current, idx + 1))
         : current
     }
-    // An object spread copies own enumerable data and calls no built-in a caller can replace.
-    const rest: Record<string, unknown> = { ...record }
-    delete rest[key]
-    return rest
+    return editRecord(record, key)
   }
   const child = removeAt(record[key], target, index + 1)
   if (isArray(current)) {
@@ -47,5 +45,5 @@ export const removeAt = (
     put(next, +key, child)
     return next
   }
-  return { ...record, [key]: child }
+  return editRecord(record, key, child)
 }

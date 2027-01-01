@@ -134,24 +134,48 @@ export const views = /* @__PURE__ */ marks() // state: grows as views are made; 
  */
 export const rebuilds = /* @__PURE__ */ facts<
   object,
-  (part: (held: unknown) => unknown) => unknown
+  (
+    part: (held: unknown) => unknown,
+    edit?: readonly [key: string, ...change: [] | [unknown]],
+  ) => unknown
 >() // state: one for each class instance a copy made; it dies with the instance
 
 /** Records that `instance` is built again by `build` of its fields, `keys`; so is each instance that gives. */
 export const rebuiltBy = (
   instance: object,
   keys: ReadonlyArray<PropertyKey>,
-  build: (fields: object) => unknown,
+  build: (fields: Record<PropertyKey, unknown>) => unknown,
 ): void => {
-  rebuilds.set(instance, part => {
+  rebuilds.set(instance, (part, edit) => {
     const fields: Record<PropertyKey, unknown> = {}
     for (let at = 0; at < keys.length; at++)
       put(fields, keys[at]!, part(priorAt(instance, keys[at]!)))
+    if (edit !== undefined) {
+      if (edit.length === 1) delete fields[edit[0]]
+      else put(fields, edit[0], edit[1])
+    }
     const again = build(fields)
     if (!isObject(again)) return undefined
-    rebuiltBy(again, keys, build)
+    rebuiltBy(again, edit === undefined ? keys : ownKeys(fields), build)
     return again
   })
+}
+
+/** A declared maker could not preserve a field edit. */
+export const classWriteFailed = {}
+
+/** Keep Error's own bookkeeping out of the fields handed to its maker. */
+export const editRecord = (base: object, key: string, ...change: [] | [unknown]): object => {
+  const rebuild = rebuilds.get(base)
+  if (rebuild === undefined) {
+    if (change.length) return { ...base, [key]: change[0] }
+    const rest: Record<string, unknown> = { ...base }
+    delete rest[key]
+    return rest
+  }
+  const next = rebuild(value => value, change.length ? [key, change[0]] : [key])
+  if (!isObject(next)) throw classWriteFailed
+  return next
 }
 
 /** A value that can never change: neither an object nor a function. */

@@ -48,7 +48,7 @@ export default [
   one(
     'a class instance is rebuilt once and then not again',
     'stateCopyMarks.ts',
-    '    rebuiltBy(again, keys, build)\n',
+    '    rebuiltBy(again, edit === undefined ? keys : ownKeys(fields), build)\n',
     '',
   ),
   one(

@@ -139,8 +139,8 @@ export default [
     edits: [
       {
         file: holdsOf,
-        find: '    if (SchemaAST.isArrays(only) && ARRAY_INDEX.test(field)) {',
-        replace: '    if (false && SchemaAST.isArrays(only) && ARRAY_INDEX.test(field)) {',
+        find: "    if (only.kind === 'list' && ARRAY_INDEX.test(field)) {",
+        replace: "    if (false && only.kind === 'list' && ARRAY_INDEX.test(field)) {",
       },
     ],
     tests,

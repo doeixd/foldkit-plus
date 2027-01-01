@@ -1,5 +1,5 @@
 import { Transition } from '@doeixd/metakit'
-import { BigDecimal, DateTime, Option, Result, Schema } from 'effect'
+import { BigDecimal, DateTime, Equal, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { specStep } from './spec/step.js'
 
@@ -23,11 +23,66 @@ const values = () => ({
   instant: DateTime.makeUnsafe(37),
 })
 
+it.each([
+  ['some', 'getter', 'value', (read: () => number) => ({ get: read })],
+  ['some', 'setter only', 'value', (write: () => number) => ({ set: write })],
+  ['some', 'missing payload', 'value', () => undefined],
+  ['some', 'own tag', '_tag', () => ({ value: 'Some' })],
+  ['some', 'extra symbol', Symbol('extra'), () => ({ value: 1 })],
+  ['some', 'own equality symbol', Equal.symbol, () => ({ value: 1 })],
+  ['none', 'payload', 'value', () => ({ value: 1 })],
+  ['none', 'extra key', 'extra', () => ({ value: 1 })],
+] as const)(
+  'refuses %s with %s at the Option, without invoking accessors',
+  (field, _, key, make) => {
+    let calls = 0
+    const descriptor = make(() => ++calls)
+    const good = values()
+    const bad = values()
+    // Effect shares its frozen None. Give the malformed instance its own properties.
+    if (field === 'none') bad.none = Object.create(Object.getPrototypeOf(good.none))
+    if (descriptor === undefined) Reflect.deleteProperty(bad[field], key)
+    else Object.defineProperty(bad[field], key, descriptor)
+    const start = { ...good, again: good, n: 0 }
+    for (const [state, input, supplied, why] of [
+      [
+        { ...start, again: bad },
+        good,
+        good,
+        {
+          _tag: 'State',
+          at: [
+            { _tag: 'Field', name: 'again' },
+            { _tag: 'Field', name: field },
+          ],
+        },
+      ],
+      [start, bad, good, { _tag: 'Input' }],
+      [start, good, bad, { _tag: 'Supplied' }],
+    ] as const) {
+      expect(Transition.step(change, state, input, supplied)).toMatchObject({ failure: { why } })
+      expect(specStep(change, state, input, supplied)).toMatchObject({ failure: why })
+    }
+    expect(calls).toBe(0)
+  },
+)
+
+it('copies a hidden Some payload as the value of the Option', () => {
+  const good = values()
+  const some = Object.defineProperty(Option.some(7), 'value', { enumerable: false })
+  const start = { ...good, some, again: good, n: 0 }
+  for (const step of [Transition.step, specStep] as const) {
+    expect(step(change, start, good, good)).toMatchObject({
+      success: { state: { some: Option.some(7), n: 1 } },
+    })
+  }
+})
+
 it('takes one descriptor snapshot of each Effect value shared by all roots', () => {
   for (const step of [Transition.step, specStep] as const) {
+    const prototypes = new Map<object, number>()
     const observe = <A extends object>(target: A) => {
       const seen = new Set<PropertyKey>()
-      let prototypes = 0
       let lists = 0
       const fail = (): never => {
         throw new Error('unexpected get or has')
@@ -36,7 +91,7 @@ it('takes one descriptor snapshot of each Effect value shared by all roots', () 
         get: fail,
         has: fail,
         getPrototypeOf(value) {
-          if (++prototypes > 1) throw new Error('repeated prototype')
+          prototypes.set(value, (prototypes.get(value) ?? 0) + 1)
           return Reflect.getPrototypeOf(value)
         },
         ownKeys(value) {
@@ -67,6 +122,7 @@ it('takes one descriptor snapshot of each Effect value shared by all roots', () 
     expect(state.decimal.scale).toBe(2)
     expect(state.instant.epochMilliseconds).toBe(37)
     for (const key of ['some', 'none', 'decimal', 'instant'] as const) {
+      expect(prototypes.get(raw[key]), key).toBe(1)
       expect(state[key]).toBe(state.again[key])
       expect(Object.is(state[key], input[key])).toBe(false)
     }

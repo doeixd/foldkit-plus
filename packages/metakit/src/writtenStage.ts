@@ -4,10 +4,11 @@
  * records) carries none of the code that finds an occurrence's place and
  * what made it owe its check.
  */
+import { classWriteFailed, editRecord } from './stateCopyMarks.js'
 import { Option, Result } from 'effect'
 import { effectOption } from './loweredOption.js'
 import { isRefusal } from './nodeOps.js'
-import { isHeldList, readable, readAt, rowAtSegment, storeAt } from './pathStore.js'
+import { isHeldList, readable, readAt, rowAtSegment, storeWith } from './pathStore.js'
 import {
   asText,
   concat,
@@ -34,7 +35,7 @@ import {
 import { noneOf, someOf } from './stateCopyForms.js'
 import { Segment } from './storedPath.js'
 import { storedPlace } from './storedPlace.js'
-import { Origin, Refused, Why, whyOf } from './transitionStep.js'
+import { classRefusal, Origin, Refused, Why, whyOf } from './transitionStep.js'
 import type { WrittenStage } from './transitionShape.js'
 import type { StepCheck, StepCopy } from './stepCheck.js'
 import type { WholeFailure } from './wholeCheck.js'
@@ -161,6 +162,7 @@ const checkOwners = (
     } catch (thrown) {
       // A held list refuses a row that takes a key another row holds. Nothing here reads the
       // caller's value, so any other throw is a fault of the code that ran, and is thrown on.
+      if (thrown === classWriteFailed) return classRefusal(owner.at)
       if (!isRefusal(thrown)) throw thrown
       const at = storedPlace(next, owner.at)
       return Result.fail(
@@ -241,7 +243,7 @@ const along = (way: Way, value: unknown, from = 0): unknown => {
     const held = readAt([segment], value)
     if (Option.isNone(held)) return value
     const inner = along(way, held.value, from + 1)
-    return same(inner, held.value) ? value : storeAt([segment], value, inner)
+    return same(inner, held.value) ? value : storeWith([segment], value, inner, editRecord)
   }
   const list = isArray(value)
   const out: object = list ? [] : {}

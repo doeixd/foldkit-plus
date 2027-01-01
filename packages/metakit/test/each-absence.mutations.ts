@@ -68,7 +68,8 @@ export default [
       {
         file: '../src/transitionStep.ts',
         find: 'if (value === Absent) return Result.succeed(removeAt(state, target, 0) as State)',
-        replace: 'if (value === Absent) return Result.succeed(setAt(target, state, null))',
+        replace:
+          'if (value === Absent) return Result.succeed(setWith(target, state, null, editRecord))',
       },
     ],
     tests,

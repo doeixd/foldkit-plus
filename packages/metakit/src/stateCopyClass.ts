@@ -59,7 +59,8 @@ const classFormOf = /* @__PURE__ */ memoized((node: SchemaAST.Declaration): Clas
       ? {
           name: typeof identifier === 'string' ? identifier : 'a class',
           fields: flat([own.value]),
-          build: input => decodedBy(decode, input),
+          // A constructor may edit its argument. Keep the fields we compare against separate.
+          build: input => decodedBy(decode, { ...input }),
           proto: undefined,
         }
       : false
@@ -153,6 +154,30 @@ export const classCopy = (
   }
   if (rebuiltProto !== proto) return unrebuilt(proto)
   const keys = error ? ownKeys(input) : own
+  if (!preserves(rebuilt, input, keys, error, declares, own)) return unrebuilt(proto)
+  const unowned = unownedAt(form.fields, rebuilt)
+  if (unowned !== undefined) return new Stop<Segment>([unowned], undefined)
+  // Never `made`: its methods can change what no freeze reaches (`#private`), so its checks run at every step.
+  const { build } = form
+  rebuiltBy(rebuilt, keys, fields => {
+    const next = build(fields)
+    return isObject(next) &&
+      protoOfBuild(next) === proto &&
+      preserves(next, fields, ownKeys(fields), error, declares)
+      ? next
+      : undefined
+  })
+  return keep(rebuilt, false, state)
+}
+
+const preserves = (
+  rebuilt: object,
+  input: Record<PropertyKey, unknown>,
+  keys: ReadonlyArray<PropertyKey>,
+  error: boolean,
+  declares: (key: PropertyKey) => boolean,
+  own = keys,
+): boolean => {
   const built = ownKeys(rebuilt)
   const rebuiltKeys = error
     ? filter(built, key => descriptorOf(rebuilt, key)?.enumerable === true || declares(key))
@@ -160,17 +185,14 @@ export const classCopy = (
   // Every skipped property must come from Error construction on the rebuild too.
   const constructed = (key: PropertyKey) =>
     hasOwn(input, key) || descriptorOf(rebuilt, key)?.enumerable === false
-  if (
-    !sameKeys(rebuiltKeys, keys) ||
-    (error && !every(own, constructed)) ||
-    !every(keys, key => same(dataAt(rebuilt, key)?.value, input[key]))
+  return (
+    sameKeys(rebuiltKeys, keys) &&
+    (!error || every(own, constructed)) &&
+    every(keys, key => {
+      const data = dataAt(rebuilt, key)
+      return data !== undefined && same(data.value, input[key])
+    })
   )
-    return unrebuilt(proto)
-  const unowned = unownedAt(form.fields, rebuilt)
-  if (unowned !== undefined) return new Stop<Segment>([unowned], undefined)
-  // Never `made`: its methods can change what no freeze reaches (`#private`), so its checks run at every step.
-  rebuiltBy(rebuilt, keys, form.build)
-  return keep(rebuilt, false, state)
 }
 
 const unrebuilt = (proto: object): Stop<Segment> =>

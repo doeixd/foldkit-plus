@@ -5,6 +5,7 @@
  * reader: `Transition.step` hands it evaluation, and a lifted child's opaque
  * term hands it the evaluator of whichever reader runs the term.
  */
+import { classWriteFailed, editRecord } from './stateCopyMarks.js'
 import { Data, Option, Result } from 'effect'
 import { beforeOf, refusesWrite, refusalAtTarget } from './absenceWrite.js'
 import { Absent } from './absent.js'
@@ -12,7 +13,7 @@ import { admittedBy } from './acceptedBy.js'
 import { illTyped, isRefusal, type Refusal } from './nodeOps.js'
 import type { Evaluate, Node, OpaqueGives } from './nodeTree.js'
 import { removeAt } from './pathRemove.js'
-import { format, readAt, setAt } from './pathStore.js'
+import { format, readAt, setWith } from './pathStore.js'
 import { add, append, concat, put, same, type Scratch, scratch } from './platform.js'
 import { admitting, StepAdmission } from './copyWalk.js'
 import type * as Stated from './stepWhy.js'
@@ -418,6 +419,11 @@ const holdRefusal = (refusal: Refusal, state: unknown, target: ReadonlyArray<str
     ? Why.Invalid({ origin: Origin.Write({ target }), at: storedPlace(state, target) })
     : Why.Evaluation({ refusal: refusalAtTarget(refusal, target) })
 
+export const classRefusal = (target: ReadonlyArray<string>) =>
+  refuse(
+    Why.Unwritable({ target, detail: 'a field of a class instance whose class cannot be rebuilt' }),
+  )
+
 /**
  * Store the value prepared by `holdWrite`, once `target`'s parents are
  * checked. `Absent` deletes the key: an opaque write's, or a null's that is
@@ -437,8 +443,9 @@ const putAt = <State>(
   try {
     // cast: removeAt copies the state's own shape, less one key
     if (value === Absent) return Result.succeed(removeAt(state, target, 0) as State)
-    return Result.succeed(setAt(target, state, value))
+    return Result.succeed(setWith(target, state, value, editRecord))
   } catch (err) {
+    if (err === classWriteFailed) return classRefusal(target)
     if (isRefusal(err)) {
       return refuse(Why.Evaluation({ refusal: err }))
     }

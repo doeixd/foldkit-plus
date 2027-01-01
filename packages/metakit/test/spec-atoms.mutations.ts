@@ -74,14 +74,20 @@ export default [
   edit('forget copies across roots', 'copies.set(value, copy)', 'copies.delete(value)'),
   edit(
     'trust the marker alone',
-    'const proto = Object.getPrototypeOf(value)',
-    'if (hasMarker(value)) return true; const proto = Object.getPrototypeOf(value)',
+    'const proto: object | null = Object.getPrototypeOf(value)',
+    'if (hasMarker(value)) return value; const proto: object | null = Object.getPrototypeOf(value)',
     './spec/values.ts',
   ),
   edit(
     'read an Option tag through an accessor',
     "data(value, '_tag')",
     "Reflect.get(value, '_tag')",
+    './spec/values.ts',
+  ),
+  edit(
+    'read a Some payload through an accessor in a logical read',
+    "data(value, 'value')",
+    "Reflect.get(value, 'value')",
     './spec/values.ts',
   ),
   edit('read array accessors when copying', 'child(value, index)', 'copyOf(value[index])'),

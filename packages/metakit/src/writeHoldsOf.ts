@@ -9,7 +9,8 @@ import { resultMayHold } from './collapsedAbsence.js'
 import { mayHold } from './mayHold.js'
 import { declaredAt } from './indexSignatures.js'
 import * as Node from './node.js'
-import { keyedListOf, resolvePlace, setListOf } from './pathSchema.js'
+import { partsOf } from './placeParts.js'
+import { resolvePlace, setListOf } from './pathSchema.js'
 import { keyedInfoOf } from './collectionOrigin.js'
 import { NothingStood } from './placeBefore.js'
 import { readTextOf, SCALARS } from './readText.js'
@@ -326,7 +327,7 @@ const planForTarget = (
   if (start >= target.length) return planAt(ast, new Set())
   if (Option.isSome(optionTargetInner(ast))) return Option.none()
   const field = target[start]!
-  const members = nonNullMembers(ast)
+  const members = nonNullMembers(ast).map(partsOf)
   if (members.length === 0) return Option.none()
   const planIn = (member: SchemaAST.Objects) =>
     planOfKey(
@@ -339,20 +340,15 @@ const planForTarget = (
 
   if (members.length === 1) {
     const only = members[0]!
-    if (SchemaAST.isObjects(only)) return planIn(only)
-    if (SchemaAST.isArrays(only) && ARRAY_INDEX.test(field)) {
-      const el = only.elements[Number(field)] ?? only.rest[0]
-      return el === undefined ? Option.none() : planForTarget(el, target, start + 1, planAt)
-    }
-    const keyed = keyedListOf(only)
-    if (Option.isSome(keyed) && ARRAY_INDEX.test(field)) {
-      const el = keyed.value.list.rest[0]
+    if (only.kind === 'record') return planIn(only.record)
+    if (only.kind === 'list' && ARRAY_INDEX.test(field)) {
+      const el = only.list.elements[Number(field)] ?? only.list.rest[0]
       return el === undefined ? Option.none() : planForTarget(el, target, start + 1, planAt)
     }
     return Option.none()
   }
 
-  const structs = members.filter(SchemaAST.isObjects)
+  const structs = members.flatMap(member => (member.kind === 'record' ? [member.record] : []))
   if (structs.length === 0) return Option.none()
   const declaring = structs.filter(member => declaredAt(member, field).length > 0)
   if (declaring.length === 0) return Option.none()

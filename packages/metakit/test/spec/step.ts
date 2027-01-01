@@ -47,11 +47,11 @@ export type Origin =
 export type SpecWhy =
   | { readonly _tag: 'Input' }
   | { readonly _tag: 'Supplied' }
-  | { readonly _tag: 'State'; readonly at: ReadonlyArray<Segment> }
+  | { readonly _tag: 'State'; readonly at: ReadonlyArray<Segment<unknown>> }
   | ({
       readonly _tag: 'Unreadable'
       readonly stage: 'Input' | 'Supplied' | 'State' | 'Written'
-      readonly at: ReadonlyArray<Segment>
+      readonly at: ReadonlyArray<Segment<unknown>>
     } & ({ readonly thrown: unknown } | { readonly kind: string; readonly thrown?: never }))
   | { readonly _tag: 'Guard'; readonly answer: false | null }
   | { readonly _tag: 'GuardRefused'; readonly refusal: Refused }
@@ -104,8 +104,8 @@ const failingPlace = (issue: SchemaIssue.Issue): ReadonlyArray<Segment> => {
   )
 }
 
-interface FailedCheck {
-  readonly at: ReadonlyArray<Segment>
+interface FailedCheck<Key = string | symbol> {
+  readonly at: ReadonlyArray<Segment<Key>>
   readonly thrown: Option.Option<unknown>
 }
 
@@ -274,7 +274,7 @@ export const specStep = <State, Input, Emit, Supplied>(
     source: unknown,
   ): Stage<unknown> => {
     const copied = copyOf(schema, source)
-    let failure: FailedCheck
+    let failure: FailedCheck<unknown>
     if (Result.isFailure(copied)) {
       if ('kind' in copied.failure) return refuse({ _tag: 'Unreadable', stage, ...copied.failure })
       failure = copied.failure

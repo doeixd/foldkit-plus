@@ -17,6 +17,7 @@ import {
 import { declaredFormsOf } from './absenceShape.js'
 import { type Declared, settledAt } from './indexSignatures.js'
 import { optionAmbiguity, requiresOutsideOption } from './optionAmbiguity.js'
+import { classFields } from './classFields.js'
 import { intersectDeclarations } from './placeIntersection.js'
 import { entails } from './placeEntails.js'
 import { ARRAY_INDEX } from './pathStore.js'
@@ -158,7 +159,8 @@ export const resolvePlace = (root: SchemaAST.AST, segments: ReadonlyArray<string
     const choices: Array<SchemaAST.AST> = []
     explicit = true
     for (let index = 0; index < members.length; index++) {
-      const member = readerAst(members[index]!)
+      const parent = readerAst(members[index]!)
+      const member = Option.getOrUndefined(classFields(parent)) ?? parent
       if (SchemaAST.isArrays(member) && matches(ARRAY_INDEX, key)) {
         const fixed = member.elements[+key]
         if (fixed !== undefined) {

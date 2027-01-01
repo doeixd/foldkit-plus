@@ -127,8 +127,8 @@ export default [
     edits: [
       {
         file: classes,
-        find: '    !sameKeys(rebuiltKeys, keys) ||\n    (error && !every(own, constructed)) ||\n    !every(keys, key => same(dataAt(rebuilt, key)?.value, input[key]))\n  )',
-        replace: '    false\n  )',
+        find: 'if (!preserves(rebuilt, input, keys, error, declares, own)) return unrebuilt(proto)',
+        replace: '',
       },
     ],
     tests: [...tests, 'packages/metakit/test/written-isolation.test.ts'],

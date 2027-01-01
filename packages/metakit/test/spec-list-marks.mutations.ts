@@ -6,6 +6,18 @@ const edit = (name: string, find: string, replace: string, file = './spec/held.t
 
 export default [
   edit(
+    'a list mark is checked by property access on a proxy',
+    'descriptorAt(value, TableId) !== undefined',
+    'Reflect.get(value, TableId) !== undefined',
+    '../src/loweredTable.ts',
+  ),
+  edit(
+    'a copied list is refused as a partial list',
+    'if (claimsList(value, shape.descriptor)) return unsupported(at, LIST_NOT_MADE_HERE)',
+    'if (claimsList(value, shape.descriptor)) return unsupported(at, PARTIAL_LIST)',
+    '../src/logicalWalk.ts',
+  ),
+  edit(
     'let a table descriptor trap escape a path read',
     'observe(() => Object.getOwnPropertyDescriptor(value, KEYED_TABLE))',
     'Object.getOwnPropertyDescriptor(value, KEYED_TABLE)',

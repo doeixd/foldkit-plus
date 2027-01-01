@@ -8,6 +8,7 @@ const Numbers = Schema.Record(Schema.String, Schema.Int)
 const Maybe = Schema.NullOr(Schema.Int)
 const Held = Schema.Option(Schema.Int)
 const Optional = Schema.optionalKey(Schema.Int)
+class Entry extends Schema.Class<Entry>('PlaceEntry')({ optional: Optional }) {}
 const Fields = Schema.Struct({
   nullable: Maybe,
   held: Held,
@@ -29,6 +30,7 @@ describe('what a Schema declares at a place', () => {
     ['record root', Rows, [], Rows, 'value', false],
     ['required nullable leaf', Fields, ['nullable'], Maybe, 'exact', false],
     ['required Option leaf', Fields, ['held'], Held, 'option', false],
+    ['optional class field', Entry, ['optional'], Optional, 'exact', true],
     ['optional field', Fields, ['optional'], Optional, 'exact', true],
     ['under null', Fields, ['parent', 'id'], Schema.Int, 'exact', true],
     ['under None', Fields, ['optionParent', 'id'], Schema.Int, 'exact', true],

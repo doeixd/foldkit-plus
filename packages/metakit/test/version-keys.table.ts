@@ -921,6 +921,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '80',
         hash: '6754ae13321524c8b090a1a7edec476e86bfb7bc728cc8905090660248a732d2',
       },
+      {
+        version: '81',
+        hash: '3ffff9541f41a8c43a9d6305a1674d2ef2b812a0e06de1b504e2ca1ac19a37bd',
+      },
     ],
   },
   {
@@ -2565,6 +2569,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The prover still tests the write site for invalid placement. Renaming the predicate changes no obligation. Evaluation 80 retires earlier proofs.',
       },
+      {
+        version: '+prove@37 1',
+        hash: '3302a87932781fe4df26b12d1b3e3ba11c5aac93705360aef542a47ec24d3d5b',
+        unchanged:
+          'Only the live step rebuilds class fields. Proof obligations and solver rules stay the same. Evaluation 81 retires earlier outcomes.',
+      },
     ],
   },
   {
@@ -3576,6 +3586,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,17,2,13,2 metakit/lowered@44 metakit/lowered-structured@7 11',
         hash: '3cc93d7370fcd034446c8fd78255a9fcf538cfd54a6d24449de27cca55b72cb8',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@44 metakit/lowered-structured@7 11',
+        hash: '502734dce6ea6de96ef283a4fc6af200eb6cc2d5889cd723e9b7285e52343e8b',
+        unchanged:
+          'Class reconstruction requires live declaration makers. No portable instruction, JavaScript rewrite or lowered write changes.',
       },
     ],
   },
@@ -4725,6 +4741,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3ba0b5c6a6f47e50b8587bc0be0a255af1d17809df2ba14241de33af9b13deb5',
         unchanged:
           'Division, remainder and day arithmetic share the safe integer operand check. The divisor and result bounds, hence the refusal conditions, are unchanged.',
+      },
+      {
+        version: '2,2 2 29',
+        hash: 'dbd9bc5d270c3c7e2078edcba0ae551ef1d7dff98630f84fae89809d3cc13bfa',
+        unchanged:
+          'Field lookup now descends through class declarations. SQL planning and emitted operations are unchanged.',
       },
     ],
   },
@@ -6193,6 +6215,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e6f83b1285b873c7db003aed444434c13c592055cfd8a0b78e4ac04598d2df51',
         unchanged:
           'The shared list body check rejects the same opaque descendants. The write pass sees the same nodes.',
+      },
+      {
+        version: '3',
+        hash: '5a5aff7b80a208a9f30b46b88a39435f320248d2f2a0025e879d4775c84f81fa',
+        unchanged:
+          'A class field now gets its declared storage plan before the pass runs. The write check pass itself is unchanged.',
       },
     ],
   },

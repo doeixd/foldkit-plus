@@ -95,12 +95,22 @@ export default [
     'isOf(input, setProto)',
     'true',
   ),
-  each(
-    'a keyed hold reopens the declaration to get its row',
-    'writeHoldsOf',
-    'keyed.list.rest.length === 1',
-    'Option.isSome(keyedListOf(ast)) && keyed.list.rest.length === 1',
-  ),
+  {
+    name: 'a keyed hold reopens the declaration to get its row',
+    edits: [
+      {
+        file: '../src/writeHoldsOf.ts',
+        find: 'import { resolvePlace, setListOf }',
+        replace: 'import { keyedListOf, resolvePlace, setListOf }',
+      },
+      {
+        file: '../src/writeHoldsOf.ts',
+        find: 'keyed.list.rest.length === 1',
+        replace: 'Option.isSome(keyedListOf(ast)) && keyed.list.rest.length === 1',
+      },
+    ],
+    tests: ['packages/metakit/test/collection-origin.test.ts'],
+  },
   each(
     'stripped set parser passes as a raw set in history',
     'collectionOrigin',

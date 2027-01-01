@@ -7,7 +7,7 @@
  * alone and imports nothing of MetaKit: Effect's Schema answers every question
  * about a Schema.
  */
-import { isAtomic, isDecimal, isOption, isTime, NotSpecified } from './values.js'
+import { isAtomic, isDecimal, isOption, isTime, NotSpecified, optionTag } from './values.js'
 import { BigDecimal, DateTime, Cause, Exit, Option, Result, Schema, SchemaAST } from 'effect'
 import { orderedMembers, withAttachments } from './setOrder.js'
 
@@ -132,10 +132,10 @@ export const placeUnder = (place: Place, name: PropertyKey): Place =>
   )
 
 /** One step into a stored value: a declared field, a position, or a record's key. */
-export type Segment =
+export type Segment<Key = string | symbol> =
   | { readonly _tag: 'Field'; readonly name: string }
   | { readonly _tag: 'Index'; readonly index: number }
-  | { readonly _tag: 'Key'; readonly key: string | symbol }
+  | { readonly _tag: 'Key'; readonly key: Key }
 
 export const segmentIn = (container: SchemaAST.AST, key: PropertyKey): Segment => {
   if (SchemaAST.isArrays(container)) return { _tag: 'Index', index: Number(key) }
@@ -891,10 +891,18 @@ const observe = <A>(read: () => A): A => {
   }
 }
 
+// A map key names both halves of its entry, even when the key is a number
+// or an object. Keep it distinct from array positions and record fields.
+type CopyKey = PropertyKey | { readonly mapKey: unknown }
+
 // Diagnose only the failing path. Never run a key filter to classify a copy failure.
-const copyPath = (schema: Schema.Top, keys: ReadonlyArray<PropertyKey>): Segment[] => {
+const copyPath = (schema: Schema.Top, keys: ReadonlyArray<CopyKey>): Segment<unknown>[] => {
   let place: Place = [schema.ast]
-  return keys.map((key): Segment => {
+  return keys.map((key): Segment<unknown> => {
+    if (typeof key === 'object') {
+      place = []
+      return { _tag: 'Key', key: key.mapKey }
+    }
     const members = [...membersOf(place), ...membersOf(insidesOf(place))]
     if (typeof key === 'number') {
       place = members.filter(SchemaAST.isArrays).flatMap(list => {
@@ -915,7 +923,7 @@ const copyPath = (schema: Schema.Top, keys: ReadonlyArray<PropertyKey>): Segment
 export const snapshot = () => {
   const active = Symbol()
   const copies = new WeakMap<object, unknown>()
-  const path: PropertyKey[] = []
+  const path: CopyKey[] = []
   const copyOf = (value: unknown): unknown => {
     if (typeof value === 'function') throw new NotSpecified('function in step input')
     if (!isObject(value)) return value
@@ -987,7 +995,12 @@ export const snapshot = () => {
       if (proto === null) Object.setPrototypeOf(result, null)
       return Object.freeze(result)
     }
-    if (proto === Date.prototype || proto === Set.prototype || proto === RegExp.prototype) {
+    if (
+      proto === Date.prototype ||
+      proto === Set.prototype ||
+      proto === Map.prototype ||
+      proto === RegExp.prototype
+    ) {
       const rejectExtras = (except?: string) => {
         for (const key of observe(() => Reflect.ownKeys(value))) {
           if (key !== except) invalidAt(key)
@@ -1009,18 +1022,43 @@ export const snapshot = () => {
         return new Date(millis)
       }
       rejectExtras()
+      // Capture membership before any nested descriptor trap can change it.
+      if (proto === Map.prototype) {
+        const entries: Iterable<readonly [unknown, unknown]> = observe(() =>
+          Array.from(Map.prototype.entries.call(value)),
+        )
+        const out = new Map<unknown, unknown>()
+        for (const [key, item] of entries) {
+          path.push({ mapKey: key })
+          out.set(copyOf(key), copyOf(item))
+          path.pop()
+        }
+        return out
+      }
       const members = observe(() => Set.prototype.values.call(value))
-      // A member's descriptor trap can add another member to a live iterator.
-      return new Set(Array.from(members).map(copyOf))
+      const member = (item: unknown, index: number) => {
+        path.push(index)
+        const copied = copyOf(item)
+        path.pop()
+        return copied
+      }
+      return new Set(Array.from(members).map(member))
     }
     // Effect's guards and the copy must see the same fields, even if a
     // descriptor trap changes them. Keep accessors inert for the guards.
     const descriptors = observe(() => Object.getOwnPropertyDescriptors(value))
     const captured: object = Object.create(proto, descriptors)
-    if (isOption(captured))
-      return Option.isNone(captured)
-        ? Option.none()
-        : Option.some(copyOf(ownData(captured, 'value')))
+    const tag = optionTag(captured)
+    if (tag !== undefined) {
+      // The payload is an intrinsic part of Some, not a record field. Its
+      // enumerability is immaterial and any defect belongs to the Option.
+      const count = Reflect.ownKeys(descriptors).length
+      if (tag === 'None' && count === 0) return Option.none()
+      const payload = Object.getOwnPropertyDescriptor(captured, 'value')
+      if (tag !== 'Some' || count !== 1 || !payload || !Object.hasOwn(payload, 'value'))
+        throw new CopyProblem(Option.none())
+      return Option.some(copyOf(payload.value))
+    }
     if (isDecimal(captured)) {
       const coefficient = ownData(captured, 'value')
       const scale = ownData(captured, 'scale')

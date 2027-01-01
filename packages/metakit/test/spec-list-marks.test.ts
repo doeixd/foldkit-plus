@@ -2,18 +2,21 @@ import { Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Arr, Expr, Node, Path } from '@doeixd/metakit'
 import { coreOps } from '@doeixd/metakit/build'
+import * as Compile from '@doeixd/metakit/compile'
 import * as Keyed from '@doeixd/metakit/keyed'
 import { holdKeyed } from '@doeixd/metakit/lowered'
 import { evaluate } from './spec/evaluate.js'
 
 const schema = Schema.Struct({ held: Schema.Unknown })
-const paths = [Path.of<typeof schema.Type>().held, Path.forSchema(schema).held]
+const guided = Path.forSchema(schema).held
+const paths = [Path.of<typeof schema.Type>().held, guided]
 const lines = Arr.keyed(Schema.Struct({ id: Schema.Int }), row => row.id)
 const rows = [{ id: 1 }]
 const whole = Keyed.make(lines, rows)
 const partial = Keyed.partial(lines, rows)
 const page = holdKeyed(rows, { _tag: 'Keyed', field: 'id' })
 const count = (node: Node.Node) => Node.Call({ op: coreOps['arr.count'], args: [node] })
+const equal = (node: Node.Node) => Node.Call({ op: coreOps['eq.is'], args: [node, node] })
 
 const answers = (node: Node.Node, held: unknown) => [
   Expr.evalResult(Expr.fromNode<typeof schema.Type, unknown>(node), { held }),
@@ -22,7 +25,7 @@ const answers = (node: Node.Node, held: unknown) => [
 
 const refused = (held: unknown) => {
   for (const { node } of paths)
-    for (const read of [node, count(node), Node.Call({ op: coreOps['eq.is'], args: [node, node] })])
+    for (const read of [node, count(node), equal(node)])
       for (const answer of answers(read, held))
         expect(answer).toMatchObject({ failure: { reason: 'unsupported', at: 'path' } })
 }
@@ -108,18 +111,41 @@ it.each([
   const copy = Object.freeze(
     Object.create(Object.getPrototypeOf(list), Object.getOwnPropertyDescriptors(list)),
   )
+  const gets: PropertyKey[] = []
+  const proxy = new Proxy(list, {
+    get(target, key, receiver) {
+      gets.push(key)
+      return Reflect.get(target, key, receiver)
+    },
+  })
+  const impostors = [copy, proxy, { nested: copy }, { nested: proxy }]
+  const refusal = {
+    reason: 'unsupported',
+    at: 'path',
+    detail: 'a keyed list this copy of MetaKit did not make',
+  }
   for (const { node } of paths) {
     for (const answer of answers(node, list)) {
       if (!('success' in answer)) throw new Error('a genuine list was refused')
       expect(answer.success).toBe(list)
     }
     for (const answer of answers(count(node), list)) expect(answer).toEqual(Result.succeed(1))
-    const expr = Expr.fromNode<typeof schema.Type, unknown>(node)
-    for (const held of [copy, new Proxy(list, {}), { nested: copy }])
-      expect(Expr.evalResult(expr, { held })).toMatchObject({
-        failure: { reason: 'unsupported', at: 'path' },
-      })
+    for (const read of [node, count(node), equal(node)]) {
+      const expr = Expr.fromNode<typeof schema.Type, unknown>(read)
+      for (const held of impostors)
+        expect(Expr.evalResult(expr, { held })).toMatchObject({ failure: refusal })
+    }
   }
+  // A successful read cannot vouch for the next value with the same shape.
+  for (const [read, expected] of [
+    [guided.node, list],
+    [equal(guided.node), true],
+  ] as const) {
+    const run = Compile.expr(Expr.fromNode<typeof schema.Type, unknown>(read))
+    expect(run({ held: list })).toMatchObject({ ok: true, value: expected })
+    for (const held of impostors) expect(run({ held })).toMatchObject({ ok: false, refusal })
+  }
+  expect(gets).toEqual([])
 })
 
 it('an inherited mark does not authorize an exotic value as a logical list', () => {

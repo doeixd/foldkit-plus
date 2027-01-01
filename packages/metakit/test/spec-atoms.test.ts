@@ -6,6 +6,7 @@ import { same } from '../src/nodeText.js'
 import { regExpText } from '../src/platform.js'
 import { canonicalStateKey } from '../src/temporalExploreTypes.js'
 import { evaluate, NotSpecified } from './spec/evaluate.js'
+import { converted } from './spec/held.js'
 import { specStep } from './spec/step.js'
 
 it('uses the same pattern slots for equality, printing and state keys', () => {
@@ -193,7 +194,13 @@ it('does not invoke accessors when copying records, collections or atomic values
       return 1
     },
   }
+  const shadowed = Object.defineProperty(Option.some(1), '_tag', accessor)
+  expect(() => converted(shadowed)).toThrow(NotSpecified)
+  expect(() => converted(Object.defineProperty(Option.some(1), 'value', accessor))).toThrow(
+    NotSpecified,
+  )
   for (const part of [
+    shadowed,
     Object.defineProperty({}, 'n', accessor),
     Object.defineProperty({}, 'n', { get: accessor.get }),
     Object.defineProperty([], '0', accessor),
@@ -206,7 +213,6 @@ it('does not invoke accessors when copying records, collections or atomic values
     Object.defineProperty(BigDecimal.make(1n, 0), 'value', accessor),
     Object.defineProperty(DateTime.makeUnsafe(1), 'epochMilliseconds', accessor),
     Object.defineProperty(DateTime.makeUnsafe(1), '_tag', accessor),
-    Object.defineProperty(Option.some(1), '_tag', accessor),
   ]) {
     expect(() => specStep(change, { n: 1, part }, {}, {})).toThrow(NotSpecified)
   }

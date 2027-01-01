@@ -6,6 +6,11 @@ const edit = (name: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    'leave a class field undeclared',
+    'Option.getOrUndefined(classFields(parent)) ?? parent',
+    'parent',
+  ),
+  edit(
     'place resolver consults a caller filter before refusing a checked layout',
     'if (unsaid !== undefined) {',
     'if (unsaid !== undefined) { SchemaAST.getIndexSignatureKeys({ [key]: true }, unsaid.parameter)',

@@ -219,16 +219,24 @@ const withAt = (list: ReadonlyArray<unknown>, index: number, value: unknown): Ar
     (_: unknown, at: number) => (at === index ? value : list[at]),
   ])
 
+type Edit = (base: object, key: string, child: unknown) => object
+const plain: Edit = (base, key, child) => ({ ...base, [key]: child })
+
 /**
  * `env` with `stored` at `segments` (at least one), copied along the spine; an
  * array stays one, and a held list stays one, its row replaced at the index a
  * segment names. Throws the refusal of a row that would take a key another
  * row of a held list holds.
  */
-export const storeAt = (
+export const storeAt = (segments: ReadonlyArray<string>, env: unknown, stored: unknown): unknown =>
+  storeWith(segments, env, stored, plain)
+
+/** A step also knows how to rebuild the declared instances on its path. */
+export const storeWith = (
   segments: ReadonlyArray<string>,
   env: unknown,
   stored: unknown,
+  editRecord: Edit,
 ): unknown => {
   const updateAt = (current: unknown, index: number): unknown => {
     const key = segments[index]!
@@ -252,16 +260,24 @@ export const storeAt = (
     if (isArray(current) && isIndex(key) && +key <= current.length) {
       return withAt(current, +key, nextChild)
     }
-    return { ...base, [key]: nextChild }
+    return editRecord(base, key, nextChild)
   }
   return updateAt(env, 0)
 }
 
 /** `env` with `value` stored at `segments` (none: `value` is the whole of it), or `env` itself where it holds that value there already. */
-export const setAt = <Env>(segments: ReadonlyArray<string>, env: Env, value: unknown): Env => {
+export const setAt = <Env>(segments: ReadonlyArray<string>, env: Env, value: unknown): Env =>
+  setWith(segments, env, value, plain)
+
+export const setWith = <Env>(
+  segments: ReadonlyArray<string>,
+  env: Env,
+  value: unknown,
+  editRecord: Edit,
+): Env => {
   const held = readAt(segments, env)
   return Option.isSome(held) && same(held.value, value)
     ? env
     : // cast: a write at a place copies `env`'s own shape with one value replaced; at no place it is the value written
-      ((segments.length === 0 ? value : storeAt(segments, env, value)) as Env)
+      ((segments.length === 0 ? value : storeWith(segments, env, value, editRecord)) as Env)
 }

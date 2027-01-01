@@ -6,6 +6,32 @@ const edit = (name: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    'use the live map iterator',
+    'Array.from(Map.prototype.entries.call(value))',
+    'Map.prototype.entries.call(value)',
+  ),
+  edit(
+    'retain a supplied map key',
+    'out.set(copyOf(key), copyOf(item))',
+    'out.set(key, copyOf(item))',
+  ),
+  edit(
+    'retain a supplied map value',
+    'out.set(copyOf(key), copyOf(item))',
+    'out.set(copyOf(key), item)',
+  ),
+  edit('name the entry by its value', 'path.push({ mapKey: key })', 'path.push({ mapKey: item })'),
+  edit(
+    'omit a set member position',
+    'path.push(index)\n        const copied = copyOf(item)',
+    'const copied = copyOf(item)',
+  ),
+  edit(
+    'bypass map property checks',
+    '      rejectExtras()\n      // Capture membership',
+    '      if (proto !== Map.prototype) rejectExtras()\n      // Capture membership',
+  ),
+  edit(
     'let the date slot error escape',
     'observe(() => Date.prototype.getTime.call(value))',
     'Date.prototype.getTime.call(value)',
