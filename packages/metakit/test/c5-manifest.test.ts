@@ -196,6 +196,16 @@ describe('the manifest', () => {
     ])
   })
 
+  it('refuses distinct contracts under the same referred operation name', async () => {
+    const rules = Kit.refs('App', {
+      First: Expr.in(Row, ({ p }) => taxOf({ rate: 2 })(p)),
+      Second: Expr.in(Row, ({ p }) => taxOf({ rate: 3 })(p)),
+    })
+    const entries = [Definition.expr(rules.First), Definition.expr(rules.Second)]
+    const error = await run(Effect.flip(Tooling.manifest(entries)))
+    expect(error).toMatchObject({ _tag: 'DuplicateDeclarationError', id: 'test.tax@1' })
+  })
+
   it('refuses two entries under one name', async () => {
     const rule = Expr.in(Row, ({ p }) => Ord.gt(p, 0))
     const r1 = ref('App', 'A', rule)
