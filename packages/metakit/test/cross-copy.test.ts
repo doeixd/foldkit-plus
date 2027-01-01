@@ -117,6 +117,15 @@ it('refuses a guard and a written value that hold a node of this copy and are no
   }
 })
 
+it('checks each raw root before writing the artifact table', async () => {
+  const { a, b } = await twoCopies()
+  const { noReads, tableWith } = await import('../src/artifactTable.js')
+  const own = b.Path.nodeOf(b.Expr.lit(1))
+  const other = a.Path.nodeOf(a.Expr.lit(1))
+  expect((await Effect.runPromise(tableWith([own, own], noReads))).roots).toEqual([0, 0])
+  await expect(Effect.runPromise(tableWith([own, other], noReads))).rejects.toThrow(NAMED)
+})
+
 it('writes no artifact of a term of another copy', async () => {
   const a = await load()
   const { encodeExpr, fingerprint } = await import('../src/artifact.js')

@@ -94,9 +94,23 @@ it('refuses a Schema and a claim another copy made, and says that a second copy 
   for (const ask of asked)
     await expect(Effect.runPromise(Effect.suspend(ask))).rejects.toThrow(NAMED)
   expect(() => second.checkInvariant(second.Ledger, first.always)).toThrow(NAMED)
+  // The public claim checks the term before refutation. Exercise the solver handoff with raw nodes.
+  const foreign = first.alwaysNode
+  const { refute } = await import('../src/prove/refute.js')
+  const { Solver, SolverAnswer } = await import('@doeixd/metakit/prove')
+  const solve = vi.fn(() => Effect.succeed(SolverAnswer.Unsat()))
+  const submit = (goal: typeof foreign) =>
+    Effect.runPromise(
+      refute([], [], [goal], undefined, () => false).pipe(
+        Effect.provideService(Solver, { name: 'probe', encoding: 'none', solve }),
+      ),
+    )
+  await expect(submit(foreign)).rejects.toThrow(NAMED)
+  expect(solve).not.toHaveBeenCalled()
+  await submit(second.alwaysNode)
+  expect(solve).toHaveBeenCalledOnce()
   // A fact source takes the node itself, and a literal reaches no reader that asks who made it.
   const { facts } = second
-  const foreign = first.alwaysNode
   for (const ask of [
     () => facts.decide(foreign),
     () => facts.constant?.(foreign),
