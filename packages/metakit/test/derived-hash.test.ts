@@ -6,15 +6,13 @@ import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Path, Expr, Opt, Num, Ord } from '../src/index.js'
 import * as Artifact from '../src/artifact.js'
-import { wrap } from '../src/build.js'
 import * as Fn from '../src/fn.js'
 import * as Interpreter from '../src/interpreter.js'
 import * as Kit from '../src/kit.js'
-import { made } from '../src/made.js'
-import * as Node from '../src/node.js'
 import * as Operation from '../src/operation.js'
 import * as Tooling from '../src/tooling.js'
 import * as Transition from '../src/transition.js'
+import { recursiveCall } from './support/recursiveCall.js'
 // The rule of `docs/semantics.md` ("Content hashes"), written again without the module.
 import { recompute, rootHash } from './support/nodeHash.js'
 
@@ -207,29 +205,8 @@ describe('the hash a consumer outside the repository recomputes (docs/semantics.
 })
 
 describe('a definition that reaches itself', () => {
-  // Recorded by hand: `Operation.derived` cannot name an operation before it exists.
-  const loop: Node.ForeignOp = made<Node.ForeignOp>('op', {
-    _tag: 'Foreign',
-    id: 'test.loop',
-    version: 1,
-    returns: 'number',
-    nulls: 'strict',
-    claims: {},
-    get definition(): Node.ForeignDefinition {
-      return {
-        params: [],
-        result: Schema.Int,
-        where: [],
-        obligations: [],
-        body: Node.Call({ op: loop, args: [] }),
-        ensures: [],
-      }
-    },
-  })
-  const caller = wrap<never, number>(Node.Call({ op: loop, args: [] }))
-
   it('is a typed Unhashable naming the cycle, never a stack overflow', async () => {
-    expect(await failureOf(Artifact.fingerprint(caller))).toMatchObject({
+    expect(await failureOf(Artifact.fingerprint(recursiveCall('test.loop')))).toMatchObject({
       _tag: 'Unhashable',
       reason: 'cycle',
       detail: 'a definition calls itself: test.loop@1 -> test.loop@1',
@@ -237,7 +214,7 @@ describe('a definition that reaches itself', () => {
   })
 
   it('reads as no hash in a prepared plan', async () => {
-    const plan = await run(Interpreter.prepare(caller))
+    const plan = await run(Interpreter.prepare(recursiveCall('test.loop')))
     expect(Option.isNone(plan.fingerprint)).toBe(true)
   })
 })

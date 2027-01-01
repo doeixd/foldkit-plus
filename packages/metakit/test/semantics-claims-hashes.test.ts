@@ -32,6 +32,7 @@ import * as Interpreter from '@doeixd/metakit/interpreter'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
 import * as Tooling from '@doeixd/metakit/tooling'
+import { recursiveCall } from './support/recursiveCall.js'
 import { made } from '../src/made.js'
 import { goldens } from './fixtures/golden.js'
 import { canonicalText, nodeTexts, rootHash } from './support/nodeHash.js'
@@ -1237,28 +1238,7 @@ describe('§5 when there is no hash', () => {
   })
 
   it('reason cycle: it calls a derived operation whose definition calls itself, and detail names the chain', async () => {
-    const { Node } = await import('@doeixd/metakit')
-    const { wrap } = await import('@doeixd/metakit/build')
-    // Recorded by hand: `Operation.derived` cannot name an operation before it exists.
-    const loop: import('@doeixd/metakit').Node.ForeignOp = made('op', {
-      _tag: 'Foreign',
-      id: 'sem.loop',
-      version: 1,
-      returns: 'number',
-      nulls: 'strict',
-      claims: {},
-      get definition() {
-        return {
-          params: [],
-          result: Schema.Int,
-          where: [],
-          obligations: [],
-          body: Node.Call({ op: loop, args: [] }),
-          ensures: [],
-        }
-      },
-    })
-    const caller = wrap<never, number>(Node.Call({ op: loop, args: [] }))
+    const caller = recursiveCall('sem.loop')
     expect(await failureOf(Artifact.fingerprint(caller))).toMatchObject({
       reason: 'cycle',
       detail: 'a definition calls itself: sem.loop@1 -> sem.loop@1',
