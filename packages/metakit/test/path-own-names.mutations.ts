@@ -15,8 +15,8 @@ export default [
   change(
     'a path`s own ast bears no mark',
     'path.ts',
-    "onSome: each => made('path-member', Option.some(each)),",
-    'onSome: each => Option.some(each),',
+    "made('path-member', Option.some(base.ast.value))",
+    'Option.some(base.ast.value)',
   ),
   change(
     'a path`s own functions bear no mark',

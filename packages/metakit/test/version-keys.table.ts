@@ -931,6 +931,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Path.nodeOf exposes the existing term reader. The metadata readers and Path.at share the same path stamp check. No node, read plan or evaluation rule changes.',
       },
+      {
+        version: '81',
+        hash: '8e458f76cea7b8bf62622dbda21271b89bd58216f7e06f6638d500be93599a90',
+        unchanged:
+          'The accessor finishes its own carrier. The node snapshots the same read result and the path still marks a fresh Some. Child paths use the original node’s read plan before the scope check as before.',
+      },
     ],
   },
   {

@@ -221,14 +221,14 @@ const carrier = <Env, A>(
   under = false,
   root?: Node.PathRoot,
   start?: Node.PathRoot,
-  given: Option.Option<SchemaAST.AST> = Option.map(read, ({ ast }) => ast),
+  given?: Option.Option<SchemaAST.AST>,
 ): Path<Env, A> => {
   const ast = Option.map(read, ({ ast }) => ast)
   const rawAst = Option.isSome(read) ? (read.value.rawAst ?? read.value.ast) : undefined
   const node = Node.Path({
     segments,
     // The path keeps what the place declares; the term says what its read gives.
-    ast: given,
+    ast: given ?? ast,
     ...(bound === undefined ? {} : { bound }),
     ...(bound === undefined && root !== undefined ? { root } : {}),
     forms,
@@ -836,7 +836,10 @@ const rootedAccessor = <Env, A>(
     ),
     Option.exists(schema, ({ underOption }) => underOption),
     anchor,
+    start,
   )
+  // Children need the read plan even after scopeNode installs the guarded getter.
+  const node = base.node
   const fieldOf = (name: string): Option.Option<PathSchema> =>
     Option.flatMap(schema, ({ at }) => at(name))
   const declares = (name: string): boolean =>
@@ -850,7 +853,7 @@ const rootedAccessor = <Env, A>(
         fieldOf(name),
         element,
         root,
-        Node.formsAlong(base.node),
+        Node.formsAlong(node),
         anchor,
         'storage',
         start,
@@ -859,26 +862,16 @@ const rootedAccessor = <Env, A>(
     }
     return child
   }
-  const baseRawAst = rawAstOf(base)
-  const target: Record<PropertyKey, unknown> = withRoot(
-    Object.assign(Object.create(pathProto), {
-      [ExprTypeId]: base[ExprTypeId],
-      [PathTypeId]: base[PathTypeId],
-      [HoldsOption]: holdsOption(base),
-      [UnderOption]: isUnder(base),
-      ...(Option.isSome(baseRawAst) ? { [RawAstKey]: baseRawAst.value } : {}),
-      ...(start === undefined ? {} : { [StartKey]: start }),
+  const target: Path<Env, A> = withRoot(
+    Object.assign(base, {
       [ChildKey]: childAt,
       // Marked, so that each is refused where a value is asked for: a field of the name was meant.
       segments: made('path-member', [...base.segments]),
-      ast: Option.match(base.ast, {
-        onNone: () => base.ast,
-        onSome: each => made('path-member', Option.some(each)),
-      }),
+      ast: Option.isSome(base.ast) ? made('path-member', Option.some(base.ast.value)) : base.ast,
     }),
     root,
   )
-  scopeNode(target, base.node, element, Option.getOrUndefined(schema)?.ambiguity)
+  scopeNode(target, node, element, Option.getOrUndefined(schema)?.ambiguity)
   const read = new Proxy(target, {
     get(obj, prop, receiver) {
       if (

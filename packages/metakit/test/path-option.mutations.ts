@@ -57,11 +57,11 @@ export default [
     tests,
   },
   {
-    name: "an accessor's path forgets that its Schema declares an Option",
+    name: 'the path carrier forgets that its Schema declares an Option',
     edits: [
       {
         file: '../src/path.ts',
-        find: '      [HoldsOption]: holdsOption(base),\n',
+        find: '    [HoldsOption]: Option.exists(read, ({ option }) => option),\n',
         replace: '',
       },
     ],
