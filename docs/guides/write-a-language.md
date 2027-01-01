@@ -71,9 +71,10 @@ const formatted = Money.format(Usd, Money.minor(Usd, 8_500))
 
 Add a second operation (`applyBps`, where `'up'`/`'down'` monotonicity means higher amount raises output while higher discount lowers output), then group both operations into a named family with `Language.make`. `Language.complete` verifies that your JavaScript implementation table covers every operation in the language (see [Write your own language, store or protocol](./custom-language-and-protocol.md) for composing and restricting languages).
 
-To let callers write both `op(a, b)` (data-first) and `a.pipe(op(b))` (data-last), call `Kit.dualLanguage` (which puts the piped value at argument index 0) or `Kit.dual(op, { self: 1 })` when the piped value belongs at index 1. Call `Path.from(Order)` to build typed field path expressions (every path supports `.pipe(...)`), and pass your custom implementations as `{ foreign }` to `Expr.eval`:
+Use Effect’s `pipe` to pass a typed field from `Path.from(Order)` into an operation. `Kit.dualLanguage` lets callers write both `op(a, b)` and `pipe(a, op(b))`. It puts the piped value at argument index 0. Use `Kit.dual(op, { self: 1 })` to put it at index 1, as in `pipe(b, applyBpsTo(a))`. Pass the implementations to `Expr.eval` as `{ foreign: checkedImpls }`.
 
 ```ts
+import { pipe } from 'effect'
 import { Expr, Path } from '@doeixd/metakit'
 import * as Kit from '@doeixd/metakit/kit'
 import * as Language from '@doeixd/metakit/language'
@@ -107,8 +108,8 @@ const applyBpsTo = Kit.dual(applyBps, { self: 1 })
 const $order = Path.from(Order)
 const sampleOrder = { subtotal: 10_000, tier: 'gold' as const, promoBps: 2500 }
 
-const discountedExpr = $order.subtotal.pipe(Billing.billing.applyBps(1500))
-const fromRateExpr = $order.promoBps.pipe(applyBpsTo($order.subtotal))
+const discountedExpr = pipe($order.subtotal, Billing.billing.applyBps(1500))
+const fromRateExpr = pipe($order.promoBps, applyBpsTo($order.subtotal))
 
 const discountedResult = Expr.eval(discountedExpr, sampleOrder, { foreign: checkedImpls })
 const rateResult = Expr.eval(fromRateExpr, sampleOrder, { foreign: checkedImpls })
@@ -143,7 +144,7 @@ const capAt: {
     Expr.when(Ord.gt(value, cap), { then: cap, else: value }),
 )
 
-const cappedExpr = $order.subtotal.pipe(Billing.billing.applyBps(1500), capAt(5_000))
+const cappedExpr = pipe($order.subtotal, Billing.billing.applyBps(1500), capAt(5_000))
 const cappedResult = Expr.eval(cappedExpr, sampleOrder, { foreign: checkedImpls })
 ```
 
@@ -230,10 +231,10 @@ const checkoutPlan = plan(Order, 'billing.checkout')
     }),
   }))
   .step(({ base, derived }) => ({
-    effectiveBps: derived.loyaltyBps.pipe(Billing.billing.stackDiscounts(base.promoBps)),
+    effectiveBps: pipe(derived.loyaltyBps, Billing.billing.stackDiscounts(base.promoBps)),
   }))
   .step(({ base, derived }) => ({
-    discounted: base.subtotal.pipe(Billing.billing.applyBps(derived.effectiveBps), capAt(50_000)),
+    discounted: pipe(base.subtotal, Billing.billing.applyBps(derived.effectiveBps), capAt(50_000)),
   }))
   .step(({ derived }) => ({
     freeShipping: Ord.gte(derived.discounted, 5_000),
@@ -302,7 +303,7 @@ const pgWhere = Kit.readerOf(sqlPlan, SqlSlot)(sqlPlan.refs.freeShipping.def, 'p
 
 A rule such as "the promotion is at least the welcome and bulk coupons stacked" calls `stackDiscounts(1000, 500)` on every row the database reads, though its answer is always `1500`. Worse, the other places a rule runs cannot read a custom operation at all: `Compile` (`@doeixd/metakit/compile`, which turns a rule into a plain JavaScript function) has no code for it and throws, and the prover (`@doeixd/metakit/prove`, which checks a rule holds for every value a Schema accepts) leaves any goal that calls it undecided.
 
-Write the rewrite once and hand it to each **target**, each place MetaKit translates a rule into: JavaScript, SQL and the prover. Every target runs a rule's **term** (its tree of nodes, `expr.node`) through a **front** before it translates it. A front is a pipeline of **passes**, each a small step from a term to a term with a name (`id`) and a `version`. The standard front, `Kit.Front.standard`, holds one pass: `Kit.Normalize.pass`, MetaKit's own, which writes a literal `-0` as `0` and `undefined` as `null`. You add your pass after it, and give the resulting front to every target as its `front` option.
+Write the rewrite once and hand it to each **target**, each place MetaKit translates a rule into: JavaScript, SQL and the prover. Every target runs a rule's **term** (its tree of nodes, `Path.nodeOf(expr)`) through a **front** before it translates it. A front is a pipeline of **passes**, each a small step from a term to a term with a name (`id`) and a `version`. The standard front, `Kit.Front.standard`, holds one pass: `Kit.Normalize.pass`, MetaKit's own, which writes a literal `-0` as `0` and `undefined` as `null`. You add your pass after it, and give the resulting front to every target as its `front` option.
 
 Declare the pass with `Kit.Pass.rewrite({ id, version, rewrite })`, where `rewrite` takes a term and returns one. `Kit.Front.bottomUp(rule)` builds that function from a rule about one node: the rule is asked of every node, children first, and returns the node it was given where it has nothing to change. A node is one of a few kinds: `Node.$is('Call')(node)` tests for a call, whose `op` is the operation called and `args` its argument nodes, and `Node.Lit({ value })` builds a literal. Test which operation a call is by comparing `node.op` with the operation's own `descriptor` (every `Operation.define` result has one), never its id as a string. `Kit.Pipeline.after(Kit.Normalize.pass, yours)` places your pass right after the pass you name, found by value:
 
@@ -360,7 +361,7 @@ const evaluate = (node: Node.Node, order: typeof Order.Type) =>
   )
 
 const stackedTerms = [0, 500, 10_000, 10_001, -1].flatMap(a =>
-  [0, 500, 9_999].map(b => stackDiscounts(a, b).node),
+  [0, 500, 9_999].map(b => Path.nodeOf(stackDiscounts(a, b))),
 )
 
 const foldLaw = Law.same({
@@ -592,7 +593,8 @@ const languageReport = await Effect.runPromise(
         env: { order: Order },
         result: Cents,
         expr: Expr.in({ order: Order }, ({ order }) =>
-          order.subtotal.pipe(
+          pipe(
+            order.subtotal,
             Billing.billing.applyBps(Billing.billing.stackDiscounts(order.promoBps, 500)),
             capAt(50_000),
           ),
