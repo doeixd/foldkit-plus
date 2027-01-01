@@ -417,9 +417,11 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['wholeWalk', ['WholeFailure', 'invalid', 'passed', 'takesHeld', 'walkBy']],
 ])
 
-// These helpers came out of nodeKey and nodeText in step 3 F. Guard keeps only
-// those exports, without the Schema readers or the rest of unheld.
+// Guard shares these node operations with the evaluators, without the Schema readers.
 const nodeHelpers = new Map<string, ReadonlyArray<string>>([
+  // Step 3 H moved the expression constructor out of ops/core so rewrites can use it too.
+  // The page still needs it to lift operands, without the separate literal prototype.
+  ['termPrototype', ['wrap', 'wrapped']],
   ['valueEquality', nodeEquality],
   ['objectNumber', ['identityOf']],
   ['unheld', ['mappedOption']],
@@ -427,11 +429,13 @@ const nodeHelpers = new Map<string, ReadonlyArray<string>>([
 
 const metakitKeptOffAPage = (
   { id, renderedExports }: PageModule,
-  evaluator: 'field' | 'aggregate' | false,
+  evaluator: 'field' | 'aggregate' | 'guard' | false,
 ) => {
   const file = /\/metakit\/(?:src|dist)\/(.+)\.(?:js|ts)$/.exec(id)?.[1]
   if (file === undefined) return /\/metakit\.(js|ts)$/.test(id)
-  const allowed = (evaluator ? entityReaders.get(file) : undefined) ?? nodeHelpers.get(file)
+  if (file === 'termPrototype' && !evaluator) return true
+  const readsEntity = evaluator === 'field' || evaluator === 'aggregate'
+  const allowed = (readsEntity ? entityReaders.get(file) : undefined) ?? nodeHelpers.get(file)
   if (allowed !== undefined)
     return (
       renderedExports.length === 0 ||
@@ -480,7 +484,7 @@ test.each([
     expect(source.some(({ id }) => id.includes(`/${name}/src/`))).toBe(true)
     expect(
       [...built, ...source].filter(module =>
-        metakitKeptOffAPage(module, name === 'form' && 'field'),
+        metakitKeptOffAPage(module, name === 'guard' ? 'guard' : name === 'form' && 'field'),
       ),
     ).toEqual([])
   },
