@@ -3,11 +3,12 @@
  * the limits past what `Expr.lit` takes: a typed refusal, never a throw.
  * `pnpm mutate packages/metakit/test/term-limits.mutations.ts`.
  */
-import * as Path from '../src/path.js'
 import { Effect, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Artifact from '../src/artifact.js'
+import { takeArtifact } from '../src/artifactWire.js'
 import * as Node from '../src/node.js'
+import * as Path from '../src/path.js'
 import { literal, wrap } from '../src/ops/core.js'
 import { MOST_NESTED } from '../src/termLimits.js'
 
@@ -38,9 +39,15 @@ describe('a literal nested as deep as one can be', () => {
     expect(literal(deepest)).toEqual(Path.nodeOf(decoded))
 
     const over = nest(MOST_NESTED + 1)
-    expect(
-      await refusal(Artifact.decodeExpr(wire([{ _tag: 'Lit', value: over }]), options)),
-    ).toMatchObject({ _tag: 'ArtifactLimitError', kind: 'depth', limit: MOST_NESTED })
+    const tooDeep = wire([{ _tag: 'Lit', value: over }])
+    const limit = { _tag: 'ArtifactLimitError', kind: 'depth', limit: MOST_NESTED }
+    expect(await refusal(Artifact.decodeExpr(tooDeep, options))).toMatchObject(limit)
+    // The wire copy counts containers from zero. Check it before entry validation can mask it.
+    const beyondWire = wire([{ _tag: 'Lit', value: [over] }])
+    expect(await refusal(takeArtifact(beyondWire, raised))).toMatchObject({
+      ...limit,
+      actual: MOST_NESTED + 1,
+    })
     // Far past the Schema decoder's stack: refused before that decoder is asked.
     expect(
       await refusal(Artifact.decodeExpr(wire([{ _tag: 'Lit', value: nest(1500) }]), options)),
