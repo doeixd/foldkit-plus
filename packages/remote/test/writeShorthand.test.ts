@@ -6,7 +6,7 @@ import { Effect, Layer, Option, Result, Schema, Stream } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
 import { Entity, Expr, Write, type AnyWrite } from 'foldkit-entity'
 import { Surface } from 'foldkit-surface'
-import { Node } from '@doeixd/metakit'
+import { Node, Path } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import {
   Mutation,
@@ -62,7 +62,7 @@ const declaration = (
   const { input, when, ...write } = mutation.write
   return {
     // Two builds of one expression are two objects: compare what the nodes say.
-    when: Option.map(when, query => query.where.map(each => Node.key(each.node))),
+    when: Option.map(when, query => query.where.map(each => Node.key(Path.nodeOf(each)))),
     name: mutation.name,
     entity: input.entity,
     members: input.members,

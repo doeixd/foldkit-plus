@@ -38,12 +38,8 @@ describe('Remote storeRowPath & Can.withMachine (Phase 3 Bout 3.6)', () => {
       'acme.com',
     )
 
-    expect(quotePath.segments).toEqual([
-      'remote',
-      'entities',
-      entityKey('Quote', 'acme.com'),
-      'values',
-    ])
+    const segments = Path.segmentsOf(quotePath)
+    expect(segments).toEqual(['remote', 'entities', entityKey('Quote', 'acme.com'), 'values'])
     expect(Option.getOrUndefined(Path.get(quotePath, model))).toEqual({
       name: 'acme.com',
       available: true,
@@ -51,14 +47,14 @@ describe('Remote storeRowPath & Can.withMachine (Phase 3 Bout 3.6)', () => {
     })
 
     // Evaluate a field inside the held row directly through metakit Expr.
-    const availablePath = Path.make<typeof model, boolean>([...quotePath.segments, 'available'])
+    const availablePath = Path.make<typeof model, boolean>([...segments, 'available'])
     expect(Expr.evaluate(Eq.is(availablePath, true), model)).toBe(true)
 
     const AppModel = Schema.Struct({ remote: Schema.Any, added: Schema.Boolean })
     const AddIfAvailable = Transition.make({
       state: AppModel,
       input: Schema.Struct({}),
-      when: () => Eq.is(Path.make(['state', ...quotePath.segments, 'available']), true),
+      when: () => Eq.is(Path.make(['state', ...segments, 'available']), true),
       apply: ({ state }) => [Transition.set(state.added, true)],
     })
 

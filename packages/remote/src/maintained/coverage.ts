@@ -7,7 +7,7 @@
  */
 import { Option, Result, Schema } from 'effect'
 import type { AnyQuery } from 'foldkit-entity'
-import { Bool, type Expr, Node, Transition, Verdict } from '@doeixd/metakit'
+import { Bool, type Expr, Node, Path, Transition, Verdict } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
 import { checkReaderOptions, withValues, wrap } from '@doeixd/metakit/build'
 
@@ -101,8 +101,8 @@ export const covers = (
     return Verdict.True()
   }
 
-  const heldNodes = held.where.map(p => rowToState(p.node, 'held', options?.heldInput))
-  const askedNodes = asked.where.map(p => rowToState(p.node, 'asked', options?.askedInput))
+  const heldNodes = held.where.map(p => rowToState(Path.nodeOf(p), 'held', options?.heldInput))
+  const askedNodes = asked.where.map(p => rowToState(Path.nodeOf(p), 'asked', options?.askedInput))
 
   const heldExpr = conjoinNodes(heldNodes)
   const askedExpr = conjoinNodes(askedNodes)
