@@ -129,10 +129,10 @@ export default [
     edits: [
       {
         file: step,
-        find: `        const admitted = admission(transition, stage, env.input, frame)
+        find: `        const admitted = admission(transition, stage, env[part], frame)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)`,
-        replace: `        const admitted = admission(transition, stage, env.input, frame)
-        if (Result.isFailure(admitted)) break`,
+        replace: `        const admitted = admission(transition, stage, env[part], frame)
+        if (Result.isFailure(admitted)) { if (stage === 'Input') break; return Result.fail(admitted.failure) }`,
       },
     ],
     tests,
@@ -142,10 +142,10 @@ export default [
     edits: [
       {
         file: step,
-        find: `        const admitted = admission(transition, stage, env.supplied, frame)
+        find: `        const admitted = admission(transition, stage, env[part], frame)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)`,
-        replace: `        const admitted = admission(transition, stage, env.supplied, frame)
-        if (Result.isFailure(admitted)) break`,
+        replace: `        const admitted = admission(transition, stage, env[part], frame)
+        if (Result.isFailure(admitted)) { if (stage === 'Supplied') break; return Result.fail(admitted.failure) }`,
       },
     ],
     tests,

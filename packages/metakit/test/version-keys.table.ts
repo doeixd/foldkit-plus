@@ -943,6 +943,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The readers return the same node, declared Schema and segments of each genuine term. The step still computes field holds from the write node and target before applying any writes.',
       },
+      {
+        version: '81',
+        hash: '0f8dcd41c06b7a6ce2c8a81430b2f2aa8886b9a777026362a35bb621d6ac498c',
+        unchanged:
+          'Paths compute the same absence diagnostic when reading the Schema. The input and supplied stages still admit their own values in order and install the same checked copies.',
+      },
     ],
   },
   {
@@ -2599,6 +2605,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The prover and abstract checker take the existing nodes of guards, clauses and writes through the checked reader. The same nodes supply the solver goals and witness replay.',
       },
+      {
+        version: '+prove@37 1',
+        hash: 'c041eb36414dce771173f6e978243cdf24b0088fb6d73b0cc933581e98244027',
+        unchanged:
+          'Min and max reuse the scalar nodes in the comparison and branches. The solver sees the same operators and operands. The artifact identity check only rejects foreign terms, and the recorded checks retain their labels and order.',
+      },
     ],
   },
   {
@@ -3634,6 +3646,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd5f7e5f5c99f7e4bdcfb06128a3f0ddeb9c3526338e9df60542f81b1e73247b5',
         unchanged:
           'Lowering reads each guard, write and migration transform through the checked reader. It passes the same nodes to the front passes and emits the same JavaScript.',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@44 metakit/lowered-structured@7 11',
+        hash: '7d7ecf1ea81f035f9269f0669f42ac60588446a322a5f7d8b4ecc7351fe60d04',
+        unchanged:
+          'Input and supplied checks and writes are lowered before the shared state check as before. The two stages use the same hoisted plan and the generated failure returns are unchanged.',
       },
     ],
   },
@@ -4796,6 +4814,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The SQL passes take the same expression nodes and path segments into lowering. Column selection, rule order and parameter bindings are unchanged.',
       },
+      {
+        version: '2,2 2 29',
+        hash: '262596a3738eafc9175bed9259862d1afcc36ec18201addd22aaf4f54ea7fe56',
+        unchanged:
+          'Min and max share literal nodes between comparison and branches. SQL still sees the same conditional, operator and operands in the same positions.',
+      },
     ],
   },
   {
@@ -5361,6 +5385,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '784d7d5900d797748c354917c06a0a3058f752717e8baac41a0d4792572007d8',
         unchanged:
           'Specialization takes the node of the same residual or specialized expression. No rewrite rule or assumption changed.',
+      },
+      {
+        version: '6,6,5 1 3,1 5',
+        hash: 'fa7a2b38c27ed11d78dd816ea67d50747012f66dad5250a5050fd933c6c5fabd',
+        unchanged:
+          'The min and max builders reuse operands and clamp returns the existing minimum. Their term keys and the forms matched by rewrites are unchanged.',
       },
     ],
   },
@@ -6282,6 +6312,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The pass sees the same write nodes, target segments and declared Schemas through checked readers. It inserts the same checks at the same places.',
       },
+      {
+        version: '3',
+        hash: 'f605ea928d16782bb1f7521e934eb1d6b03467bb6f3404ef703c1320c76cceee',
+        unchanged:
+          'The shared operands of min and max give the same comparison and conditional branches. No write target or value check changed.',
+      },
     ],
   },
   {
@@ -6514,6 +6550,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd4d6dcd43967f7895a7e0b6ab616119e16bdd67a37b510b3303cdec1e16005a2',
         unchanged:
           'Encoding takes the existing node of a genuine expression into nodeTable. The table entries and decoder are unchanged.',
+      },
+      {
+        version: '7',
+        hash: 'bbbbb68601f7015a8963ddf9e5e9cfcf6262825a7254ecad3ec20c42012b8eb9',
+        unchanged:
+          'A foreign term now fails in the Effect before nodeTable runs. A genuine term supplies the same node and produces the same entries.',
       },
     ],
   },
@@ -7179,6 +7221,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The expression branch passes its existing node to exprHash. The portable artifact branch and canonical text are unchanged.',
       },
+      {
+        version: '4',
+        hash: 'caa89ba432a2ca22f746bec447a5410cc04276e83630682c104a1d4810bf1243',
+        unchanged:
+          'The ownership check rejects foreign terms before hashing. Portable artifacts and genuine expressions still follow the same hash paths.',
+      },
     ],
   },
   {
@@ -7366,6 +7414,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3ef685e98b6ebf3909ddd96f2a36cc6474b9aad4f01505d6f22bcbf72d728ac4',
         unchanged:
           'The hash reads the same guard, write and postcondition nodes. Write classification now takes the original equation with the same target and value instead of wrapping the node again.',
+      },
+      {
+        version: '8 2',
+        hash: '4082bcc8f3b4f3d3842e6034518691a420bf644b866321a4389be9b7f0b05fd0',
+        unchanged:
+          'Recorded input and supplied checks share one traversal helper. Each retains its own label, check order and null for absence.',
       },
     ],
   },

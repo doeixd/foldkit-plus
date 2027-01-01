@@ -233,7 +233,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     'portable.ts':
       'it writes a lone surrogate of a literal as U+FFFD (`wellFormed`), which a term built here holds already',
     ...authentic('made.ts', 'keptSchemas.ts'),
-    ...terms('nodeOps.ts', 'readPlan.ts', 'readPlanTaken.ts', 'term.ts'),
+    ...terms('nodeOps.ts', 'readPlan.ts', 'readPlanTaken.ts'),
     'loweredOption.ts': 'how a read is run once it is decoded: the evaluation version holds it',
   },
   'codec-batch': {
@@ -295,7 +295,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...inInterface,
     ...under('hash-relation', ['relationHash.ts']),
     ...bounds('artifactLimits.ts', 'artifactRequest.ts', 'termLimits.ts', 'wireTake.ts'),
-    ...terms('node.ts', 'nodeTree.ts', 'readPlan.ts', 'term.ts'),
+    ...terms('node.ts', 'nodeTree.ts', 'readPlan.ts'),
     ...each('it refuses what an artifact cannot say', [
       'artifactGuide.ts',
       'build.ts',

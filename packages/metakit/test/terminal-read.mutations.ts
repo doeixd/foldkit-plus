@@ -10,12 +10,24 @@ export default [
     "`${JSON.stringify(forms)}${forms.terminal === 'declared' && Option.isSome(ast) ? readOf(ast.value) : ''}`",
     'JSON.stringify(forms.positions)',
   ),
-  edit(
-    'the logical suffix inherits an unproved storage Schema',
-    '../src/path.ts',
-    'resultOf(forms, declared)',
-    'declared',
-  ),
+  {
+    name: 'the logical suffix inherits an unproved storage Schema',
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: "import { joinAt, refuseMixedUnder } from './pathJoin.js'",
+        replace:
+          "import { joinAt, refuseMixedUnder } from './pathJoin.js'\nimport { resolveAstSegments } from './schemaAt.js'",
+      },
+      {
+        file: '../src/path.ts',
+        find: 'join.resultOf(forms, declared)',
+        replace:
+          'Option.orElse(declared, () => Option.flatMap(outerAst, ast => resolveAstSegments(ast, segmentsOf(inner))))',
+      },
+    ],
+    tests: ['packages/metakit/test/terminal-read.test.ts'],
+  },
   edit(
     'a declared suffix becomes logical on placement',
     '../src/readFormsJoin.ts',

@@ -119,15 +119,23 @@ it('refuses a guard and a written value that hold a node of this copy and are no
 
 it('writes no artifact of a term of another copy', async () => {
   const a = await load()
-  const { encodeExpr } = await import('../src/artifact.js')
+  const { encodeExpr, fingerprint } = await import('../src/artifact.js')
   const mine = await import('../src/index.js')
   const theirs = (await twoCopies()).b
   expect(await Effect.runPromise(encodeExpr(mine.Expr.lit(1)))).toMatchObject({
     nodes: [{ _tag: 'Lit', value: 1 }],
   })
   expect(a.Expr).toBe(mine.Expr)
-  for (const term of [theirs.Expr.lit(1), theirs.Num.add(1, theirs.Expr.lit(1))])
-    await expect(Effect.runPromise(encodeExpr(term))).rejects.toThrow(NAMED)
+  const refusal = {
+    _tag: 'Refusal',
+    at: 'expr',
+    reason: 'unsupported',
+    message: expect.stringMatching(NAMED),
+  }
+  for (const term of [theirs.Expr.lit(1), theirs.Num.add(1, theirs.Expr.lit(1))]) {
+    await expect(Effect.runPromise(encodeExpr(term))).rejects.toMatchObject(refusal)
+    await expect(Effect.runPromise(fingerprint(term))).rejects.toMatchObject(refusal)
+  }
 })
 
 it('refuses to build on a path or a term of another copy', async () => {

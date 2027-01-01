@@ -29,7 +29,7 @@ export default [
     edits: [
       {
         file: '../../metakit/src/term.ts',
-        find: '  if (!isExpr(expr)) throw new Error(`[metakit] refused ${NOT_MADE_HERE}`)\n  return expr.node',
+        find: '  if (!isExpr(expr)) throw refusedTerm()\n  return expr.node',
         replace: '  return expr.node',
       },
     ],

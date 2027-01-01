@@ -167,9 +167,9 @@ export default [
     name: 'Path.forSchema stops refusing nested Option',
     edits: [
       {
-        file: '../src/path.ts',
-        find: 'isNestedOption: schema.value.nestedOption,',
-        replace: 'isNestedOption: false,',
+        file: '../src/pathReadOf.ts',
+        find: 'collapsed: collapsed(absence),',
+        replace: 'collapsed: collapsed({ ...absence, isNestedOption: false }),',
       },
     ],
     tests,
@@ -178,9 +178,9 @@ export default [
     name: 'Path.forSchema stops refusing nullable Option',
     edits: [
       {
-        file: '../src/path.ts',
-        find: 'isNullableOption: schema.value.nullableOption,',
-        replace: 'isNullableOption: false,',
+        file: '../src/pathReadOf.ts',
+        find: 'collapsed: collapsed(absence),',
+        replace: 'collapsed: collapsed({ ...absence, isNullableOption: false }),',
       },
     ],
     tests,

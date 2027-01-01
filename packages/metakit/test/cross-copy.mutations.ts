@@ -3,6 +3,17 @@ const tests = ['packages/metakit/test/cross-copy.test.ts']
 
 export default [
   {
+    name: 'cross-copy: artifact readers throw before returning an Effect',
+    edits: [
+      {
+        file: '../src/artifactRequest.ts',
+        find: "if (!isExpr(expr)) return Effect.die(unmadePart('expr', 'an expression'))",
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'cross-copy: a transition is built of the guard of another copy',
     edits: [
       {

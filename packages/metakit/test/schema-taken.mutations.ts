@@ -174,16 +174,22 @@ export default [
     '=> config.run(state, input, supplied)',
   ),
   each(
+    'lift reads segments before proving the path is genuine',
+    'path',
+    'assertPath(path)\n  return path.segments',
+    'return path.segments',
+  ),
+  each(
     'lift asks its path for its segments twice',
     'transitionLift',
     'refuseOption(segments, ast,',
-    'refuseOption(path.segments, ast,',
+    'refuseOption(Path.segmentsOf(path), ast,',
   ),
   each(
     'lift asks its path for its Schema twice',
     'transitionLift',
     'refuseOption(segments, ast,',
-    'refuseOption(segments, path.ast,',
+    'refuseOption(segments, Path.astOf(path),',
   ),
   each(
     'assemble asks its write for its value again',
@@ -219,7 +225,7 @@ export default [
     'lift asks its path for its forms again',
     'transitionLift',
     'const outer = { segments, forms }',
-    'const outer = { segments, forms: path.node.forms }',
+    'const outer = { segments, forms: Path.nodeOf(path).forms }',
   ),
   each(
     'opaque asks a list for its own map of what is written',

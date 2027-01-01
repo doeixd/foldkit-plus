@@ -52,13 +52,15 @@ export const NOT_MADE_HERE = /* @__PURE__ */ notMadeHere('an expression')
 /** What a reader that answers with a refusal gives for a term this copy did not make, none of which it reads. */
 export const notMadeTerm = (): Refusal => unmadePart('expr', 'an expression')
 
+const refusedTerm = () => new Error(`[metakit] refused ${NOT_MADE_HERE}`)
+
 /** Throws where `value` claims to be a term this copy did not make. */
 export const refuseClaim = (value: unknown): void => {
-  if (claimsTerm(value)) throw new Error(`[metakit] refused ${NOT_MADE_HERE}`)
+  if (claimsTerm(value)) throw refusedTerm()
 }
 
 /** The node of a term this copy made; throws for any other value. */
 export const nodeOf = <N extends Node>(expr: { readonly node: N }): N => {
-  if (!isExpr(expr)) throw new Error(`[metakit] refused ${NOT_MADE_HERE}`)
+  if (!isExpr(expr)) throw refusedTerm()
   return expr.node
 }

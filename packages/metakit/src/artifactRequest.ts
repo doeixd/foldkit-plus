@@ -1,7 +1,19 @@
 /** A caller selects bounds, never the internal chain of derived definitions being hashed. */
-import { Result } from 'effect'
+import { Effect, Result } from 'effect'
+import { type Node, unmadePart } from './node.js'
+import type { Expr } from './path.js'
+import { isExpr, nodeOf } from './term.js'
 import { type ArtifactLimits, ArtifactDecodeError } from './artifactSchema.js'
 import { ownDataOption } from './optionReads.js'
+
+/** Reject foreign expressions inside the Effect while still taking the caller's options now. */
+export const withArtifactNode = <A, E>(
+  expr: Expr<never, unknown>,
+  read: (node: Node) => Effect.Effect<A, E>,
+): Effect.Effect<A, E> => {
+  if (!isExpr(expr)) return Effect.die(unmadePart('expr', 'an expression'))
+  return read(nodeOf(expr))
+}
 
 export interface EncodeOptions {
   readonly limits?: Partial<ArtifactLimits>

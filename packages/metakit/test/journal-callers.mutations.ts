@@ -87,8 +87,8 @@ export default [
   each(
     'a step runs on the input that is recorded',
     'transitionStep',
-    'env = { ...env, input: admitted.success as Input }',
-    '',
+    'env = { ...env, [part]: admitted.success }',
+    "if (stage !== 'Input') env = { ...env, [part]: admitted.success }",
     HANDS_COPIES,
   ),
   each(

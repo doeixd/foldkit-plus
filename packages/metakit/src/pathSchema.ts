@@ -21,7 +21,7 @@ import { classFields } from './classFields.js'
 import { intersectDeclarations } from './placeIntersection.js'
 import { entails } from './placeEntails.js'
 import { ARRAY_INDEX } from './pathStore.js'
-import { append, every, find, hasOwn, map, matches } from './platform.js'
+import { append, every, find, hasOwn, map, matches, setAdd, SetOf } from './platform.js'
 import type { HeldRead } from './nodeTree.js'
 import { readAsList } from './pathSchemaLists.js'
 
@@ -34,17 +34,6 @@ export {
   type SetListInfo,
   setListOf,
 } from './pathSchemaLists.js'
-
-// Captured here when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps off.
-const apply = Reflect.apply // at load
-const create = Object.create // at load
-const protoOf = Object.getPrototypeOf // at load
-const assign = Object.assign // at load
-const SetOf = Set // at load
-const WeakMapOf = WeakMap // at load
-const weakGet = /* @__PURE__ */ (() => WeakMap.prototype.get)() // at load
-const weakSet = /* @__PURE__ */ (() => WeakMap.prototype.set)() // at load
-const setAdd = /* @__PURE__ */ (() => Set.prototype.add)() // at load
 
 /**
  * Whether a value `ast` admits may be an Effect `Option`, which `Schema.is`
@@ -276,7 +265,7 @@ export const declaredFields = (
     const signatures = struct.propertySignatures
     for (let at = 0; at < signatures.length; at++) {
       const name = signatures[at]!.name
-      if (typeof name === 'string') apply(setAdd, names, [name])
+      if (typeof name === 'string') setAdd(names, name)
     }
     return names
   })

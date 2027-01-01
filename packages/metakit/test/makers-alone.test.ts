@@ -186,7 +186,7 @@ const CALLS: Readonly<Record<string, Readonly<Record<string, readonly [string, u
   './ord': { order: [`M.order(Schema.Int)(1, 2)`, -1] },
   './arr': { keyed: [`typeof M.keyed(Row, r => r.n)`, 'function'] },
   './sets': { of: [`Schema.is(M.of(Schema.Int))(new Set([1]))`, true] },
-  './graph': { modelPath: [`typeof M.modelPath(Row, ['n'])`, 'object'] },
+  './graph': { unknownEdge: [`M.unknownEdge().knowledge`, 'unknown'] },
   './inspect': { toJsonSchema: [`typeof M.toJsonSchema(Row)`, 'object'] },
   './abstract': { covers: [`M.covers(Row)(row)`, true] },
   './conformance': { valuesForSchema: [`typeof M.valuesForSchema(Row)`, 'object'] },

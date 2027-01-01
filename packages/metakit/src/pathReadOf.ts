@@ -7,21 +7,16 @@
  */
 import { Option, type SchemaAST } from 'effect'
 import { membersDroppingChecks, optionShape } from './absenceShape.js'
+import { collapsed } from './collapsedAbsence.js'
 import { readableNames } from './fieldNames.js'
 import { type HeldRead, Path, type PathNode, type PathParts } from './nodeTree.js'
 import { optionAmbiguity } from './optionAmbiguity.js'
 import { formOf, type Place, readerAst, resolvePlace, unresolved } from './pathSchema.js'
 import { setInfoOf } from './pathSchemaLists.js'
 import { withPlaceReaders } from './placeReaders.js'
-import { append } from './platform.js'
+import { append, table } from './platform.js'
 import { placedForms } from './readFormsJoin.js'
 import { endingAt, type ReadPlan } from './readPlan.js'
-
-// Captured here when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps off.
-const apply = Reflect.apply // at load
-const MapOf = Map // at load
-const mapGet = /* @__PURE__ */ (() => Map.prototype.get)() // at load
-const mapSet = /* @__PURE__ */ (() => Map.prototype.set)() // at load
 
 /** What a path's own reads and writes need of its Schema. */
 export interface PathRead {
@@ -38,10 +33,8 @@ export interface PathRead {
 export interface PathSchema extends PathRead {
   /** A fold can bind an element without reading it. */
   readonly ambiguity: string | undefined
-  /** An `Option` of a value that may be null: none and some-of-null would read alike. */
-  readonly nullableOption: boolean
-  /** An `Option` of an `Option`: two absences that would read as one null. */
-  readonly nestedOption: boolean
+  /** Why two different absences would read as one null at this place. */
+  readonly collapsed: string | undefined
   /** A field of an `Option` is reached through it: this path, or one it descends from, holds an `Option` above its end. */
   readonly underOption: boolean
   /** A path step, including positions and record keys that may be absent. */
@@ -118,13 +111,9 @@ const UNDECLARED: Extract<Place, { readonly kind: 'undeclared' }> = { kind: 'und
 /** Reads, once, what an accessor over `ast` needs of it; each field's `PathSchema` when it is first asked for. */
 export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema => {
   const absence = optionShape(ast)
-  const children = new MapOf<string, { readonly explicit: boolean; readonly read: PathSchema }>() // state: one child per declaration on this accessor
+  const children = table<string, { readonly explicit: boolean; readonly read: PathSchema }>() // state: one child per declaration on this accessor
   const lookup = (name: string, fixed: boolean): FieldAt => {
-    const known: { readonly explicit: boolean; readonly read: PathSchema } | undefined = apply(
-      mapGet,
-      children,
-      [name],
-    )
+    const known = children.get(name)
     if (known !== undefined)
       return fixed && !known.explicit ? UNDECLARED : { kind: 'declared', read: known.read }
     const place = resolvePlace(ast, [name])
@@ -132,7 +121,7 @@ export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema =>
     if (fixed && !place.explicit) return UNDECLARED
     const child = place.raw
     const read = schemaOf(child, underOption || absence.isOption)
-    apply(mapSet, children, [name, { explicit: place.explicit, read }])
+    children.set(name, { explicit: place.explicit, read })
     return { kind: 'declared', read }
   }
   return {
@@ -141,8 +130,7 @@ export const schemaOf = (ast: SchemaAST.AST, underOption = false): PathSchema =>
     rawAst: ast,
     option: absence.isOption,
     form: formOf(ast),
-    nullableOption: absence.isNullableOption,
-    nestedOption: absence.isNestedOption,
+    collapsed: collapsed(absence),
     underOption,
     field: name => lookup(name, true),
     at: name => {

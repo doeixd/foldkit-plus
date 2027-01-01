@@ -5,7 +5,6 @@
  * brand and `node` field), so paths drop straight into expressions while
  * `Transition.set` requires a path from the transition's state accessor.
  */
-import { collapsed } from './collapsedAbsence.js'
 import { endingAt, sameRead, type ReadPlan } from './readPlan.js'
 import { Equal, Hash, Inspectable, Option, Pipeable } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
@@ -823,13 +822,9 @@ const rootedAccessor = <Env, A>(
   own: Node.HeldRead = 'storage',
   start?: Node.PathRoot,
 ): PathAccessor<Env, A> => {
-  if (Option.isSome(schema)) {
-    const why = collapsed({
-      isNullableOption: schema.value.nullableOption,
-      isNestedOption: schema.value.nestedOption,
-    })
-    if (why !== undefined) throw new Error(`[metakit] Path: "${format(segments)}" is ${why}`)
-  }
+  const place = Option.getOrUndefined(schema)
+  if (place?.collapsed !== undefined)
+    throw new Error(`[metakit] Path: "${format(segments)}" is ${place.collapsed}`)
   const base = carrier<Env, A>(
     segments,
     schema,
@@ -838,7 +833,7 @@ const rootedAccessor = <Env, A>(
       [...above, own === 'storage' ? formAtEnd(schema) : own],
       Option.map(schema, part => part.ast),
     ),
-    Option.exists(schema, ({ underOption }) => underOption),
+    place?.underOption,
     anchor,
     start,
   )
@@ -875,7 +870,7 @@ const rootedAccessor = <Env, A>(
     }),
     root,
   )
-  scopeNode(target, node, element, Option.getOrUndefined(schema)?.ambiguity)
+  scopeNode(target, node, element, place?.ambiguity)
   const read = new Proxy(target, {
     get(obj, prop, receiver) {
       if (

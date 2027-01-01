@@ -7,8 +7,8 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'the recorded supplied check is taken from the input',
-    'supplied: Option.match(rec.supplied,',
-    'supplied: Option.match(rec.input,',
+    "supplied: recordedChecks('supplied'),",
+    "supplied: recordedChecks('input'),",
   ),
   edit(
     'the first recorded state owner is omitted',

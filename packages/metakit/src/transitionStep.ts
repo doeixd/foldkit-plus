@@ -170,18 +170,12 @@ const stages = <State, Input, Emit, Supplied>(
   for (let each = 0; each < StepOrder.length; each++) {
     const stage = StepOrder[each]!
     switch (stage) {
-      case 'Input': {
-        const admitted = admission(transition, stage, env.input, frame)
-        if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
-        // cast: the copy the input's whole check made, of the input's type
-        env = { ...env, input: admitted.success as Input }
-        break
-      }
+      case 'Input':
       case 'Supplied': {
-        const admitted = admission(transition, stage, env.supplied, frame)
+        const part = stage === 'Input' ? 'input' : 'supplied'
+        const admitted = admission(transition, stage, env[part], frame)
         if (Result.isFailure(admitted)) return Result.fail(admitted.failure)
-        // cast: the copy the supplied values' whole check made, of their type
-        env = { ...env, supplied: admitted.success as Supplied }
+        env = { ...env, [part]: admitted.success }
         break
       }
       case 'State': {

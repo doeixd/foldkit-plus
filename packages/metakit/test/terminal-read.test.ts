@@ -5,6 +5,7 @@ import * as Node from '../src/node.js'
 import * as Artifact from '../src/artifact.js'
 import * as Interpreter from '../src/interpreter.js'
 import { startOf } from '../src/pathRoot.js'
+import { placeAstOf } from '../src/schemaAt.js'
 import { scalarPath } from '../src/passes/heldAsts.js'
 import { UNDECLARED_OPTION } from '../src/portable.js'
 
@@ -54,6 +55,10 @@ it('preserves terminal across prefixes', async () => {
   for (const term of everywhere(held)) await observeRefused(term, env)
   const composed = Path.compose(place, free)
   const composedNode = Path.nodeOf(composed)
+  // Storage knows the declaration of x, but the logical read keeps its undeclared field.
+  expect(Option.getOrThrow(placeAstOf(composedNode))).toBe(Row.fields.x.ast)
+  expect(composedNode.ast).toEqual(Option.none())
+  expect(Expr.evaluate(composed, env)).toEqual({ v: 1, extra: 2 })
   expect(Node.sameTerm(composedNode, Path.nodeOf(Expr.lift(place, explicit)))).toBe(false)
   expect(Node.sameTerm(composedNode, Path.nodeOf(Expr.lift(place, free)))).toBe(true)
   await observe(Eq.is(composed, Path.compose(place, typed)), env, false)

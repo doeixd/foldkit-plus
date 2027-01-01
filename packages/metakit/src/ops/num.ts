@@ -51,31 +51,22 @@ export const neg = <E, X extends number | null>(
   value: ExprInput<E, X>,
 ): Expr<E, number | NullIn<X>> => scalarCall(negOp, [value])
 
+const choose = (op: typeof Ord.lteOp | typeof Ord.gteOp, left: Node.Node, right: Node.Node) =>
+  Node.If({ cond: Node.Call({ op, args: [left, right] }), then: left, otherwise: right })
+
 /** Derived helper: `if (a <= b) then a else b`; null when either is null. */
 export const min = <E1, E2, L extends number | null, R extends number | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
 ): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> =>
-  wrap(
-    Node.If({
-      cond: nodeOf(Ord.lte(left, right)),
-      then: scalarNode(left),
-      otherwise: scalarNode(right),
-    }),
-  )
+  wrap(choose(Ord.lteOp, scalarNode(left), scalarNode(right)))
 
 /** Derived helper: `if (a >= b) then a else b`; null when either is null. */
 export const max = <E1, E2, L extends number | null, R extends number | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
 ): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> =>
-  wrap(
-    Node.If({
-      cond: nodeOf(Ord.gte(left, right)),
-      then: scalarNode(left),
-      otherwise: scalarNode(right),
-    }),
-  )
+  wrap(choose(Ord.gteOp, scalarNode(left), scalarNode(right)))
 
 /** Derived helper: `if (x < 0) then -x else x`; null for null. */
 export const abs = <E, X extends number | null>(
@@ -101,5 +92,4 @@ export const clamp = <
   value: ExprInput<E1, X>,
   lo: ExprInput<E2, Lo>,
   hi: ExprInput<E3, Hi>,
-): Expr<E1 & E2 & E3, number | NullIn<X> | NullIn<Lo> | NullIn<Hi>> =>
-  wrap(nodeOf(min(hi, max(lo, value))))
+): Expr<E1 & E2 & E3, number | NullIn<X> | NullIn<Lo> | NullIn<Hi>> => min(hi, max(lo, value))

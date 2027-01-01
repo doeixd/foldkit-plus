@@ -129,7 +129,7 @@ export default [
   one(
     "M-3: the compiled stage's read refusal is not returned",
     'compileLower.ts',
-    "          J.when(J.not(J.member(J.name(read), 'ok')), [J.returns(J.name(read))]),\n",
+    '          returnFailure(read),\n',
     '',
   ),
   one(

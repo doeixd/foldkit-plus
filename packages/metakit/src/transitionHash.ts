@@ -246,17 +246,15 @@ const checkedOf = (transition: TransitionExecutableTerms): Effect.Effect<Checked
     ) {
       return base
     }
+    const recordedChecks = (part: 'input' | 'supplied') =>
+      Option.match(rec[part], {
+        onNone: () => Effect.succeed<Hashable>(null),
+        onSome: entry =>
+          Effect.forEach(entry.accepts, check => hashableCheck(check, `recorded.${part}`)),
+      })
     const recorded = yield* Effect.all({
-      input: Option.match(rec.input, {
-        onNone: () => Effect.succeed<Hashable>(null),
-        onSome: entry =>
-          Effect.forEach(entry.accepts, check => hashableCheck(check, 'recorded.input')),
-      }),
-      supplied: Option.match(rec.supplied, {
-        onNone: () => Effect.succeed<Hashable>(null),
-        onSome: entry =>
-          Effect.forEach(entry.accepts, check => hashableCheck(check, 'recorded.supplied')),
-      }),
+      input: recordedChecks('input'),
+      supplied: recordedChecks('supplied'),
       state: Option.match(rec.state, {
         onNone: () => Effect.succeed<Hashable>(null),
         onSome: entry =>

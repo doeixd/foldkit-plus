@@ -1,6 +1,5 @@
 /** Encoding of `Expr` into portable artifacts: its node table. */
-import { nodeOf } from './term.js'
-import { takeArtifactRequest, type EncodeOptions } from './artifactRequest.js'
+import { withArtifactNode, takeArtifactRequest, type EncodeOptions } from './artifactRequest.js'
 import { Effect, Result } from 'effect'
 import { nodeTable } from './artifactCalls.js'
 import {
@@ -36,12 +35,14 @@ export const encodeExpr = (
 ): Effect.Effect<PortableArtifact, EncodeError> => {
   const request = takeArtifactRequest(options)
   if (Result.isFailure(request)) return Effect.fail(request.failure)
-  return Effect.flatMap(nodeTable([nodeOf(expr)], request.success), ({ entries }) => {
-    const wrong = unreadableGuide(entries)
-    return wrong === undefined
-      ? Effect.succeed(artifactOf(entries))
-      : Effect.fail(new UnsupportedNodeError({ nodeTag: 'Lit', detail: `value.as: ${wrong}` }))
-  })
+  return withArtifactNode(expr, node =>
+    Effect.flatMap(nodeTable([node], request.success), ({ entries }) => {
+      const wrong = unreadableGuide(entries)
+      return wrong === undefined
+        ? Effect.succeed(artifactOf(entries))
+        : Effect.fail(new UnsupportedNodeError({ nodeTag: 'Lit', detail: `value.as: ${wrong}` }))
+    }),
+  )
 }
 
 /** Why a decoder would refuse the guide of a `value.as` in `entries`. */

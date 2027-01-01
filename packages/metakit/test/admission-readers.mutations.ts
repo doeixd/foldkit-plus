@@ -81,7 +81,7 @@ export default [
   one(
     'the hash reads no recorded check of the input',
     'transitionHash.ts',
-    "Effect.forEach(entry.accepts, check => hashableCheck(check, 'recorded.input'))",
-    "Effect.forEach(entry.accepts.slice(1), check => hashableCheck(check, 'recorded.input'))",
+    'Effect.forEach(entry.accepts, check => hashableCheck(check, `recorded.${part}`))',
+    "Effect.forEach(part === 'input' ? entry.accepts.slice(1) : entry.accepts, check => hashableCheck(check, `recorded.${part}`))",
   ),
 ]

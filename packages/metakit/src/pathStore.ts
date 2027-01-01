@@ -23,15 +23,7 @@ import {
 } from './loweredTable.js'
 import { HeldListId, isRefusal, readable, Refusal } from './nodeOps.js'
 import type { Node, PathNode, Rows } from './nodeTree.js'
-
-// Captured here when MetaKit loads, not from `platform.ts`, which a page that reads paths keeps
-// off: a step's writes and `Written` stage call them too, after a trap may have swapped a global.
-const hasOwn = Object.hasOwn // at load
-const isArray = /* @__PURE__ */ (() => Array.isArray)() // at load
-const same = Object.is // at load
-const apply = Reflect.apply // at load
-const ArrayOf = Array // at load
-const arrayFrom = /* @__PURE__ */ (() => Array.from)() // at load
+import { filled, hasOwn, isArray, same } from './platform.js'
 
 /** Whether `segment` names a list's element: digits, with no leading zero (`ARRAY_INDEX`), read by unit. */
 const isIndex = (segment: string): boolean => {
@@ -213,11 +205,7 @@ export const readAt = (segments: ReadonlyArray<string>, from: unknown): Option.O
 
 /** A copy of the array `list` with `value` at `index` (at most its length). */
 const withAt = (list: ReadonlyArray<unknown>, index: number, value: unknown): Array<unknown> =>
-  // `Array.from` over a length with no prototype defines each element: no setter a caller puts on `Array.prototype` runs.
-  apply(arrayFrom, ArrayOf, [
-    { __proto__: null, length: index < list.length ? list.length : index + 1 },
-    (_: unknown, at: number) => (at === index ? value : list[at]),
-  ])
+  filled(index < list.length ? list.length : index + 1, at => (at === index ? value : list[at]))
 
 type Edit = (base: object, key: string, child: unknown) => object
 const plain: Edit = (base, key, child) => ({ ...base, [key]: child })

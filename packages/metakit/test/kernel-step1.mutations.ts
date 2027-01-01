@@ -345,8 +345,8 @@ const transitions = [
     suppliedTests,
     'a supplied value its Schema refuses is taken',
     '../src/transitionStep.ts',
-    'admission(transition, stage, env.supplied, frame)\n        if (Result.isFailure(admitted))',
-    'admission(transition, stage, env.supplied, frame)\n        if (Result.isFailure(admitted) && false)',
+    'admission(transition, stage, env[part], frame)\n        if (Result.isFailure(admitted))',
+    'admission(transition, stage, env[part], frame)\n        if (Result.isFailure(admitted) && stage !== "Supplied")',
   ),
   mutation(
     suppliedTests,
@@ -441,9 +441,9 @@ const options = [
   mutation(
     optionTests,
     'a path to an Option of a nullable value is made',
-    '../src/path.ts',
-    'isNullableOption: schema.value.nullableOption,',
-    'isNullableOption: false,',
+    '../src/pathReadOf.ts',
+    'collapsed: collapsed(absence),',
+    'collapsed: collapsed({ ...absence, isNullableOption: false }),',
   ),
   mutation(
     optionTests,

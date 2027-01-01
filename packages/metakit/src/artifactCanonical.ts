@@ -1,6 +1,5 @@
 /** The `ArtifactFingerprint` of an expression or a portable artifact: its root node's hash. */
-import { nodeOf } from './term.js'
-import { takeArtifactRequest } from './artifactRequest.js'
+import { withArtifactNode, takeArtifactRequest } from './artifactRequest.js'
 import { Effect, Result } from 'effect'
 import { tableHashes, tableProblem } from './artifactEntry.js'
 import { ArtifactDecodeError, type EncodeError, type PortableArtifact } from './artifactSchema.js'
@@ -83,5 +82,7 @@ const artifactHash = (
 export const fingerprint = (
   input: Expr<never, unknown> | PortableArtifact,
   options?: EncodeOptions,
-): Effect.Effect<ArtifactFingerprint, EncodeError> =>
-  isPortableArtifact(input) ? artifactHash(input) : exprHash(nodeOf(input), options)
+): Effect.Effect<ArtifactFingerprint, EncodeError> => {
+  if (isPortableArtifact(input)) return artifactHash(input)
+  return withArtifactNode(input, node => exprHash(node, options))
+}

@@ -26,6 +26,7 @@ import * as Operation from '@doeixd/metakit/operation'
 import * as Policy from '@doeixd/metakit/policy'
 import { CalendarDay, Id, Money, OrderedEnum, Ordinal } from '@doeixd/metakit/domain'
 import { $is, type Node } from '../src/node.js'
+import { made } from '../src/made.js'
 import { policyFingerprint } from '../src/policyHash.js'
 import { frozen, frozenTerm } from '../src/schemaFreeze.js'
 import { FROZEN } from './support/annotationReads.js'
@@ -627,10 +628,18 @@ describe('each part given is read once', () => {
     expect(twice(reads)).toEqual([])
   })
 
+  it('refuses a caller’s proxy before reading the path to lift', () => {
+    const reads = new Map<string, number>()
+    const { row } = Path.from(Schema.Struct({ row: Row }))
+    expect(() => Transition.lift(watched(row, 'path', reads), of(Row))).toThrow(/a path this copy/)
+    expect(reads.size).toBe(0)
+  })
+
+  // Observe reads behind the identity check, as the accessor builder does with its own proxy.
   it('by Transition.lift', () => {
     const reads = new Map<string, number>()
     const { row } = Path.from(Schema.Struct({ row: Row }))
-    const given = watched(row, 'path', reads)
+    const given = made('path', watched(row, 'path', reads), row)
     expect(Transition.isTransition(Transition.lift(given, of(Row)))).toBe(true)
     expect(['path.segments', 'path.ast', 'path.node'].map(at => reads.get(at))).toEqual([1, 1, 1])
     expect(twice(reads)).toEqual([])
@@ -643,9 +652,13 @@ describe('each part given is read once', () => {
       ...Path.nodeOf(row),
       forms: { positions: watched(['storage', 'storage'], 'form', reads), terminal: 'declared' },
     }
-    const given = new Proxy(row, {
-      get: (of, key) => (key === 'node' ? node : Reflect.get(of, key)),
-    })
+    const given = made(
+      'path',
+      new Proxy(row, {
+        get: (of, key) => (key === 'node' ? node : Reflect.get(of, key)),
+      }),
+      row,
+    )
     expect(Transition.isTransition(Transition.lift(given, of(Row)))).toBe(true)
     expect(reads.get('form.1')).toBe(1)
     expect(twice(reads)).toEqual([])
