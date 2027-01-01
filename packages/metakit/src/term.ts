@@ -21,9 +21,13 @@ export const isExpr = (value: unknown): value is Expr<never, unknown> => {
 /** True when `value` is a `Path` this copy of MetaKit made. */
 export const isPath = (value: unknown): value is AnyPath => madeAs(value) === 'path'
 
+export function assertPath(path: object): asserts path is AnyPath {
+  if (!isPath(path)) throw new Error(`[metakit] refused ${notMadeHere('a path')}`)
+}
+
 /** The node of a path this copy made; throws for any other value, a term that is no path included. */
 export const pathNode = (path: { readonly node: PathNode }): PathNode => {
-  if (!isPath(path)) throw new Error(`[metakit] refused ${notMadeHere('a path')}`)
+  assertPath(path)
   return path.node
 }
 

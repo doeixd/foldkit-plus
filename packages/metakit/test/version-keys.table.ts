@@ -925,6 +925,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '81',
         hash: '3ffff9541f41a8c43a9d6305a1674d2ef2b812a0e06de1b504e2ca1ac19a37bd',
       },
+      {
+        version: '81',
+        hash: '86f56e6b153bfc4f7beb56b0fefccca4718a24aa7997d084e3ef95c2d2be0fa8',
+        unchanged:
+          'Path.nodeOf exposes the existing term reader. The metadata readers and Path.at share the same path stamp check. No node, read plan or evaluation rule changes.',
+      },
     ],
   },
   {

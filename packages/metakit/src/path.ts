@@ -26,8 +26,15 @@ import { made } from './made.js'
 import { freeze } from './platform.js'
 import { keepOuter } from './readFormsJoin.js'
 import { takenAst, takenSegments } from './nodeParts.js'
-import { notMadeHere } from './nodeOps.js'
-import { ExprTypeId, isExpr, isPath, pathNode, PathTypeId } from './term.js'
+import {
+  assertPath,
+  ExprTypeId,
+  isExpr,
+  isPath,
+  nodeOf as termNodeOf,
+  pathNode,
+  PathTypeId,
+} from './term.js'
 import { writePlanOf } from './writeHoldsOf.js'
 
 export { optionInner } from './absenceShape.js'
@@ -103,6 +110,21 @@ export interface Path<Env, A> extends Expr<Env, A> {
 }
 
 export type AnyPath = Path<never, unknown>
+
+/** The node of an expression or path, while its binders are in scope. */
+export const nodeOf: <T extends Expr<never, unknown>>(term: T) => T['node'] = termNodeOf
+
+/** The names from the path’s root to its field. */
+export const segmentsOf = (path: AnyPath): OwnSegments => {
+  assertPath(path)
+  return path.segments
+}
+
+/** The Schema declared at the path, which can differ from what its node reads. */
+export const astOf = (path: AnyPath): Option.Option<SchemaAST.AST> => {
+  assertPath(path)
+  return path.ast
+}
 
 declare const FieldTypeId: unique symbol
 declare const ElementTypeId: unique symbol
@@ -913,7 +935,7 @@ export function at<E, K extends keyof E & string>(
   name: K,
 ): Field<E, K>
 export function at(path: object, name: string): AnyPath {
-  if (!isPath(path)) throw new Error(`[metakit] refused ${notMadeHere('a path')}`)
+  assertPath(path)
   const child: ((name: string) => AnyPath) | undefined = Reflect.get(path, ChildKey)
   if (child !== undefined) return child(name)
   // A path given with its Schema is read under as an accessor over that Schema is.

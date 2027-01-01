@@ -2178,6 +2178,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `StoredRecord` | type |
 | `Through` | type |
 | `accessor` | const |
+| `astOf` | const |
 | `at` | function |
 | `child` | const |
 | `compose` | function |
@@ -2198,6 +2199,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `keyedListOf` | const |
 | `make` | const |
 | `meets` | const |
+| `nodeOf` | const |
 | `of` | const |
 | `optionInner` | const |
 | `readStored` | const |
@@ -2206,6 +2208,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `reroot` | const |
 | `root` | const |
 | `sameSegment` | const |
+| `segmentsOf` | const |
 | `set` | const |
 | `setAt` | const |
 | `setListOf` | const |
