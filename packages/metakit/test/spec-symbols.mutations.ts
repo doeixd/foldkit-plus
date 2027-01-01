@@ -19,7 +19,7 @@ export default [
   edit(
     'look up a declared symbol by its description',
     'fieldOf(container, key)',
-    'fieldOf(container, name)',
+    'fieldOf(container, String(key))',
   ),
   edit(
     'lose symbols when copying the input',
