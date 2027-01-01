@@ -718,9 +718,9 @@ describe('SQL and refusal', () => {
 describe('§4 introduction', () => {
   it('a term is a tree of nodes that evaluation, partial evaluation and the reads of a term each read', () => {
     const term = Num.add($c.n, 1)
-    expect(term.node._tag).toBe('Call')
+    expect(Path.nodeOf(term)._tag).toBe('Call')
     expect(Expr.evaluate(term, calc)).toBe(3)
-    expect(Expr.residualize(term, { n: 2 }).node).toEqual(Node.Lit({ value: 3 }))
+    expect(Path.nodeOf(Expr.residualize(term, { n: 2 }))).toEqual(Node.Lit({ value: 3 }))
     expect(Expr.reads(term)).toEqual(Option.some([['n']]))
   })
 })
@@ -789,8 +789,8 @@ describe('§4 one primitive and two shapes', () => {
     expect(bump.writes.map(write => write.target)).toEqual([['n']])
     expect(bump.writes.every(write => isExpr(write.value))).toBe(true)
     const nodes = [
-      bump.when.node,
-      ...bump.writes.map(write => write.value.node),
+      Path.nodeOf(bump.when),
+      ...bump.writes.map(write => Path.nodeOf(write.value)),
       ...bump.emits.flatMap(emit => emit.fields.map(([, node]) => node)),
     ]
     expect(nodes.every(node => kinds.has(node._tag))).toBe(true)
@@ -818,27 +818,27 @@ describe('§4 four formation rules', () => {
   it('seven node kinds, each built by the constructors the table names', () => {
     let element: Node.Node | undefined
     const fold = Arr.any($c.xs, x => {
-      element = x.q.node
+      element = Path.nodeOf(x.q)
       return Ord.gt(x.q, 0)
     })
+    const foreign = Path.nodeOf(One(1))
     const built: Record<string, ReadonlyArray<Node.Node>> = {
-      Lit: [Expr.lit(1).node],
-      Path: [Path.forEnv({ n: Schema.Int }).n.node, $c.n.node, element!],
-      Call: [Num.add(1, 2).node, One(1).node],
-      If: [Expr.when(true, { then: 1, else: 2 }).node],
+      Lit: [Path.nodeOf(Expr.lit(1))],
+      Path: [Path.nodeOf(Path.forEnv({ n: Schema.Int }).n), Path.nodeOf($c.n), element!],
+      Call: [Path.nodeOf(Num.add(1, 2)), foreign],
+      If: [Path.nodeOf(Expr.when(true, { then: 1, else: 2 }))],
       Match: [
-        Expr.match($c.word, { yes: 1, no: 2 }).node,
-        Expr.matchOrElse($c.word, { yes: 1 }, 0).node,
+        Path.nodeOf(Expr.match($c.word, { yes: 1, no: 2 })),
+        Path.nodeOf(Expr.matchOrElse($c.word, { yes: 1 }, 0)),
       ],
-      Rows: [fold.node],
-      Opaque: [Expr.opaque({}, () => 1).node],
+      Rows: [Path.nodeOf(fold)],
+      Opaque: [Path.nodeOf(Expr.opaque({}, () => 1))],
     }
     expect(Object.keys(built)).toHaveLength(7)
     for (const [tag, nodes] of Object.entries(built)) {
       expect(nodes.map(node => node._tag)).toEqual(nodes.map(() => tag))
     }
     expect(Node.$is('Path')(element!) && element.bound !== undefined).toBe(true)
-    const foreign = One(1).node
     expect(Node.$is('Call')(foreign) && Node.isForeign(foreign.op)).toBe(true)
   })
 
@@ -1057,17 +1057,17 @@ describe('§4 each node kind', () => {
     })
     const foreign = Operation.implementations('positive', Positive.implementation)
     const expansion = (arg: number) =>
-      evalNode(Operation.expandDerived(Positive(arg), [Positive]).node, {})
+      evalNode(Path.nodeOf(Operation.expandDerived(Positive(arg), [Positive])), {})
 
     it('refuses with the reason its body refused with, through its implementation as through its expansion', () => {
-      const run = (arg: number) => evalNode(Positive(arg).node, {}, foreign)
+      const run = (arg: number) => evalNode(Path.nodeOf(Positive(arg)), {}, foreign)
       const overflow = Number.MAX_SAFE_INTEGER
       expect(run(overflow)).toMatchObject({ reason: 'unsafe-integer' })
       expect(expansion(overflow)).toMatchObject({ reason: 'unsafe-integer' })
     })
 
     it('says which mechanism refused when a contract did not hold, and the reasons differ by path', () => {
-      expect(evalNode(Positive(-1).node, {}, foreign)).toMatchObject({ reason: 'failed' })
+      expect(evalNode(Path.nodeOf(Positive(-1)), {}, foreign)).toMatchObject({ reason: 'failed' })
       expect(expansion(-1)).toMatchObject({ reason: 'unmatched' })
     })
   })
@@ -1192,7 +1192,7 @@ describe('§4 each node kind', () => {
         Arr.keep($c.list, x => Ord.gt(x, 0)),
         Arr.reduce($c.list, Plus, x => x),
       ]
-      expect(folds.map(fold => fold.node._tag)).toEqual(folds.map(() => 'Rows'))
+      expect(folds.map(fold => Path.nodeOf(fold)._tag)).toEqual(folds.map(() => 'Rows'))
     })
 
     it('evaluates the list first: a null list gives null, and a refused one passes its refusal on', () => {
@@ -1345,7 +1345,9 @@ describe('§4 scope', () => {
 
   it('a function binds nothing: calling it substitutes the arguments into its body where the call is built', () => {
     const inc = Fn.make({ k: Schema.Int }, ({ k }) => Num.add(k, 1))
-    expect(Node.key(inc.bare({ k: $c.n }).node)).toBe(Node.key(Num.add($c.n, 1).node))
+    expect(Node.key(Path.nodeOf(inc.bare({ k: $c.n })))).toBe(
+      Node.key(Path.nodeOf(Num.add($c.n, 1))),
+    )
   })
 
   it('a reference to the element names its fold, so a field named each reads as that field inside a fold', () => {
@@ -1400,12 +1402,12 @@ describe('§4 scope', () => {
   })
 
   it('two folds built apart over the same list with the same body have one key, though each holds a binder of its own', () => {
-    const first = Arr.any($c.ys, y => Ord.gt(y.q, 0))
-    const second = Arr.any($c.ys, y => Ord.gt(y.q, 0))
-    const binders = [first.node, second.node].map(node => Node.$is('Rows')(node) && node.binder)
+    const first = Path.nodeOf(Arr.any($c.ys, y => Ord.gt(y.q, 0)))
+    const second = Path.nodeOf(Arr.any($c.ys, y => Ord.gt(y.q, 0)))
+    const binders = [first, second].map(node => Node.$is('Rows')(node) && node.binder)
     expect(binders[0]).not.toBe(binders[1])
-    expect(Node.key(first.node)).toBe(Node.key(second.node))
-    expect(Node.key(first.node)).not.toBe(Node.key(Arr.any($c.ys, y => Ord.gt(y.q, 1)).node))
+    expect(Node.key(first)).toBe(Node.key(second))
+    expect(Node.key(first)).not.toBe(Node.key(Path.nodeOf(Arr.any($c.ys, y => Ord.gt(y.q, 1)))))
   })
 
   it('a body holds no Opaque term: building one throws', () => {

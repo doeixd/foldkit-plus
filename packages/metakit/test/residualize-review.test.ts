@@ -104,12 +104,14 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const patchQty = Expr.fromNode<E, unknown>(
         Node.Rows({
           fold: patchFold,
-          over: Node.RowsOver.List({ list: $.lines.node }),
+          over: Node.RowsOver.List({ list: Path.nodeOf($.lines) }),
           where: Option.some(
-            Eq.is(Path.make<E, string>(['id'], Option.some(Schema.String.ast), b1), 'b').node,
+            Path.nodeOf(
+              Eq.is(Path.make<E, string>(['id'], Option.some(Schema.String.ast), b1), 'b'),
+            ),
           ),
           value: Option.none(),
-          set: [['qty', Expr.lit(99).node]],
+          set: [['qty', Path.nodeOf(Expr.lit(99))]],
           binder: b1,
         }),
       )
@@ -128,12 +130,14 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const patchDup = Expr.fromNode<E, unknown>(
         Node.Rows({
           fold: patchFold,
-          over: Node.RowsOver.List({ list: $.lines.node }),
+          over: Node.RowsOver.List({ list: Path.nodeOf($.lines) }),
           where: Option.some(
-            Eq.is(Path.make<E, string>(['id'], Option.some(Schema.String.ast), b1), 'b').node,
+            Path.nodeOf(
+              Eq.is(Path.make<E, string>(['id'], Option.some(Schema.String.ast), b1), 'b'),
+            ),
           ),
           value: Option.none(),
-          set: [['id', Expr.lit('a').node]],
+          set: [['id', Path.nodeOf(Expr.lit('a'))]],
           binder: b1,
         }),
       )
@@ -147,15 +151,17 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const patchGridDup = Expr.fromNode<E, unknown>(
         Node.Rows({
           fold: patchFold,
-          over: Node.RowsOver.List({ list: $.grid.node }),
+          over: Node.RowsOver.List({ list: Path.nodeOf($.grid) }),
           where: Option.some(
-            Bool.and(
-              Eq.is(Path.make<E, number>(['row'], Option.some(Schema.Int.ast), b2), 0),
-              Eq.is(Path.make<E, number>(['col'], Option.some(Schema.Int.ast), b2), 1),
-            ).node,
+            Path.nodeOf(
+              Bool.and(
+                Eq.is(Path.make<E, number>(['row'], Option.some(Schema.Int.ast), b2), 0),
+                Eq.is(Path.make<E, number>(['col'], Option.some(Schema.Int.ast), b2), 1),
+              ),
+            ),
           ),
           value: Option.none(),
-          set: [['col', Expr.lit(0).node]],
+          set: [['col', Path.nodeOf(Expr.lit(0))]],
           binder: b2,
         }),
       )
@@ -176,9 +182,9 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
     it('projects whole nested lists into both readers and leaves partial sources open', () => {
       const full = { lines }
       const plain = { lines: Keyed.toArray(lines) }
-      const root = Path.forSchema(Schema.Struct({ lines: Lines }))
-      expect(residualizeNode(root.lines.node, full)).toEqual(Node.Lit({ value: plain.lines }))
-      expect(settleNode(root.lines.node, full)).toEqual(Settled.Known({ value: plain.lines }))
+      const lineNode = Path.nodeOf(Path.forSchema(Schema.Struct({ lines: Lines })).lines)
+      expect(residualizeNode(lineNode, full)).toEqual(Node.Lit({ value: plain.lines }))
+      expect(settleNode(lineNode, full)).toEqual(Settled.Known({ value: plain.lines }))
       const related = Symbol()
       const value = Node.Lit({
         value: { held: Option.some(full), set: new Set([lines]), [related]: full },
@@ -188,8 +194,8 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       // No Schema says what the Option in it means, so it stays one.
       expect(settleNode(value, {})).toEqual(Settled.Known({ value: expected }))
       const part = { lines: Keyed.partial(Lines, Keyed.toArray(lines)) }
-      expect(residualizeNode(root.lines.node, part)).toEqual(root.lines.node)
-      expect(Settled.$is('Open')(settleNode(root.lines.node, part))).toBe(true)
+      expect(residualizeNode(lineNode, part)).toEqual(lineNode)
+      expect(Settled.$is('Open')(settleNode(lineNode, part))).toBe(true)
     })
 
     // A whole path can shed the index before append. Give the operation the
@@ -205,7 +211,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const input = Path.forSchema(Schema.Struct({ row: Line }))
       const appended = Node.Call({
         op: coreOps['arr.append'],
-        args: [$.lines.node, input.row.node],
+        args: [Path.nodeOf($.lines), Path.nodeOf(input.row)],
       })
       const count = Node.Call({ op: coreOps['arr.count'], args: [appended] })
       const env = { lines, row: Keyed.toArray(lines)[0] }
@@ -279,10 +285,10 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
         Node.Call({
           op: coreOps['eq.equals'],
           args: [
-            Expr.lit(null).node,
+            Path.nodeOf(Expr.lit(null)),
             Node.Call({
               op: coreOps['null.coalesce'],
-              args: [$.i.node, $.obj.node],
+              args: [Path.nodeOf($.i), Path.nodeOf($.obj)],
             }),
           ],
         }),
@@ -292,7 +298,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const isObjInt = Expr.fromNode<E, boolean>(
         Node.Call({
           op: coreOps['eq.is'],
-          args: [$.obj.node, $.iReq.node],
+          args: [Path.nodeOf($.obj), Path.nodeOf($.iReq)],
         }),
       )
       expectResidualAgrees(Bool.and(false, isObjInt), { obj: env.obj }, env)
@@ -300,7 +306,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const eqObjInt = Expr.fromNode<E, boolean | null>(
         Node.Call({
           op: coreOps['eq.equals'],
-          args: [$.obj.node, $.iReq.node],
+          args: [Path.nodeOf($.obj), Path.nodeOf($.iReq)],
         }),
       )
       expectResidualAgrees(Bool.or(true, eqObjInt), { obj: env.obj }, env)
@@ -308,7 +314,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const inNanObj = Expr.fromNode<E, boolean>(
         Node.Call({
           op: coreOps['eq.in'],
-          args: [$.iReq.node, Expr.lit([{ x: Number.NaN }]).node],
+          args: [Path.nodeOf($.iReq), Path.nodeOf(Expr.lit([{ x: Number.NaN }]))],
         }),
       )
       expectResidualAgrees(Bool.and(false, inNanObj), {}, env)
@@ -316,7 +322,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const amongNanObj = Expr.fromNode<E, boolean | null>(
         Node.Call({
           op: coreOps['eq.among'],
-          args: [$.iReq.node, Expr.lit([{ x: Number.NaN }]).node],
+          args: [Path.nodeOf($.iReq), Path.nodeOf(Expr.lit([{ x: Number.NaN }]))],
         }),
       )
       expectResidualAgrees(Bool.and(false, amongNanObj), {}, env)
@@ -324,7 +330,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const isBoxInt = Expr.fromNode<E, boolean>(
         Node.Call({
           op: coreOps['eq.is'],
-          args: [$.box.node, $.iReq.node],
+          args: [Path.nodeOf($.box), Path.nodeOf($.iReq)],
         }),
       )
       expectResidualAgrees(Bool.and(false, isBoxInt), { box: env.box }, env)
@@ -362,34 +368,36 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
 
     it('keeps partial Option.some structs open in structs and arrays', () => {
       const partialOuter = { outer: { child: Option.some({ a: 1 }) } }
-      expectResidualNodeAgrees($.outer.node, partialOuter, full)
+      expectResidualNodeAgrees(Path.nodeOf($.outer), partialOuter, full)
       expectResidualNodeAgrees(
-        Eq.is($.outer, Rec.make(OuterWithOpt, { child: Rec.make(Inner, { a: 1, b: 2 }) })).node,
+        Path.nodeOf(
+          Eq.is($.outer, Rec.make(OuterWithOpt, { child: Rec.make(Inner, { a: 1, b: 2 }) })),
+        ),
         partialOuter,
         full,
       )
-      expectResidualNodeAgrees(Rec.get($.outer, o => o.child).node, partialOuter, full)
+      expectResidualNodeAgrees(Path.nodeOf(Rec.get($.outer, o => o.child)), partialOuter, full)
 
       const partialList = { optList: [Option.some({ a: 1 })] }
-      expectResidualNodeAgrees(Arr.at($.optList, 0).node, partialList, full)
-      expectResidualNodeAgrees(Arr.sum($.optList, each => each.b).node, partialList, full)
+      expectResidualNodeAgrees(Path.nodeOf(Arr.at($.optList, 0)), partialList, full)
+      expectResidualNodeAgrees(Path.nodeOf(Arr.sum($.optList, each => each.b)), partialList, full)
     })
 
     it('keeps partial rows inside Keyed and Set open', () => {
       const partialLines = { lines: Keyed.make(PartialLines, [{ id: 'a' }]) }
-      expectResidualNodeAgrees(Arr.byKey($.lines, 'a').node, partialLines, full)
-      expectResidualNodeAgrees(Arr.sum($.lines, each => each.qty).node, partialLines, full)
+      expectResidualNodeAgrees(Path.nodeOf(Arr.byKey($.lines, 'a')), partialLines, full)
+      expectResidualNodeAgrees(Path.nodeOf(Arr.sum($.lines, each => each.qty)), partialLines, full)
 
       const partialSet = { structSet: new Set([{ a: 1 }]) }
-      expectResidualNodeAgrees($.structSet.node, partialSet, full)
+      expectResidualNodeAgrees(Path.nodeOf($.structSet), partialSet, full)
     })
 
     it('M1: keeps sparse arrays open instead of folding holes as null', () => {
       const sparse: Array<number> = new Array(2)
       sparse[1] = 2
       const partialSparse = { nums: sparse }
-      expectResidualNodeAgrees(Arr.at($.nums, 0).node, partialSparse, full)
-      expectResidualNodeAgrees(Arr.sum($.nums, x => x).node, partialSparse, full)
+      expectResidualNodeAgrees(Path.nodeOf(Arr.at($.nums, 0)), partialSparse, full)
+      expectResidualNodeAgrees(Path.nodeOf(Arr.sum($.nums, x => x)), partialSparse, full)
     })
   })
 
@@ -416,7 +424,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const binder = Node.binder()
       return Node.Rows({
         fold,
-        over: Node.RowsOver.Related({ of: $.ownerReq.node, relation: itemsOf }),
+        over: Node.RowsOver.Related({ of: Path.nodeOf($.ownerReq), relation: itemsOf }),
         where: options?.where ? Option.some(options.where(binder)) : Option.none(),
         value: options?.value ? Option.some(options.value(binder)) : Option.none(),
         set: options?.set ? options.set(binder) : [],
@@ -432,11 +440,12 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
         ownerReq: { id: 1, [relKey]: { rows: [{ n: 10 }], whole: true } },
       }
       const anyGt5 = makeRelated(anyFold, {
-        where: b => Ord.gt(Path.make<E, number>(['n'], Option.some(Schema.Int.ast), b), 5).node,
+        where: b =>
+          Path.nodeOf(Ord.gt(Path.make<E, number>(['n'], Option.some(Schema.Int.ast), b), 5)),
       })
       const countAll = makeRelated(countFold)
       const sumN = makeRelated(sumFold, {
-        value: b => Path.make<E, number>(['n'], Option.some(Schema.Int.ast), b).node,
+        value: b => Path.nodeOf(Path.make<E, number>(['n'], Option.some(Schema.Int.ast), b)),
       })
       expectResidualNodeAgrees(anyGt5, partial, full)
       expectResidualNodeAgrees(countAll, partial, full)
@@ -454,14 +463,14 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
         ownerReq: { id: 1, [relKey]: { rows: [{ a: 1, b: 99 }], whole: true } },
       }
       const whereA1 = (b: Node.Binder) =>
-        Eq.is(Path.make<E, number>(['a'], Option.some(Schema.Int.ast), b), 1).node
+        Path.nodeOf(Eq.is(Path.make<E, number>(['a'], Option.some(Schema.Int.ast), b), 1))
 
       expectResidualNodeAgrees(makeRelated(findFold, { where: whereA1 }), partial, full)
       expectResidualNodeAgrees(makeRelated(keepFold, { where: whereA1 }), partial, full)
       expectResidualNodeAgrees(
         makeRelated(patchFold, {
           where: whereA1,
-          set: () => [['a', Expr.lit(2).node]],
+          set: () => [['a', Path.nodeOf(Expr.lit(2))]],
         }),
         partial,
         full,
@@ -470,10 +479,10 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
 
     it('H7: holdsRead does not allow dropping refusing Related any/every folds', () => {
       const anyRel = Expr.fromNode<E, boolean>(
-        makeRelated(anyFold, { where: () => Expr.lit(true).node }),
+        makeRelated(anyFold, { where: () => Path.nodeOf(Expr.lit(true)) }),
       )
       const everyRel = Expr.fromNode<E, boolean>(
-        makeRelated(everyFold, { where: () => Expr.lit(true).node }),
+        makeRelated(everyFold, { where: () => Path.nodeOf(Expr.lit(true)) }),
       )
       const envIncomplete = {
         otherN: null,
@@ -485,17 +494,17 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
         flag: true,
         ownerReq: { id: 1, [relKey]: 'not-a-slot' },
       }
-      expectResidualNodeAgrees(Bool.and(false, anyRel).node, {}, envIncomplete)
-      expectResidualNodeAgrees(Bool.or(true, everyRel).node, {}, envIncomplete)
+      expectResidualNodeAgrees(Path.nodeOf(Bool.and(false, anyRel)), {}, envIncomplete)
+      expectResidualNodeAgrees(Path.nodeOf(Bool.or(true, everyRel)), {}, envIncomplete)
       expectResidualNodeAgrees(
         Node.Call({
           op: coreOps['eq.equals'],
-          args: [$.otherN.node, anyRel.node],
+          args: [Path.nodeOf($.otherN), Path.nodeOf(anyRel)],
         }),
         { otherN: null },
         envIncomplete,
       )
-      expectResidualNodeAgrees(Bool.and(false, anyRel).node, {}, envBadSlot)
+      expectResidualNodeAgrees(Path.nodeOf(Bool.and(false, anyRel)), {}, envBadSlot)
     })
   })
 
@@ -520,11 +529,11 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
           run: () => undefined,
         }),
       )
-      expect(Expr.residualize(opUndef, { x: 10 }).node).toEqual(Node.Lit({ value: null }))
+      expect(Path.nodeOf(Expr.residualize(opUndef, { x: 10 }))).toEqual(Node.Lit({ value: null }))
       expectResidualAgrees(Opt.getOrElse(opUndef, $.iReq), { x: 10 }, base)
       const handBuilt = Node.Call({
         op: coreOps['null.coalesce'],
-        args: [Node.Lit({ value: undefined }), $.iReq.node],
+        args: [Node.Lit({ value: undefined }), Path.nodeOf($.iReq)],
       })
       expectResidualNodeAgrees(handBuilt, {}, base)
       const undefView: Node.View<unknown> = {
@@ -601,7 +610,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const mulVerified = Expr.RewritePolicy.verified(Option.toArray(mulAttested.evidence))
       const mulNode = Node.Call({
         op: mulOp.descriptor,
-        args: [Expr.lit(0).node, $.optKeyI.node],
+        args: [Path.nodeOf(Expr.lit(0)), Path.nodeOf($.optKeyI)],
       })
       expectResidualNodeAgrees(mulNode, {}, base, mulForeign, Expr.RewritePolicy.trusted)
       expectResidualNodeAgrees(mulNode, {}, base, mulForeign, mulVerified)
@@ -633,14 +642,17 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       })
       const ownVerified = Expr.RewritePolicy.verified(Option.toArray(ownAttested.evidence))
       expectResidualNodeAgrees(
-        Node.Call({ op: ownOp.descriptor, args: [Expr.lit(0).node, $.optKeyI.node] }),
+        Node.Call({
+          op: ownOp.descriptor,
+          args: [Path.nodeOf(Expr.lit(0)), Path.nodeOf($.optKeyI)],
+        }),
         {},
         base,
         ownForeign,
         ownVerified,
       )
       expectResidualNodeAgrees(
-        Node.Call({ op: ownOp.descriptor, args: [$.optKeyI.node, $.optKeyI.node] }),
+        Node.Call({ op: ownOp.descriptor, args: [Path.nodeOf($.optKeyI), Path.nodeOf($.optKeyI)] }),
         {},
         base,
         ownForeign,
@@ -798,7 +810,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       )
       const attested = attestClaims(ownTotalOp.descriptor, foreign, { total: [[1], [2]] })
       const verified = Expr.RewritePolicy.verified(Option.toArray(attested.evidence))
-      const callNode = Node.Call({ op: ownTotalOp.descriptor, args: [$.nullI.node] })
+      const callNode = Node.Call({ op: ownTotalOp.descriptor, args: [Path.nodeOf($.nullI)] })
       const expr = Bool.and(false, Eq.is(Expr.fromNode<E, number | null>(callNode), 1))
       expectResidualAgrees(expr, {}, { ...base, nullI: null }, { foreign, rewritePolicy: verified })
     })
@@ -824,7 +836,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       const residual = await Effect.runPromise(
         Interpreter.residualize(addIntOp(0, $.i), {}).pipe(Effect.provide(layer)),
       )
-      expect(residual.node).toEqual($.i.node)
+      expect(Path.nodeOf(residual)).toEqual(Path.nodeOf($.i))
     })
   })
 
@@ -839,7 +851,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
       expectResidualNodeAgrees(
         Node.Call({
           op: coreOps['eq.is'],
-          args: [$.tags.node, rawTags.node],
+          args: [Path.nodeOf($.tags), Path.nodeOf(rawTags)],
         }),
         {},
         env,
@@ -855,7 +867,7 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
 
     it('does not fold Eq.is of a Sets.of read and a list read of one name to true', () => {
       const env = { tags: new Set(['a']) }
-      const node = Node.Call({ op: coreOps['eq.is'], args: [set.node, list.node] })
+      const node = Node.Call({ op: coreOps['eq.is'], args: [Path.nodeOf(set), Path.nodeOf(list)] })
       expect(residualizeNode(node, {})).toEqual(node)
       expectResidualNodeAgrees(node, {}, env)
     })
@@ -869,16 +881,16 @@ describe('Expr.residualize reader review (2026-12-06)', () => {
     const full = { lines }
 
     it('reads non-index Keyed properties as null, not internal class fields', () => {
-      const keyFieldPath = Path.make(['lines', 'keyField'])
-      expectResidualNodeAgrees(keyFieldPath.node, { lines }, full)
-      expect(evalNode(residualizeNode(keyFieldPath.node, { lines }), full)).toBeNull()
+      const keyFieldNode = Path.nodeOf(Path.make(['lines', 'keyField']))
+      expectResidualNodeAgrees(keyFieldNode, { lines }, full)
+      expect(evalNode(residualizeNode(keyFieldNode, { lines }), full)).toBeNull()
     })
 
     it('resolves numeric index segments on Keyed rows', () => {
-      const qtyPath = Path.make(['lines', '0', 'qty'])
-      const residual = residualizeNode(qtyPath.node, { lines })
+      const qtyNode = Path.nodeOf(Path.make(['lines', '0', 'qty']))
+      const residual = residualizeNode(qtyNode, { lines })
       expect(residual).toEqual(Node.Lit({ value: 10 }))
-      expectResidualNodeAgrees(qtyPath.node, { lines }, full)
+      expectResidualNodeAgrees(qtyNode, { lines }, full)
     })
   })
 })

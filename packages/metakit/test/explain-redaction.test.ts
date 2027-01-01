@@ -11,7 +11,7 @@
  */
 import { Chunk, HashMap, Option, Redacted, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Node, Opt, Str, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Node, Opt, Path, Str, Transition, Verdict } from '@doeixd/metakit'
 import { scrubValue } from '../src/guardExplainRedact.js'
 import { randomOf, type Random } from './support/generateTransitions.js'
 import { holdsText } from './support/text.js'
@@ -33,8 +33,10 @@ const Input = Schema.Struct({
 })
 
 /** `template`'s operator over other operands. */
-const recall = (template: { readonly node: Node.Node }, args: ReadonlyArray<Node.Node>) =>
-  Node.$is('Call')(template.node) ? Node.Call({ op: template.node.op, args }) : template.node
+const recall = (template: Expr.Expr<never, unknown>, args: ReadonlyArray<Node.Node>) => {
+  const node = Path.nodeOf(template)
+  return Node.$is('Call')(node) ? Node.Call({ op: node.op, args }) : node
+}
 
 const lit = (value: unknown) => Node.Lit({ value })
 
@@ -49,19 +51,21 @@ const transitionOf = (random: Random) =>
         recall(Opt.getOrElse(state.maybe, input.tok), [value, fallback])
       const lower = (value: Node.Node) => recall(Str.lowerAscii(input.guess), [value])
       const echo = Expr.opaque({ name: 'echo', reads: [state.api] }, env => env.state.api)
+      const api = Path.nodeOf(state.api)
+      const maybe = Path.nodeOf(state.maybe)
       const text = (): Node.Node =>
         pick<() => Node.Node>([
-          () => state.api.node,
-          () => state.maybe.node,
-          () => state.nested.pass.node,
-          () => coalesce(state.maybe.node, lit('none')),
-          () => lower(state.api.node),
-          () => lower(coalesce(state.maybe.node, lit('x'))),
-          () => Node.If({ cond: boolean(0), then: state.api.node, otherwise: lit('x') }),
-          () => echo.node,
-          () => input.tok.node,
-          () => input.guess.node,
-          () => state.plain.node,
+          () => api,
+          () => maybe,
+          () => Path.nodeOf(state.nested.pass),
+          () => coalesce(maybe, lit('none')),
+          () => lower(api),
+          () => lower(coalesce(maybe, lit('x'))),
+          () => Node.If({ cond: boolean(0), then: api, otherwise: lit('x') }),
+          () => Path.nodeOf(echo),
+          () => Path.nodeOf(input.tok),
+          () => Path.nodeOf(input.guess),
+          () => Path.nodeOf(state.plain),
         ])()
       const choose = (on: Node.Node) =>
         Node.Match({
@@ -79,15 +83,21 @@ const transitionOf = (random: Random) =>
         () => recall(Bool.and(true, true), [text(), boolean(0)]),
         () => recall(Bool.or(false, false), [boolean(0), text()]),
         () =>
-          Arr.any(state.accts, acct => Expr.fromNode<never, boolean>(choose(acct.pin.node))).node,
-        () =>
-          Arr.any(state.accts, acct =>
-            Bool.and(
-              Eq.equals(acct.id, input.id),
-              Expr.fromNode<never, boolean>(choose(acct.pin.node)),
+          Path.nodeOf(
+            Arr.any(state.accts, acct =>
+              Expr.fromNode<never, boolean>(choose(Path.nodeOf(acct.pin))),
             ),
-          ).node,
-        () => Eq.equals(state.plain, input.guess).node,
+          ),
+        () =>
+          Path.nodeOf(
+            Arr.any(state.accts, acct =>
+              Bool.and(
+                Eq.equals(acct.id, input.id),
+                Expr.fromNode<never, boolean>(choose(Path.nodeOf(acct.pin))),
+              ),
+            ),
+          ),
+        () => Path.nodeOf(Eq.equals(state.plain, input.guess)),
       ]
       const boolean = (depth: number): Node.Node =>
         depth <= 0
@@ -162,7 +172,7 @@ describe('Transition.explain and Transition.refusal show no text read at a Schem
     expect(refused).toBeGreaterThan(50)
   })
 
-  const lower = Str.lowerAscii('').node
+  const lower = Path.nodeOf(Str.lowerAscii(''))
   const refusalOf = (explained: {
     readonly parts: ReadonlyArray<{ readonly value: Option.Option<unknown> }>
   }) => explained.parts.flatMap(part => Option.toArray(Option.filter(part.value, Node.isRefusal)))
@@ -184,7 +194,7 @@ describe('Transition.explain and Transition.refusal show no text read at a Schem
         Expr.fromNode<unknown, boolean>(
           Node.If({
             cond: Node.$is('Call')(lower)
-              ? Node.Call({ op: lower.op, args: [state.tree.kids.node] })
+              ? Node.Call({ op: lower.op, args: [Path.nodeOf(state.tree.kids)] })
               : lower,
             then: lit(true),
             otherwise: lit(false),
@@ -208,7 +218,7 @@ describe('Transition.explain and Transition.refusal show no text read at a Schem
       when: ({ state }) =>
         Expr.fromNode<unknown, boolean>(
           Node.Match({
-            on: state.nested.node,
+            on: Path.nodeOf(state.nested),
             cases: [['a', lit(true)]],
             otherwise: Option.some(lit(false)),
           }),
@@ -230,7 +240,7 @@ describe('Transition.explain and Transition.refusal show no text read at a Schem
     const explained = Expr.explain(
       Expr.fromNode<unknown, boolean>(
         Node.Match({
-          on: shown.node,
+          on: Path.nodeOf(shown),
           cases: [['a', lit(true)]],
           otherwise: Option.some(lit(false)),
         }),
@@ -246,7 +256,11 @@ describe('Transition.explain and Transition.refusal show no text read at a Schem
       input: Input,
       when: ({ state }) =>
         Expr.fromNode<unknown, boolean>(
-          Node.Match({ on: state.plain.node, cases: [['a', lit(true)]], otherwise: Option.none() }),
+          Node.Match({
+            on: Path.nodeOf(state.plain),
+            cases: [['a', lit(true)]],
+            otherwise: Option.none(),
+          }),
         ),
       apply: () => [],
     })

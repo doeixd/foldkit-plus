@@ -63,7 +63,7 @@ describe('H1: a partial fold gives a refusal in the order evaluation reads its r
     ],
   ] as const
   it.each(cases)('%s', (_name, expr, list, reason) => {
-    const { want, got } = both(expr.node, { list }, { list, k: NaN, t: 'x' })
+    const { want, got } = both(Path.nodeOf(expr), { list }, { list, k: NaN, t: 'x' })
     expect(reasonOf(want)).toBe(reason)
     expect(reasonOf(got)).toBe(reason)
   })
@@ -78,7 +78,7 @@ describe('H1: a partial fold gives a refusal in the order evaluation reads its r
       each => each.n,
       each => Expr.when(each.useK, { then: Eq.is($.t, 'x'), else: true }),
     )
-    const { want, got } = both(expr.node, { list }, { list, k: 1, t: 'a\u0000' })
+    const { want, got } = both(Path.nodeOf(expr), { list }, { list, k: 1, t: 'a\u0000' })
     expect(reasonOf(want)).toBe('unportable')
     expect(reasonOf(got)).toBe('unportable')
   })
@@ -93,7 +93,7 @@ describe('H1: a partial fold gives a refusal in the order evaluation reads its r
       Arr.countDistinct($.list, each => Expr.when(each.useK, { then: $.k, else: each.n })),
       1,
     )
-    const { want, got } = both(expr.node, { list }, { list, k: 1, t: 'x' })
+    const { want, got } = both(Path.nodeOf(expr), { list }, { list, k: 1, t: 'x' })
     expect(reasonOf(want)).toBe('non-finite')
     expect(reasonOf(got)).toBe('non-finite')
   })
@@ -120,7 +120,7 @@ describe('H1: a partial fold gives a refusal in the order evaluation reads its r
       { useK: false, n: 1, s: 'x' },
       { useK: true, n: 2, s: 'x' },
     ]
-    const residual = residualizeNode(Arr.find($.list, testK).node, { list })
+    const residual = residualizeNode(Path.nodeOf(Arr.find($.list, testK)), { list })
     expect(residual).toEqual(Node.Lit({ value: list[0] }))
   })
 })
@@ -143,10 +143,10 @@ describe('H2: a value that holds itself is not walked forever', () => {
     ['a class instance', box],
   ] as const)('residualize reads %s that holds itself', (_name, m) => {
     // A raw read passes through the opaque value. Only the equality below can refuse it.
-    const { want, got } = both($.m.node, { m }, { m, k: 1 })
+    const { want, got } = both(Path.nodeOf($.m), { m }, { m, k: 1 })
     expect(want).toBe(m)
     expect(got).toBe(m)
-    expectAgrees(Eq.is($.m, $.m).node, { m }, { m, k: 1 })
+    expectAgrees(Path.nodeOf(Eq.is($.m, $.m)), { m }, { m, k: 1 })
   })
 
   it.each([
@@ -173,7 +173,7 @@ describe('H3: a fold source is read through its path forms', () => {
       { id: 'b', qty: 5 },
     ])
     const part = Keyed.partial(Lines, [{ id: 'b', qty: 5 }])
-    const node = Arr.any($.lines, each => Eq.is(each.qty, 5)).node
+    const node = Path.nodeOf(Arr.any($.lines, each => Eq.is(each.qty, 5)))
     expect(reasonOf(evalNode(node, { lines: Option.some(whole) }))).toBe('unsupported')
     expectAgrees(node, { lines: Option.some(part) }, { lines: Option.some(whole) })
     expectAgrees(node, { lines: part }, { lines: whole })
@@ -190,18 +190,20 @@ describe('H3: a fold source is read through its path forms', () => {
       Relation.any(row, Follows, each => Eq.is(each.n, 1)),
       Relation.count(row, Follows),
     ]) {
-      expect(reasonOf(evalNode(expr.node, env))).toBe('unsupported')
-      expectAgrees(expr.node, env, env)
-      expect(Verdict.isTrue(judgeNode(Ord.gte(Relation.count(row, Follows), 1).node, env))).toBe(
-        false,
-      )
+      const node = Path.nodeOf(expr)
+      expect(reasonOf(evalNode(node, env))).toBe('unsupported')
+      expectAgrees(node, env, env)
+      expect(
+        Verdict.isTrue(judgeNode(Path.nodeOf(Ord.gte(Relation.count(row, Follows), 1)), env)),
+      ).toBe(false)
     }
   })
 })
 
 describe('H4: two reads of one place that read it differently are not one term', () => {
-  const raw = Path.of<{ x: unknown }>().x.node
-  const typedAt = (schema: Schema.Top) => Path.forSchema(Schema.Struct({ x: schema })).x.node
+  const raw = Path.nodeOf(Path.of<{ x: unknown }>().x)
+  const typedAt = (schema: Schema.Top) =>
+    Path.nodeOf(Path.forSchema(Schema.Struct({ x: schema })).x)
   const cases = [
     ['coalesce(raw, typed) at Struct({})', Opt.coalesceOp, Schema.Struct({}), 'raw', Option.none()],
     [
@@ -232,10 +234,11 @@ describe('H4: two reads of one place that read it differently are not one term',
   })
 
   it('two reads by one Schema of a place inside one that is an Option to one of them', () => {
-    const under = (outer: Schema.Top) =>
-      (Path.from(Schema.Struct({ o: outer })) as any).o.x.node as Node.Node
     const Inner = Schema.Struct({ x: Schema.Int })
-    const reads = [under(Schema.Option(Inner)), under(Inner)] as const
+    const reads = [
+      Path.nodeOf(Path.from(Schema.Struct({ o: Schema.Option(Inner) })).o.x),
+      Path.nodeOf(Path.from(Schema.Struct({ o: Inner })).o.x),
+    ] as const
     const env = { o: Option.some({ x: 1 }) }
     for (const args of [reads, [reads[1], reads[0]] as const])
       expectAgrees(Node.Call({ op: Eq.isOp, args }), {}, env)
@@ -270,12 +273,11 @@ describe('L1: related rows under a fold element are read through the read-once w
       },
     })
     const env = { parents: [parent] }
-    const verdict = judgeNode(expr.node, env)
+    const node = Path.nodeOf(expr)
+    const verdict = judgeNode(node, env)
     expect(calls).toBe(0)
     expect(Verdict.isFalse(verdict)).toBe(true)
-    expect(Verdict.isFalse(verdict) && verdict.witness).toEqual(
-      Option.some(evalNode(expr.node, env)),
-    )
+    expect(Verdict.isFalse(verdict) && verdict.witness).toEqual(Option.some(evalNode(node, env)))
   })
 })
 
@@ -307,11 +309,27 @@ describe('H5: a list operand keeps its Schema through a residual node', () => {
   }
   const full = { ...known, c: true, i: 0, k: 'x', t: null }
   const operands = [
-    ['If over text lists', Expr.when($.c, { then: $.ta, else: $.tb }).node, $.t.node],
-    ['arr.at of a list of text lists', Arr.at($.tl, $.i).node, $.t.node],
-    ['keep of a text list', Arr.keep($.ta, each => Eq.is(each, $.k)).node, $.t.node],
-    ['If over Option lists', Expr.when($.c, { then: $.oa, else: $.ob }).node, $.t.node],
-    ['If over lists of sets', Expr.when($.c, { then: $.sa, else: $.sb }).node, $.el.node],
+    [
+      'If over text lists',
+      Path.nodeOf(Expr.when($.c, { then: $.ta, else: $.tb })),
+      Path.nodeOf($.t),
+    ],
+    ['arr.at of a list of text lists', Path.nodeOf(Arr.at($.tl, $.i)), Path.nodeOf($.t)],
+    [
+      'keep of a text list',
+      Path.nodeOf(Arr.keep($.ta, each => Eq.is(each, $.k))),
+      Path.nodeOf($.t),
+    ],
+    [
+      'If over Option lists',
+      Path.nodeOf(Expr.when($.c, { then: $.oa, else: $.ob })),
+      Path.nodeOf($.t),
+    ],
+    [
+      'If over lists of sets',
+      Path.nodeOf(Expr.when($.c, { then: $.sa, else: $.sb })),
+      Path.nodeOf($.el),
+    ],
   ] as const
   it.each(operands)('%s', (_name, list, value) => {
     expectAgrees(Node.Call({ op: Arr.appendOp, args: [list, value] }), known, full)

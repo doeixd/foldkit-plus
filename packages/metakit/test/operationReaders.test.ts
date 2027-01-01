@@ -107,22 +107,22 @@ const trustedPolicy = {
 describe('custom operation readers (partial evaluation and judge)', () => {
   it('rewrites identity when the operand lies within the argument Schema, not on a wider Schema', () => {
     const narrowed = Expr.residualize(flagsOr($.granted, 0), {}, verifiedReading)
-    expect(Node.$is('Path')(narrowed.node)).toBe(true)
+    expect(Node.$is('Path')(Path.nodeOf(narrowed))).toBe(true)
 
     const nullable = Expr.residualize(flagsOr($.maybe, 0), {}, verifiedReading)
-    expect(Node.$is('Path')(nullable.node)).toBe(true)
+    expect(Node.$is('Path')(Path.nodeOf(nullable))).toBe(true)
 
     // Wide number may hold 2^31, which flagsOr refuses; must stay a Call.
     const wide = Expr.residualize(flagsOr($.wide, 0), {}, verifiedReading)
-    expect(Node.$is('Call')(wide.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(wide))).toBe(true)
 
     // Without rewritePolicy, stays a Call.
     const noPolicy = Expr.residualize(flagsOr($.granted, 0), {}, { foreign: impls })
-    expect(Node.$is('Call')(noPolicy.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(noPolicy))).toBe(true)
 
     // Without implementation, stays a Call.
     const unsupported = Expr.residualize(flagsOr($.granted, 0), {})
-    expect(Node.$is('Call')(unsupported.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(unsupported))).toBe(true)
   })
 
   it('keeps the identity call when only the result Schema admits the operand', () => {
@@ -141,22 +141,24 @@ describe('custom operation readers (partial evaluation and judge)', () => {
     )
     const options = { foreign, rewritePolicy: Expr.RewritePolicy.trusted }
     const { bit, flags } = Path.forEnv({ bit: Schema.Literal(1), flags: Flags })
-    expect(Expr.residualize(bitOr(bit, 0), {}, options).node).toEqual(bit.node)
+    expect(Path.nodeOf(Expr.residualize(bitOr(bit, 0), {}, options))).toEqual(Path.nodeOf(bit))
 
     const residual = Expr.residualize(bitOr(flags, 0), {}, options)
-    expect(Node.$is('Call')(residual.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(residual))).toBe(true)
     expect(Expr.evalResult(residual, { bit: 1, flags: 2 }, { foreign })).toMatchObject({
       failure: { reason: 'ill-typed' },
     })
   })
 
   it('rewrites absorbing only when the dropped operand cannot refuse and is non-null', () => {
-    const absorbed = Expr.residualize(flagsOr($.granted, 0x7fff_ffff), {}, verifiedReading)
-    expect(Node.$is('Lit')(absorbed.node) && absorbed.node.value === 0x7fff_ffff).toBe(true)
+    const absorbed = Path.nodeOf(
+      Expr.residualize(flagsOr($.granted, 0x7fff_ffff), {}, verifiedReading),
+    )
+    expect(Node.$is('Lit')(absorbed) && absorbed.value === 0x7fff_ffff).toBe(true)
 
     // Nullable operand may be null, where strict flagsOr returns null, not 0x7fffffff.
     const nullable = Expr.residualize(flagsOr($.maybe, 0x7fff_ffff), {}, verifiedReading)
-    expect(Node.$is('Call')(nullable.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(nullable))).toBe(true)
 
     const judged = Expr.judge(
       Eq.is(flagsOr($.granted, 0x7fff_ffff), 0x7fff_ffff),
@@ -175,12 +177,10 @@ describe('custom operation readers (partial evaluation and judge)', () => {
 
   it('rewrites binary and unary idempotent calls', () => {
     const bin = Expr.residualize(flagsOr($.granted, $.granted), {}, verifiedReading)
-    expect(Node.$is('Path')(bin.node)).toBe(true)
+    expect(Node.$is('Path')(Path.nodeOf(bin))).toBe(true)
 
-    const un = Expr.residualize(flagsNorm(flagsNorm($.granted)), {}, verifiedReading)
-    expect(
-      Node.$is('Call')(un.node) && un.node.args.length === 1 && Node.$is('Path')(un.node.args[0]!),
-    ).toBe(true)
+    const un = Path.nodeOf(Expr.residualize(flagsNorm(flagsNorm($.granted)), {}, verifiedReading))
+    expect(Node.$is('Call')(un) && un.args.length === 1 && Node.$is('Path')(un.args[0]!)).toBe(true)
 
     const judgedBin = Expr.judge(
       Eq.is(flagsOr($.granted, $.granted), $.granted),
@@ -195,22 +195,24 @@ describe('custom operation readers (partial evaluation and judge)', () => {
     // Reflexive Eq.is on a foreign call stays Unknown (a call may refuse), while
     // residualizing flagsOr(flagsNorm(flagsNorm($.granted)), flagsNorm($.granted))
     // collapses both unary and binary idempotence to flagsNorm($.granted).
-    const collapsed = Expr.residualize(
-      flagsOr(flagsNorm(flagsNorm($.granted)), flagsNorm($.granted)),
-      {},
-      verifiedReading,
+    const collapsed = Path.nodeOf(
+      Expr.residualize(
+        flagsOr(flagsNorm(flagsNorm($.granted)), flagsNorm($.granted)),
+        {},
+        verifiedReading,
+      ),
     )
     expect(
-      Node.$is('Call')(collapsed.node) &&
-        collapsed.node.op.id === flagsNorm.descriptor.id &&
-        collapsed.node.args.length === 1 &&
-        Node.$is('Path')(collapsed.node.args[0]!),
+      Node.$is('Call')(collapsed) &&
+        collapsed.op.id === flagsNorm.descriptor.id &&
+        collapsed.args.length === 1 &&
+        Node.$is('Path')(collapsed.args[0]!),
     ).toBe(true)
   })
 
   it('under trusted itself, a claim rewrites with no evidence', () => {
     const rewritten = Expr.residualize(flagsOr($.granted, 0), {}, trustedPolicy)
-    expect(Node.$is('Path')(rewritten.node)).toBe(true)
+    expect(Node.$is('Path')(Path.nodeOf(rewritten))).toBe(true)
     const verifiedEmpty = Expr.residualize(
       flagsOr($.granted, 0),
       {},
@@ -219,7 +221,7 @@ describe('custom operation readers (partial evaluation and judge)', () => {
         rewritePolicy: Expr.RewritePolicy.verified([]),
       },
     )
-    expect(Node.$is('Call')(verifiedEmpty.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(verifiedEmpty))).toBe(true)
   })
 
   it('a false claim with no evidence is not used under verified', () => {
@@ -245,15 +247,21 @@ describe('custom operation readers (partial evaluation and judge)', () => {
     })
     expect(
       Node.$is('Call')(
-        Expr.residualize(expr, {}, reading(Expr.RewritePolicy.verified(report.evidence))).node,
+        Path.nodeOf(
+          Expr.residualize(expr, {}, reading(Expr.RewritePolicy.verified(report.evidence))),
+        ),
       ),
     ).toBe(true)
     expect(
-      Node.$is('Call')(Expr.residualize(expr, {}, reading(Expr.RewritePolicy.verified([]))).node),
+      Node.$is('Call')(
+        Path.nodeOf(Expr.residualize(expr, {}, reading(Expr.RewritePolicy.verified([])))),
+      ),
     ).toBe(true)
     // The same claim does rewrite under trusted, which is what verified guards against.
     expect(
-      Node.$is('Path')(Expr.residualize(expr, {}, reading(Expr.RewritePolicy.trusted)).node),
+      Node.$is('Path')(
+        Path.nodeOf(Expr.residualize(expr, {}, reading(Expr.RewritePolicy.trusted))),
+      ),
     ).toBe(true)
   })
 })
@@ -463,7 +471,7 @@ describe('custom operation readers (abstract checker)', () => {
       rewritePolicy: Expr.RewritePolicy.verified([]),
     } satisfies Expr.ReaderOptions
     const keptResidual = Expr.residualize(expr, {}, verifiedNoEvidence)
-    expect(Node.$is('Call')(keptResidual.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(keptResidual))).toBe(true)
     expect(Verdict.isUnknown(Expr.judge(eqExpr, {}, verifiedNoEvidence))).toBe(true)
     expect(
       Expr.evaluate(
@@ -484,16 +492,18 @@ describe('custom operation readers (abstract checker)', () => {
 
     expect(
       Node.$is('Call')(
-        Expr.residualize(
-          expr,
-          {},
-          {
-            foreign: honestImpls,
-            rewritePolicy: Expr.RewritePolicy.verified(honestReport.evidence, {
-              minAssurance: 'proven',
-            }),
-          },
-        ).node,
+        Path.nodeOf(
+          Expr.residualize(
+            expr,
+            {},
+            {
+              foreign: honestImpls,
+              rewritePolicy: Expr.RewritePolicy.verified(honestReport.evidence, {
+                minAssurance: 'proven',
+              }),
+            },
+          ),
+        ),
       ),
     ).toBe(true)
 
@@ -507,7 +517,7 @@ describe('custom operation readers (abstract checker)', () => {
         rewritePolicy: verifiedHonest,
       },
     )
-    expect(Node.$is('Path')(rewritten.node)).toBe(true)
+    expect(Node.$is('Path')(Path.nodeOf(rewritten))).toBe(true)
     expect(
       Verdict.isTrue(
         Expr.judge(
@@ -530,7 +540,7 @@ describe('custom operation readers (abstract checker)', () => {
         rewritePolicy: verifiedHonest,
       },
     )
-    expect(Node.$is('Call')(afterRebind.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(afterRebind))).toBe(true)
     expect(
       Verdict.isUnknown(
         Expr.judge(
@@ -576,11 +586,13 @@ describe('custom operation readers (abstract checker)', () => {
     ).toBe(true)
     expect(
       Node.$is('Call')(
-        Expr.residualize(
-          onGranted,
-          {},
-          { foreign: totalImpls, rewritePolicy: Expr.RewritePolicy.verified([]) },
-        ).node,
+        Path.nodeOf(
+          Expr.residualize(
+            onGranted,
+            {},
+            { foreign: totalImpls, rewritePolicy: Expr.RewritePolicy.verified([]) },
+          ),
+        ),
       ),
     ).toBe(true)
 
@@ -589,20 +601,20 @@ describe('custom operation readers (abstract checker)', () => {
       rewritePolicy: Expr.RewritePolicy.verified(totalReport.evidence),
     } satisfies Expr.ReaderOptions
     expect(Verdict.isFalse(Expr.judge(onGranted, {}, verifiedTotalOpts))).toBe(true)
-    const verifiedFolded = Expr.residualize(onGranted, {}, verifiedTotalOpts)
-    expect(Node.$is('Lit')(verifiedFolded.node) && verifiedFolded.node.value === false).toBe(true)
+    const verifiedFolded = Path.nodeOf(Expr.residualize(onGranted, {}, verifiedTotalOpts))
+    expect(Node.$is('Lit')(verifiedFolded) && verifiedFolded.value === false).toBe(true)
 
     const trustedTotalOpts = {
       foreign: totalImpls,
       rewritePolicy: Expr.RewritePolicy.trusted,
     } satisfies Expr.ReaderOptions
     expect(Verdict.isFalse(Expr.judge(onGranted, {}, trustedTotalOpts))).toBe(true)
-    const foldedTotal = Expr.residualize(onGranted, {}, trustedTotalOpts)
-    expect(Node.$is('Lit')(foldedTotal.node) && foldedTotal.node.value === false).toBe(true)
+    const foldedTotal = Path.nodeOf(Expr.residualize(onGranted, {}, trustedTotalOpts))
+    expect(Node.$is('Lit')(foldedTotal) && foldedTotal.value === false).toBe(true)
 
     // On $.wide (Schema.Number — may be -5 or NaN, which fails Flags checkArgs!): must stay Unknown/Call in BOTH judge and residualize!
     const onWide = Bool.and(false, totalCheck($.wide))
     expect(Verdict.isUnknown(Expr.judge(onWide, {}, trustedTotalOpts))).toBe(true)
-    expect(Node.$is('Call')(Expr.residualize(onWide, {}, trustedTotalOpts).node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(Expr.residualize(onWide, {}, trustedTotalOpts)))).toBe(true)
   })
 })

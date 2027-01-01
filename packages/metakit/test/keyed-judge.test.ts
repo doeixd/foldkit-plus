@@ -37,26 +37,34 @@ const prng = (seed: number) => {
 const pinned = (row: Path.PathAccessor<unknown, Line>) => Eq.is(row.id, $.input.id)
 
 const folds: Record<string, { readonly node: Node.Node; readonly pins: boolean }> = {
-  'any, pinned': { node: Arr.any($.lines, pinned).node, pins: true },
+  'any, pinned': { node: Path.nodeOf(Arr.any($.lines, pinned)), pins: true },
   'any, pinned in a conjunction': {
-    node: Arr.any($.lines, row => Bool.and(Ord.lt(row.qty, 5), Eq.is($.input.id, row.id))).node,
+    node: Path.nodeOf(
+      Arr.any($.lines, row => Bool.and(Ord.lt(row.qty, 5), Eq.is($.input.id, row.id))),
+    ),
     pins: true,
   },
-  'count, pinned': { node: Arr.count($.lines, pinned).node, pins: true },
-  'sum, pinned': { node: Arr.sum($.lines, row => row.qty, pinned).node, pins: true },
+  'count, pinned': { node: Path.nodeOf(Arr.count($.lines, pinned)), pins: true },
+  'sum, pinned': { node: Path.nodeOf(Arr.sum($.lines, row => row.qty, pinned)), pins: true },
   'min, pinned': {
-    node: Arr.min($.lines, row => Num.add(row.qty, $.input.qty), pinned).node,
+    node: Path.nodeOf(Arr.min($.lines, row => Num.add(row.qty, $.input.qty), pinned)),
     pins: true,
   },
-  'find, pinned': { node: Arr.find($.lines, pinned).node, pins: true },
-  'find, pinned, a value': { node: Arr.find($.lines, pinned, row => row.qty).node, pins: true },
-  'every, pinned': { node: Arr.every($.lines, pinned).node, pins: false },
-  'any, not pinned': { node: Arr.any($.lines, row => row.on).node, pins: false },
-  'every, not pinned': { node: Arr.every($.lines, row => row.on).node, pins: false },
-  'count, not pinned': { node: Arr.count($.lines, row => Ord.gt(row.qty, 1)).node, pins: false },
-  'sum, not pinned': { node: Arr.sum($.lines, row => row.qty).node, pins: false },
-  'find, not pinned': { node: Arr.find($.lines, row => row.on).node, pins: false },
-  'count of the list': { node: Arr.count($.lines).node, pins: false },
+  'find, pinned': { node: Path.nodeOf(Arr.find($.lines, pinned)), pins: true },
+  'find, pinned, a value': {
+    node: Path.nodeOf(Arr.find($.lines, pinned, row => row.qty)),
+    pins: true,
+  },
+  'every, pinned': { node: Path.nodeOf(Arr.every($.lines, pinned)), pins: false },
+  'any, not pinned': { node: Path.nodeOf(Arr.any($.lines, row => row.on)), pins: false },
+  'every, not pinned': { node: Path.nodeOf(Arr.every($.lines, row => row.on)), pins: false },
+  'count, not pinned': {
+    node: Path.nodeOf(Arr.count($.lines, row => Ord.gt(row.qty, 1))),
+    pins: false,
+  },
+  'sum, not pinned': { node: Path.nodeOf(Arr.sum($.lines, row => row.qty)), pins: false },
+  'find, not pinned': { node: Path.nodeOf(Arr.find($.lines, row => row.on)), pins: false },
+  'count of the list': { node: Path.nodeOf(Arr.count($.lines)), pins: false },
 }
 
 const row = (draw: (below: number) => number, id: string): Line => ({
@@ -102,7 +110,7 @@ describe('the judge over a partly known keyed list', () => {
     const count = Arr.count($.lines, pinned)
     const columns = vi.spyOn(Tree, 'columnInto')
     try {
-      expect(settleNode(count.node, { lines, input })).toEqual(Settled.Known({ value: 1 }))
+      expect(settleNode(Path.nodeOf(count), { lines, input })).toEqual(Settled.Known({ value: 1 }))
       expect(columns.mock.calls.length).toBe(0)
       expect(lines.toArray()).toHaveLength(1)
       expect(columns.mock.calls.length).toBeGreaterThan(0)
@@ -155,7 +163,7 @@ describe('the judge over a partly known keyed list', () => {
   it('keeps the known rows partial through each kind of rebuild', () => {
     const extra = { id: 'c', qty: 1, on: false }
     const changed = { id: 'a', qty: 3, on: true }
-    const count = Arr.count($.lines).node
+    const count = Path.nodeOf(Arr.count($.lines))
     for (const list of [Keyed.partial(Lines, lines), Keyed.make(Lines, lines)]) {
       for (const [next, expected] of [
         [list.append(extra), [...lines, extra]],
@@ -176,64 +184,66 @@ describe('the judge over a partly known keyed list', () => {
 
   it('answers a pinned fold from the pinned row where it is known', () => {
     const partial = Keyed.partial(Lines, lines)
-    expect(settle(Arr.count($.lines, pinned).node, 'a', partial)).toEqual(
+    expect(settle(Path.nodeOf(Arr.count($.lines, pinned)), 'a', partial)).toEqual(
       Settled.Known({ value: 1 }),
     )
-    expect(settle(Arr.sum($.lines, row => row.qty, pinned).node, 'a', partial)).toEqual(
+    expect(settle(Path.nodeOf(Arr.sum($.lines, row => row.qty, pinned)), 'a', partial)).toEqual(
       Settled.Known({ value: 2 }),
     )
-    expect(settle(Arr.find($.lines, pinned, row => row.qty).node, 'b', partial)).toEqual(
+    expect(settle(Path.nodeOf(Arr.find($.lines, pinned, row => row.qty)), 'b', partial)).toEqual(
       Settled.Known({ value: 0 }),
     )
     // A pinned row that does not pass is no count, whatever the lacking rows hold.
     expect(
-      settle(Arr.count($.lines, row => Bool.and(pinned(row), row.on)).node, 'b', partial),
+      settle(Path.nodeOf(Arr.count($.lines, row => Bool.and(pinned(row), row.on))), 'b', partial),
     ).toEqual(Settled.Known({ value: 0 }))
   })
 
   it('leaves a pinned fold open where its row is not known', () => {
     const partial = Keyed.partial(Lines, lines)
     for (const node of [
-      Arr.count($.lines, pinned).node,
-      Arr.any($.lines, pinned).node,
-      Arr.find($.lines, pinned).node,
+      Path.nodeOf(Arr.count($.lines, pinned)),
+      Path.nodeOf(Arr.any($.lines, pinned)),
+      Path.nodeOf(Arr.find($.lines, pinned)),
     ]) {
       expect(Settled.$is('Open')(settle(node, 'z', partial))).toBe(true)
     }
     // The same list held whole has no such row.
-    expect(settle(Arr.count($.lines, pinned).node, 'z', Keyed.make(Lines, lines))).toEqual(
+    expect(settle(Path.nodeOf(Arr.count($.lines, pinned)), 'z', Keyed.make(Lines, lines))).toEqual(
       Settled.Known({ value: 0 }),
     )
   })
 
   it('leaves a fold over every row but the pinned one open', () => {
     const partial = Keyed.partial(Lines, lines)
-    const others = Arr.count($.lines, row => Bool.not(Eq.is(row.id, $.input.id))).node
+    const others = Path.nodeOf(Arr.count($.lines, row => Bool.not(Eq.is(row.id, $.input.id))))
     expect(Settled.$is('Open')(settle(others, 'a', partial))).toBe(true)
     expect(settle(others, 'a', Keyed.make(Lines, lines))).toEqual(Settled.Known({ value: 1 }))
   })
 
   it('leaves a fold over every row open unless a known row decides it', () => {
     const partial = Keyed.partial(Lines, lines)
-    expect(Settled.$is('Open')(settle(Arr.count($.lines).node, 'a', partial))).toBe(true)
-    expect(Settled.$is('Open')(settle(Arr.sum($.lines, row => row.qty).node, 'a', partial))).toBe(
-      true,
-    )
-    expect(settle(Arr.any($.lines, row => row.on).node, 'a', partial)).toEqual(
+    expect(Settled.$is('Open')(settle(Path.nodeOf(Arr.count($.lines)), 'a', partial))).toBe(true)
+    expect(
+      Settled.$is('Open')(settle(Path.nodeOf(Arr.sum($.lines, row => row.qty)), 'a', partial)),
+    ).toBe(true)
+    expect(settle(Path.nodeOf(Arr.any($.lines, row => row.on)), 'a', partial)).toEqual(
       Settled.Known({ value: true }),
     )
-    expect(settle(Arr.every($.lines, row => row.on).node, 'a', partial)).toEqual(
+    expect(settle(Path.nodeOf(Arr.every($.lines, row => row.on)), 'a', partial)).toEqual(
       Settled.Known({ value: false }),
     )
     expect(
-      Settled.$is('Open')(settle(Arr.any($.lines, row => Ord.gt(row.qty, 9)).node, 'a', partial)),
+      Settled.$is('Open')(
+        settle(Path.nodeOf(Arr.any($.lines, row => Ord.gt(row.qty, 9))), 'a', partial),
+      ),
     ).toBe(true)
   })
 
   it('reads no row of a partial list by its index', () => {
     const partial = Keyed.partial(Lines, lines)
-    expect(Settled.$is('Open')(settle(Arr.at($.lines, 0).node, 'a', partial))).toBe(true)
-    expect(Settled.$is('Open')(settle(Arr.isEmpty($.lines).node, 'a', partial))).toBe(true)
+    expect(Settled.$is('Open')(settle(Path.nodeOf(Arr.at($.lines, 0)), 'a', partial))).toBe(true)
+    expect(Settled.$is('Open')(settle(Path.nodeOf(Arr.isEmpty($.lines)), 'a', partial))).toBe(true)
   })
 
   it('reads no field of the row at an index of a partial list', () => {
@@ -245,12 +255,12 @@ describe('the judge over a partly known keyed list', () => {
   it('evaluates any list op over a partial list as a refusal or as every completion does', () => {
     const ops: Record<string, Node.Node> = {
       ...Object.fromEntries(Object.entries(folds).map(([name, { node }]) => [name, node])),
-      'keep, not pinned': Arr.keep($.lines, row => row.on).node,
-      'keep, pinned': Arr.keep($.lines, pinned).node,
-      isEmpty: Arr.isEmpty($.lines).node,
-      at: Arr.at($.lines, 0).node,
-      with: Arr.with($.lines, 0, { id: 'a', qty: 1, on: true }).node,
-      byKey: Arr.byKey($.lines, $.input.id).node,
+      'keep, not pinned': Path.nodeOf(Arr.keep($.lines, row => row.on)),
+      'keep, pinned': Path.nodeOf(Arr.keep($.lines, pinned)),
+      isEmpty: Path.nodeOf(Arr.isEmpty($.lines)),
+      at: Path.nodeOf(Arr.at($.lines, 0)),
+      with: Path.nodeOf(Arr.with($.lines, 0, { id: 'a', qty: 1, on: true })),
+      byKey: Path.nodeOf(Arr.byKey($.lines, $.input.id)),
       'row by index': Node.Path({ segments: ['lines', '0', 'qty'], ast: Option.none() }),
       'the list': Node.Path({ segments: ['lines'], ast: Option.none() }),
     }
@@ -294,7 +304,7 @@ describe('the judge over a partly known keyed list', () => {
   })
 
   it('refuses a pinned evaluation over a partial list, whose row may be one it lacks', () => {
-    const value = evalNode(Arr.count($.lines, pinned).node, {
+    const value = evalNode(Path.nodeOf(Arr.count($.lines, pinned)), {
       lines: Keyed.partial(Lines, lines),
       input: { id: 'z', qty: 1 },
     })
@@ -302,7 +312,7 @@ describe('the judge over a partly known keyed list', () => {
   })
 
   it('refuses an evaluation over a partial list', () => {
-    const value = evalNode(Arr.count($.lines, row => Ord.gt(row.qty, 0)).node, {
+    const value = evalNode(Path.nodeOf(Arr.count($.lines, row => Ord.gt(row.qty, 0))), {
       lines: Keyed.partial(Lines, lines),
       input: { id: 'a', qty: 1 },
     })
@@ -313,7 +323,7 @@ describe('the judge over a partly known keyed list', () => {
 describe('a partial list a write stores', () => {
   const Order = Schema.Struct({ order: Schema.Struct({ lines: Lines }) })
   const order = Path.from(Order).order
-  const count = Arr.count(Path.from(Order).order.lines)
+  const countNode = Path.nodeOf(Arr.count(Path.from(Order).order.lines))
   const storing = (lines: Keyed.Keyed<Line, 'id'>) =>
     Path.set(order, { order: { lines: Keyed.empty(Lines) } }, { lines })
 
@@ -322,8 +332,8 @@ describe('a partial list a write stores', () => {
     const { order: stored } = storing(Keyed.partial(Lines, [wide]))
     expect(Keyed.toArray(stored.lines)).toEqual([{ id: 'a', qty: 1, on: true }])
     expect(stored.lines.whole).toBe(false)
-    expect(Settled.$is('Open')(settleNode(count.node, { order: stored }))).toBe(true)
-    expect(evalNode(count.node, { order: stored })).toMatchObject({ reason: 'unsupported' })
+    expect(Settled.$is('Open')(settleNode(countNode, { order: stored }))).toBe(true)
+    expect(evalNode(countNode, { order: stored })).toMatchObject({ reason: 'unsupported' })
     expect(storing(Keyed.make(Lines, [wide])).order.lines.whole).toBe(true)
   })
 

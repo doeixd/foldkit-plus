@@ -26,7 +26,7 @@ describe('W12 item 20: probe and core done-when clauses', () => {
     // Without facts: judge is Unknown and residual keeps the If and its read of qty.
     expect(Verdict.isUnknown(Expr.judge(cond, {}))).toBe(true)
     const withoutFacts = Expr.residualize(label, {})
-    expect(Node.$is('If')(withoutFacts.node)).toBe(true)
+    expect(Node.$is('If')(Path.nodeOf(withoutFacts))).toBe(true)
     expect(Expr.reads(withoutFacts)).toEqual(Option.some([['qty']]))
 
     // With facts: judge is True with static proof evidence, not concrete.
@@ -39,7 +39,7 @@ describe('W12 item 20: probe and core done-when clauses', () => {
 
     // Specialize drops the If completely, leaves no read of qty, and records the Schema assumption.
     const { expr: residual, receipt } = Expr.specialize(label, {}, { facts })
-    expect(Node.$is('Lit')(residual.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(residual))).toBe(true)
     expect(Expr.eval(residual, { qty: 10 })).toBe('In stock')
     expect(Expr.reads(residual)).toEqual(Option.some([]))
     expect(Expr.reads(label)).toEqual(Option.some([['qty']]))
@@ -93,7 +93,7 @@ describe('W12 item 20: probe and core done-when clauses', () => {
     const label = Expr.when(Ord.lt(stockPath.qty, 0), { then: 'Negative', else: 'Positive' })
     const facts = Abstract.facts(StockModel)
     const { expr: residual, receipt } = Expr.specialize(label, {}, { facts })
-    expect(Node.$is('Lit')(residual.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(residual))).toBe(true)
     expect(Expr.eval(residual, { qty: 1 })).toBe('Positive')
     expect(Expr.reads(residual)).toEqual(Option.some([]))
     expect(receipt.assumptions).toHaveLength(1)
@@ -118,7 +118,7 @@ describe('W12 item 20: probe and core done-when clauses', () => {
     const facts = Abstract.facts(ZeroToHundred)
 
     const { expr: residual, receipt } = Expr.specialize(label, {}, { facts })
-    expect(Node.$is('If')(residual.node)).toBe(true)
+    expect(Node.$is('If')(Path.nodeOf(residual))).toBe(true)
     expect(Expr.reads(residual)).toEqual(Option.some([['qty']]))
     expect(receipt.assumptions).toEqual([])
     expect(receipt.applied).toEqual([])
@@ -135,7 +135,7 @@ describe('W12 item 20: probe and core done-when clauses', () => {
     const facts = Abstract.facts(NullableStock)
 
     const { expr: residual, receipt } = Expr.specialize(label, {}, { facts })
-    expect(Node.$is('If')(residual.node)).toBe(true)
+    expect(Node.$is('If')(Path.nodeOf(residual))).toBe(true)
     expect(receipt.assumptions).toEqual([])
     expect(
       receipt.leftAlone.some(
@@ -168,7 +168,7 @@ describe('W12 item 20: probe and core done-when clauses', () => {
 
     const direct = Expr.when(risky(stockPath.qty), { then: 'yes', else: 'no' })
     const directRes = Expr.specialize(direct, {}, { foreign, facts })
-    expect(Node.$is('If')(directRes.expr.node)).toBe(true)
+    expect(Node.$is('If')(Path.nodeOf(directRes.expr))).toBe(true)
 
     // Even beside a condition proved True, Bool.or cannot drop an operand that may refuse.
     const combined = Expr.when(Bool.or(Ord.gt(stockPath.qty, 0), risky(stockPath.qty)), {
@@ -176,7 +176,7 @@ describe('W12 item 20: probe and core done-when clauses', () => {
       else: 'no',
     })
     const combinedRes = Expr.specialize(combined, {}, { foreign, facts })
-    expect(Node.$is('If')(combinedRes.expr.node)).toBe(true)
+    expect(Node.$is('If')(Path.nodeOf(combinedRes.expr))).toBe(true)
     expect(combinedRes.receipt.leftAlone.some(entry => entry.reason === 'may-refuse')).toBe(true)
 
     // On qty = 42 where risky throws, both authored and residual refuse with 'failed'.
@@ -207,13 +207,13 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
 
     const exhaustive = Expr.match($.status, { open: 'Active', closed: 'Done' })
     const res1 = Expr.specialize(exhaustive, {}, { facts })
-    expect(Node.$is('Lit')(res1.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(res1.expr))).toBe(true)
     expect(Expr.eval(res1.expr, { status: 'open' })).toBe('Active')
     expect(res1.receipt.assumptions).toHaveLength(1)
 
     const fallback = Expr.matchOrElse($.status, { closed: 'Done' }, 'Other')
     const res2 = Expr.specialize(fallback, {}, { facts })
-    expect(Node.$is('Lit')(res2.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(res2.expr))).toBe(true)
     expect(Expr.eval(res2.expr, { status: 'open' })).toBe('Other')
 
     // Two remaining non-matching values ('open' | 'pending') cannot fold to a constant,
@@ -225,7 +225,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
     const ncFacts = Abstract.facts(NotClosed)
     const notClosedFallback = Expr.matchOrElse($nc.status, { closed: 'Done' }, 'Active')
     const resFallback = Expr.specialize(notClosedFallback, {}, { facts: ncFacts })
-    expect(Node.$is('Lit')(resFallback.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(resFallback.expr))).toBe(true)
     expect(Expr.eval(resFallback.expr, { status: 'open' })).toBe('Active')
     expect(Expr.eval(resFallback.expr, { status: 'pending' })).toBe('Active')
     expect(
@@ -242,7 +242,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
     const nullFacts = Abstract.facts(AlwaysNull)
     const withFallback = Expr.matchOrElse($n.status, { open: 1 }, 99)
     const resNull = Expr.specialize(withFallback, {}, { facts: nullFacts })
-    expect(Node.$is('Lit')(resNull.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(resNull.expr))).toBe(true)
     expect(Expr.eval(resNull.expr, { status: null })).toBe(99)
     expect(Expr.judge(Eq.is(withFallback, 99), {}, { facts: nullFacts })).toMatchObject({
       _tag: 'True',
@@ -259,7 +259,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
     const facts = Abstract.facts(Pinned)
 
     const sum = Expr.specialize(Num.add($.five, 3), {}, { facts })
-    expect(Node.$is('Lit')(sum.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(sum.expr))).toBe(true)
     expect(Expr.eval(sum.expr, { five: 5, qty: 1, maybeFive: null })).toBe(8)
     expect(
       sum.receipt.applied.some(a => Expr.Applied.$is('Fact')(a) && a.outcome === 'constant'),
@@ -267,12 +267,12 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
 
     // Zone knows qty - qty === 0 and qty * 0 === 0 (non-null, in safe range).
     const diff = Expr.specialize(Num.sub($.qty, $.qty), {}, { facts })
-    expect(Node.$is('Lit')(diff.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(diff.expr))).toBe(true)
     expect(Expr.eval(diff.expr, { five: 5, qty: 42, maybeFive: null })).toBe(0)
 
     // Nullable singleton must NOT fold to 5.
     const nullable = Expr.specialize($.maybeFive, {}, { facts })
-    expect(Node.$is('Path')(nullable.expr.node)).toBe(true)
+    expect(Node.$is('Path')(Path.nodeOf(nullable.expr))).toBe(true)
     expect(nullable.receipt.assumptions).toEqual([])
   })
 
@@ -286,10 +286,11 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
       else: 'small',
     })
     const { expr: residual, receipt } = Expr.specialize(expr, {}, { facts: Abstract.facts(Range) })
-    expect(Node.$is('If')(residual.node)).toBe(true)
-    if (Node.$is('If')(residual.node)) {
-      expect(Node.$is('Lit')(residual.node.then)).toBe(true)
-      expect(residual.node.then).toMatchObject({ value: 'big' })
+    const node = Path.nodeOf(residual)
+    expect(Node.$is('If')(node)).toBe(true)
+    if (Node.$is('If')(node)) {
+      expect(Node.$is('Lit')(node.then)).toBe(true)
+      expect(node.then).toMatchObject({ value: 'big' })
     }
     expect(receipt.assumptions).toHaveLength(1)
     expect(Expr.eval(residual, { qty: 15 })).toBe('big')
@@ -315,7 +316,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
       Expr.when(Ord.gt(input.amount, 0), { then: 'valid', else: 'zero' }),
     )
     const resInput = Expr.specialize(inputOnly, {}, { facts: [inputFacts, stateFacts] })
-    expect(Node.$is('Lit')(resInput.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(resInput.expr))).toBe(true)
     expect(resInput.receipt.assumptions).toHaveLength(1)
     const [onlyAssumption] = resInput.receipt.assumptions
     expect(onlyAssumption !== undefined && Expr.Assumption.$is('Schema')(onlyAssumption)).toBe(true)
@@ -328,7 +329,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
       Expr.when(Ord.gte(state.balance, 0), { then: 'ok', else: 'overdrawn' }),
     )
     const resState = Expr.specialize(usesState, {}, { facts: [inputFacts, stateFacts] })
-    expect(Node.$is('Lit')(resState.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(resState.expr))).toBe(true)
     expect(
       resState.receipt.assumptions.some(
         a => Expr.Assumption.$is('Schema')(a) && a.schema === State && a.scope === 'decoded',
@@ -346,7 +347,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
 
     // Giving reserved = 50 must not lose the proof that balance >= reserved.
     const res = Expr.specialize(Ord.gte($.balance, $.reserved), { reserved: 50 }, { facts })
-    expect(Node.$is('Lit')(res.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(res.expr))).toBe(true)
     expect(Expr.eval(res.expr, { balance: 100, reserved: 50 })).toBe(true)
     expect(
       Verdict.isTrue(Expr.judge(Ord.gte($.balance, $.reserved), { reserved: 50 }, { facts })),
@@ -367,7 +368,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
       { min: 0 },
       { facts: mFacts },
     )
-    expect(Node.$is('Lit')(mixed.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(mixed.expr))).toBe(true)
     expect(Expr.eval(mixed.expr, { qty: 1, min: 0 })).toBe('ok')
   })
 
@@ -401,7 +402,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
     // With Schema on operand: verified identity fires and records the bound evidence.
     const withSchema = addInt(0, stockPath.qty)
     const resVerified = Expr.specialize(withSchema, {}, { foreign, rewritePolicy: verified })
-    expect(Node.$is('Path')(resVerified.expr.node)).toBe(true)
+    expect(Node.$is('Path')(Path.nodeOf(resVerified.expr))).toBe(true)
     expect(resVerified.receipt.applied).toHaveLength(1)
     const [claim] = resVerified.receipt.applied
     expect(claim !== undefined && Expr.Applied.$is('Claim')(claim)).toBe(true)
@@ -418,7 +419,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
       {},
       { foreign, rewritePolicy: Expr.RewritePolicy.trusted },
     )
-    expect(Node.$is('Path')(resTrusted.expr.node)).toBe(true)
+    expect(Node.$is('Path')(Path.nodeOf(resTrusted.expr))).toBe(true)
     if (
       resTrusted.receipt.applied[0] !== undefined &&
       Expr.Applied.$is('Claim')(resTrusted.receipt.applied[0])
@@ -434,19 +435,19 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
       {},
       { foreign, rewritePolicy: verified },
     )
-    expect(Node.$is('Call')(resNoSchema.expr.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(resNoSchema.expr))).toBe(true)
     expect(resNoSchema.receipt.leftAlone.some(entry => entry.reason === 'no-schema')).toBe(true)
 
     // Without rewritePolicy -> leftAlone reports 'unverified-claim'.
     const resUnverified = Expr.specialize(withSchema, {}, { foreign })
-    expect(Node.$is('Call')(resUnverified.expr.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(resUnverified.expr))).toBe(true)
     expect(resUnverified.receipt.leftAlone.some(entry => entry.reason === 'unverified-claim')).toBe(
       true,
     )
 
     // Without implementation -> leftAlone reports 'missing-implementation'.
     const resMissing = Expr.specialize(withSchema, {}, {})
-    expect(Node.$is('Call')(resMissing.expr.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(resMissing.expr))).toBe(true)
     expect(
       resMissing.receipt.leftAlone.some(entry => entry.reason === 'missing-implementation'),
     ).toBe(true)
@@ -457,7 +458,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
       {},
       { foreign, rewritePolicy: verified },
     )
-    expect(Node.$is('Lit')(totalDrop.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(totalDrop.expr))).toBe(true)
     expect(
       totalDrop.receipt.applied.some(
         entry =>
@@ -507,7 +508,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
     const facts = Abstract.facts(StockModel)
     const impossible = Eq.in(stockPath.qty, [0])
     const res = Expr.specialize(impossible, {}, { facts })
-    expect(Node.$is('Lit')(res.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(res.expr))).toBe(true)
     expect(Expr.eval(res.expr, { qty: 10 })).toBe(false)
     expect(Expr.judge(impossible, {}, { facts })).toMatchObject({
       _tag: 'Unknown',
@@ -549,7 +550,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
       else: Expr.opaque({ name: 'droppedOpaque', reads: [$o.extra] }, env => String(env.extra)),
     })
     const assumedRes = Expr.specialize(label, {}, { facts: assumedFacts })
-    expect(Node.$is('Lit')(assumedRes.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(assumedRes.expr))).toBe(true)
     expect(Expr.eval(assumedRes.expr, { qty: 1, extra: 0 })).toBe('ok')
     expect(
       assumedRes.receipt.assumptions.some(
@@ -587,7 +588,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
         Verdict.Unknown('cannot decide', Option.some({ kind: 'imprecise', detail: 'x' })),
     }
     const unchanged = Expr.specialize(Ord.gt($o.qty, 0), {}, { facts: unknownSource })
-    expect(Node.$is('Call')(unchanged.expr.node)).toBe(true)
+    expect(Node.$is('Call')(Path.nodeOf(unchanged.expr))).toBe(true)
     expect(unchanged.receipt.assumptions).toEqual([])
     expect(unchanged.receipt.applied).toEqual([])
     expect(unchanged.receipt.leftAlone.some(e => e.reason === 'fact-unknown')).toBe(true)
@@ -608,9 +609,10 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
           : Option.none(),
     }
     const negZeroRes = Expr.specialize($o.extra, {}, { facts: negZeroSource })
-    expect(Node.$is('Lit')(negZeroRes.expr.node)).toBe(true)
-    if (Node.$is('Lit')(negZeroRes.expr.node)) {
-      expect(Object.is(negZeroRes.expr.node.value, 0)).toBe(true)
+    const zero = Path.nodeOf(negZeroRes.expr)
+    expect(Node.$is('Lit')(zero)).toBe(true)
+    if (Node.$is('Lit')(zero)) {
+      expect(Object.is(zero.value, 0)).toBe(true)
     }
     expect(negZeroRes.receipt.assumptions).toHaveLength(1)
 
@@ -621,7 +623,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
     const $an = Path.from(AlwaysNullNoFallback)
     const anFacts = Abstract.facts(AlwaysNullNoFallback)
     const matchNoFallbackNode = Node.Match({
-      on: $an.status.node,
+      on: Path.nodeOf($an.status),
       cases: [
         ['open', Node.Lit({ value: 1 })],
         ['closed', Node.Lit({ value: 2 })],
@@ -638,7 +640,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
     const $ncn = Path.from(NotClosedNoFb)
     const ncnFacts = Abstract.facts(NotClosedNoFb)
     const openMatchNode = Node.Match({
-      on: $ncn.status.node,
+      on: Path.nodeOf($ncn.status),
       cases: [['closed', Node.Lit({ value: 1 })]],
       otherwise: Option.none(),
     })
@@ -666,7 +668,7 @@ describe('W12 item 20: Match, constants, branch narrowing, slices and foreign cl
           : Verdict.Unknown('not a rows node'),
     }
     const rowsRes = Expr.specialize(anyPos, {}, { facts: rowsFacts })
-    expect(Node.$is('Lit')(rowsRes.expr.node)).toBe(true)
+    expect(Node.$is('Lit')(Path.nodeOf(rowsRes.expr))).toBe(true)
     expect(Expr.eval(rowsRes.expr, { xs: [1] })).toBe(true)
     expect(rowsRes.receipt.assumptions).toHaveLength(1)
     expect(Verdict.isTrue(Expr.judge(anyPos, {}, { facts: rowsFacts }))).toBe(true)
@@ -874,7 +876,7 @@ describe('W12 item 20: seeded soundness property', () => {
             else if (a.outcome === 'constant') shrunkByConstant++
           }
         }
-        if (!Node.$is('Lit')(residual.node)) stayedOpen++
+        if (!Node.$is('Lit')(Path.nodeOf(residual))) stayedOpen++
 
         // Check against 5 Schema-valid completions matching partialEnv.
         for (let c = 0; c < 5; c++) {

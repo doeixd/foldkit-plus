@@ -143,7 +143,7 @@ describe('Expr.judge reader review (2026-12-06)', () => {
       const isXObj = Expr.fromNode<E, boolean>(
         Node.Call({
           op: coreOps['eq.is'],
-          args: [$.x.node, $.obj.node],
+          args: [Path.nodeOf($.x), Path.nodeOf($.obj)],
         }),
       )
       expectJudgeAgrees(Bool.or(true, isXObj), { obj: base.obj }, base)
@@ -152,7 +152,7 @@ describe('Expr.judge reader review (2026-12-06)', () => {
       const isXOptList = Expr.fromNode<E, boolean>(
         Node.Call({
           op: coreOps['eq.is'],
-          args: [$.x.node, $.optList.node],
+          args: [Path.nodeOf($.x), Path.nodeOf($.optList)],
         }),
       )
       expectJudgeAgrees(Bool.or(true, isXOptList), { optList: base.optList }, base)
@@ -161,10 +161,10 @@ describe('Expr.judge reader review (2026-12-06)', () => {
         Node.Call({
           op: coreOps['eq.equals'],
           args: [
-            Expr.lit(null).node,
+            Path.nodeOf(Expr.lit(null)),
             Node.Call({
               op: coreOps['null.coalesce'],
-              args: [$.x.node, Expr.lit({ a: Number.NaN }).node],
+              args: [Path.nodeOf($.x), Path.nodeOf(Expr.lit({ a: Number.NaN }))],
             }),
           ],
         }),
@@ -177,20 +177,24 @@ describe('Expr.judge reader review (2026-12-06)', () => {
       const pred = Expr.fromNode<E, boolean>(
         Node.Rows({
           fold: anyFold,
-          over: Node.RowsOver.List({ list: $.items.node }),
+          over: Node.RowsOver.List({ list: Path.nodeOf($.items) }),
           where: Option.some(
-            Bool.and(
-              Eq.is(Path.make<E, string>(['id'], Option.some(Schema.String.ast), binder), 'a'),
-              Expr.fromNode<E, boolean>(
-                Node.Call({
-                  op: coreOps['eq.is'],
-                  args: [
-                    Path.make<E, number>(['qty'], Option.some(Schema.Int.ast), binder).node,
-                    Expr.lit({ a: Number.NaN }).node,
-                  ],
-                }),
+            Path.nodeOf(
+              Bool.and(
+                Eq.is(Path.make<E, string>(['id'], Option.some(Schema.String.ast), binder), 'a'),
+                Expr.fromNode<E, boolean>(
+                  Node.Call({
+                    op: coreOps['eq.is'],
+                    args: [
+                      Path.nodeOf(
+                        Path.make<E, number>(['qty'], Option.some(Schema.Int.ast), binder),
+                      ),
+                      Path.nodeOf(Expr.lit({ a: Number.NaN })),
+                    ],
+                  }),
+                ),
               ),
-            ).node,
+            ),
           ),
           value: Option.none(),
           set: [],
@@ -239,15 +243,19 @@ describe('Expr.judge reader review (2026-12-06)', () => {
     it('H3: stays Unknown for partial Option.some, Keyed, and Set containers', () => {
       const partialOuter = { outer: { inner: Option.some({ a: 1 }) }, outer2: full.outer2 }
       expect(
-        Verdict.isUnknown(expectJudgeNodeAgrees(Eq.is($.outer, $.outer2).node, partialOuter, full)),
+        Verdict.isUnknown(
+          expectJudgeNodeAgrees(Path.nodeOf(Eq.is($.outer, $.outer2)), partialOuter, full),
+        ),
       ).toBe(true)
       expect(
         Verdict.isUnknown(
           expectJudgeNodeAgrees(
-            Eq.is(
-              Rec.get($.outer, o => o.inner),
-              { a: 1, b: 2 },
-            ).node,
+            Path.nodeOf(
+              Eq.is(
+                Rec.get($.outer, o => o.inner),
+                { a: 1, b: 2 },
+              ),
+            ),
             partialOuter,
             full,
           ),
@@ -256,7 +264,9 @@ describe('Expr.judge reader review (2026-12-06)', () => {
 
       const partialList = { list: [Option.some({ a: 1 })], list2: full.list2 }
       expect(
-        Verdict.isUnknown(expectJudgeNodeAgrees(Eq.is($.list, $.list2).node, partialList, full)),
+        Verdict.isUnknown(
+          expectJudgeNodeAgrees(Path.nodeOf(Eq.is($.list, $.list2)), partialList, full),
+        ),
       ).toBe(true)
 
       const partialItems = {
@@ -264,12 +274,14 @@ describe('Expr.judge reader review (2026-12-06)', () => {
         items2: full.items2,
       }
       expect(
-        Verdict.isUnknown(expectJudgeNodeAgrees(Eq.is($.items, $.items2).node, partialItems, full)),
+        Verdict.isUnknown(
+          expectJudgeNodeAgrees(Path.nodeOf(Eq.is($.items, $.items2)), partialItems, full),
+        ),
       ).toBe(true)
 
       // L3: partial Keyed row inside Arr.any keeps a non-empty missing-env detail.
       const anyQty = Arr.any($.items, e => Eq.is(e.qty, 10))
-      const anyVerdict = expectJudgeNodeAgrees(anyQty.node, partialItems, full)
+      const anyVerdict = expectJudgeNodeAgrees(Path.nodeOf(anyQty), partialItems, full)
       Verdict.match(anyVerdict, {
         True: () => expect.unreachable(),
         False: () => expect.unreachable(),
@@ -280,18 +292,18 @@ describe('Expr.judge reader review (2026-12-06)', () => {
 
       const partialSet = { s: new Set([{ a: 1 }]), s2: full.s2 }
       expect(
-        Verdict.isUnknown(expectJudgeNodeAgrees(Eq.is($.s, $.s2).node, partialSet, full)),
+        Verdict.isUnknown(expectJudgeNodeAgrees(Path.nodeOf(Eq.is($.s, $.s2)), partialSet, full)),
       ).toBe(true)
     })
 
     it('H4 & L3: lookupPartial reads Keyed segments through rowAtSegment', () => {
       const keyFieldPath = Path.make(['items', 'keyField'])
-      expectJudgeNodeAgrees(Eq.is(keyFieldPath, 'id').node, full, full)
-      expect(Verdict.isFalse(judgeNode(Eq.is(keyFieldPath, 'id').node, full))).toBe(true)
-      expect(Verdict.isTrue(judgeNode(Opt.isNone(keyFieldPath).node, full))).toBe(true)
+      expectJudgeNodeAgrees(Path.nodeOf(Eq.is(keyFieldPath, 'id')), full, full)
+      expect(Verdict.isFalse(judgeNode(Path.nodeOf(Eq.is(keyFieldPath, 'id')), full))).toBe(true)
+      expect(Verdict.isTrue(judgeNode(Path.nodeOf(Opt.isNone(keyFieldPath)), full))).toBe(true)
 
       const indexedQty = Path.make(['items', '0', 'qty'])
-      expect(Verdict.isTrue(judgeNode(Eq.is(indexedQty, 10).node, full))).toBe(true)
+      expect(Verdict.isTrue(judgeNode(Path.nodeOf(Eq.is(indexedQty, 10)), full))).toBe(true)
     })
   })
 
@@ -438,7 +450,9 @@ describe('Expr.judge reader review (2026-12-06)', () => {
         owner2: { id: 1, [relKey]: { rows: [], whole: true } },
       }
       expect(
-        Verdict.isUnknown(expectJudgeNodeAgrees(Eq.is($.owner, $.owner2).node, partial, full)),
+        Verdict.isUnknown(
+          expectJudgeNodeAgrees(Path.nodeOf(Eq.is($.owner, $.owner2)), partial, full),
+        ),
       ).toBe(true)
     })
 
@@ -447,9 +461,11 @@ describe('Expr.judge reader review (2026-12-06)', () => {
       const relatedAny = Expr.fromNode<E, boolean>(
         Node.Rows({
           fold: anyFold,
-          over: Node.RowsOver.Related({ of: $.owner.node, relation: itemsOf }),
+          over: Node.RowsOver.Related({ of: Path.nodeOf($.owner), relation: itemsOf }),
           where: Option.some(
-            Ord.gt(Path.make<E, number>(['v'], Option.some(Schema.Int.ast), binder), 0).node,
+            Path.nodeOf(
+              Ord.gt(Path.make<E, number>(['v'], Option.some(Schema.Int.ast), binder), 0),
+            ),
           ),
           value: Option.none(),
           set: [],
@@ -462,10 +478,10 @@ describe('Expr.judge reader review (2026-12-06)', () => {
         owner: { id: 1, [relKey]: { rows: [{ v: 1 }], whole: false } },
         owner2: { id: 1 },
       }
-      expectJudgeNodeAgrees(Bool.or(true, relatedAny).node, {}, envBadSlot)
-      expectJudgeNodeAgrees(Bool.or(true, relatedAny).node, {}, envBadOwner)
-      expectJudgeNodeAgrees(Bool.or(true, relatedAny).node, {}, envPartial)
-      expectJudgeNodeAgrees(Bool.and(false, relatedAny).node, {}, envPartial)
+      expectJudgeNodeAgrees(Path.nodeOf(Bool.or(true, relatedAny)), {}, envBadSlot)
+      expectJudgeNodeAgrees(Path.nodeOf(Bool.or(true, relatedAny)), {}, envBadOwner)
+      expectJudgeNodeAgrees(Path.nodeOf(Bool.or(true, relatedAny)), {}, envPartial)
+      expectJudgeNodeAgrees(Path.nodeOf(Bool.and(false, relatedAny)), {}, envPartial)
     })
   })
 
@@ -475,19 +491,21 @@ describe('Expr.judge reader review (2026-12-06)', () => {
 
     it('matches residualVerdict for safe and NaN-containing candidate lists', () => {
       const cases = [
-        Bool.and(false, Eq.in($.x, [1, 2])).node,
-        Bool.or(true, Eq.in($.x, [1, 2])).node,
-        Bool.and(false, Eq.among($.x, [1, 2])).node,
-        Bool.or(true, Eq.among($.x, [1, 2])).node,
-        Bool.or(
-          true,
-          Expr.fromNode<typeof Env.Type, boolean>(
-            Node.Call({
-              op: coreOps['eq.in'],
-              args: [$.x.node, Expr.lit([1, { a: Number.NaN }]).node],
-            }),
+        Path.nodeOf(Bool.and(false, Eq.in($.x, [1, 2]))),
+        Path.nodeOf(Bool.or(true, Eq.in($.x, [1, 2]))),
+        Path.nodeOf(Bool.and(false, Eq.among($.x, [1, 2]))),
+        Path.nodeOf(Bool.or(true, Eq.among($.x, [1, 2]))),
+        Path.nodeOf(
+          Bool.or(
+            true,
+            Expr.fromNode<typeof Env.Type, boolean>(
+              Node.Call({
+                op: coreOps['eq.in'],
+                args: [Path.nodeOf($.x), Path.nodeOf(Expr.lit([1, { a: Number.NaN }]))],
+              }),
+            ),
           ),
-        ).node,
+        ),
       ]
       for (const node of cases) {
         expect(judgeNode(node, {})).toEqual(residualVerdict(node, {}))
@@ -550,15 +568,16 @@ describe('Expr.judge reader review (2026-12-06)', () => {
       const env: E = { tags: new Set(['a', 'b']) }
       const eq = Node.Call({
         op: coreOps['eq.is'],
-        args: [$.tags.node, rawTags.node],
+        args: [Path.nodeOf($.tags), Path.nodeOf(rawTags)],
       })
       expect(Verdict.isUnknown(expectJudgeNodeAgrees(eq, {}, env))).toBe(true)
     })
 
     it('says nothing of a read beside one that declares the place unknown until the place is known', () => {
-      const unknown = Path.forSchema(Schema.Struct({ tags: Schema.Unknown }))
-      expect(unknown.tags.node.forms).toEqual($.tags.node.forms)
-      const eq = Node.Call({ op: coreOps['eq.is'], args: [$.tags.node, unknown.tags.node] })
+      const unknown = Path.nodeOf(Path.forSchema(Schema.Struct({ tags: Schema.Unknown })).tags)
+      const declared = Path.nodeOf($.tags)
+      expect(unknown.forms).toEqual(declared.forms)
+      const eq = Node.Call({ op: coreOps['eq.is'], args: [declared, unknown] })
       for (const tags of [new Set(['a']), new Set(['b', 'a']), ['a'], 3])
         // The two read by different Schemas, so only the value there says whether they read it alike.
         for (const partial of [{}, { tags }])

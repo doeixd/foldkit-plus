@@ -26,19 +26,19 @@ const env = { x: { v: Option.some(1), more: 1 }, rows: [1], n: 3 }
 describe('abstract facts are about a read', () => {
   it('keeps the feasible inequality of two projections and their separate literal facts', () => {
     const different = Eq.isNot(typed.x, free.x)
-    const same = Eq.is(typed.x, free.x)
+    const same = Path.nodeOf(Eq.is(typed.x, free.x))
     expect(Expr.eval(different, env)).toBe(true)
     const source = Abstract.facts(Env, { assume: [different] })
-    expect(Verdict.isTrue(source.decide(Expr.lit(false).node))).toBe(false)
-    expect(Verdict.isTrue(source.decide(same.node))).toBe(false)
+    expect(Verdict.isTrue(source.decide(Path.nodeOf(Expr.lit(false))))).toBe(false)
+    expect(Verdict.isTrue(source.decide(same))).toBe(false)
 
-    const readsOne = (path: typeof free.x) => Eq.is(Expr.fromNode(path.node), { v: 1 })
+    const readsOne = (path: typeof free.x) => Eq.is(Expr.fromNode(Path.nodeOf(path)), { v: 1 })
     expect(Expr.eval(readsOne(typed.x), env)).toBe(true)
     expect(Expr.eval(readsOne(free.x), env)).toBe(false)
     const known = Abstract.facts(Env, { assume: [readsOne(typed.x), Eq.is(free.x, free.x)] })
-    expect(Verdict.isTrue(known.decide(readsOne(typed.x).node))).toBe(true)
-    expect(Verdict.isTrue(known.decide(readsOne(free.x).node))).toBe(false)
-    expect(Verdict.isTrue(known.decide(same.node))).toBe(false)
+    expect(Verdict.isTrue(known.decide(Path.nodeOf(readsOne(typed.x))))).toBe(true)
+    expect(Verdict.isTrue(known.decide(Path.nodeOf(readsOne(free.x))))).toBe(false)
+    expect(Verdict.isTrue(known.decide(same))).toBe(false)
   })
 
   it('never says that two reads by one Schema differ, whichever form each says of a nested Option', () => {
@@ -53,7 +53,10 @@ describe('abstract facts are about a read', () => {
       )
     // `Eq.is` refuses to be asked it, so the law is held of the node it would have made.
     expect(() => Eq.is(read('option'), read('storage'))).toThrow(/a nested Option/)
-    const same = Node.Call({ op: Eq.isOp, args: [read('option').node, read('storage').node] })
+    const same = Node.Call({
+      op: Eq.isOp,
+      args: [Path.nodeOf(read('option')), Path.nodeOf(read('storage'))],
+    })
     const value = { v: Option.some(Option.some(1)) }
     expect(Expr.eval(Expr.fromNode<typeof Nested.Type, boolean>(same), value)).toBe(true)
     expect(Verdict.isFalse(Abstract.facts(Nested).decide(same))).toBe(false)
@@ -61,14 +64,14 @@ describe('abstract facts are about a read', () => {
 
   it('retains numeric field bounds and aliases of a supported scalar', () => {
     const facts = Abstract.facts(Env, { assume: [Eq.is(typed.n, 3)] })
-    expect(facts.constant?.(free.n.node)).toMatchObject({ value: { value: 3 } })
-    expect(Verdict.isTrue(Abstract.facts(Env).decide(Ord.gte(typed.n, 1).node))).toBe(true)
+    expect(facts.constant?.(Path.nodeOf(free.n))).toMatchObject({ value: { value: 3 } })
+    expect(Verdict.isTrue(Abstract.facts(Env).decide(Path.nodeOf(Ord.gte(typed.n, 1))))).toBe(true)
   })
 
   it('offers a whole-record assumption to replay at the matching storage place', () => {
     const row = Schema.Struct({ x: Schema.Struct({ n: Schema.Int }) })
     const when = Eq.is(Path.from(row).x, { n: 73 })
-    const result = invariantUnder(row, Expr.lit(false), [when.node])
+    const result = invariantUnder(row, Expr.lit(false), [Path.nodeOf(when)])
     expect(result).toEqual(Verdict.False(Option.some({ 'x.n': 73 })))
   })
 
@@ -85,8 +88,8 @@ describe('abstract facts are about a read', () => {
       failure: { detail: UNDECLARED_OPTION },
     })
     const source = Abstract.facts(wrapped, { assume: [Eq.is(Path.from(wrapped).parent.n, 3)] })
-    expect(source.constant?.(score.node)).toEqual(Option.none())
-    expect(Verdict.isTrue(source.decide(Ord.gte(score, 1).node))).toBe(false)
+    expect(source.constant?.(Path.nodeOf(score))).toEqual(Option.none())
+    expect(Verdict.isTrue(source.decide(Path.nodeOf(Ord.gte(score, 1))))).toBe(false)
   })
 
   it('keeps a refusal visible under a presence test even where the other disjunct holds', () => {
@@ -107,14 +110,14 @@ describe('abstract facts are about a read', () => {
   })
 
   it('registers each computed count and grants the append law only to the written read', () => {
-    const a = Arr.count(typed.rows)
-    const b = Arr.count(free.rows)
-    const state = new AbstractState([a.node, b.node], fieldsOf([[[], Env]]))
-    expect(Option.isSome(state.varOf(a.node))).toBe(true)
-    expect(Option.isSome(state.varOf(b.node))).toBe(true)
-    expect(state.varOf(a.node)).not.toEqual(state.varOf(b.node))
+    const a = Path.nodeOf(Arr.count(typed.rows))
+    const b = Path.nodeOf(Arr.count(free.rows))
+    const state = new AbstractState([a, b], fieldsOf([[[], Env]]))
+    expect(Option.isSome(state.varOf(a))).toBe(true)
+    expect(Option.isSome(state.varOf(b))).toBe(true)
+    expect(state.varOf(a)).not.toEqual(state.varOf(b))
     const append = (path: typeof free.rows) =>
-      Node.Call({ op: Arr.appendOp, args: [path.node, Expr.lit(2).node] })
+      Node.Call({ op: Arr.appendOp, args: [Path.nodeOf(path), Path.nodeOf(Expr.lit(2))] })
     const written = new Set([Node.termKey(append(typed.rows))])
     const extension = (path: typeof free.rows) => countOfWritten(append(path), written)
     expect(Node.key(extension(typed.rows))).not.toBe(Node.key(extension(free.rows)))
@@ -122,8 +125,8 @@ describe('abstract facts are about a read', () => {
       countBounds(
         countOfWritten(
           Node.If({
-            cond: Expr.lit(false).node,
-            then: typed.rows.node,
+            cond: Path.nodeOf(Expr.lit(false)),
+            then: Path.nodeOf(typed.rows),
             otherwise: append(path),
           }),
         ),

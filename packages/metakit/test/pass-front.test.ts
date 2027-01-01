@@ -74,7 +74,7 @@ const outcome = (answer: Plain): string => {
 const lit = (value: unknown): Node.Node => Node.Lit({ value })
 
 const opOf = (expr: Expr.Expr<never, unknown>): Node.AnyOp => {
-  const node = expr.node
+  const node = Path.nodeOf(expr)
   if (!Node.$is('Call')(node)) throw new Error('not a call')
   return node.op
 }
@@ -95,9 +95,9 @@ const leaves: ReadonlyArray<Node.Node> = [
   lit(null),
   lit(2 ** 53),
   lit([-0, 1]),
-  $.x.node,
-  $.n.node,
-  $.o.node,
+  Path.nodeOf($.x),
+  Path.nodeOf($.n),
+  Path.nodeOf($.o),
 ]
 
 /** A seeded walk over a small grammar of terms holding every awkward literal at every depth. */
@@ -110,13 +110,14 @@ const generate = (seed: number, count: number): ReadonlyArray<Node.Node> => {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) % below
   }
+  const cond = Path.nodeOf($.b)
   const term = (depth: number): Node.Node => {
     if (depth === 0 || next(4) === 0) return leaves[next(leaves.length)]!
     switch (next(3)) {
       case 0:
         return Node.Call({ op: ops[next(ops.length)]!, args: [term(depth - 1), term(depth - 1)] })
       case 1:
-        return Node.If({ cond: $.b.node, then: term(depth - 1), otherwise: term(depth - 1) })
+        return Node.If({ cond, then: term(depth - 1), otherwise: term(depth - 1) })
       default:
         return Node.Call({
           op: opOf(Bool.not($.b)),
@@ -176,15 +177,15 @@ describe('Normalize', () => {
   })
 
   it('gives back the same node where nothing changes, keeps sharing and labels, and is idempotent', () => {
-    const plain = Num.add($.x, 1).node
+    const plain = Path.nodeOf(Num.add($.x, 1))
     expect(normalize(plain)).toBe(plain)
-    const shared = Num.add($.x, -0).node
+    const shared = Path.nodeOf(Num.add($.x, -0))
     const twice = normalize(Node.Call({ op: ops[0]!, args: [shared, shared] }))
     expect(Node.$is('Call')(twice) && twice.args[0] === twice.args[1]).toBe(true)
     expect(normalize(twice)).toBe(twice)
-    const labelled = Transition.label(Ord.lt($.x, -0), 'below zero')
-    const relabelled = normalize(labelled.node)
-    expect(relabelled).not.toBe(labelled.node)
+    const labelled = Path.nodeOf(Transition.label(Ord.lt($.x, -0), 'below zero'))
+    const relabelled = normalize(labelled)
+    expect(relabelled).not.toBe(labelled)
     expect(relabelled.label).toBe('below zero')
   })
 })
@@ -213,10 +214,10 @@ describe('Specialize', () => {
   const stock = Path.from(Stock)
   const assumptions = Abstract.facts(Stock)
   const stockTerms = [
-    Expr.when(Ord.gt(stock.qty, 0), { then: 'in', else: 'out' }).node,
-    Expr.when(Eq.is(stock.qty, 0), { then: -0, else: stock.qty }).node,
-    Num.add(stock.qty, -0).node,
-    Bool.and(Ord.lt(stock.qty, 101), Ord.gte(stock.qty, 1)).node,
+    Path.nodeOf(Expr.when(Ord.gt(stock.qty, 0), { then: 'in', else: 'out' })),
+    Path.nodeOf(Expr.when(Eq.is(stock.qty, 0), { then: -0, else: stock.qty })),
+    Path.nodeOf(Num.add(stock.qty, -0)),
+    Path.nodeOf(Bool.and(Ord.lt(stock.qty, 101), Ord.gte(stock.qty, 1))),
   ]
   const admitted = valuesForSchema(Stock, { count: 40 }).values.filter(Schema.is(Stock))
 
@@ -240,20 +241,21 @@ describe('Specialize', () => {
 
   it('keeps the specializing front’s output marked for Expr.isSpecialized', () => {
     const front = specializingFront<Env>({ partial: { x: -0 } })
-    const residual = Expr.fromNode<Env, unknown>(Front.run(front, Num.add($.x, $.n).node))
+    const residual = Expr.fromNode<Env, unknown>(Front.run(front, Path.nodeOf(Num.add($.x, $.n))))
+    const node = Path.nodeOf(residual)
     expect(Expr.isSpecialized(residual)).toBe(true)
     // Normalizing again, or inside a larger term holding a -0, keeps the mark.
-    expect(Expr.isSpecialized(Expr.fromNode(Front.run(Front.standard, residual.node)))).toBe(true)
-    const larger = Node.Call({ op: ops[0]!, args: [residual.node, lit(-0)] })
+    expect(Expr.isSpecialized(Expr.fromNode(Front.run(Front.standard, node)))).toBe(true)
+    const larger = Node.Call({ op: ops[0]!, args: [node, lit(-0)] })
     expect(Expr.isSpecialized(Expr.fromNode(normalize(larger)))).toBe(true)
     // A term no specializer touched is not marked.
-    expect(Expr.isSpecialized(Expr.fromNode(normalize(Num.add($.x, -0).node)))).toBe(false)
+    expect(Expr.isSpecialized(Expr.fromNode(normalize(Path.nodeOf(Num.add($.x, -0)))))).toBe(false)
   })
 })
 
 describe('Compile and SQL see the one front', () => {
   it('Compile reads a -0 or undefined literal as evaluation does', () => {
-    for (const node of [lit(-0), lit(undefined), Num.mul(-0, 1).node]) {
+    for (const node of [lit(-0), lit(undefined), Path.nodeOf(Num.mul(-0, 1))]) {
       const answer = Compile.expr(Expr.fromNode<Env, unknown>(node))(drawn.values[0]!)
       expect(answer.ok).toBe(true)
       const expected = evaluate(node, drawn.values[0])

@@ -53,7 +53,11 @@ it('prepared Match agrees with the reference on a record subject', async () => {
   const Env = Schema.Struct({ subject: Subject })
   const { subject } = Path.forSchema(Env)
   const expr = Expr.fromNode<typeof Env.Type, number>(
-    Node.Match({ on: subject.node, cases: [], otherwise: Option.some(Expr.lit(0).node) }),
+    Node.Match({
+      on: Path.nodeOf(subject),
+      cases: [],
+      otherwise: Option.some(Path.nodeOf(Expr.lit(0))),
+    }),
   )
   const prepared = await Effect.runPromise(Interpreter.prepare(expr))
   const clean = { direct: 'clean', optional: Option.none<string>() }
@@ -70,7 +74,11 @@ it('prepared Match agrees with the reference on a record subject', async () => {
   const text = () => pick(['clean', '', ...nulTexts])
   const match = (fallback: Expr.Expr<Env, number>) =>
     Expr.fromNode<Env, number>(
-      Node.Match({ on: subject.node, cases: [], otherwise: Option.some(fallback.node) }),
+      Node.Match({
+        on: Path.nodeOf(subject),
+        cases: [],
+        otherwise: Option.some(Path.nodeOf(fallback)),
+      }),
     )
   for (let n = 0; n < 200; n++) {
     const record = { direct: text(), optional: pick([Option.none<string>(), Option.some(text())]) }
@@ -133,7 +141,7 @@ const checkRelatedDraws = (pairs: ReturnType<typeof generate>) => {
     }
     for (const child of Node.partsOf(node)) visit(child, owner)
   }
-  for (const { expr, env } of pairs) visit(expr.node, env.owner)
+  for (const { expr, env } of pairs) visit(Path.nodeOf(expr), env.owner)
   expect({ absent: [...absent], several: [...several] }).toEqual({ absent: [], several: [] })
 }
 
@@ -488,7 +496,7 @@ it('agrees across residualize and judge on generated Schema-reading shapes (2026
     const binder = Node.binder()
     return Node.Rows({
       fold,
-      over: Node.RowsOver.Related({ of: $.owner.node, relation: itemsOf }),
+      over: Node.RowsOver.Related({ of: Path.nodeOf($.owner), relation: itemsOf }),
       where: options?.where ? Option.some(options.where(binder)) : Option.none(),
       value: Option.none(),
       set: options?.set ? options.set(binder) : [],
@@ -581,35 +589,43 @@ it('agrees across residualize and judge on generated Schema-reading shapes (2026
       () => {
         drawn.drew(shapes.optionField, reviewShapes.optionStruct)
         return pick<Case>([
-          [$.outer.node, false],
-          [Rec.get($.outer, o => o.child).node, false],
+          [Path.nodeOf($.outer), false],
+          [Path.nodeOf(Rec.get($.outer, o => o.child)), false],
           [
-            Eq.is($.outer, Rec.make(OuterOpt, { child: Rec.make(Inner, { a: 1, b: 2 }) })).node,
+            Path.nodeOf(
+              Eq.is($.outer, Rec.make(OuterOpt, { child: Rec.make(Inner, { a: 1, b: 2 }) })),
+            ),
             true,
           ],
-          [Arr.sum($.optList, each => each.b).node, false],
+          [Path.nodeOf(Arr.sum($.optList, each => each.b)), false],
         ])
       },
       () => {
         drawn.drew(reviewShapes.optionalKeyForeign, reviewShapes.foreignPolicy)
-        return [Node.Call({ op: mulOp.descriptor, args: [Expr.lit(0).node, $.optKey.node] }), false]
+        return [
+          Node.Call({
+            op: mulOp.descriptor,
+            args: [Path.nodeOf(Expr.lit(0)), Path.nodeOf($.optKey)],
+          }),
+          false,
+        ]
       },
       () => {
         drawn.drew(reviewShapes.keyedWrites)
         const b1 = Node.binder()
         const b2 = Node.binder()
         return pick<Case>([
-          [Arr.keep($.lines, each => Ord.gt(each.qty, 2)).node, false],
-          [Arr.keep($.grid, each => Ord.gt(each.val, 1)).node, false],
+          [Path.nodeOf(Arr.keep($.lines, each => Ord.gt(each.qty, 2))), false],
+          [Path.nodeOf(Arr.keep($.grid, each => Ord.gt(each.val, 1))), false],
           [
             Node.Rows({
               fold: patchFold,
-              over: Node.RowsOver.List({ list: $.lines.node }),
+              over: Node.RowsOver.List({ list: Path.nodeOf($.lines) }),
               where: Option.some(
-                Eq.is(Path.make(['id'], Option.some(Schema.String.ast), b1), 'b').node,
+                Path.nodeOf(Eq.is(Path.make(['id'], Option.some(Schema.String.ast), b1), 'b')),
               ),
               value: Option.none(),
-              set: [['id', Expr.lit(pick(['a', 'z'])).node]],
+              set: [['id', Path.nodeOf(Expr.lit(pick(['a', 'z'])))]],
               binder: b1,
             }),
             false,
@@ -617,43 +633,50 @@ it('agrees across residualize and judge on generated Schema-reading shapes (2026
           [
             Node.Rows({
               fold: patchFold,
-              over: Node.RowsOver.List({ list: $.grid.node }),
+              over: Node.RowsOver.List({ list: Path.nodeOf($.grid) }),
               where: Option.some(
-                Bool.and(
-                  Eq.is(Path.make(['row'], Option.some(Schema.Int.ast), b2), 0),
-                  Eq.is(Path.make(['col'], Option.some(Schema.Int.ast), b2), 1),
-                ).node,
+                Path.nodeOf(
+                  Bool.and(
+                    Eq.is(Path.make(['row'], Option.some(Schema.Int.ast), b2), 0),
+                    Eq.is(Path.make(['col'], Option.some(Schema.Int.ast), b2), 1),
+                  ),
+                ),
               ),
               value: Option.none(),
-              set: [['col', Expr.lit(0).node]],
+              set: [['col', Path.nodeOf(Expr.lit(0))]],
               binder: b2,
             }),
             false,
           ],
-          [Path.make(['lines', 'keyField']).node, false],
-          [Eq.is(Path.make(['lines', 'keyField']), 'id').node, true],
+          [Path.nodeOf(Path.make(['lines', 'keyField'])), false],
+          [Path.nodeOf(Eq.is(Path.make(['lines', 'keyField']), 'id')), true],
         ])
       },
       () => {
         drawn.drew(reviewShapes.setsHeld)
         return pick<Case>([
-          [$.structSet.node, false],
-          [Node.Call({ op: coreOps['eq.is'], args: [$.tags.node, rawTags.node] }), true],
-          [Eq.is($.structSet, [{ a: 1, b: 99 }]).node, true],
+          [Path.nodeOf($.structSet), false],
+          [
+            Node.Call({ op: coreOps['eq.is'], args: [Path.nodeOf($.tags), Path.nodeOf(rawTags)] }),
+            true,
+          ],
+          [Path.nodeOf(Eq.is($.structSet, [{ a: 1, b: 99 }])), true],
         ])
       },
       () => {
         drawn.drew(reviewShapes.structReflexive)
         return pick<Case>([
-          [Eq.is($.obj, $.obj).node, true],
-          [Eq.in($.obj, []).node, true],
+          [Path.nodeOf(Eq.is($.obj, $.obj)), true],
+          [Path.nodeOf(Eq.in($.obj, [])), true],
           [
-            Bool.and(
-              false,
-              Expr.fromNode<W, boolean>(
-                Node.Call({ op: coreOps['eq.is'], args: [$.obj.node, $.i.node] }),
+            Path.nodeOf(
+              Bool.and(
+                false,
+                Expr.fromNode<W, boolean>(
+                  Node.Call({ op: coreOps['eq.is'], args: [Path.nodeOf($.obj), Path.nodeOf($.i)] }),
+                ),
               ),
-            ).node,
+            ),
             true,
           ],
         ])
@@ -661,35 +684,43 @@ it('agrees across residualize and judge on generated Schema-reading shapes (2026
       () => {
         drawn.drew(reviewShapes.relatedEdges)
         const whereA1 = (b: Node.Binder) =>
-          Eq.is(Path.make(['a'], Option.some(Schema.Int.ast), b), 1).node
+          Path.nodeOf(Eq.is(Path.make(['a'], Option.some(Schema.Int.ast), b), 1))
         const anyRel = Expr.fromNode<W, boolean>(
-          makeRelated(anyFold, { where: () => Expr.lit(true).node }),
+          makeRelated(anyFold, { where: () => Path.nodeOf(Expr.lit(true)) }),
         )
         return pick<Case>([
           [makeRelated(findFold, { where: whereA1 }), false],
           [makeRelated(keepFold, { where: whereA1 }), false],
-          [makeRelated(patchFold, { where: whereA1, set: () => [['a', Expr.lit(2).node]] }), false],
-          [Bool.or(true, anyRel).node, true],
-          [Bool.and(false, anyRel).node, true],
+          [
+            makeRelated(patchFold, {
+              where: whereA1,
+              set: () => [['a', Path.nodeOf(Expr.lit(2))]],
+            }),
+            false,
+          ],
+          [Path.nodeOf(Bool.or(true, anyRel)), true],
+          [Path.nodeOf(Bool.and(false, anyRel)), true],
         ])
       },
       () => {
         drawn.drew(shapes.schemaRule, reviewShapes.foreignPolicy)
         return pick<Case>([
-          [addNumOp(0, $.n).node, false],
-          [concatOp('', $.s).node, false],
-          [nonNegOp(0, $.i).node, false],
-          [Bool.not(Eq.among(addNumOp(0, $.n), [])).node, true],
+          [Path.nodeOf(addNumOp(0, $.n)), false],
+          [Path.nodeOf(concatOp('', $.s)), false],
+          [Path.nodeOf(nonNegOp(0, $.i)), false],
+          [Path.nodeOf(Bool.not(Eq.among(addNumOp(0, $.n), []))), true],
           [
-            Bool.and(
-              false,
-              Eq.is(
-                Expr.fromNode<W, number | null>(
-                  Node.Call({ op: ownTotalOp.descriptor, args: [$.nullI.node] }),
+            Path.nodeOf(
+              Bool.and(
+                false,
+                Eq.is(
+                  Expr.fromNode<W, number | null>(
+                    Node.Call({ op: ownTotalOp.descriptor, args: [Path.nodeOf($.nullI)] }),
+                  ),
+                  1,
                 ),
-                1,
               ),
-            ).node,
+            ),
             true,
           ],
         ])

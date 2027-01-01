@@ -149,7 +149,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
     const rows = Path.from(Schema.Struct({ rows: list })).rows
     const appended = Node.Call({
       op: appendOp,
-      args: [rows.node, Node.Lit({ value: { id: Option.some('a') } })],
+      args: [Path.nodeOf(rows), Node.Lit({ value: { id: Option.some('a') } })],
     })
     const outer = Node.Call({
       op: appendOp,
@@ -301,7 +301,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
                 >(
                   Node.Call({
                     op: appendOp,
-                    args: [state.raw.node, Node.Lit({ value: { id: null, v: 2 } })],
+                    args: [Path.nodeOf(state.raw), Node.Lit({ value: { id: null, v: 2 } })],
                   }),
                 ),
               }),
@@ -345,7 +345,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
                   Path.Read<ReadonlyArray<typeof RowOpt.Type>>
                 >(
                   Node.If({
-                    cond: state.flag.node,
+                    cond: Path.nodeOf(state.flag),
                     then: Node.Lit({ value: [{ id: Option.some('lit'), v: 3 }] }),
                     otherwise: Node.Lit({ value: [] }),
                   }),
@@ -507,7 +507,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
             items: wrap<{ readonly state: typeof State.Type }, ReadonlyArray<typeof PlainRow.Type>>(
               Node.Call({
                 op: appendOp,
-                args: [state.raw.node, Node.Lit({ value: { id: null, v: 2 } })],
+                args: [Path.nodeOf(state.raw), Node.Lit({ value: { id: null, v: 2 } })],
               }),
             ),
           }),
@@ -525,7 +525,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
           box: Rec.make(PlainBox, {
             items: wrap<{ readonly state: typeof State.Type }, ReadonlyArray<typeof PlainRow.Type>>(
               Node.If({
-                cond: state.flag.node,
+                cond: Path.nodeOf(state.flag),
                 then: Node.Lit({ value: [{ id: 'a', tags: new Set([1]) }] }),
                 otherwise: Node.Lit({ value: [] }),
               }),
@@ -545,7 +545,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
           box: Rec.make(PlainBox, {
             items: wrap<{ readonly state: typeof State.Type }, ReadonlyArray<typeof PlainRow.Type>>(
               Node.If({
-                cond: state.flag.node,
+                cond: Path.nodeOf(state.flag),
                 then: Node.Lit({ value: [{ id: Option.some('a') }] }),
                 otherwise: Node.Lit({ value: [] }),
               }),
@@ -566,7 +566,10 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
             items: wrap<unknown, ReadonlyArray<typeof PlainRow.Type>>(
               Node.Call({
                 op: appendOp,
-                args: [Node.Lit({ value: [] }), Rec.make(RowOpt, { id: 'made', v: 4 }).node],
+                args: [
+                  Node.Lit({ value: [] }),
+                  Path.nodeOf(Rec.make(RowOpt, { id: 'made', v: 4 })),
+                ],
               }),
             ),
           }),
@@ -590,7 +593,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
               args: [
                 Node.Call({
                   op: appendOp,
-                  args: [state.optKeyed.node, Node.Lit({ value: { id: null, v: 1 } })],
+                  args: [Path.nodeOf(state.optKeyed), Node.Lit({ value: { id: null, v: 1 } })],
                 }),
                 Node.Lit({ value: { id: null, v: 2 } }),
               ],
@@ -614,7 +617,7 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
               args: [
                 Node.Call({
                   op: appendOp,
-                  args: [state.setKeyed.node, Node.Lit({ value: { id: 'a', tags: [] } })],
+                  args: [Path.nodeOf(state.setKeyed), Node.Lit({ value: { id: 'a', tags: [] } })],
                 }),
                 Node.Lit({ value: { id: 'b', tags: [] } }),
               ],
@@ -637,39 +640,39 @@ describe('H2: Compile handles non-Path arguments to Rec.make keyed fields and ch
       groups: Schema.Array(Schema.Struct({ gid: Text.wellFormed, rows: ItemsSet })),
     }),
   )
+  const setKeyed = Path.nodeOf(Env.setKeyed)
   it.each([
-    ['the place', Env.setKeyed.node],
-    [
-      'a branch',
-      Node.If({ cond: Env.flag.node, then: Env.setKeyed.node, otherwise: Env.setKeyed.node }),
-    ],
+    ['the place', setKeyed],
+    ['a branch', Node.If({ cond: Path.nodeOf(Env.flag), then: setKeyed, otherwise: setKeyed })],
     [
       'a match',
       Node.Match({
-        on: Env.kind.node,
+        on: Path.nodeOf(Env.kind),
         cases: [
-          ['a', Env.setKeyed.node],
-          ['b', Env.setKeyed.node],
+          ['a', setKeyed],
+          ['b', setKeyed],
         ],
         otherwise: Option.none(),
       }),
     ],
-    ['a fallback', Opt.getOrElse(Env.maybeSet, Env.setKeyed).node],
-    ['rows kept', Arr.keep(Env.setKeyed, r => Eq.is(r.id, 'a')).node],
+    ['a fallback', Path.nodeOf(Opt.getOrElse(Env.maybeSet, Env.setKeyed))],
+    ['rows kept', Path.nodeOf(Arr.keep(Env.setKeyed, r => Eq.is(r.id, 'a')))],
     [
       'rows moved',
       Node.Call({
         op: moveOp,
-        args: [Env.setKeyed.node, Node.Lit({ value: 'a' }), Node.Lit({ value: 0 })],
+        args: [setKeyed, Node.Lit({ value: 'a' }), Node.Lit({ value: 0 })],
       }),
     ],
     [
       'a list found in a row',
-      Arr.find(
-        Env.groups,
-        g => Eq.is(g.gid, 'g'),
-        g => g.rows,
-      ).node,
+      Path.nodeOf(
+        Arr.find(
+          Env.groups,
+          g => Eq.is(g.gid, 'g'),
+          g => g.rows,
+        ),
+      ),
     ],
   ])('refuses to append a literal row holding a set to %s', (_, list) => {
     const appended = wrap<unknown, unknown>(
@@ -1090,8 +1093,9 @@ describe('widened seeded searches: Arr.with folds, Pairs over records/Option, Co
         for (const term of allTerms) {
           checked++
           const reads = Graph.readsOf(term, { state: State })
-          const before = evalNode(term.node, { state })
-          const after = evalNode(term.node, { state: stepped.success.state })
+          const node = Path.nodeOf(term)
+          const before = evalNode(node, { state })
+          const after = evalNode(node, { state: stepped.success.state })
           const same = Equal.equals(before, after)
           if (Graph.disjoint(writes, reads)) {
             expect(same).toBe(true)

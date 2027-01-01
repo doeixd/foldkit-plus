@@ -19,18 +19,21 @@ it('orders declared symbol fields after named fields', () => {
   ]
   const env = { xs: new Set([...expected].reverse()) }
   expect(Result.getOrThrow(Expr.evalResult(xs, env))).toStrictEqual(expected)
-  expect(Result.getOrThrow(evaluate(xs.node, schema, env))).toStrictEqual(expected)
+  expect(Result.getOrThrow(evaluate(Path.nodeOf(xs), schema, env))).toStrictEqual(expected)
 })
 
 const model = Schema.Struct({ values: Schema.Unknown })
 const { values } = Path.forSchema(model)
+const valueNode = Path.nodeOf(values)
 it('orders and merges inner sets only where the Schema reads them as lists', () => {
   const schema = Schema.Struct({
     open: Schema.Unknown,
     rows: Schema.Unknown,
     declared: Sets.of(Sets.of(Schema.Int)),
   })
-  const { open, rows, declared } = Path.forSchema(schema)
+  const paths = Path.forSchema(schema)
+  const open = Path.nodeOf(paths.open)
+  const declared = Path.nodeOf(paths.declared)
   const members = [new Set([2]), new Set([3, 1]), new Set([1, 3])]
   const nested = new Set(members)
   const env = { open: nested, rows: [nested], declared: nested }
@@ -39,15 +42,15 @@ it('orders and merges inner sets only where the Schema reads them as lists', () 
   const count = (node: Node.Node) => Node.Call({ op: coreOps['arr.count'], args: [node] })
   const same = (node: Node.Node) => Node.Call({ op: coreOps['eq.is'], args: [node, node] })
   for (const [node, expected] of [
-    [open.node, Result.succeed(members)],
-    [first(rows.node), Result.succeed(members)],
-    [declared.node, Result.succeed([[1, 3], [2]])],
-    [count(open.node), Result.succeed(3)],
-    [count(declared.node), Result.succeed(2)],
-    [first(open.node), { failure: { reason: 'unsupported', at: 'arr.at' } }],
-    [first(declared.node), Result.succeed([1, 3])],
-    [same(open.node), { failure: { reason: 'unsupported', at: 'eq.is' } }],
-    [same(declared.node), Result.succeed(true)],
+    [open, Result.succeed(members)],
+    [first(Path.nodeOf(paths.rows)), Result.succeed(members)],
+    [declared, Result.succeed([[1, 3], [2]])],
+    [count(open), Result.succeed(3)],
+    [count(declared), Result.succeed(2)],
+    [first(open), { failure: { reason: 'unsupported', at: 'arr.at' } }],
+    [first(declared), Result.succeed([1, 3])],
+    [same(open), { failure: { reason: 'unsupported', at: 'eq.is' } }],
+    [same(declared), Result.succeed(true)],
   ] as const) {
     expect(evaluate(node, schema, env)).toMatchObject(expected)
     expect(Expr.evalResult(Expr.fromNode<typeof schema.Type, unknown>(node), env)).toMatchObject(
@@ -66,7 +69,10 @@ it('opens an untyped row without opening its nested parts', () => {
     [free, Result.succeed(member)],
     [typed, { failure: { reason: 'unsupported', at: 'path' } }],
   ] as const) {
-    const node = Node.Call({ op: coreOps['arr.at'], args: [path.node, Node.Lit({ value: 0 })] })
+    const node = Node.Call({
+      op: coreOps['arr.at'],
+      args: [Path.nodeOf(path), Node.Lit({ value: 0 })],
+    })
     expect(evaluate(node, schema, env)).toMatchObject(expected)
     expect(Expr.evalResult(Expr.fromNode<typeof schema.Type, unknown>(node), env)).toMatchObject(
       expected,
@@ -76,15 +82,15 @@ it('opens an untyped row without opening its nested parts', () => {
 
 it('an unordered set can be copied and counted but has no first member', () => {
   const env = { values: new Set([/a/]) }
-  expect(Result.getOrThrow(evaluate(values.node, model, env))).toStrictEqual([/a/])
-  const count = Node.Call({ op: coreOps['arr.count'], args: [values.node] })
+  expect(Result.getOrThrow(evaluate(valueNode, model, env))).toStrictEqual([/a/])
+  const count = Node.Call({ op: coreOps['arr.count'], args: [valueNode] })
   expect(Result.getOrThrow(evaluate(count, model, env))).toBe(1)
-  const same = Node.Call({ op: coreOps['eq.is'], args: [values.node, values.node] })
+  const same = Node.Call({ op: coreOps['eq.is'], args: [valueNode, valueNode] })
   expect(evaluate(same, model, env)).toMatchObject({
     failure: { reason: 'unsupported', at: 'eq.is' },
   })
   for (const index of [0, null, 0.5]) {
-    const at = Node.Call({ op: coreOps['arr.at'], args: [values.node, Node.Lit({ value: index })] })
+    const at = Node.Call({ op: coreOps['arr.at'], args: [valueNode, Node.Lit({ value: index })] })
     const expected =
       index === null
         ? Result.succeed(null)
@@ -159,7 +165,7 @@ it('breaks ties between zoned instants by zone', () => {
 it.each(rows)('orders open set members by %s', (_, members, expected) => {
   const env = { values: new Set(members) }
   expect(Result.getOrThrow(Expr.evalResult(values, env))).toStrictEqual(expected)
-  const answer = Result.getOrThrow(evaluate(values.node, model, env))
+  const answer = Result.getOrThrow(evaluate(valueNode, model, env))
   expect(answer).toStrictEqual(expected)
   if (members.includes(scale) && Array.isArray(answer)) expect(answer).toContain(scale)
 })
@@ -172,8 +178,9 @@ it('counts positions after opening the Option around a set', () => {
   const schema = Schema.Struct({ xs: Schema.Option(Sets.of(Schema.Int)) })
   const { xs } = Path.forSchema(schema)
   const env = { xs: Option.some(new Set([2, 1])) }
-  const count = Node.Call({ op: coreOps['arr.count'], args: [xs.node] })
-  const first = Node.Call({ op: coreOps['arr.at'], args: [xs.node, Node.Lit({ value: 0 })] })
+  const items = Path.nodeOf(xs)
+  const count = Node.Call({ op: coreOps['arr.count'], args: [items] })
+  const first = Node.Call({ op: coreOps['arr.at'], args: [items, Node.Lit({ value: 0 })] })
   for (const [node, expected] of [
     [count, 2],
     [first, 1],
@@ -196,5 +203,5 @@ it('orders a declared set after reading its members', () => {
     { index: 2, n: null },
   ]
   expect(Result.getOrThrow(Expr.evalResult(xs, env))).toStrictEqual(expected)
-  expect(Result.getOrThrow(evaluate(xs.node, schema, env))).toStrictEqual(expected)
+  expect(Result.getOrThrow(evaluate(Path.nodeOf(xs), schema, env))).toStrictEqual(expected)
 })

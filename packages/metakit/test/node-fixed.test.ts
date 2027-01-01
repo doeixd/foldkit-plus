@@ -104,7 +104,7 @@ describe('a term does not change after it is made, so what a reader remembers of
       if (Object.hasOwn(value, 'a') && Reflect.get(value, 'a') === 1) held.add(value)
       else Object.values(value).forEach(visit)
     }
-    const { node } = wrap(Node.Lit({ value: hold(part) }))
+    const node = Path.nodeOf(wrap(Node.Lit({ value: hold(part) })))
     if (Node.$is('Lit')(node)) visit(node.value)
     const reads = asked
     wrap(Node.Lit({ value: [part] }))
@@ -117,7 +117,7 @@ describe('a term does not change after it is made, so what a reader remembers of
   test('a path’s node is fixed when the path is made, before any term holds it', () => {
     // A path of its own: one a term already holds was fixed with the term.
     const { n } = Path.from(Schema.Struct({ n: Schema.Int }))
-    expect(Object.isFrozen(n.node)).toBe(true)
+    expect(Object.isFrozen(Path.nodeOf(n))).toBe(true)
   })
 
   test('a literal is read once: a value that answers twice is held as it first answered', () => {
@@ -182,7 +182,9 @@ describe('a term does not change after it is made, so what a reader remembers of
   test('a date a hand-built literal holds is named by its identity, so no answer speaks of its time', async () => {
     const date = new Date(0)
     const term = wrap(Node.Lit({ value: [date] }))
-    expect(Node.key(term.node)).not.toBe(Node.key(wrap(Node.Lit({ value: [new Date(0)] })).node))
+    expect(Node.key(Path.nodeOf(term))).not.toBe(
+      Node.key(Path.nodeOf(wrap(Node.Lit({ value: [new Date(0)] })))),
+    )
     await expect(fingerprint(term)).rejects.toThrow()
   })
 
@@ -215,7 +217,7 @@ describe('a term does not change after it is made, so what a reader remembers of
   })
 
   test('a list a node was made of stays the caller’s to change, and the node keeps what it was given', () => {
-    const args: Array<Node.Node> = [$.n.node, Node.Lit({ value: 1 })]
+    const args: Array<Node.Node> = [Path.nodeOf($.n), Node.Lit({ value: 1 })]
     const term = wrap(Node.Call({ op: Num.addOp, args }))
     args[1] = Node.Lit({ value: 100 })
     expect(Expr.evaluate(term, state)).toBe(2)
@@ -228,7 +230,7 @@ describe('a term does not change after it is made, so what a reader remembers of
   }
 
   test('a tree of any depth is made with no stack of its own', () => {
-    expect(Object.isFrozen(wrap(nested(200_000)).node)).toBe(true)
+    expect(Object.isFrozen(Path.nodeOf(wrap(nested(200_000))))).toBe(true)
   })
 
   test('a node cannot come to hold itself', () => {
@@ -241,9 +243,9 @@ describe('a term does not change after it is made, so what a reader remembers of
   test('a label is given to a node of its own, which cannot be changed either', () => {
     const term = Ord.gt($.n, 0)
     const named = Transition.label(term, 'positive')
-    expect(named.node.label).toBe('positive')
-    expect(term.node.label).toBeUndefined()
-    expect(partsOf(named.node).filter(part => !Object.isFrozen(part))).toEqual([])
+    expect(Path.nodeOf(named).label).toBe('positive')
+    expect(Path.nodeOf(term).label).toBeUndefined()
+    expect(partsOf(Path.nodeOf(named)).filter(part => !Object.isFrozen(part))).toEqual([])
     // Held by another node, as only a node MetaKit made is.
     expect(Expr.evaluate(Bool.not(named), state)).toBe(false)
   })
@@ -344,7 +346,7 @@ describe('a term does not change after it is made, so what a reader remembers of
       bound: Node.binder(),
     }),
     last: Node.Match({
-      on: $.kind.node,
+      on: Path.nodeOf($.kind),
       cases: [],
       otherwise: Option.some(Node.Lit({ value: 1 })),
     }),
@@ -356,7 +358,7 @@ describe('a term does not change after it is made, so what a reader remembers of
     }),
     setting: Node.Rows({
       fold: patchFold,
-      over: Node.RowsOver.List({ list: $.xs.node }),
+      over: Node.RowsOver.List({ list: Path.nodeOf($.xs) }),
       where: Option.some(Node.Lit({ value: true })),
       value: Option.none(),
       set: [['n', Node.Lit({ value: 1 })]],
@@ -367,7 +369,9 @@ describe('a term does not change after it is made, so what a reader remembers of
     Node.$is('Lit')(node) ? Node.Lit({ value: node.value }) : labelled(node, 'moved')
 
   test('a read moved under a prefix keeps its label', () => {
-    const read = Transition.label(Path.from(Schema.Struct({ ok: Schema.Boolean })).ok, 'ready').node
+    const read = Path.nodeOf(
+      Transition.label(Path.from(Schema.Struct({ ok: Schema.Boolean })).ok, 'ready'),
+    )
     expect(Node.prefix(read, ['row'], ['exact', 'exact'])).toMatchObject({
       segments: ['row', 'ok'],
       label: 'ready',
@@ -375,7 +379,7 @@ describe('a term does not change after it is made, so what a reader remembers of
   })
 
   test('a rewrite that changes no node gives back the node, and one that does keeps its label', () => {
-    const term = Transition.label(Ord.gt($.n, 0), 'positive').node
+    const term = Path.nodeOf(Transition.label(Ord.gt($.n, 0), 'positive'))
     expect(mapNodes(term, node => node)).toBe(term)
     const other = mapNodes(term, moved)
     expect(other).not.toBe(term)
@@ -383,27 +387,27 @@ describe('a term does not change after it is made, so what a reader remembers of
   })
 
   test.each<[string, Node.Node]>([
-    ['a path', $.n.node],
-    ['a call and a literal', Eq.is($.xs, [1, 2]).node],
-    ['a choice', Expr.when(Ord.gt($.n, 0), { then: 1, else: 2 }).node],
-    ['a match', Expr.match($.kind, { a: 1, b: 2 }).node],
-    ['an opaque body', Expr.opaque({ name: 'o', reads: [$.n] }, () => 1).node],
-    ['a fold over a list', Arr.any($.xs, x => Ord.gt(x, 1)).node],
+    ['a path', Path.nodeOf($.n)],
+    ['a call and a literal', Path.nodeOf(Eq.is($.xs, [1, 2]))],
+    ['a choice', Path.nodeOf(Expr.when(Ord.gt($.n, 0), { then: 1, else: 2 }))],
+    ['a match', Path.nodeOf(Expr.match($.kind, { a: 1, b: 2 }))],
+    ['an opaque body', Path.nodeOf(Expr.opaque({ name: 'o', reads: [$.n] }, () => 1))],
+    ['a fold over a list', Path.nodeOf(Arr.any($.xs, x => Ord.gt(x, 1)))],
     [
       'a fold over related rows',
-      Relation.count(Path.from(Schema.Struct({ team: Team })).team, members).node,
+      Path.nodeOf(Relation.count(Path.from(Schema.Struct({ team: Team })).team, members)),
     ],
-    ['a call of a custom operation', Twice($.n).node],
+    ['a call of a custom operation', Path.nodeOf(Twice($.n))],
     ['an opaque body’s places written by hand', byHand.opaque],
     ['a fold that sets a field', byHand.setting],
     ['a path with its root', byHand.rooted],
     ['a path to a set in an element', byHand.held],
     ['a choice of one last case', byHand.last],
     ...Object.entries({
-      call: Num.add($.n, 1).node,
+      call: Path.nodeOf(Num.add($.n, 1)),
       setting: byHand.setting,
-      match: Expr.match($.kind, { a: 1, b: 2 }).node,
-      when: Expr.when(Ord.gt($.n, 0), { then: 1, else: 2 }).node,
+      match: Path.nodeOf(Expr.match($.kind, { a: 1, b: 2 })),
+      when: Path.nodeOf(Expr.when(Ord.gt($.n, 0), { then: 1, else: 2 })),
     }).map(([name, node]): [string, Node.Node] => [`${name}, rewritten,`, mapNodes(node, moved)]),
   ])('%s is frozen at every level', (_, node) => {
     const parts = partsOf(node)
@@ -440,7 +444,7 @@ describe('a node holds what was checked, where what it was given answers twice',
   const rowsOf = (parts: Partial<Node.Rows>) =>
     Node.Rows({
       fold: patchFold,
-      over: Node.RowsOver.List({ list: $.xs.node }),
+      over: Node.RowsOver.List({ list: Path.nodeOf($.xs) }),
       where: Option.none(),
       value: Option.none(),
       set: [],
@@ -512,6 +516,6 @@ describe('a node holds what was checked, where what it was given answers twice',
       asks.push(held)
       return two
     })
-    expect(asks).toEqual([$.xs.node, one])
+    expect(asks).toEqual([Path.nodeOf($.xs), one])
   })
 })
