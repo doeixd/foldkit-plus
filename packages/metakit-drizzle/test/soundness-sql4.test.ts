@@ -231,14 +231,14 @@ describe('H2: markUntyped casts column-free bodies even when refusal checks or M
     const orm = drizzlePg({ client: pg })
     const matchNull = Expr.fromNode<{ readonly row: RowType }, string | null>(
       Node.Match({
-        on: P.t.node,
+        on: Path.nodeOf(P.t),
         cases: [['Alpha', Node.Lit({ value: null })]],
         otherwise: Option.none(),
       }),
     )
     const ifNull = Expr.fromNode<{ readonly row: RowType }, string | null>(
       Node.If({
-        cond: Ord.gt(Num.add(P.i, 1), 0).node,
+        cond: Path.nodeOf(Ord.gt(Num.add(P.i, 1), 0)),
         then: Node.Lit({ value: null }),
         otherwise: Node.Lit({ value: null }),
       }),
@@ -246,14 +246,14 @@ describe('H2: markUntyped casts column-free bodies even when refusal checks or M
     const matchLitOnColArm = Expr.fromNode<{ readonly row: RowType }, number | null>(
       Node.Match({
         on: Node.Lit({ value: 'Alpha' }),
-        cases: [['Alpha', P.i.node]],
+        cases: [['Alpha', Path.nodeOf(P.i)]],
         otherwise: Option.none(),
       }),
     )
     const matchLitUnmatched = Expr.fromNode<{ readonly row: RowType }, number | null>(
       Node.Match({
         on: Node.Lit({ value: 'Gamma' }),
-        cases: [['Alpha', P.i.node]],
+        cases: [['Alpha', Path.nodeOf(P.i)]],
         otherwise: Option.none(),
       }),
     )
@@ -261,7 +261,7 @@ describe('H2: markUntyped casts column-free bodies even when refusal checks or M
     const matchLitRefusingArm = Expr.fromNode<{ readonly row: RowType }, number | null>(
       Node.Match({
         on: Node.Lit({ value: 'Gamma' }),
-        cases: [['Alpha', Num.add(P.i, 1).node]],
+        cases: [['Alpha', Path.nodeOf(Num.add(P.i, 1))]],
         otherwise: Option.none(),
       }),
     )
@@ -496,7 +496,7 @@ describe('H4: every boolean predicate position enforces checkArgDomain(..., "boo
   })
   type ParentType = typeof Parent.Type
   const P = Path.forEnv({ row: Parent }).row
-  const nonBoolRow = Expr.fromNode<{ readonly row: ParentType }, boolean>(P.n.node)
+  const nonBoolRow = Expr.fromNode<{ readonly row: ParentType }, boolean>(Path.nodeOf(P.n))
 
   const sqP = sqliteTable('r4_h4_p', {
     id: sqText('id').primaryKey(),
@@ -511,26 +511,26 @@ describe('H4: every boolean predicate position enforces checkArgDomain(..., "boo
 
   it('refuses non-boolean terms in toWhere, Drizzle.toWhere, rows.where, transition.when, emit.when, and toCheck on both dialects', () => {
     const asBool = (node: Node.Node) => Expr.fromNode<unknown, boolean>(node)
-    const rAny = Relation.any(P, rel, c => asBool(c.n.node))
-    const rEvery = Relation.every(P, rel, c => asBool(c.n.node))
-    const rCount = Relation.count(P, rel, c => asBool(c.n.node))
+    const rAny = Relation.any(P, rel, c => asBool(Path.nodeOf(c.n)))
+    const rEvery = Relation.every(P, rel, c => asBool(Path.nodeOf(c.n)))
+    const rCount = Relation.count(P, rel, c => asBool(Path.nodeOf(c.n)))
     const rSum = Relation.sum(
       P,
       rel,
       c => c.n,
-      c => asBool(c.n.node),
+      c => asBool(Path.nodeOf(c.n)),
     )
     const rMin = Relation.min(
       P,
       rel,
       c => c.n,
-      c => asBool(c.n.node),
+      c => asBool(Path.nodeOf(c.n)),
     )
 
     const tGuard = Transition.make({
       state: Parent,
       input: Schema.Struct({}),
-      when: ({ state }) => asBool(state.n.node),
+      when: ({ state }) => asBool(Path.nodeOf(state.n)),
       apply: ({ state }) => [Transition.set(state.n, 99)],
     })
     const tEmit = Transition.make({
@@ -539,7 +539,7 @@ describe('H4: every boolean predicate position enforces checkArgDomain(..., "boo
       when: () => Expr.lit(true),
       apply: ({ state }) => [Transition.set(state.n, 42)],
       emits: ({ state }) => [
-        Transition.emit('E', { x: Num.add(state.big, 1) }, { when: asBool(state.n.node) }),
+        Transition.emit('E', { x: Num.add(state.big, 1) }, { when: asBool(Path.nodeOf(state.n)) }),
       ],
     })
     const tEmitSafeField = Transition.make({
@@ -547,9 +547,11 @@ describe('H4: every boolean predicate position enforces checkArgDomain(..., "boo
       input: Schema.Struct({}),
       when: () => Expr.lit(true),
       apply: ({ state }) => [Transition.set(state.n, 42)],
-      emits: ({ state }) => [Transition.emit('E', { x: state.n }, { when: asBool(state.n.node) })],
+      emits: ({ state }) => [
+        Transition.emit('E', { x: state.n }, { when: asBool(Path.nodeOf(state.n)) }),
+      ],
     })
-    const BadChk = Schema.Struct({ n: Schema.Int }).pipe(Expr.refine(r => asBool(r.n.node)))
+    const BadChk = Schema.Struct({ n: Schema.Int }).pipe(Expr.refine(r => asBool(Path.nodeOf(r.n))))
     const sqChk = sqliteTable('r4_h4_chk', { n: sqInt('n').notNull() })
 
     for (const dialect of ['sqlite', 'postgres'] as const) {
@@ -633,9 +635,13 @@ describe('H5: checkArgDomain refuses unknown-kind operands (untyped and union-va
   const Row = Schema.Struct({ id: Schema.String, phase: Schema.Union([VarA, VarB]) })
   type RowType = typeof Row.Type
   const P = Path.forEnv({ row: Row }).row
-  const phaseS = Path.compose(P.phase, Path.make<RowType['phase'], string | null>(['s']))
-  const phaseN = Path.compose(P.phase, Path.make<RowType['phase'], number | null>(['n']))
-  const untyped = Path.of<{ readonly row: { readonly x: unknown } }>().row.x
+  const phaseS = Path.nodeOf(
+    Path.compose(P.phase, Path.make<RowType['phase'], string | null>(['s'])),
+  )
+  const phaseN = Path.nodeOf(
+    Path.compose(P.phase, Path.make<RowType['phase'], number | null>(['n'])),
+  )
+  const untyped = Path.nodeOf(Path.of<{ readonly row: { readonly x: unknown } }>().row.x)
 
   const sqT = sqliteTable('r4_h5', {
     id: sqText('id').primaryKey(),
@@ -650,19 +656,16 @@ describe('H5: checkArgDomain refuses unknown-kind operands (untyped and union-va
     const badPreds: ReadonlyArray<
       readonly [string, Expr.Expr<{ readonly row: RowType }, boolean | null>]
     > = [
-      ['Ord.lte(phaseS, phaseS)', call(Ord.lteOp, [phaseS.node, phaseS.node])],
-      [
-        'Str.startsWith(phaseN, "1")',
-        call(Str.startsWithOp, [phaseN.node, Node.Lit({ value: '1' })]),
-      ],
-      ['Bool.and(phaseN, phaseN)', call(Bool.andOp, [phaseN.node, phaseN.node])],
-      ['Arr.isEmpty(phaseS)', call(Arr.isEmptyOp, [phaseS.node])],
-      ['toWhere(phaseN)', Expr.fromNode(phaseN.node)],
+      ['Ord.lte(phaseS, phaseS)', call(Ord.lteOp, [phaseS, phaseS])],
+      ['Str.startsWith(phaseN, "1")', call(Str.startsWithOp, [phaseN, Node.Lit({ value: '1' })])],
+      ['Bool.and(phaseN, phaseN)', call(Bool.andOp, [phaseN, phaseN])],
+      ['Arr.isEmpty(phaseS)', call(Arr.isEmptyOp, [phaseS])],
+      ['toWhere(phaseN)', Expr.fromNode(phaseN)],
       [
         'If(phaseN, true, false)',
         Expr.fromNode(
           Node.If({
-            cond: phaseN.node,
+            cond: phaseN,
             then: Node.Lit({ value: true }),
             otherwise: Node.Lit({ value: false }),
           }),
@@ -672,7 +675,7 @@ describe('H5: checkArgDomain refuses unknown-kind operands (untyped and union-va
         'Match(phaseN, { "1": true })',
         Expr.fromNode(
           Node.Match({
-            on: phaseN.node,
+            on: phaseN,
             cases: [['1', Node.Lit({ value: true })]],
             otherwise: Option.none(),
           }),
@@ -680,14 +683,14 @@ describe('H5: checkArgDomain refuses unknown-kind operands (untyped and union-va
       ],
     ]
     const badVals: ReadonlyArray<readonly [string, Expr.Expr<unknown, unknown>]> = [
-      ['Arr.count(phaseS)', Expr.fromNode(Node.Call({ op: Arr.countOp, args: [phaseS.node] }))],
-      ['Str.len(phaseN)', Expr.fromNode(Node.Call({ op: Str.lenOp, args: [phaseN.node] }))],
-      ['Num.neg(untyped)', Expr.fromNode(Node.Call({ op: Num.negOp, args: [untyped.node] }))],
+      ['Arr.count(phaseS)', Expr.fromNode(Node.Call({ op: Arr.countOp, args: [phaseS] }))],
+      ['Str.len(phaseN)', Expr.fromNode(Node.Call({ op: Str.lenOp, args: [phaseN] }))],
+      ['Num.neg(untyped)', Expr.fromNode(Node.Call({ op: Num.negOp, args: [untyped] }))],
       [
         'Ord.lt(untyped, 1)',
-        Expr.fromNode(Node.Call({ op: Ord.ltOp, args: [untyped.node, Node.Lit({ value: 1 })] })),
+        Expr.fromNode(Node.Call({ op: Ord.ltOp, args: [untyped, Node.Lit({ value: 1 })] })),
       ],
-      ['Str.len(untyped)', Expr.fromNode(Node.Call({ op: Str.lenOp, args: [untyped.node] }))],
+      ['Str.len(untyped)', Expr.fromNode(Node.Call({ op: Str.lenOp, args: [untyped] }))],
     ]
 
     for (const dialect of ['sqlite', 'postgres'] as const) {
@@ -852,17 +855,17 @@ describe('H7: foreign ops and Relation.reduce check input Schemas against op.arg
   it('refuses foreign calls and Relation.reduce when inputs are wider than op.args, and screens wide-input ops even when op.result is narrow', async () => {
     const badDbl = Bool.not(
       Ord.lt(
-        DoubleFinite(Expr.fromNode<{ readonly row: typeof Parent.Type }, number>(P.x.node)),
+        DoubleFinite(Expr.fromNode<{ readonly row: typeof Parent.Type }, number>(Path.nodeOf(P.x))),
         0,
       ),
     )
     const badEcho = Str.startsWith(
-      EchoText(Expr.fromNode<{ readonly row: typeof Parent.Type }, string>(P.s.node)),
+      EchoText(Expr.fromNode<{ readonly row: typeof Parent.Type }, string>(Path.nodeOf(P.s))),
       'a',
     )
     const badRed = Bool.not(
       Ord.lt(
-        Relation.reduce(P, rel, SumFinite, c => Expr.fromNode<unknown, number>(c.x.node)),
+        Relation.reduce(P, rel, SumFinite, c => Expr.fromNode<unknown, number>(Path.nodeOf(c.x))),
         0,
       ),
     )
@@ -957,23 +960,24 @@ describe('H8: lowerRem validates onZero even when divisor is a non-zero literal'
   const P = Path.forEnv({ row: Row }).row
 
   it('refuses null, invalid, and non-literal onZero for num.rem (and accepts omitted or valid literal onZero)', () => {
+    const dividend = Path.nodeOf(P.a)
     const eNull = Expr.fromNode<{ readonly row: typeof Row.Type }, number | null>(
       Node.Call({
         op: Num.remOp,
-        args: [P.a.node, Node.Lit({ value: 2 }), Node.Lit({ value: null })],
+        args: [dividend, Node.Lit({ value: 2 }), Node.Lit({ value: null })],
       }),
     )
     const eBogus = Expr.fromNode<{ readonly row: typeof Row.Type }, number | null>(
       Node.Call({
         op: Num.remOp,
-        args: [P.a.node, Node.Lit({ value: 2 }), Node.Lit({ value: 'bogus' })],
+        args: [dividend, Node.Lit({ value: 2 }), Node.Lit({ value: 'bogus' })],
       }),
     )
     const eDynamic = Expr.fromNode<{ readonly row: typeof Row.Type }, number | null>(
-      Node.Call({ op: Num.remOp, args: [P.a.node, Node.Lit({ value: 2 }), P.id.node] }),
+      Node.Call({ op: Num.remOp, args: [dividend, Node.Lit({ value: 2 }), Path.nodeOf(P.id)] }),
     )
     const eOmitted = Expr.fromNode<{ readonly row: typeof Row.Type }, number | null>(
-      Node.Call({ op: Num.remOp, args: [P.a.node, Node.Lit({ value: 2 })] }),
+      Node.Call({ op: Num.remOp, args: [dividend, Node.Lit({ value: 2 })] }),
     )
     const eValid = Num.rem(P.a, 2)
 
@@ -1010,7 +1014,7 @@ describe('H8: lowerRem validates onZero even when divisor is a non-zero literal'
             r: Expr.fromNode<unknown, number | null>(
               Node.Call({
                 op: Num.remOp,
-                args: [state.a.node, Node.Lit({ value: 2 }), Node.Lit({ value: 'bogus' })],
+                args: [Path.nodeOf(state.a), Node.Lit({ value: 2 }), Node.Lit({ value: 'bogus' })],
               }),
             ),
           }),
@@ -1205,16 +1209,20 @@ describe('Seeded position-matrix sweeps per emitter class (where, value, update,
     }
 
     // 2) Seeded non-boolean & unknown-kind refusal across ALL 7 positions (where, value, update.when, emit.when, check, rows.where, If/Match)
-    const badPredNodes: ReadonlyArray<Node.Node> = [
-      P.i.node,
-      P.t.node,
-      P.f.node,
-      phaseFUntyped.node,
-      untypedPath.b.node,
-      untypedPath.i.node,
-    ]
+    const state = Path.forEnv({ state: State }).state
+    const missing = Path.nodeOf(
+      Path.of<{ readonly state: { readonly missing: boolean } }>().state.missing,
+    )
+    const badPredNodes = [
+      [Path.nodeOf(P.i), Path.nodeOf(state.i)],
+      [Path.nodeOf(P.t), Path.nodeOf(state.t)],
+      [Path.nodeOf(P.f), Path.nodeOf(state.f)],
+      [Path.nodeOf(phaseFUntyped), missing],
+      [Path.nodeOf(untypedPath.b), missing],
+      [Path.nodeOf(untypedPath.i), missing],
+    ] as const
     for (let k = 0; k < 30; k++) {
-      const bad = pick(badPredNodes)
+      const [bad, stateBadNode] = pick(badPredNodes)
       const dialect = k % 2 === 0 ? 'sqlite' : 'postgres'
       const asPred = Expr.fromNode<{ readonly row: StateType }, boolean>(bad)
 
@@ -1228,7 +1236,7 @@ describe('Seeded position-matrix sweeps per emitter class (where, value, update,
 
       const relPred = Relation.any(P, rel, c =>
         Expr.fromNode<unknown, boolean>(
-          k % 2 === 0 ? c.n.node : Path.compose(c, Path.make(['n'])).node,
+          k % 2 === 0 ? Path.nodeOf(c.n) : Path.nodeOf(Path.compose(c, Path.make(['n']))),
         ),
       )
       expect(
@@ -1242,14 +1250,6 @@ describe('Seeded position-matrix sweeps per emitter class (where, value, update,
         `pos=rows.where k=${k}`,
       ).toBe(true)
 
-      const stateBadNode =
-        bad === P.i.node
-          ? Path.forEnv({ state: State }).state.i.node
-          : bad === P.t.node
-            ? Path.forEnv({ state: State }).state.t.node
-            : bad === P.f.node
-              ? Path.forEnv({ state: State }).state.f.node
-              : Path.of<{ readonly state: { readonly missing: boolean } }>().state.missing.node
       const trWhen = Transition.make({
         state: State,
         input: Schema.Struct({}),
@@ -1282,7 +1282,7 @@ describe('Seeded position-matrix sweeps per emitter class (where, value, update,
       const badChk = Schema.Struct({ i: Schema.Int }).pipe(
         Expr.refine(r =>
           Expr.fromNode<unknown, boolean>(
-            k % 2 === 0 ? r.i.node : Path.of<{ readonly i: number }>().i.node,
+            k % 2 === 0 ? Path.nodeOf(r.i) : Path.nodeOf(Path.of<{ readonly i: number }>().i),
           ),
         ),
       )
@@ -1295,14 +1295,14 @@ describe('Seeded position-matrix sweeps per emitter class (where, value, update,
     const nullProducers: ReadonlyArray<Expr.Expr<{ readonly row: StateType }, string | null>> = [
       Expr.fromNode(
         Node.Match({
-          on: P.t.node,
+          on: Path.nodeOf(P.t),
           cases: [['Alpha', Node.Lit({ value: null })]],
           otherwise: Option.none(),
         }),
       ),
       Expr.fromNode(
         Node.If({
-          cond: Ord.gt(Num.add(P.i, 1), 0).node,
+          cond: Path.nodeOf(Ord.gt(Num.add(P.i, 1), 0)),
           then: Node.Lit({ value: null }),
           otherwise: Node.Lit({ value: null }),
         }),

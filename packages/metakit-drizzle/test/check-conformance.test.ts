@@ -23,7 +23,7 @@ import type { SQL } from 'drizzle-orm'
 import { integer as sqInt, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Str, Time, type Path } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Opt, Num, Ord, Str, Time, Path } from '@doeixd/metakit'
 import * as Domain from '@doeixd/metakit/domain'
 import * as Drizzle from '../src/index.js'
 import * as Sql from '@doeixd/metakit/sql'
@@ -317,7 +317,7 @@ describe('CHECK conformance on SQLite', () => {
         const check = lower(g.schema)
         if (Result.isFailure(check)) continue
         lowered++
-        const read = Expr.rulesOf(g.schema).flatMap(rule => fieldsRead(rule.expr.node))
+        const read = Expr.rulesOf(g.schema).flatMap(rule => fieldsRead(Path.nodeOf(rule.expr)))
         if (read.includes(dotted)) drawn.drew(shapes.delimiterKey)
         if (read.includes(named)) drawn.drew(shapes.targetColumn)
         const stores = storesOf(check.success)

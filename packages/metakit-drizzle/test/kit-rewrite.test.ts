@@ -45,25 +45,26 @@ describe('Front.bottomUp', () => {
 
   it('gives back the same term where the rule changes nothing, asking each shared node once', () => {
     const shared = Num.add($.n, 1)
-    const term = Num.mul(shared, shared).node
+    const term = Path.nodeOf(Num.mul(shared, shared))
     expect(count(term)).toBe(term)
-    expect(seen.filter(node => node === shared.node)).toHaveLength(1)
+    const sharedNode = Path.nodeOf(shared)
+    expect(seen.filter(node => node === sharedNode)).toHaveLength(1)
   })
 
   it('rewrites children first, so a rule sees what it folded below', () => {
-    expect(Front.run(front, twice(twice(4)).node)).toEqual(Node.Lit({ value: 16 }))
+    expect(Front.run(front, Path.nodeOf(twice(twice(4))))).toEqual(Node.Lit({ value: 16 }))
   })
 
   it('keeps the label of the node it replaced', () => {
     const labelled = Transition.label(Ord.gte($.n, twice(3)), 'enough')
-    expect(Front.run(front, labelled.node).label).toBe('enough')
+    expect(Front.run(front, Path.nodeOf(labelled)).label).toBe('enough')
   })
 })
 
 describe('a front with a language’s own rewrite', () => {
   it('runs it after Normalize, and names it in the front’s identity', () => {
     expect(Pipeline.identity(front)).toBe('metakit.normalize@1->test.foldTwice@1')
-    expect(Front.run(front, twice(3).node)).toEqual(Node.Lit({ value: 6 }))
+    expect(Front.run(front, Path.nodeOf(twice(3)))).toEqual(Node.Lit({ value: 6 }))
     expect(() => Front.standard.pipe(Pipeline.after(foldTwice, foldTwice))).toThrow(
       /does not hold the anchor pass 'test\.foldTwice@1'/,
     )

@@ -43,7 +43,7 @@ describe('a SQL refusal names the transition (#716)', () => {
   it('names a machine’s arm beside the operator and the dialect', () => {
     const reason = expectRefusedNode(
       Sql.toUpdate('meters', Meters.transitions.Spend, { amount: 1 }, { dialect: 'sqlite' }),
-      Meters.transitions.Spend.when.node,
+      Path.nodeOf(Meters.transitions.Spend.when),
     )
     expect(reason).toContain('the transition "Spend"')
     expect(reason).toContain('no sqlite lowering of "name716.fits@1"')
@@ -57,7 +57,7 @@ describe('a SQL refusal names the transition (#716)', () => {
         { amount: 1 },
         { dialect: 'postgres', whereId: { field: state => state.id, value: 'a' } },
       ),
-      Accounts.transitions.ApiSpend.when.node,
+      Path.nodeOf(Accounts.transitions.ApiSpend.when),
     )
     expect(reason.startsWith('the transition "ApiSpend": ')).toBe(true)
     expect(reason).toContain('no postgres lowering of "name716.fits@1"')
@@ -75,7 +75,7 @@ describe('a SQL refusal names the transition (#716)', () => {
     const table = sqliteTable('meters', { id: text('id').primaryKey(), used: integer('used') })
     const reason = expectRefusedNode(
       Drizzle.toUpdate(Meters.transitions.Spend, { amount: 1 }, table, { dialect: 'sqlite' }),
-      Meters.transitions.Spend.when.node,
+      Path.nodeOf(Meters.transitions.Spend.when),
     )
     expect(reason).toContain('the transition "Spend"')
   })
@@ -83,7 +83,7 @@ describe('a SQL refusal names the transition (#716)', () => {
   it('names nothing for a transition no machine registered, and passes an input refusal on as it is', () => {
     const reason = expectRefusedNode(
       Sql.toUpdate('meters', Spend, { amount: 1 }, { dialect: 'sqlite' }),
-      Spend.when.node,
+      Path.nodeOf(Spend.when),
     )
     expect(reason).toContain('no sqlite lowering of "name716.fits@1"')
     expect(reason).not.toContain('the transition')

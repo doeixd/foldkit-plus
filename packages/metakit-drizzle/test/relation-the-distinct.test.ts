@@ -708,22 +708,22 @@ describe('Part (g): partial-row lowerBound in Expr.judge & Expr.residualize', ()
     // Known true: lb = 2
     for (const expr of [Ord.gte(cnt, 2), Ord.gt(cnt, 1), Ord.lte(2, cnt), Ord.lt(1, cnt)]) {
       expect(Verdict.isTrue(Expr.judge(expr, env))).toBe(true)
-      const res = Expr.residualize(expr, env)
-      expect(Node.$is('Lit')(res.node) && res.node.value === true).toBe(true)
+      const res = Path.nodeOf(Expr.residualize(expr, env))
+      expect(Node.$is('Lit')(res) && res.value === true).toBe(true)
     }
 
     // Known false: lb = 2
     for (const expr of [Ord.lt(cnt, 2), Ord.lte(cnt, 1), Ord.gt(2, cnt), Ord.gte(1, cnt)]) {
       expect(Verdict.isFalse(Expr.judge(expr, env))).toBe(true)
-      const res = Expr.residualize(expr, env)
-      expect(Node.$is('Lit')(res.node) && res.node.value === false).toBe(true)
+      const res = Path.nodeOf(Expr.residualize(expr, env))
+      expect(Node.$is('Lit')(res) && res.value === false).toBe(true)
     }
 
     // Must stay Unknown (never answers <= or < as True without whole: true, nor >= above lb)
     for (const expr of [Ord.gte(cnt, 3), Ord.gt(cnt, 2), Ord.lte(cnt, 2), Ord.lt(cnt, 3)]) {
       expect(Verdict.isUnknown(Expr.judge(expr, env))).toBe(true)
-      const res = Expr.residualize(expr, env)
-      expect(Node.$is('Lit')(res.node)).toBe(false)
+      const res = Path.nodeOf(Expr.residualize(expr, env))
+      expect(Node.$is('Lit')(res)).toBe(false)
     }
   })
 
@@ -738,8 +738,8 @@ describe('Part (g): partial-row lowerBound in Expr.judge & Expr.residualize', ()
     expect(Verdict.isUnknown(Expr.judge(Ord.gte(distCo, 3), env))).toBe(true)
     expect(Verdict.isUnknown(Expr.judge(Ord.lte(distCo, 2), env))).toBe(true)
 
-    const resTrue = Expr.residualize(Ord.gte(distCo, 2), env)
-    expect(Node.$is('Lit')(resTrue.node) && resTrue.node.value === true).toBe(true)
+    const resTrue = Path.nodeOf(Expr.residualize(Ord.gte(distCo, 2), env))
+    expect(Node.$is('Lit')(resTrue) && resTrue.value === true).toBe(true)
   })
 
   it('soundness guard: stays Unknown on ALL FOUR comparisons when body can refuse', () => {
@@ -757,8 +757,8 @@ describe('Part (g): partial-row lowerBound in Expr.judge & Expr.residualize', ()
       Bool.not(Ord.lt(unsafeCount, 2)),
     ]) {
       expect(Verdict.isUnknown(Expr.judge(expr, env))).toBe(true)
-      const res = Expr.residualize(expr, env)
-      expect(Node.$is('Lit')(res.node)).toBe(false)
+      const res = Path.nodeOf(Expr.residualize(expr, env))
+      expect(Node.$is('Lit')(res)).toBe(false)
     }
 
     // 2. countDistinct over plain Schema.String (may hold \u0000 on unheld rows)

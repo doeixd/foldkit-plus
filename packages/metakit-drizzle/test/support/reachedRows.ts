@@ -202,7 +202,7 @@ export const reachedSql = (
   dialect: Dialect,
   observe: 'value' | 'truth',
 ): Result.Result<string, string> =>
-  Result.mapBoth(Sql.lowerNode(term.node, { dialect, rowPrefix: row, observe }), {
+  Result.mapBoth(Sql.lowerNode(Path.nodeOf(term), { dialect, rowPrefix: row, observe }), {
     onFailure: ({ message }) => message,
     onSuccess: lowered => written(lowered, dialect),
   })

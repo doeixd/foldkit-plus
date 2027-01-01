@@ -83,7 +83,7 @@ describe('a foreign operation', () => {
 
   it('is one term with its version, and another version is another', () => {
     const later = LaterDouble.descriptor
-    expect(Node.key(doubled.node)).not.toBe(Node.key(call(later, [row.n]).node))
+    expect(Node.key(Path.nodeOf(doubled))).not.toBe(Node.key(Path.nodeOf(call(later, [row.n]))))
     expect(Expr.show(isBig)).toBe('(app.double(row.n) > 10)')
   })
 })
@@ -152,14 +152,14 @@ describe('evaluation', () => {
 
 describe('partial evaluation and judge', () => {
   it('fold a call over known arguments where an implementation is given', () => {
-    expect(Expr.residualize(doubled, { row: { n: 3 } }, { foreign: memory }).node).toEqual(
+    expect(Path.nodeOf(Expr.residualize(doubled, { row: { n: 3 } }, { foreign: memory }))).toEqual(
       Node.Lit({ value: 6 }),
     )
     expect(Expr.judge(isBig, { row: { n: 9 } }, { foreign: memory })._tag).toBe('True')
   })
 
   it('keep the call, and answer Unknown naming it, where none is', () => {
-    expect(Expr.residualize(doubled, { row: { n: 3 } }).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(doubled, { row: { n: 3 } }))._tag).toBe('Call')
     const verdict = Expr.judge(isBig, { row: { n: 9 } })
     expect(verdict).toMatchObject({
       _tag: 'Unknown',
@@ -267,7 +267,7 @@ describe('SQL', () => {
       }),
     )
     // A reusable SQL fragment can bind twice even if the lowering rendered it once.
-    const fold = twiceSum.node
+    const fold = Path.nodeOf(twiceSum)
     if (!Node.$is('Rows')(fold) || !fold.op) throw new Error('expected a custom fold')
     const bound: number[] = []
     const rendered = foreign.renderAggregate(

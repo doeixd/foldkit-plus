@@ -945,7 +945,7 @@ describe('H9: lowerRows refuses min and max over non-numeric related columns', (
     const minStr = wrap<{ readonly row: typeof Parent.Type }, unknown>(
       Node.Rows({
         fold: minFold,
-        over: Node.RowsOver.Related({ of: P.node, relation: rel }),
+        over: Node.RowsOver.Related({ of: Path.nodeOf(P), relation: rel }),
         where: Option.none(),
         value: Option.some(
           describedPath({ segments: ['s'], ast: Option.some(Schema.String.ast), bound: binder }),
@@ -957,7 +957,7 @@ describe('H9: lowerRows refuses min and max over non-numeric related columns', (
     const maxBool = wrap<{ readonly row: typeof Parent.Type }, unknown>(
       Node.Rows({
         fold: maxFold,
-        over: Node.RowsOver.Related({ of: P.node, relation: rel }),
+        over: Node.RowsOver.Related({ of: Path.nodeOf(P), relation: rel }),
         where: Option.none(),
         value: Option.some(
           describedPath({ segments: ['b'], ast: Option.some(Schema.Boolean.ast), bound: binder }),
@@ -1060,7 +1060,7 @@ describe('H10: Sql and Drizzle refuse rows.reduce without full commutative-monoi
       const reduced = wrap<{ readonly row: typeof Parent.Type }, number | null>(
         Node.Rows({
           fold: reduceFold,
-          over: Node.RowsOver.Related({ of: P.node, relation: rel }),
+          over: Node.RowsOver.Related({ of: Path.nodeOf(P), relation: rel }),
           where: Option.none(),
           value: Option.some(
             describedPath({ segments: ['v'], ast: Option.some(Schema.Int.ast), bound: binder }),
@@ -1110,27 +1110,30 @@ describe('H11: oneKind refuses heterogeneous If and Match arms involving array o
   const P = Path.forEnv({ row: Row }).row
 
   it('refuses array-vs-scalar, different-element arrays, and unknown-vs-scalar in If and Match', () => {
+    const cond = Path.nodeOf(P.b)
+    const tags = Path.nodeOf(P.tags)
+    const n = Path.nodeOf(P.n)
     const mixedCases = [
       [
         'If(b, tags, n)',
         wrap<{ readonly row: typeof Row.Type }, unknown>(
-          Node.If({ cond: P.b.node, then: P.tags.node, otherwise: P.n.node }),
+          Node.If({ cond, then: tags, otherwise: n }),
         ),
       ],
       [
         'If(b, tags, nums)',
         wrap<{ readonly row: typeof Row.Type }, unknown>(
-          Node.If({ cond: P.b.node, then: P.tags.node, otherwise: P.nums.node }),
+          Node.If({ cond, then: tags, otherwise: Path.nodeOf(P.nums) }),
         ),
       ],
       [
         'Match(tag, tags | n)',
         wrap<{ readonly row: typeof Row.Type }, unknown>(
           Node.Match({
-            on: P.tag.node,
+            on: Path.nodeOf(P.tag),
             cases: [
-              ['a', P.tags.node],
-              ['b', P.n.node],
+              ['a', tags],
+              ['b', n],
             ],
             otherwise: Option.none(),
           }),
@@ -1140,9 +1143,9 @@ describe('H11: oneKind refuses heterogeneous If and Match arms involving array o
         'If(b, untyped, n)',
         wrap<{ readonly row: typeof Row.Type }, unknown>(
           Node.If({
-            cond: P.b.node,
+            cond,
             then: Node.Path({ segments: ['row', 'tags'], ast: Option.none() }),
-            otherwise: P.n.node,
+            otherwise: n,
           }),
         ),
       ],
@@ -1155,7 +1158,7 @@ describe('H11: oneKind refuses heterogeneous If and Match arms involving array o
     }
 
     const sameArrayKind = wrap<{ readonly row: typeof Row.Type }, unknown>(
-      Node.If({ cond: P.b.node, then: P.tags.node, otherwise: Node.Lit({ value: ['x'] }) }),
+      Node.If({ cond, then: tags, otherwise: Node.Lit({ value: ['x'] }) }),
     )
     for (const dialect of dialects) {
       expect(

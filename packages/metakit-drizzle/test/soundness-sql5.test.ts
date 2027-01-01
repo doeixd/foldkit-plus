@@ -123,9 +123,9 @@ describe('H1: Eq.among with null-only non-empty candidates enforces sameKind', (
         ),
       )
 
-    const eTags = amongNull(P.tags.node)
-    const eNums = amongNull(P.nums.node)
-    const eUntyped = amongNull(U.s.node)
+    const eTags = amongNull(Path.nodeOf(P.tags))
+    const eNums = amongNull(Path.nodeOf(P.nums))
+    const eUntyped = amongNull(Path.nodeOf(U.s))
 
     expect(
       Result.isFailure(
@@ -166,7 +166,7 @@ describe('H1: Eq.among with null-only non-empty candidates enforces sameKind', (
     }
 
     // Typed scalar paths still lower and match Expr.evalResult on both dialects
-    const eTypedStr = amongNull(P.s.node)
+    const eTypedStr = amongNull(Path.nodeOf(P.s))
     const sqW = Result.getOrThrow(Sql.toWhere(eTypedStr, { dialect: 'sqlite' }))
     const sqIds = lite
       .prepare(`SELECT "id" FROM "r5_h1" WHERE ${sqW.text} ORDER BY "id"`)
@@ -214,9 +214,9 @@ describe('H2: Match with empty cases enforces text domain on its subject', () =>
         Node.Match({ on, cases: [], otherwise: Option.some(Node.Lit({ value: true })) }),
       )
 
-    const eTags = emptyMatch(P.tags.node)
-    const eSet = emptyMatch(P.tagSet.node)
-    const eUntyped = emptyMatch(U.s.node)
+    const eTags = emptyMatch(Path.nodeOf(P.tags))
+    const eSet = emptyMatch(Path.nodeOf(P.tagSet))
+    const eUntyped = emptyMatch(Path.nodeOf(U.s))
 
     expect(
       Result.isFailure(
@@ -257,7 +257,7 @@ describe('H2: Match with empty cases enforces text domain on its subject', () =>
     lite.prepare(`INSERT INTO "r5_h2" VALUES (?, ?, ?, ?)`).run('r_nul', '[]', '[]', 'a\u0000b')
     lite.prepare(`INSERT INTO "r5_h2" VALUES (?, ?, ?, ?)`).run('r_ok', '[]', '[]', 'ok')
 
-    const eStr = emptyMatch(P.s.node)
+    const eStr = emptyMatch(Path.nodeOf(P.s))
     const sqW = Result.getOrThrow(Sql.toWhere(eStr, { dialect: 'sqlite' }))
     const sqIds = lite
       .prepare(`SELECT "id" FROM "r5_h2" WHERE ${sqW.text} ORDER BY "id"`)
@@ -877,7 +877,10 @@ describe('H7: variantRefusal lowers allowed tags through literal() and enforces 
       apply: ({ state }) => {
         const utag = Path.compose(state.u, Path.make<StateBType['u'], number>(['_tag']))
         return [
-          Transition.set(utag, Expr.fromNode<{ readonly state: StateBType }, number>(state.s.node)),
+          Transition.set(
+            utag,
+            Expr.fromNode<{ readonly state: StateBType }, number>(Path.nodeOf(state.s)),
+          ),
         ]
       },
     })
@@ -934,7 +937,7 @@ describe('H8: Whole-struct writes reject unmapped Rec.make fields and empty stru
         Transition.set(
           state.box,
           Expr.fromNode<{ readonly state: StateType }, typeof Box.Type | null>(
-            Rec.make(BoxExtra, { a: 1, b: 2, extra: Num.mul(state.big, state.big) }).node,
+            Path.nodeOf(Rec.make(BoxExtra, { a: 1, b: 2, extra: Num.mul(state.big, state.big) })),
           ),
         ),
       ],
@@ -948,9 +951,11 @@ describe('H8: Whole-struct writes reject unmapped Rec.make fields and empty stru
           state.box,
           Expr.fromNode<{ readonly state: StateType }, typeof Box.Type | null>(
             Node.If({
-              cond: state.flag.node,
-              then: Rec.make(BoxExtra, { a: 1, b: 2, extra: Num.mul(state.big, state.big) }).node,
-              otherwise: Rec.make(Box, { a: 3, b: 4 }).node,
+              cond: Path.nodeOf(state.flag),
+              then: Path.nodeOf(
+                Rec.make(BoxExtra, { a: 1, b: 2, extra: Num.mul(state.big, state.big) }),
+              ),
+              otherwise: Path.nodeOf(Rec.make(Box, { a: 3, b: 4 })),
             }),
           ),
         ),
@@ -1479,8 +1484,8 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
     const wrapBool = (node: Node.Node): BoolExpr => Expr.fromNode(node)
 
     const intTerms: ReadonlyArray<Node.Node> = [
-      P.i.node,
-      P.j.node,
+      Path.nodeOf(P.i),
+      Path.nodeOf(P.j),
       Node.Lit({ value: 0 }),
       Node.Lit({ value: 2 }),
       Node.Lit({ value: -3 }),
@@ -1488,52 +1493,58 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
     ]
     const numTerms: ReadonlyArray<Node.Node> = [
       ...intTerms,
-      P.f.node,
-      P.x.node,
-      phaseFTyped.node,
-      phaseFUntyped.node,
-      U.f.node,
+      Path.nodeOf(P.f),
+      Path.nodeOf(P.x),
+      Path.nodeOf(phaseFTyped),
+      Path.nodeOf(phaseFUntyped),
+      Path.nodeOf(U.f),
       Node.Lit({ value: 1.5 }),
-      EchoNum(P.x).node,
-      AddArrLen(P.i, Expr.lit([1, 2])).node,
-      AddArrLen(P.i, Expr.lit([])).node,
-      Relation.count(P, rel).node,
-      Relation.count(P, rel, c => Ord.gt(c.n, 0)).node,
-      Relation.sum(P, rel, c => c.n).node,
-      Relation.min(P, rel, c => c.f).node,
-      Relation.max(P, rel, c => c.x).node,
-      Relation.reduce(P, rel, SumNum, c => c.x).node,
+      Path.nodeOf(EchoNum(P.x)),
+      Path.nodeOf(AddArrLen(P.i, Expr.lit([1, 2]))),
+      Path.nodeOf(AddArrLen(P.i, Expr.lit([]))),
+      Path.nodeOf(Relation.count(P, rel)),
+      Path.nodeOf(Relation.count(P, rel, c => Ord.gt(c.n, 0))),
+      Path.nodeOf(Relation.sum(P, rel, c => c.n)),
+      Path.nodeOf(Relation.min(P, rel, c => c.f)),
+      Path.nodeOf(Relation.max(P, rel, c => c.x)),
+      Path.nodeOf(Relation.reduce(P, rel, SumNum, c => c.x)),
     ]
     const strTerms: ReadonlyArray<Node.Node> = [
-      P.s.node,
-      P.t.node,
-      phaseTag.node,
-      phaseSUntyped.node,
-      U.s.node,
+      Path.nodeOf(P.s),
+      Path.nodeOf(P.t),
+      Path.nodeOf(phaseTag),
+      Path.nodeOf(phaseSUntyped),
+      Path.nodeOf(U.s),
       Node.Lit({ value: 'Alpha' }),
       Node.Lit({ value: 'a' }),
       Node.Lit({ value: null }),
-      ShowNum(P.f).node,
-      EchoStr(P.s).node,
-      Relation.reduce(P, rel, JoinStr, c => c.s).node,
-      idGuardText({
-        s: Expr.lit('hello'),
-        n: Expr.fromNode<{ readonly row: ParentRow }, number>(P.i.node),
-      }).node,
-      idGuardNull({ s: Expr.lit('hello'), n: P.i }).node,
-      idGuardNull({ s: Expr.lit(null), n: P.i }).node,
-      idGuardNull({ s: P.s, n: P.i }).node,
+      Path.nodeOf(ShowNum(P.f)),
+      Path.nodeOf(EchoStr(P.s)),
+      Path.nodeOf(Relation.reduce(P, rel, JoinStr, c => c.s)),
+      Path.nodeOf(
+        idGuardText({
+          s: Expr.lit('hello'),
+          n: Expr.fromNode<{ readonly row: ParentRow }, number>(Path.nodeOf(P.i)),
+        }),
+      ),
+      Path.nodeOf(idGuardNull({ s: Expr.lit('hello'), n: P.i })),
+      Path.nodeOf(idGuardNull({ s: Expr.lit(null), n: P.i })),
+      Path.nodeOf(idGuardNull({ s: P.s, n: P.i })),
     ]
     const boolTerms: ReadonlyArray<Node.Node> = [
-      P.flag.node,
-      U.flag.node,
+      Path.nodeOf(P.flag),
+      Path.nodeOf(U.flag),
       Node.Lit({ value: true }),
       Node.Lit({ value: false }),
       Node.Lit({ value: null }),
-      Relation.any(P, rel, c => Ord.gt(c.n, 2)).node,
-      Relation.every(P, rel, c => Ord.gt(c.n, 0)).node,
+      Path.nodeOf(Relation.any(P, rel, c => Ord.gt(c.n, 2))),
+      Path.nodeOf(Relation.every(P, rel, c => Ord.gt(c.n, 0))),
     ]
-    const listTerms: ReadonlyArray<Node.Node> = [P.nums.node, P.tags.node, P.tagSet.node]
+    const listTerms: ReadonlyArray<Node.Node> = [
+      Path.nodeOf(P.nums),
+      Path.nodeOf(P.tags),
+      Path.nodeOf(P.tagSet),
+    ]
     const anyTerms: ReadonlyArray<Node.Node> = [
       ...numTerms,
       ...strTerms,
@@ -1548,70 +1559,77 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
       readonly isPred: boolean
     }> = [
       // Explicit coverage of every operator family
-      { label: 'bool.and', node: Bool.and(P.flag, Ord.gt(P.i, 0)).node, isPred: true },
-      { label: 'bool.or', node: Bool.or(P.flag, Ord.lt(P.i, 0)).node, isPred: true },
-      { label: 'bool.not', node: Bool.not(P.flag).node, isPred: true },
-      { label: 'eq.is', node: Eq.is(P.s, 'Alpha').node, isPred: true },
-      { label: 'eq.equals', node: Eq.equals(P.s, 'Alpha').node, isPred: true },
-      { label: 'eq.in', node: Eq.inSet(P.t, ['Alpha', null]).node, isPred: true },
+      { label: 'bool.and', node: Path.nodeOf(Bool.and(P.flag, Ord.gt(P.i, 0))), isPred: true },
+      { label: 'bool.or', node: Path.nodeOf(Bool.or(P.flag, Ord.lt(P.i, 0))), isPred: true },
+      { label: 'bool.not', node: Path.nodeOf(Bool.not(P.flag)), isPred: true },
+      { label: 'eq.is', node: Path.nodeOf(Eq.is(P.s, 'Alpha')), isPred: true },
+      { label: 'eq.equals', node: Path.nodeOf(Eq.equals(P.s, 'Alpha')), isPred: true },
+      { label: 'eq.in', node: Path.nodeOf(Eq.inSet(P.t, ['Alpha', null])), isPred: true },
       {
         label: 'eq.among-null',
-        node: Node.Call({ op: Eq.amongOp, args: [P.tags.node, Node.Lit({ value: [null] })] }),
+        node: Node.Call({
+          op: Eq.amongOp,
+          args: [Path.nodeOf(P.tags), Node.Lit({ value: [null] })],
+        }),
         isPred: true,
       },
-      { label: 'eq.among-str', node: Eq.among(P.s, ['Alpha', null]).node, isPred: true },
-      { label: 'null.isNull', node: Opt.isNone(P.f).node, isPred: true },
-      { label: 'null.coalesce', node: Opt.getOrElse(P.f, 0).node, isPred: false },
-      { label: 'str.lowerAscii', node: Str.lowerAscii(P.t).node, isPred: false },
-      { label: 'str.upperAscii', node: Str.upperAscii(P.t).node, isPred: false },
-      { label: 'str.trim', node: Str.trim(P.s).node, isPred: false },
-      { label: 'str.concat', node: Str.concat(P.t, '!').node, isPred: false },
-      { label: 'str.len', node: Str.len(P.s).node, isPred: false },
-      { label: 'str.startsWith', node: Str.startsWith(P.s, 'Al').node, isPred: true },
-      { label: 'str.endsWith', node: Str.endsWith(P.s, 'ha').node, isPred: true },
-      { label: 'str.contains', node: Str.contains(P.s, 'ph').node, isPred: true },
-      { label: 'str.lt', node: Str.lt(P.s, 'Beta').node, isPred: true },
-      { label: 'str.lte', node: Str.lte(P.s, 'Alpha').node, isPred: true },
-      { label: 'str.gt', node: Str.gt(P.s, 'Alpha').node, isPred: true },
-      { label: 'str.gte', node: Str.gte(P.s, 'Alpha').node, isPred: true },
-      { label: 'ord.lt', node: Ord.lt(P.f, 1).node, isPred: true },
-      { label: 'ord.lte', node: Ord.lte(P.f, 0).node, isPred: true },
-      { label: 'ord.gt', node: Ord.gt(P.x, 0).node, isPred: true },
-      { label: 'ord.gte', node: Ord.gte(P.x, 0).node, isPred: true },
-      { label: 'num.add', node: Num.add(P.i, P.j).node, isPred: false },
-      { label: 'num.sub', node: Num.sub(P.i, P.j).node, isPred: false },
-      { label: 'num.mul', node: Num.mul(P.i, P.j).node, isPred: false },
-      { label: 'num.neg', node: Num.neg(P.f).node, isPred: false },
+      { label: 'eq.among-str', node: Path.nodeOf(Eq.among(P.s, ['Alpha', null])), isPred: true },
+      { label: 'null.isNull', node: Path.nodeOf(Opt.isNone(P.f)), isPred: true },
+      { label: 'null.coalesce', node: Path.nodeOf(Opt.getOrElse(P.f, 0)), isPred: false },
+      { label: 'str.lowerAscii', node: Path.nodeOf(Str.lowerAscii(P.t)), isPred: false },
+      { label: 'str.upperAscii', node: Path.nodeOf(Str.upperAscii(P.t)), isPred: false },
+      { label: 'str.trim', node: Path.nodeOf(Str.trim(P.s)), isPred: false },
+      { label: 'str.concat', node: Path.nodeOf(Str.concat(P.t, '!')), isPred: false },
+      { label: 'str.len', node: Path.nodeOf(Str.len(P.s)), isPred: false },
+      { label: 'str.startsWith', node: Path.nodeOf(Str.startsWith(P.s, 'Al')), isPred: true },
+      { label: 'str.endsWith', node: Path.nodeOf(Str.endsWith(P.s, 'ha')), isPred: true },
+      { label: 'str.contains', node: Path.nodeOf(Str.contains(P.s, 'ph')), isPred: true },
+      { label: 'str.lt', node: Path.nodeOf(Str.lt(P.s, 'Beta')), isPred: true },
+      { label: 'str.lte', node: Path.nodeOf(Str.lte(P.s, 'Alpha')), isPred: true },
+      { label: 'str.gt', node: Path.nodeOf(Str.gt(P.s, 'Alpha')), isPred: true },
+      { label: 'str.gte', node: Path.nodeOf(Str.gte(P.s, 'Alpha')), isPred: true },
+      { label: 'ord.lt', node: Path.nodeOf(Ord.lt(P.f, 1)), isPred: true },
+      { label: 'ord.lte', node: Path.nodeOf(Ord.lte(P.f, 0)), isPred: true },
+      { label: 'ord.gt', node: Path.nodeOf(Ord.gt(P.x, 0)), isPred: true },
+      { label: 'ord.gte', node: Path.nodeOf(Ord.gte(P.x, 0)), isPred: true },
+      { label: 'num.add', node: Path.nodeOf(Num.add(P.i, P.j)), isPred: false },
+      { label: 'num.sub', node: Path.nodeOf(Num.sub(P.i, P.j)), isPred: false },
+      { label: 'num.mul', node: Path.nodeOf(Num.mul(P.i, P.j)), isPred: false },
+      { label: 'num.neg', node: Path.nodeOf(Num.neg(P.f)), isPred: false },
       {
         label: 'num.div',
-        node: Num.div(P.i, P.j, { rounding: 'floor', onZero: 'null' }).node,
+        node: Path.nodeOf(Num.div(P.i, P.j, { rounding: 'floor', onZero: 'null' })),
         isPred: false,
       },
-      { label: 'num.rem', node: Num.rem(P.i, P.j, { onZero: 'null' }).node, isPred: false },
+      { label: 'num.rem', node: Path.nodeOf(Num.rem(P.i, P.j, { onZero: 'null' })), isPred: false },
       {
         label: 'num.mulScaled',
         node: Node.Call({
           op: Num.mulScaledOp,
-          args: [P.i.node, P.j.node, Node.Lit({ value: 2 })],
+          args: [Path.nodeOf(P.i), Path.nodeOf(P.j), Node.Lit({ value: 2 })],
         }),
         isPred: false,
       },
-      { label: 'time.addDays', node: Time.addDays(P.day, 10).node, isPred: false },
-      { label: 'time.daysBetween', node: Time.daysBetween(P.day, 19000).node, isPred: false },
-      { label: 'time.startOfMonth', node: Time.startOfMonth(P.day).node, isPred: false },
-      { label: 'time.addMonths', node: Time.addMonths(P.day, 1).node, isPred: false },
+      { label: 'time.addDays', node: Path.nodeOf(Time.addDays(P.day, 10)), isPred: false },
+      {
+        label: 'time.daysBetween',
+        node: Path.nodeOf(Time.daysBetween(P.day, 19000)),
+        isPred: false,
+      },
+      { label: 'time.startOfMonth', node: Path.nodeOf(Time.startOfMonth(P.day)), isPred: false },
+      { label: 'time.addMonths', node: Path.nodeOf(Time.addMonths(P.day, 1)), isPred: false },
       {
         label: 'time.overlaps',
-        node: Time.overlaps(P.day, 20000, 18000, 21000).node,
+        node: Path.nodeOf(Time.overlaps(P.day, 20000, 18000, 21000)),
         isPred: true,
       },
-      { label: 'arr.count', node: Arr.count(P.nums).node, isPred: false },
-      { label: 'arr.isEmpty', node: Arr.isEmpty(P.nums).node, isPred: true },
-      { label: 'arr.has', node: Arr.has(P.tags, 'a').node, isPred: true },
+      { label: 'arr.count', node: Path.nodeOf(Arr.count(P.nums)), isPred: false },
+      { label: 'arr.isEmpty', node: Path.nodeOf(Arr.isEmpty(P.nums)), isPred: true },
+      { label: 'arr.has', node: Path.nodeOf(Arr.has(P.tags, 'a')), isPred: true },
       {
         label: 'match-empty-arr',
         node: Node.Match({
-          on: P.tags.node,
+          on: Path.nodeOf(P.tags),
           cases: [],
           otherwise: Option.some(Node.Lit({ value: true })),
         }),
@@ -1620,7 +1638,7 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
       {
         label: 'match-empty-set',
         node: Node.Match({
-          on: P.tagSet.node,
+          on: Path.nodeOf(P.tagSet),
           cases: [],
           otherwise: Option.some(Node.Lit({ value: true })),
         }),
@@ -1629,7 +1647,7 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
       {
         label: 'match-empty-str',
         node: Node.Match({
-          on: P.s.node,
+          on: Path.nodeOf(P.s),
           cases: [],
           otherwise: Option.some(Node.Lit({ value: true })),
         }),
@@ -1638,9 +1656,9 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
       {
         label: 'match-tag',
         node: Node.Match({
-          on: phaseTag.node,
+          on: Path.nodeOf(phaseTag),
           cases: [
-            ['A', phaseFTyped.node],
+            ['A', Path.nodeOf(phaseFTyped)],
             ['B', Node.Lit({ value: 9 })],
           ],
           otherwise: Option.none(),
@@ -1649,26 +1667,38 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
       },
       {
         label: 'fn-guard-lit',
-        node: Eq.equals(
-          idGuardText({
-            s: Expr.lit('hello'),
-            n: Expr.fromNode<{ readonly row: ParentRow }, number>(P.i.node),
-          }),
-          'hello',
-        ).node,
+        node: Path.nodeOf(
+          Eq.equals(
+            idGuardText({
+              s: Expr.lit('hello'),
+              n: Expr.fromNode<{ readonly row: ParentRow }, number>(Path.nodeOf(P.i)),
+            }),
+            'hello',
+          ),
+        ),
         isPred: true,
       },
-      { label: 'foreign-show-negzero', node: Eq.equals(ShowNum(P.f), '0').node, isPred: true },
-      { label: 'foreign-inf', node: Ord.gt(EchoNum(P.x), 0).node, isPred: true },
+      {
+        label: 'foreign-show-negzero',
+        node: Path.nodeOf(Eq.equals(ShowNum(P.f), '0')),
+        isPred: true,
+      },
+      { label: 'foreign-inf', node: Path.nodeOf(Ord.gt(EchoNum(P.x), 0)), isPred: true },
       {
         label: 'reduce-inf',
-        node: Ord.gt(
-          Relation.reduce(P, rel, SumNum, c => c.x),
-          0,
-        ).node,
+        node: Path.nodeOf(
+          Ord.gt(
+            Relation.reduce(P, rel, SumNum, c => c.x),
+            0,
+          ),
+        ),
         isPred: true,
       },
-      { label: 'reduce-str', node: Relation.reduce(P, rel, JoinStr, c => c.s).node, isPred: false },
+      {
+        label: 'reduce-str',
+        node: Path.nodeOf(Relation.reduce(P, rel, JoinStr, c => c.s)),
+        isPred: false,
+      },
     ]
 
     for (let k = 0; k < 280; k++) {
@@ -1699,9 +1729,9 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
         const cands = pick([[null], [], ['Alpha', null], [1, 2, null], [true, null]])
         generated.push({
           label: `gen-${k}-${op.id}`,
-          node: Opt.isNone(
-            wrap(Node.Call({ op, args: [pick(anyTerms), Node.Lit({ value: cands })] })),
-          ).node,
+          node: Path.nodeOf(
+            Opt.isNone(wrap(Node.Call({ op, args: [pick(anyTerms), Node.Lit({ value: cands })] }))),
+          ),
           isPred: true,
         })
       } else if (kind === 4) {
@@ -1744,7 +1774,7 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
         generated.push({
           label: `gen-${k}-match`,
           node: Node.Match({
-            on: pick([...strTerms, ...listTerms, P.i.node]),
+            on: pick([...strTerms, ...listTerms, Path.nodeOf(P.i)]),
             cases: empty ? [] : [['Alpha', Node.Lit({ value: true })]],
             otherwise: Option.some(Node.Lit({ value: false })),
           }),
@@ -1754,7 +1784,7 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
         generated.push({
           label: `gen-${k}-if`,
           node: Node.If({
-            cond: pick([...boolTerms, P.i.node]),
+            cond: pick([...boolTerms, Path.nodeOf(P.i)]),
             then: pick(strTerms),
             otherwise: pick(strTerms),
           }),
@@ -1785,35 +1815,45 @@ describe('Seeded generated agreement sweep across every operator, foreign ops, a
         const sub = pick(strTerms)
         generated.push({
           label: `gen-${k}-fn`,
-          node: Eq.is(
-            idGuardNull({
-              s: Expr.fromNode<{ readonly row: ParentRow }, string | null>(sub),
-              n: P.i,
-            }),
-            Expr.fromNode<{ readonly row: ParentRow }, string | null>(pick(strTerms)),
-          ).node,
+          node: Path.nodeOf(
+            Eq.is(
+              idGuardNull({
+                s: Expr.fromNode<{ readonly row: ParentRow }, string | null>(sub),
+                n: P.i,
+              }),
+              Expr.fromNode<{ readonly row: ParentRow }, string | null>(pick(strTerms)),
+            ),
+          ),
           isPred: true,
         })
       } else {
         const agg = pick([
-          Ord.gt(
-            Relation.reduce(P, rel, SumNum, c => c.x),
-            0,
-          ).node,
-          Ord.gt(
-            Relation.min(P, rel, c => c.f),
-            -1,
-          ).node,
-          Ord.lt(
-            Relation.max(P, rel, c => c.x),
-            10,
-          ).node,
-          Eq.equals(
-            Relation.reduce(P, rel, JoinStr, c => c.s),
-            'hi',
-          ).node,
-          Relation.any(P, rel, c => Ord.gt(Num.add(c.n, 1), 3)).node,
-          Relation.every(P, rel, c => Ord.lt(Num.add(c.n, 1), 100)).node,
+          Path.nodeOf(
+            Ord.gt(
+              Relation.reduce(P, rel, SumNum, c => c.x),
+              0,
+            ),
+          ),
+          Path.nodeOf(
+            Ord.gt(
+              Relation.min(P, rel, c => c.f),
+              -1,
+            ),
+          ),
+          Path.nodeOf(
+            Ord.lt(
+              Relation.max(P, rel, c => c.x),
+              10,
+            ),
+          ),
+          Path.nodeOf(
+            Eq.equals(
+              Relation.reduce(P, rel, JoinStr, c => c.s),
+              'hi',
+            ),
+          ),
+          Path.nodeOf(Relation.any(P, rel, c => Ord.gt(Num.add(c.n, 1), 3))),
+          Path.nodeOf(Relation.every(P, rel, c => Ord.lt(Num.add(c.n, 1), 100))),
         ])
         generated.push({ label: `gen-${k}-agg`, node: agg, isPred: true })
       }
@@ -2127,7 +2167,7 @@ describe('Seeded union-tag and whole-struct update agreement sweep', () => {
             return [
               Transition.set(
                 utag,
-                Expr.fromNode<{ readonly state: StateType }, number>(state.s.node),
+                Expr.fromNode<{ readonly state: StateType }, number>(Path.nodeOf(state.s)),
               ),
             ]
           },
@@ -2143,7 +2183,9 @@ describe('Seeded union-tag and whole-struct update agreement sweep', () => {
             Transition.set(
               state.box,
               Expr.fromNode<{ readonly state: StateType }, typeof Box.Type | null>(
-                Rec.make(BoxExtra, { a: 1, b: 2, extra: Num.mul(state.big, state.big) }).node,
+                Path.nodeOf(
+                  Rec.make(BoxExtra, { a: 1, b: 2, extra: Num.mul(state.big, state.big) }),
+                ),
               ),
             ),
           ],

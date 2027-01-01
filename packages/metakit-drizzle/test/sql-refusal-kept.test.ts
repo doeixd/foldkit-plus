@@ -447,18 +447,18 @@ describe('an operation that handles null itself is NULL over a refused argument'
       apply: ({ state }) => [Transition.set(state.r, twice(state.a))],
     })
     const call = twice(row.a)
-    expect(expectRefusedNode(Sql.toValue(isNone(call), { foreign: both }), call.node)).toContain(
-      'app.twice',
-    )
+    expect(
+      expectRefusedNode(Sql.toValue(isNone(call), { foreign: both }), Path.nodeOf(call)),
+    ).toContain('app.twice')
     expect(
       expectRefusedNode(
         Sql.toUpdate('rows', Twice, {}, { foreign: both }),
-        Twice.writes[0]!.value.node,
+        Path.nodeOf(Twice.writes[0]!.value),
       ),
     ).toContain('app.twice')
     const maximum = Rows.max(Schema.Struct({ a: Schema.Int }), $ => twice($.a))
     expect(
-      expectRefusedNode(RowsSql.toSql(maximum, { dialect: 'postgres' }), maximum.expr.node),
+      expectRefusedNode(RowsSql.toSql(maximum, { dialect: 'postgres' }), Path.nodeOf(maximum.expr)),
     ).toContain('app.twice')
     // Where the NULL is the answer, the call is lowered as declared.
     expect(Result.isSuccess(Sql.toValue(call, { foreign: both }))).toBe(true)

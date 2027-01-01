@@ -1397,9 +1397,10 @@ describe('generated updates over text, booleans, literals, nulls and money', () 
     )
     expect(crossing.length).toBeGreaterThan(15)
     const nullWrites = steps.flatMap(step =>
-      step.writes.filter(
-        write => Node.$is('Lit')(write.value.node) && write.value.node.value === null,
-      ),
+      step.writes.filter(({ value }) => {
+        const node = Path.nodeOf(value)
+        return Node.$is('Lit')(node) && node.value === null
+      }),
     )
     expect(nullWrites.length).toBeGreaterThan(3)
     const callAnswers = calls.flatMap(({ value }) =>
@@ -1913,7 +1914,7 @@ describe('generated terms over lists named like json_each, lists of lists and ca
         shapes.calendarEnds,
       ])
       for (const expr of terms) {
-        const read = fieldsRead(expr.node)
+        const read = fieldsRead(Path.nodeOf(expr))
         for (const row of sweepRows) {
           if (read.some(field => names.includes(field))) drawn.drew(shapes.targetColumn)
           if (read.includes('grid') && row.grid !== null && row.grid.length > 0) {

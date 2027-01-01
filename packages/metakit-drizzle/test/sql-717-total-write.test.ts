@@ -13,7 +13,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { Result, Schema } from 'effect'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Expr, Num, Ord, Transition } from '@doeixd/metakit'
+import { Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
 import * as Conformance from '@doeixd/metakit/conformance'
 import * as Drizzle from '../src/index.js'
 import * as Operation from '@doeixd/metakit/operation'
@@ -69,7 +69,7 @@ describe('without a policy, a written custom call is refused and the refusal say
   it('names the operation and the policy where it claims total', () => {
     const reason = expectRefusedNode(
       Sql.toUpdate('items', ReservePacks, { qty: 7 }, { dialect: 'sqlite', foreign: sql(roundUp) }),
-      ReservePacks.writes[0]!.value.node,
+      Path.nodeOf(ReservePacks.writes[0]!.value),
     )
     expect(reason).toContain('may refuse where "packs717.roundUp@1" does')
     expect(reason).toContain('to let SQL read its total claim, pass rewritePolicy')
@@ -84,7 +84,7 @@ describe('without a policy, a written custom call is refused and the refusal say
         { qty: 7 },
         { dialect: 'sqlite', foreign: sql(unclaimed), rewritePolicy: Expr.RewritePolicy.trusted },
       ),
-      unclaimedWrite.writes[0]!.value.node,
+      Path.nodeOf(unclaimedWrite.writes[0]!.value),
     )
     expect(reason).toContain('declare claims: { total: true } on it')
   })
@@ -105,7 +105,7 @@ describe('without a policy, a written custom call is refused and the refusal say
           implementations: js,
         },
       ),
-      ReservePacks.writes[0]!.value.node,
+      Path.nodeOf(ReservePacks.writes[0]!.value),
     )
     expect(reason).toContain('to let SQL read its total claim')
   })
@@ -126,7 +126,7 @@ describe('without a policy, a written custom call is refused and the refusal say
         { qty: 7 },
         { dialect: 'sqlite', foreign: sql(roundUp), rewritePolicy: Expr.RewritePolicy.trusted },
       ),
-      loose.writes[0]!.value.node,
+      Path.nodeOf(loose.writes[0]!.value),
     )
     expect(reason).toContain('an argument of it is not known to be within its argument Schema')
   })
@@ -159,7 +159,7 @@ it('Drizzle.toUpdate reads the claim under a policy too', () => {
   const options = { dialect: 'sqlite', foreign: sql(roundUp) } as const
   expectRefusedNode(
     Drizzle.toUpdate(ReservePacks, { qty: 7 }, table, options),
-    ReservePacks.writes[0]!.value.node,
+    Path.nodeOf(ReservePacks.writes[0]!.value),
   )
   expect(
     Result.isSuccess(

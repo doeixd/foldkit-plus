@@ -30,7 +30,7 @@ import {
 import { customType, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Result } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Expr } from '@doeixd/metakit'
+import { Expr, Path } from '@doeixd/metakit'
 import * as Drizzle from '../src/index.js'
 import * as Sql from '@doeixd/metakit/sql'
 import {
@@ -385,7 +385,7 @@ describe.each(dialects)('%s', dialect => {
     counts.drew(...drew)
     if (result._tag === 'refused') return decline(door, result.message)
     lowered.set(door, (lowered.get(door) ?? 0) + 1)
-    const read = fieldsRead(expr.node)
+    const read = fieldsRead(Path.nodeOf(expr))
     for (const row of rows) counts.drew(...rowShapes(dialect, row, read))
     if (result._tag === 'threw') return found.push(await shrunk(door, spec, rows[0]!))
     const outcomes = rows.map(row => evaluate(expr, row))

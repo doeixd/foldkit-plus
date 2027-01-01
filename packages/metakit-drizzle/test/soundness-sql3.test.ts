@@ -432,24 +432,28 @@ describe('H3: all-NULL If, Match, and nullOnRefusal emit bare NULL on Postgres',
       then: Expr.when(P.b, { then: Expr.lit(null), else: Expr.lit(null) }),
       else: Expr.lit(null),
     })
+    const nullNode = Path.nodeOf(allNull)
+    const text = Path.nodeOf(P.s)
     const matchAllNull = Expr.fromNode<{ readonly row: RowType }, null>(
-      Node.Match({ on: P.s.node, cases: [['a', allNull.node]], otherwise: Option.none() }),
+      Node.Match({ on: text, cases: [['a', nullNode]], otherwise: Option.none() }),
     )
     const matchAllNullWithElse = Expr.fromNode<{ readonly row: RowType }, null>(
       Node.Match({
-        on: Node.If({ cond: P.b.node, then: P.s.node, otherwise: Node.Lit({ value: 'a' }) }),
-        cases: [['a', allNull.node]],
-        otherwise: Option.some(allNull.node),
+        on: Node.If({ cond: Path.nodeOf(P.b), then: text, otherwise: Node.Lit({ value: 'a' }) }),
+        cases: [['a', nullNode]],
+        otherwise: Option.some(nullNode),
       }),
     )
     const matchRefusingSubject = Expr.fromNode<{ readonly row: RowType }, null>(
       Node.Match({
-        on: Expr.when(Ord.gt(Num.add(P.n, P.n), 0), {
-          then: P.s,
-          else: Expr.lit('a'),
-        }).node,
-        cases: [['a', allNull.node]],
-        otherwise: Option.some(allNull.node),
+        on: Path.nodeOf(
+          Expr.when(Ord.gt(Num.add(P.n, P.n), 0), {
+            then: P.s,
+            else: Expr.lit('a'),
+          }),
+        ),
+        cases: [['a', nullNode]],
+        otherwise: Option.some(nullNode),
       }),
     )
     const coalesceRefusingNull = Opt.getOrElse(
@@ -965,6 +969,10 @@ describe('H9: core operators validate operand kinds against path Schemas before 
   })
   type RowType = typeof Row.Type
   const P = Path.forEnv({ row: Row }).row
+  const text = Path.nodeOf(P.s)
+  const flag = Path.nodeOf(P.b)
+  const number = Path.nodeOf(P.n)
+  const list = Path.nodeOf(P.xs)
   const sampleRow: RowType = { id: 'r1', s: '[1,2,3]', n: 12345, b: true, xs: [1, 2] }
   const call = (op: Node.Op, args: ReadonlyArray<Node.Node>) =>
     Expr.fromNode<{ readonly row: RowType }, unknown>(Node.Call({ op, args }))
@@ -973,27 +981,27 @@ describe('H9: core operators validate operand kinds against path Schemas before 
     const badTerms: ReadonlyArray<
       readonly [string, Expr.Expr<{ readonly row: RowType }, unknown>]
     > = [
-      ['ord.lt(string, string)', call(Ord.ltOp, [P.s.node, Node.Lit({ value: 'z' })])],
-      ['ord.gte(bool, int)', call(Ord.gteOp, [P.b.node, Node.Lit({ value: 0 })])],
-      ['arr.count(string)', call(Arr.countOp, [P.s.node])],
-      ['arr.isEmpty(string)', call(Arr.isEmptyOp, [P.s.node])],
-      ['arr.has(string, int)', call(Arr.hasOp, [P.s.node, Node.Lit({ value: 1 })])],
-      ['str.len(int)', call(Str.lenOp, [P.n.node])],
-      ['str.startsWith(int, str)', call(Str.startsWithOp, [P.n.node, Node.Lit({ value: '1' })])],
-      ['str.endsWith(bool, str)', call(Str.endsWithOp, [P.b.node, Node.Lit({ value: 't' })])],
-      ['str.contains(int, str)', call(Str.containsOp, [P.n.node, Node.Lit({ value: '2' })])],
-      ['str.lt(int, str)', call(Str.ltOp, [P.n.node, Node.Lit({ value: '9' })])],
-      ['str.lowerAscii(int)', call(Str.lowerAsciiOp, [P.n.node])],
-      ['bool.not(int)', call(Bool.notOp, [P.n.node])],
-      ['bool.and(string, bool)', call(Bool.andOp, [P.s.node, P.b.node])],
-      ['bool.or(int, bool)', call(Bool.orOp, [P.n.node, P.b.node])],
-      ['num.add(string, int)', call(Num.addOp, [P.s.node, P.n.node])],
-      ['num.neg(string)', call(Num.negOp, [P.s.node])],
+      ['ord.lt(string, string)', call(Ord.ltOp, [text, Node.Lit({ value: 'z' })])],
+      ['ord.gte(bool, int)', call(Ord.gteOp, [flag, Node.Lit({ value: 0 })])],
+      ['arr.count(string)', call(Arr.countOp, [text])],
+      ['arr.isEmpty(string)', call(Arr.isEmptyOp, [text])],
+      ['arr.has(string, int)', call(Arr.hasOp, [text, Node.Lit({ value: 1 })])],
+      ['str.len(int)', call(Str.lenOp, [number])],
+      ['str.startsWith(int, str)', call(Str.startsWithOp, [number, Node.Lit({ value: '1' })])],
+      ['str.endsWith(bool, str)', call(Str.endsWithOp, [flag, Node.Lit({ value: 't' })])],
+      ['str.contains(int, str)', call(Str.containsOp, [number, Node.Lit({ value: '2' })])],
+      ['str.lt(int, str)', call(Str.ltOp, [number, Node.Lit({ value: '9' })])],
+      ['str.lowerAscii(int)', call(Str.lowerAsciiOp, [number])],
+      ['bool.not(int)', call(Bool.notOp, [number])],
+      ['bool.and(string, bool)', call(Bool.andOp, [text, flag])],
+      ['bool.or(int, bool)', call(Bool.orOp, [number, flag])],
+      ['num.add(string, int)', call(Num.addOp, [text, number])],
+      ['num.neg(string)', call(Num.negOp, [text])],
       [
         'If(int, true, false)',
         Expr.fromNode(
           Node.If({
-            cond: P.n.node,
+            cond: number,
             then: Node.Lit({ value: true }),
             otherwise: Node.Lit({ value: false }),
           }),
@@ -1003,7 +1011,7 @@ describe('H9: core operators validate operand kinds against path Schemas before 
         'Match(int, { "1": true })',
         Expr.fromNode(
           Node.Match({
-            on: P.n.node,
+            on: number,
             cases: [['1', Node.Lit({ value: true })]],
             otherwise: Option.none(),
           }),
@@ -1012,7 +1020,7 @@ describe('H9: core operators validate operand kinds against path Schemas before 
       [
         'ord.lt(If(b, xs, xs), 1)',
         call(Ord.ltOp, [
-          Node.If({ cond: P.b.node, then: P.xs.node, otherwise: P.xs.node }),
+          Node.If({ cond: flag, then: list, otherwise: list }),
           Node.Lit({ value: 1 }),
         ]),
       ],
@@ -1031,7 +1039,7 @@ describe('H9: core operators validate operand kinds against path Schemas before 
 
   it('names a list given where a number is wanted, not an operand of unknown kind', () => {
     const listBelowNumber = call(Ord.ltOp, [
-      Node.If({ cond: P.b.node, then: P.xs.node, otherwise: P.xs.node }),
+      Node.If({ cond: flag, then: list, otherwise: list }),
       Node.Lit({ value: 1 }),
     ])
     const res = Sql.toValue(listBelowNumber, { dialect: 'postgres' })

@@ -225,7 +225,7 @@ const built = (
     const answer = build(...args)
     // `Str.wellFormed` is a function of text, and answers any other value with itself.
     const term = Expr.isExpr(answer) && !args.includes(answer)
-    return { key: term ? Node.key(answer.node) : '' }
+    return { key: term ? Node.key(Path.nodeOf(answer)) : '' }
   } catch (error) {
     return { threw: String(error) }
   }

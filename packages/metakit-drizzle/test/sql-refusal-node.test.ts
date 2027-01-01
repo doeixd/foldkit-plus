@@ -34,31 +34,31 @@ it.each(['sqlite', 'postgres'] as const)(
   '%s keeps the nested term through lowering and rendering',
   dialect => {
     const bad = Expr.lit(Number.NaN)
-    refused(Sql.toWhere(Ord.lt(row.qty, bad), { dialect }), bad.node)
+    refused(Sql.toWhere(Ord.lt(row.qty, bad), { dialect }), Path.nodeOf(bad))
     const outside = input.qty
-    refused(Sql.toValue(Num.add(row.qty, outside), { dialect }), outside.node)
+    refused(Sql.toValue(Num.add(row.qty, outside), { dialect }), Path.nodeOf(outside))
     const list = Arr.any(row.values, n => Ord.gt(n, 0))
-    refused(Sql.toWhere(list, { dialect }), list.node)
+    refused(Sql.toWhere(list, { dialect }), Path.nodeOf(list))
     const call = double(2)
     const related = Relation.count(row, items)
     for (const term of [call, related]) {
       const predicate = Ord.gt(term, 1)
-      refused(Sql.toWhere(predicate, { dialect }), term.node)
-      refused(Drizzle.toWhere(predicate, table, { dialect }), term.node)
+      refused(Sql.toWhere(predicate, { dialect }), Path.nodeOf(term))
+      refused(Drizzle.toWhere(predicate, table, { dialect }), Path.nodeOf(term))
     }
     const qty = row.qty
-    refused(Drizzle.toWhere(Ord.gt(qty, 1), table, { dialect }), qty.node)
+    refused(Drizzle.toWhere(Ord.gt(qty, 1), table, { dialect }), Path.nodeOf(qty))
   },
 )
 
 it('points through specialization to the original parameter and call', () => {
   const qty = input.qty
-  refused(Sql.toWhere(Ord.lt(row.id, qty), { env: { input: { qty: Infinity } } }), qty.node)
+  refused(Sql.toWhere(Ord.lt(row.id, qty), { env: { input: { qty: Infinity } } }), Path.nodeOf(qty))
   const call = double(qty)
   const predicate = Ord.gt(call, 0)
   const env = { input: { qty: 3 } }
-  refused(Sql.toWhere(predicate, { env }), call.node)
-  refused(Drizzle.toWhere(predicate, table, { env }), call.node)
+  refused(Sql.toWhere(predicate, { env }), Path.nodeOf(call))
+  refused(Drizzle.toWhere(predicate, table, { env }), Path.nodeOf(call))
 })
 
 describe('a refusal under specialization names the refused operand', () => {
@@ -99,8 +99,11 @@ describe('a refusal under specialization names the refused operand', () => {
     const lt = Ord.lt(row.qty, bad)
     const gt = Ord.gt(row.id, 0)
     for (const front of fronts) {
-      refused(Sql.toWhere(Bool.and(input.yes, Bool.and(lt, gt)), { env, front }), bad.node)
-      refused(Sql.toWhere(Bool.or(Expr.lit(false), Bool.or(lt, gt)), { env, front }), bad.node)
+      refused(Sql.toWhere(Bool.and(input.yes, Bool.and(lt, gt)), { env, front }), Path.nodeOf(bad))
+      refused(
+        Sql.toWhere(Bool.or(Expr.lit(false), Bool.or(lt, gt)), { env, front }),
+        Path.nodeOf(bad),
+      )
     }
   })
 
@@ -126,9 +129,9 @@ describe('a refusal under specialization names the refused operand', () => {
     })
     const front = Front.standard.pipe(Pipeline.after(Normalize.pass, dropTrue))
     const call = positive(row.id)
-    refused(Sql.toWhere(Bool.and(Expr.lit(true), call), { front }), call.node)
+    refused(Sql.toWhere(Bool.and(Expr.lit(true), call), { front }), Path.nodeOf(call))
     // The refused call itself rebuilt by an author pass.
-    refused(Sql.toWhere(Bool.and(Expr.lit(true), call), { front: rebuilding }), call.node)
+    refused(Sql.toWhere(Bool.and(Expr.lit(true), call), { front: rebuilding }), Path.nodeOf(call))
   })
 
   it('over generated terms, each refused part is the very node the definition holds', () => {
@@ -164,7 +167,7 @@ describe('a refusal under specialization names the refused operand', () => {
           const result = Sql.toWhere(predicate, { env, front, dialect })
           if (Result.isSuccess(result)) continue
           refusals++
-          refused(result, bad.node)
+          refused(result, Path.nodeOf(bad))
         }
       }
     }
@@ -177,8 +180,11 @@ it('names the first read of a table where two places share a column, including i
   const { row } = Path.forEnv({ row: Collision })
   const first = row.x_y
   const predicate = Eq.is(first, row.x.y)
-  refused(Sql.toWhere(predicate), first.node)
-  refused(Drizzle.toWhere(predicate, sqliteTable('collision', { x_y: integer('x_y') })), first.node)
+  refused(Sql.toWhere(predicate), Path.nodeOf(first))
+  refused(
+    Drizzle.toWhere(predicate, sqliteTable('collision', { x_y: integer('x_y') })),
+    Path.nodeOf(first),
+  )
 })
 
 it('keeps the offending write distinct from the guard and other writes', () => {
@@ -190,7 +196,7 @@ it('keeps the offending write distinct from the guard and other writes', () => {
       Transition.set(state.qty, double(input.by)),
     ],
   })
-  const term = Write.writes[1]!.value.node
+  const term = Path.nodeOf(Write.writes[1]!.value)
   refused(Sql.toUpdate('items', Write, { by: 2 }), term)
   refused(Drizzle.toUpdate(Write, { by: 2 }, table), term)
   const Copy = Transition.make({
@@ -198,23 +204,23 @@ it('keeps the offending write distinct from the guard and other writes', () => {
     input: Schema.Struct({}),
     apply: ({ state }) => [Transition.set(state.qty, state.id)],
   })
-  refused(Drizzle.toUpdate(Copy, {}, table), Copy.writes[0]!.value.node)
+  refused(Drizzle.toUpdate(Copy, {}, table), Path.nodeOf(Copy.writes[0]!.value))
 })
 
 it('keeps the term of a schema rule and of an aggregate contribution', () => {
   const checked = Row.pipe(Expr.refine($ => Ord.lt($.qty, Infinity)))
-  const rule = Expr.rulesOf(checked)[0]!.expr.node
+  const rule = Path.nodeOf(Expr.rulesOf(checked)[0]!.expr)
   if (!Node.$is('Call')(rule)) throw new Error('expected a comparison')
   refused(Sql.toCheck(checked), rule.args[1]!)
   const total = Rows.sum(Row, row => row.qty)
-  refused(RowsSql.toSql(total, { dialect: 'sqlite' }), total.contribution.node)
+  refused(RowsSql.toSql(total, { dialect: 'sqlite' }), Path.nodeOf(total.contribution))
   const minimum = Rows.min(Row, row => double(row.id))
-  refused(RowsSql.toSql(minimum), minimum.expr.node)
+  refused(RowsSql.toSql(minimum), Path.nodeOf(minimum.expr))
 })
 
 it('names the original call when rendering a schema rule or specialized guard fails', () => {
   const checked = Row.pipe(Expr.refine($ => Ord.gt(double($.qty), 0)))
-  const rule = Expr.rulesOf(checked)[0]!.expr.node
+  const rule = Path.nodeOf(Expr.rulesOf(checked)[0]!.expr)
   if (!Node.$is('Call')(rule)) throw new Error('expected a comparison')
   refused(Sql.toCheck(checked), rule.args[0]!)
   const Guarded = Transition.make({
@@ -223,7 +229,7 @@ it('names the original call when rendering a schema rule or specialized guard fa
     when: ({ input }) => Ord.gt(double(input.by), 0),
     apply: ({ state }) => [Transition.set(state.id, 1)],
   })
-  const guard = Guarded.when.node
+  const guard = Path.nodeOf(Guarded.when)
   if (!Node.$is('Call')(guard)) throw new Error('expected a guard')
   refused(Sql.toUpdate('items', Guarded, { by: 2 }), guard.args[0]!)
   refused(Drizzle.toUpdate(Guarded, { by: 2 }, table), guard.args[0]!)
@@ -231,5 +237,5 @@ it('names the original call when rendering a schema rule or specialized guard fa
 
 it('refuses the original array literal when Postgres needs an element type', () => {
   const empty = Expr.lit([])
-  refused(Sql.toValue(empty), empty.node)
+  refused(Sql.toValue(empty), Path.nodeOf(empty))
 })

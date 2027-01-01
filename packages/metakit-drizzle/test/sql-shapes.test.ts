@@ -355,17 +355,25 @@ const mixedTerms: ReadonlyArray<X<unknown>> = [
   Expr.when(s.flag, { then: seven, else: sevenText }),
   Expr.matchOrElse(s.tag, { a: seven }, sevenText),
   wrap<{ readonly state: Shp }, unknown>(
-    Node.If({ cond: s.flag.node, then: s.strs.node, otherwise: s.narrow.node }),
+    Node.If({
+      cond: Path.nodeOf(s.flag),
+      then: Path.nodeOf(s.strs),
+      otherwise: Path.nodeOf(s.narrow),
+    }),
   ),
   wrap<{ readonly state: Shp }, unknown>(
-    Node.If({ cond: s.flag.node, then: s.strs.node, otherwise: s.nums.node }),
+    Node.If({
+      cond: Path.nodeOf(s.flag),
+      then: Path.nodeOf(s.strs),
+      otherwise: Path.nodeOf(s.nums),
+    }),
   ),
   wrap<{ readonly state: Shp }, unknown>(
     Node.Match({
-      on: s.tag.node,
+      on: Path.nodeOf(s.tag),
       cases: [
-        ['A', s.strs.node],
-        ['a', s.narrow.node],
+        ['A', Path.nodeOf(s.strs)],
+        ['a', Path.nodeOf(s.narrow)],
       ],
       otherwise: Option.none(),
     }),
@@ -812,7 +820,7 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
     }
     const selects = (expr: X<unknown>) =>
       Result.isSuccess(Sql.toValue(expr, { dialect: 'sqlite', rowPrefix: s, foreign }))
-    const readsOf = (expr: X<unknown>) => fieldsRead(expr.node)
+    const readsOf = (expr: X<unknown>) => fieldsRead(Path.nodeOf(expr))
     // Each kind of term counted where its reader lowers it.
     for (const [name, asked] of [
       ['selected', selected.filter(selects).map(readsOf)],
@@ -833,8 +841,8 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
             Result.isSuccess(Sql.toUpdate('shp', transition, {}, { dialect: 'sqlite' })),
           )
           .map(transition => [
-            ...fieldsRead(transition.when.node),
-            ...transition.writes.flatMap(write => fieldsRead(write.value.node)),
+            ...fieldsRead(Path.nodeOf(transition.when)),
+            ...transition.writes.flatMap(write => fieldsRead(Path.nodeOf(write.value))),
             // The field a write lands in, whose parent may hold null.
             ...transition.writes.map(write => write.target.join('.')),
           ]),
@@ -1363,14 +1371,14 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
     ]
     const matchNull = wrap<{ readonly row: R4Type }, string | null>(
       Node.Match({
-        on: r4.t.node,
+        on: Path.nodeOf(r4.t),
         cases: [['Alpha', Node.Lit({ value: null })]],
         otherwise: Option.none(),
       }),
     )
     const ifNull = wrap<{ readonly row: R4Type }, string | null>(
       Node.If({
-        cond: Ord.gt(Num.add(r4.i, 1), 0).node,
+        cond: Path.nodeOf(Ord.gt(Num.add(r4.i, 1), 0)),
         then: Node.Lit({ value: null }),
         otherwise: Node.Lit({ value: null }),
       }),
@@ -1403,11 +1411,11 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
     r4Cases++
 
     // H4, H5, H7, H8: refusals across both dialects
-    const badBool = wrap<{ readonly row: R4Type }, boolean>(r4.i.node)
+    const badBool = wrap<{ readonly row: R4Type }, boolean>(Path.nodeOf(r4.i))
     const badRem = wrap<{ readonly row: R4Type }, number | null>(
       Node.Call({
         op: Num.remOp,
-        args: [r4.i.node, Node.Lit({ value: 2 }), Node.Lit({ value: 'bogus' })],
+        args: [Path.nodeOf(r4.i), Node.Lit({ value: 2 }), Node.Lit({ value: 'bogus' })],
       }),
     )
     const strictFin = Operation.define({
@@ -1415,7 +1423,7 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
       args: [Schema.Finite],
       returns: Schema.Finite,
     })
-    const wideNum = wrap<{ readonly row: Shp }, number>(s.f.node)
+    const wideNum = wrap<{ readonly row: Shp }, number>(Path.nodeOf(s.f))
     for (const dialect of dialects) {
       expect(Result.isFailure(Sql.toWhere(badBool, { dialect }))).toBe(true)
       expect(Result.isFailure(Sql.toValue(badRem, { dialect }))).toBe(true)
@@ -1450,11 +1458,15 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
     // H1 & H2: Eq.among(array, [null]) and empty-case Match on array/set refused on both dialects
     const amongNullArr = Opt.isNone(
       wrap<{ readonly row: Shp }, boolean | null>(
-        Node.Call({ op: Eq.amongOp, args: [s.strs.node, Node.Lit({ value: [null] })] }),
+        Node.Call({ op: Eq.amongOp, args: [Path.nodeOf(s.strs), Node.Lit({ value: [null] })] }),
       ),
     )
     const emptyMatchArr = wrap<{ readonly row: Shp }, boolean>(
-      Node.Match({ on: s.strs.node, cases: [], otherwise: Option.some(Node.Lit({ value: true })) }),
+      Node.Match({
+        on: Path.nodeOf(s.strs),
+        cases: [],
+        otherwise: Option.some(Node.Lit({ value: true })),
+      }),
     )
     for (const dialect of dialects) {
       expect(Result.isFailure(Sql.toWhere(amongNullArr, { dialect }))).toBe(true)
@@ -1468,7 +1480,7 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
     )
     const guardedStr = idText({
       t: Expr.lit('ok'),
-      n: Expr.fromNode<{ readonly state: Shp }, number>(s.m.node),
+      n: Expr.fromNode<{ readonly state: Shp }, number>(Path.nodeOf(s.m)),
     })
     const pgGuarded = Result.getOrThrow(
       Sql.toValue(guardedStr, { dialect: 'postgres', rowPrefix: s }),
@@ -1617,7 +1629,7 @@ describe(`SQL over row 78's shapes (seed ${seed})`, { timeout: 60_000 }, () => {
         Transition.set(
           state.child,
           wrap<{ readonly state: Shp }, { readonly n: number } | null>(
-            Rec.make(BoxExtra, { n: 1, extra: Num.mul(state.m, state.m) }).node,
+            Path.nodeOf(Rec.make(BoxExtra, { n: 1, extra: Num.mul(state.m, state.m) })),
           ),
         ),
       ],

@@ -198,9 +198,9 @@ describe('H3: an owned fold in an emit is refused, as everywhere else SQL meets 
   const value = { items: [{ id: 1 }, { id: 1 }], n: 0 }
   /** `Arr.any` with `Machine.each`'s guard fold, which refuses a repeated key. */
   const owned = <Env>(items: Expr.Expr<Env, ReadonlyArray<{ readonly id: number }>>) => {
-    const node = Arr.any(items, item =>
-      Expr.when(Eq.is(item.id, 1), { then: true, else: false }),
-    ).node
+    const node = Path.nodeOf(
+      Arr.any(items, item => Expr.when(Eq.is(item.id, 1), { then: true, else: false })),
+    )
     return wrap<Env, boolean>(
       Node.$is('Rows')(node) ? Node.Rows({ ...node, fold: eachGuardFold('id') }) : node,
     )
@@ -221,8 +221,8 @@ describe('H3: an owned fold in an emit is refused, as everywhere else SQL meets 
   it('counts an owned any as a term that may refuse, and the kernel any over the same list not', () => {
     const items = Path.forEnv({ state: Row }).state.items
     const kernel = Arr.any(items, item => Expr.when(Eq.is(item.id, 1), { then: true, else: false }))
-    expect(Facts.cannotRefuse(kernel.node)).toBe(true)
-    expect(Facts.cannotRefuse(owned(items).node)).toBe(false)
+    expect(Facts.cannotRefuse(Path.nodeOf(kernel))).toBe(true)
+    expect(Facts.cannotRefuse(Path.nodeOf(owned(items)))).toBe(false)
   })
 
   for (const dialect of dialects) {
