@@ -2623,6 +2623,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The array operand edit is type-only. Front passes put the same rewritten node in the new term slot with the original reader metadata. Solver goals and witness replay read that node.',
       },
+      {
+        version: '+prove@37 1',
+        hash: '15df1af2091fca2b49d45c501cf09e2d53cd4513ad81a932c3728f7c69e95410',
+        unchanged:
+          'Arr.find and Arr.keep build the fold from the list they checked. This prevents a second snapshot at construction. The solver reads the same source and body from every stored fold.',
+      },
     ],
   },
   {
@@ -4844,6 +4850,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The array operand edit is type-only. The replacement term carries the same front-pass node and metadata, so SQL lowering receives the same operators and operands.',
       },
+      {
+        version: '2,2 2 29',
+        hash: 'bb961210f2014de05177c228a74d22ff185a1c7ba084f150a425521c9b2b8240',
+        unchanged:
+          'Arr.find and Arr.keep snapshot caller lists once at construction. SQL still lowers the same source, predicate and projection for a stored fold.',
+      },
     ],
   },
   {
@@ -6353,6 +6365,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'dd91e9ef7ecebf72ff0ab633cedd6737340b3d79426a03968fbaf2abd656f224',
         unchanged:
           'The change to array operands is type-only. Write checks still see the same nodes.',
+      },
+      {
+        version: '3',
+        hash: '26645c5d5348d8c0ec8eff838cc44d85255b5fd9e719b97670805ff1048ce9ea',
+        unchanged:
+          'Arr.find and Arr.keep now reuse the checked list term during construction. The checks on a stored write still see the same fold and element reads.',
       },
     ],
   },

@@ -463,8 +463,9 @@ export const find: {
     test: (each: Each<unknown>) => unknown,
     value?: (each: Each<unknown>) => unknown,
   ): Expr<unknown, unknown> => {
-    if (value === undefined) refuseRowsApart(termOf(list), 'Arr.find')
-    return fold(findFold)(list, { test, value })
+    const held = termOf(list)
+    if (value === undefined) refuseRowsApart(held, 'Arr.find')
+    return fold(findFold)(held, { test, value })
   },
 )
 
@@ -491,8 +492,9 @@ export const keep: {
     list: ExprInput<EL, L>,
     test: Test<ElementIn<L>, ER>,
   ): Expr<EL & ER, (ReadonlyArray<ElementIn<L>> & KeyedBrandOf<L>) | NullIn<L>> => {
-    refuseRowsApart(termOf(list), 'Arr.keep')
-    return fold(keepFold)(list, { test: test as Body })
+    const held = termOf(list)
+    refuseRowsApart(held, 'Arr.keep')
+    return fold(keepFold)(held, { test: test as Body })
   },
 )
 

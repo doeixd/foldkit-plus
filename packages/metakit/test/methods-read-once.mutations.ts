@@ -8,6 +8,18 @@ const once = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   once(
+    'count reads the list again after building its argument',
+    'ops/arr.ts',
+    'test === undefined ? call(countOp, [list])',
+    'test === undefined ? (termOf(list), call(countOp, [list]))',
+  ),
+  once(
+    'has reads the list again after building its argument',
+    'ops/arr.ts',
+    'return call(hasOp, [list, value])',
+    'return call(hasOp, [items, value])',
+  ),
+  once(
     'a structured key’s encode: write the text of a second reading',
     'keyRow.ts',
     '  return admits(key) ? keyText(key) : undefined',

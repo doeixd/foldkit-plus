@@ -6,18 +6,18 @@ const one = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
-  one('a kept row is not asked', 'arr.ts', "    refuseRowsApart(termOf(list), 'Arr.keep')\n", ''),
+  one('a kept row is not asked', 'arr.ts', "    refuseRowsApart(held, 'Arr.keep')\n", ''),
   one(
     'a found row is not asked',
     'arr.ts',
-    "if (value === undefined) refuseRowsApart(termOf(list), 'Arr.find')",
+    "if (value === undefined) refuseRowsApart(held, 'Arr.find')",
     '',
   ),
   one(
     'a value taken from the row is refused too',
     'arr.ts',
-    "if (value === undefined) refuseRowsApart(termOf(list), 'Arr.find')",
-    "refuseRowsApart(termOf(list), 'Arr.find')",
+    "if (value === undefined) refuseRowsApart(held, 'Arr.find')",
+    "refuseRowsApart(held, 'Arr.find')",
   ),
   one(
     'the variable part is not looked at',

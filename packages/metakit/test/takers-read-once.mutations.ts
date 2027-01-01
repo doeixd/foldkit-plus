@@ -7,6 +7,20 @@ const once = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  ...['keep', 'find'].map(name =>
+    once(
+      `${name} folds over a second reading of the list`,
+      'ops/arr.ts',
+      `fold(${name}Fold)(held,`,
+      `fold(${name}Fold)(list,`,
+    ),
+  ),
+  once(
+    'reduce folds over a second reading of the list',
+    'ops/arr.ts',
+    'rowsOver(reduceFold, source, {',
+    'rowsOver(reduceFold, toNode(list), {',
+  ),
   once(
     'set order: decide whether a duration has an order by a second reading',
     'nodeOrder.ts',

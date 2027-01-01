@@ -207,7 +207,12 @@ const either = Operation.define({
   args: [Schema.Int, Schema.Int],
   returns: Schema.Int,
   nulls: 'strict',
-  claims: { total: true },
+  claims: {
+    total: true,
+    associative: true,
+    commutative: true,
+    identity: { value: 0, side: 'both' },
+  },
 })
 /** The step whose one write takes a key, run over a shelf. */
 const byKey = (write: (rows: any) => unknown): unknown => {
@@ -391,6 +396,7 @@ export const calls: Readonly<Record<string, Call>> = {
   '/machine#update': lie =>
     Machine.update(machine, lie(state()), lie({ _tag: 'Set', input: input() })),
   '/sql#toKeyWhere': lie => Sql.toKeyWhere(table, lie([1, 2] as const)),
+  '/#Arr.reduce': lie => Arr.reduce(lie(rows()), either, each => each.n),
   '/#Arr.keyed': () => Arr.keyed(Row, each => each.id),
   '/#Transition.admits': lie => Transition.admits(check, lie(row())),
   '/#Transition.stepWith': lie =>

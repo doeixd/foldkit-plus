@@ -126,6 +126,8 @@ export const calls: Readonly<Record<string, Call>> = {
     const walk = reads(value)
     return walk.compare(walk.end(value))
   },
+  '/#Arr.count()': lie => nodeOf(Arr.count()(lie([1, 2]))),
+  '/#Arr.has()': lie => nodeOf(Arr.has(2)(lie([1, 2]))),
   '/#Eq.equivalence()': lie => Eq.equivalence(keyed)(lie(key()), lie(key())),
   '/compile#expr()': lie => Compile.expr(small)(lie(state())),
   '/compile#machine()': lie =>
