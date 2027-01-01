@@ -68,12 +68,14 @@ describe('a refusal among the operands', () => {
       Operators.memory(Operators.implementHandlingNulls(always, () => true)),
     )
     const holds = always(a, Expr.add(a, b))
+    const reading = readingOf([holds])
+    const node = reading.nodes[0]!
     const answer = (given: object) =>
-      evalNode(holds.node, { input: given }, foreignOf(readingOf([holds]), operators))
+      evalNode(node, { input: given }, foreignOf(reading, operators))
     expect(answer({ a: null, b: null })).toBe(true)
     expect(Node.isRefusal(answer({ a: Number.MAX_SAFE_INTEGER, b: 1 }))).toBe(true)
-    if (!Node.$is('Call')(holds.node)) throw new Error('an operator is a call')
-    const { op, args } = holds.node
+    if (!Node.$is('Call')(node)) throw new Error('an operator is a call')
+    const { op, args } = node
     const sum = Node.Call({ op, args: [args[0]!, refused] })
     expect(surelyRefused(sum)).toEqual(Option.some(refusal))
   })

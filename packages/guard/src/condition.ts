@@ -28,7 +28,7 @@ import {
   type MemoryOperators,
 } from 'foldkit-entity'
 import { envOf, foreignOf, givenProblem, readingOf, type Reading } from 'foldkit-entity/lowering'
-import { Node, Verdict } from '@doeixd/metakit'
+import { Node, Path, Verdict } from '@doeixd/metakit'
 import { residualizeNode, Settled, settleNode } from '@doeixd/metakit/build'
 import {
   attached,
@@ -131,7 +131,7 @@ const settleGuard = (
 ): Settled => {
   const reading = readingOfGuard(guard)
   return settleNode(
-    guard.body.node,
+    Path.nodeOf(guard.body),
     envOf(reading, {
       row,
       owner: guard.entity.identity,
@@ -225,7 +225,7 @@ const refusedAlone = (
   const reading = readingOfGuard(guard)
   const env = envOf(reading, { row: noRow, owner: guard.entity.identity, input, context })
   return Option.map(
-    surelyRefused(residualizeNode(guard.body.node, env, foreignOf(reading, operators))),
+    surelyRefused(residualizeNode(Path.nodeOf(guard.body), env, foreignOf(reading, operators))),
     // Never the detail: it may quote the principal's values.
     ({ reason, at }) =>
       `${guard.entity.name}'s ${guard.name} is refused: ${at} has no answer for what the asker gives it (${reason})`,

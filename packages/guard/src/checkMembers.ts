@@ -44,7 +44,7 @@ const unknownRule = (name: string): Term =>
  */
 const predicateOf = (entity: AnyEntity, predicate: Predicate): Option.Option<Node.Node> => {
   const reading = readingOf([predicate])
-  const node = Node.mapPaths(predicate.node, path =>
+  const node = Node.mapPaths(reading.nodes[0]!, path =>
     path.segments[0] === 'next'
       ? describedPath({ segments: ['row', ...path.segments.slice(1)], ast: path.ast })
       : path,

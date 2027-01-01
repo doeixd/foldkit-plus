@@ -9,7 +9,7 @@
  * the list still lets through what it lets through.
  */
 import { DatabaseSync } from 'node:sqlite'
-import { Node } from '@doeixd/metakit'
+import { Node, Path } from '@doeixd/metakit'
 import { evalNode } from '@doeixd/metakit/build'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
@@ -334,6 +334,7 @@ describe('a sum over the principal alone that is too large to add', () => {
     '%s is refused on every row, and takes nothing from a rule beside it',
     async name => {
       const rule = S[name]
+      const node = Path.nodeOf(rule.body)
       const ruled = (Read: ReadonlyArray<typeof rule | typeof S.alone>) =>
         Effect.runSync(Sums.readable(E.Doc.pipe(Guards.attach(S, { row: { Read } })), rich))
       // What metakit's evaluator makes of it, over rows of each kind.
@@ -342,7 +343,7 @@ describe('a sum over the principal alone that is too large to add', () => {
         ['b', null],
       ]) {
         const env = { row: { id: 'd1', title: said, folder }, input: Sums.inputOf(rich) }
-        expect(Node.isRefusal(evalNode(rule.body.node, env))).toBe(true)
+        expect(Node.isRefusal(evalNode(node, env))).toBe(true)
       }
       expect(ruled([rule])).toBe(Condition.never)
       expect(ruled([rule, S.alone])).toBe(Condition.never)
