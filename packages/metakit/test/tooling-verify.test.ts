@@ -298,6 +298,19 @@ describe('toolingVerify: verify and verifyById', () => {
     expect(flatScrubbed['state.balance']).toBe(-4)
   })
 
+  test('a wildcard witness can name a secret even when a literal star field is public', () => {
+    const label = Schema.Struct({ label: Schema.String })
+    const state = Schema.Struct({ '*': label, public: label, private: Schema.Redacted(label) })
+    const flat = scrubFlatWitness(
+      { 'state.*.label': 'hidden', 'state.public.label': 'visible' },
+      { state },
+    )
+    expect(flat).toEqual({
+      'state.*.label': Tooling.REDACTED_MARKER,
+      'state.public.label': 'visible',
+    })
+  })
+
   test('enforces bounded totalTimeoutMs and reuses EvidenceStore proofs', async () => {
     const refs = Kit.refs('Acct', { accountMachine })
     const index = await Effect.runPromise(
