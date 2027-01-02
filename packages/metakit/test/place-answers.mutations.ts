@@ -12,7 +12,7 @@ export default [
   mutation(
     'treat a fresh row as a reader without a hold plan',
     'ops/eval',
-    "givenTo(given[last], row, undefined, 'row')",
+    'givenTo(given[last], row, undefined)',
     "givenTo(given[last], row, undefined, 'reader')",
   ),
   mutation(

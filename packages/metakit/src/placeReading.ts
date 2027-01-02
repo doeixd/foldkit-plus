@@ -31,8 +31,8 @@ import { isObject, keptOfMade, readsAsHeld } from './stateCopyMarks.js'
 import { facts, hasOwn, isArray, setProto } from './platform.js'
 import { isPlain, type OwnShape } from './plainOption.js'
 
-/** A fresh row has a hold plan but can alias an untouched row. A reader has no plan. */
-export type Destination = 'place' | 'row' | 'reader'
+/** A reader has no hold plan. A write projects before a plan can take a shared row for an untouched one. */
+export type Destination = 'place' | 'reader'
 
 /** How much of what is stored its whole read gives: `part` where a key is declared by nothing. */
 type Gives = 'all' | 'part' | 'refused'
@@ -240,7 +240,7 @@ class Reading {
   forPlace(place: SchemaAST.AST, destination: Destination): Option.Option<object> {
     const mine = this.#place
     const stored = this.#stored
-    const { readTextOf, inOption, choosesMember, movesAsHeld, declaresNothing } = askPlaceReaders()
+    const { readTextOf, inOption, movesAsHeld, declaresNothing } = askPlaceReaders()
     // A set goes as the list a term reads of it where nothing says that it is one.
     if (this.#shape.prototypeOf(stored) === setProto && declaresNothing(inOption(place)))
       return Option.none()
@@ -272,11 +272,7 @@ class Reading {
     if (entry?.whole === true && entry.of === mine) {
       return heldObject(withTextRead(stored, this.#shape))
     }
-    if (
-      this.#isAsHeld() &&
-      ((destination === 'place' && !choosesMember(mine)) || this.#gives() === 'all')
-    )
-      return Option.some(stored)
+    if (this.#isAsHeld() && this.#gives() === 'all') return Option.some(stored)
     // What a term reads does not say which way a part held nothing, or that a list no Schema describes
     // was a set. Of places that hold alike each part stays as it is held, but for text and zeros.
     return movesAsHeld(mine, place) ? this.#narrowed() : Option.none()

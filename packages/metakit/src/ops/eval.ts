@@ -328,7 +328,7 @@ const editOf = (
     const { elementPlace, fieldPlace } = askPlaceReaders()
     const row = elementPlace(args[0]!, typeof index === 'number' ? index : undefined)
     if (!names) {
-      given[last] = givenTo(given[last], row, undefined, 'row')
+      given[last] = givenTo(given[last], row, undefined)
     } else {
       const left = new Set(leaves?.(row))
       given[0] = fieldList(

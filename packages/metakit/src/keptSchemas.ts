@@ -38,8 +38,6 @@ export const readsAgainAs = /* @__PURE__ */ facts<
 export interface PlaceReaders {
   /** How a place is read, as one text. */
   readonly readTextOf: (ast: SchemaAST.AST) => string
-  /** Whether a value there is read by choosing one of several members. */
-  readonly choosesMember: (ast: SchemaAST.AST) => boolean
   readonly readGuideOf: (ast: SchemaAST.AST) => Guided
   /** The guide of a place whose Option the path has opened. */
   readonly openedGuideOf: (ast: SchemaAST.AST) => Guided

@@ -11,11 +11,10 @@ import { nodeListAst } from './nodeListAst.js'
 import { partsMoveAsHeld } from './heldAlike.js'
 import { movesAsHeld, openedGuideOf, readGuideOf } from './placeGuide.js'
 import { fieldPlace, inOption, leavesOut } from './placeParts.js'
-import { choosesMember, readTextOf } from './readText.js'
+import { readTextOf } from './readText.js'
 
 const readers: PlaceReaders = {
   readTextOf,
-  choosesMember,
   readGuideOf,
   openedGuideOf,
   movesAsHeld,

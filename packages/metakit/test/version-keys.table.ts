@@ -1019,6 +1019,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The list shape reader exposes its existing position bounds to witness construction. No expression reads changed.',
       },
+      {
+        version: '89',
+        hash: '56ab574ef00832f2e533bd0cf1977d7a7e10418830799c6c118728e6ddb907db',
+      },
     ],
   },
   {

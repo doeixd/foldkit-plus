@@ -63,3 +63,26 @@ it('projects a fresh append even when the input aliases a stored row', () => {
   if (!next.ok) throw next.why
   expect(next.state.self).toStrictEqual(expected)
 })
+
+it('projects shared rows in a whole copy but keeps them in the list it edits', () => {
+  const edit = Transition.make({
+    state: State,
+    input: Row,
+    apply: ({ state, input }) => [
+      Transition.set(state.copy, state.nested.rows),
+      Transition.append(state.nested.rows, input),
+    ],
+  })
+  const shared = { text: 'plain', extra: 1 }
+  const first = { text: 'first' }
+  const start = { ...state, nested: { rows: [first, shared] }, copy: [shared] }
+  const expected = {
+    ...start,
+    nested: { rows: [first, shared, added] },
+    copy: [first, { text: 'plain' }],
+  }
+  expect(Result.getOrThrow(Transition.step(edit, start, item)).state).toStrictEqual(expected)
+  const next = Compile.transition(edit)(start, item)
+  if (!next.ok) throw next.why
+  expect(next.state).toStrictEqual(expected)
+})

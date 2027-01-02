@@ -59,11 +59,7 @@ class Made {
     return ownField(this.whole(), name)
   }
 
-  given(
-    place: Option.Option<SchemaAST.AST>,
-    before: unknown,
-    destination: Exclude<Destination, 'row'>,
-  ): unknown {
+  given(place: Option.Option<SchemaAST.AST>, before: unknown, destination: Destination): unknown {
     const names = this.#names
     if (names === undefined) {
       const count = this.#parts.length
@@ -133,8 +129,7 @@ export const givenTo = (
   before: unknown,
   destination: Destination = 'place',
 ): unknown => {
-  if (isMade(value))
-    return value.given(place, before, destination === 'row' ? 'place' : destination)
+  if (isMade(value)) return value.given(place, before, destination)
   if (!isReading(value)) return value
   if (value.canReuse(before)) return before
   const inner = effectOption(before)

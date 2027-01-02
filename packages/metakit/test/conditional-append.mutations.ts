@@ -6,10 +6,10 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
-    'reuse an aliased input row without projecting it',
-    'ops/eval.ts',
-    "givenTo(given[last], row, undefined, 'row')",
-    'givenTo(given[last], row, undefined)',
+    'reuse a shared row that the source Schema only reads in part',
+    'placeReading.ts',
+    "if (this.#isAsHeld() && this.#gives() === 'all') return Option.some(stored)",
+    'if (this.#isAsHeld()) return Option.some(stored)',
   ),
   edit(
     'project the unchanged branch like an ordinary copy',
