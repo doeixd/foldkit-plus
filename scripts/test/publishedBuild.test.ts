@@ -394,7 +394,8 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
     ],
   ],
   ['placeReaders', ['withPlaceReaders']],
-  ['placeReading', ['enter', 'isReading']],
+  // Both partial fold readers distinguish stored rows from converted set members.
+  ['placeReading', ['enter', 'isReading', 'storedRows']],
   ['placeSeen', ['seenBy']],
   ['readText', ['choosesMember', 'readTextOf', 'storedTextOf']],
   ['readWhole', ['elementGuide', 'elementOf', 'read', 'readAtEnd', 'readElement', 'unsupported']],
