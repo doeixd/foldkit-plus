@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Path, Arr, Bool, Eq, Expr, Node, Opt, Num, Ord, Str } from '../src/index.js'
 import * as Interpreter from '../src/interpreter.js'
@@ -27,6 +27,51 @@ const mathImpls = Operation.implementations(
 )
 
 describe('Interpreter.prepare (#645 P2)', () => {
+  it('runs a computed index once even when a list position refuses', () => {
+    let calls = 0
+    const foreign = Operation.implementations(
+      'counted',
+      Operation.implement(Scale, (a, b) => {
+        calls++
+        return a * b
+      }),
+    )
+    const { tags, reserved } = Path.forSchema(
+      Schema.Struct({ tags: Schema.Array(Schema.String), reserved: Schema.Int }),
+    )
+    const expr = Arr.at(tags, Scale(reserved, 1))
+    const plan = Effect.runSync(
+      Interpreter.prepare(expr).pipe(Effect.provide(Interpreter.withForeign(foreign))),
+    )
+    const env = { tags: new Array<string>(1), reserved: 0 }
+    const expected = Result.merge(Expr.evalResult(expr, env, { foreign }))
+    expect(expected).toMatchObject({ reason: 'unsupported', at: 'path' })
+    expect(calls).toBe(1)
+    expect(plan.evaluateSync(env)).toEqual(expected)
+    expect(calls).toBe(2)
+    expect(Result.merge(Effect.runSync(Effect.result(plan.evaluate(env))))).toEqual(expected)
+    expect(calls).toBe(3)
+  })
+
+  it('reports delegation for a foreign argument held by its Schema', () => {
+    const kind = Operation.define({
+      id: 'value.kind',
+      version: 1,
+      args: [Schema.Unknown],
+      returns: Schema.String,
+    })
+    const foreign = Operation.implementations(
+      'kind',
+      Operation.implement(kind, x => typeof x),
+    )
+    const { value } = Path.forSchema(Schema.Struct({ value: Schema.Unknown }))
+    const plan = Effect.runSync(
+      Interpreter.prepare(kind(value)).pipe(Effect.provide(Interpreter.withForeign(foreign))),
+    )
+    expect(plan.strategy).toBe('hybrid')
+    expect(plan.evaluateSync({ value: 'x' })).toBe('string')
+  })
+
   it('reads a Set at the selected position of a list passed through a choice', () => {
     const row = Path.forSchema(
       Schema.Struct({ xs: Schema.Array(Schema.Unknown), flag: Schema.Boolean }),

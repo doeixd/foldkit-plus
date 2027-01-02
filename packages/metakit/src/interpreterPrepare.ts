@@ -76,16 +76,14 @@ const compileNode = (
         (env, reads) =>
           readPath(path, env, reads, rows),
       Call: ({ op, args }): CompiledFn => {
-        // Evaluation knows what an argument was read from; the values here no longer do.
-        if (args.some((_, index) => asksHeld(op, index))) return delegated(Node.Call({ op, args }))
         const byRows = readsRows(op, args) !== undefined
-        // A choice can pass on a list still held by its Schema. Opening it here would
-        // lose the selected row's read before the operator asks for it.
+        // Delegate before running any computed sibling that a whole-call retry could repeat.
+        // A direct list path already reads by position and needs no retry.
         if (
-          !byRows &&
-          args.some(
-            (arg, i) => takesReading(op, i) && !Node.$is('Path')(arg) && !Node.$is('Lit')(arg),
-          )
+          args.some((_, index) => asksHeld(op, index)) ||
+          (!byRows &&
+            args.some((_, i) => takesReading(op, i)) &&
+            args.some(arg => !Node.$is('Path')(arg) && !Node.$is('Lit')(arg)))
         ) {
           hybrid = true
           return delegated(node)
@@ -95,11 +93,11 @@ const compileNode = (
         const apply = Node.isForeign(op)
           ? (values: ReadonlyArray<unknown>, _reads: Copying) => applyForeign(op, values, foreign)
           : (values: ReadonlyArray<unknown>, reads: Copying) => applyCallOp(op, values, args, reads)
-        const whole = delegated(Node.Call({ op, args }))
+        const whole = delegated(node)
         const run: CompiledFn = (env, reads) => {
           const values = new Array<unknown>(argFns.length)
           for (let i = 0; i < argFns.length; i++) values[i] = argFns[i]!(env, reads)
-          return passesRefusal(op, values) ? whole(env, reads) : apply(values, reads)
+          return !byRows && passesRefusal(op, values) ? whole(env, reads) : apply(values, reads)
         }
         return !Node.isForeign(op) && comparesWhole(op.id)
           ? (env, reads) => comparingFields(reads.reads?.shape, () => run(env, reads))

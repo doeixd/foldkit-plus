@@ -12,6 +12,12 @@ const plan = (name: string, find: string, replace: string) => ({
 })
 
 export default [
+  plan('repeat a computed index on refusal', '!byRows && passesRefusal', 'passesRefusal'),
+  plan(
+    'hide a delegated foreign read',
+    'hybrid = true\n          return delegated(node)',
+    'return delegated(node)',
+  ),
   plan('open a list before its selected position is read', 'takesReading(op, i)', 'false'),
   plan(
     'accept an implementation under the right name with the wrong signature',

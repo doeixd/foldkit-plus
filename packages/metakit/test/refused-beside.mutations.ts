@@ -10,7 +10,7 @@ export default [
   mutation(
     'a prepared rule refuses a record for a part no one looks at',
     'interpreterPrepare.ts',
-    'passesRefusal(op, values) ? whole(env, reads) : apply(values, reads)',
+    '!byRows && passesRefusal(op, values) ? whole(env, reads) : apply(values, reads)',
     'apply(values, reads)',
   ),
   mutation(
