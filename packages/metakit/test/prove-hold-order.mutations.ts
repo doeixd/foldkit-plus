@@ -34,7 +34,7 @@ export default [
       {
         file,
         find: 'pre: [...reachSoFar],',
-        replace: 'pre: [...reachSoFar, ...keysDistinct(write, i)],',
+        replace: 'pre: [...reachSoFar, ...keysDistinct(write, i, info)],',
       },
     ],
     tests,

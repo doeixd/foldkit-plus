@@ -52,7 +52,7 @@ export default [
     tests: [test],
   },
   {
-    name: 'Pairs takes a write of the tag and a write it decides as independent',
+    name: 'Pairs drops the tag read that decides a variant write',
     edits: [
       {
         file: '../src/transitionWrites.ts',
@@ -61,8 +61,6 @@ export default [
       },
     ],
     tests: [test],
-    survives:
-      'Since #715 a tag written alone cannot change the variant, so only a write of the whole union does, and that write meets every write under the union by its path: the tag read decides no pair. The read stays in the footprint, which is what the step reads.',
   },
   {
     name: 'SQL leaves out the test of the variant',
@@ -111,14 +109,12 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: '      // No goal would say what the Schema asks of a field the solver does not read.\n      if (info === undefined) {\n        throw unsupported(`a write to "${named}"',
+        find: '      if (info === undefined) {\n        throw unsupported(`a write to "${named}"',
         replace:
-          '      // No goal would say what the Schema asks of a field the solver does not read.\n      if (info === undefined) return []\n      if (info === undefined) {\n        throw unsupported(`a write to "${named}"',
+          '      if (info === undefined) continue\n      if (info === undefined) {\n        throw unsupported(`a write to "${named}"',
       },
     ],
     tests: [test, sweep],
-    survives:
-      'The tests reach it (a draft its variants give two Schemas), and with the guard gone the solver is asked no goal there yet the verdict is still not True (probed); a decided False of Tier 3 stands over the solver, which is the likely reason. Before #715 a tag written alone reached it with no Tier 3 refutation; that write now proves (union-tag-write-715.test.ts). The throw also narrows `info` for the goals below it.',
   },
   {
     name: 'an ordinary emit accepts an undeclared nested key',

@@ -43,7 +43,7 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: 'reachSoFar.push(...keysDistinct(write, i))',
+        find: 'reachSoFar.push(...keysDistinct(write, i, info))',
         replace: '',
       },
     ],

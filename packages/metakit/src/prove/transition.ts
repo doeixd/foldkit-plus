@@ -962,14 +962,11 @@ const solveTransition = <State, Input, Emit, Supplied>(
     ...Option.toArray(Option.map(ensuresOpt, e => nextAsState(nodeOf(e)))),
   ])
   const shape = perRow.size === 0 ? plain : shapeOf(slices, perRow)
+  // Written runs only after every write reached Hold. Keep the destination
+  // each Hold checked so both stages ask about the same field.
+  const reached: Array<{ write: Write; info: PathInfo }> = []
   const fits = (): ReadonlyArray<Node.Node> =>
-    writes.flatMap(write => {
-      const named = Path.format(['state', ...write.target])
-      const info = shape.paths.get(named)
-      // No goal would say what the Schema asks of a field the solver does not read.
-      if (info === undefined) {
-        throw unsupported(`a write to "${named}", whose Schema the solver does not read`)
-      }
+    reached.flatMap(({ write, info }) => {
       if (isRecordWrite(write.value, write.target)) {
         return [recordFits(info.ast, write.target, write.value, shape)]
       }
@@ -984,10 +981,13 @@ const solveTransition = <State, Input, Emit, Supplied>(
 
   // Only a strict hold on the same selector establishes uniqueness. A union's
   // other arm can store a list without ever running the keyed plan.
-  const keysDistinct = ({ target, value }: Write, index: number): ReadonlyArray<Node.Node> => {
-    const list = shape.paths.get(Path.format(['state', ...target]))
+  const keysDistinct = (
+    { value }: Write,
+    index: number,
+    list: PathInfo,
+  ): ReadonlyArray<Node.Node> => {
     if (
-      list?.held === undefined ||
+      list.held === undefined ||
       list.positions === undefined ||
       !Node.$is('Call')(value) ||
       Node.isForeign(value.op) ||
@@ -1067,6 +1067,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
       if (info === undefined) {
         throw unsupported(`a write to "${named}", whose Schema the solver does not read`)
       }
+      reached.push({ write, info })
       const destination = tr.writes[i]!
       const holdGoals = holdWriteGoals(
         shape,
@@ -1079,7 +1080,7 @@ const solveTransition = <State, Input, Emit, Supplied>(
       if (holdGoals.length > 0) {
         earlyStages.push({ pre: [...reachSoFar], goals: holdGoals })
       }
-      reachSoFar.push(...keysDistinct(write, i))
+      reachSoFar.push(...keysDistinct(write, i, info))
     }
     reachAll = reachSoFar
   } catch (error) {

@@ -2763,6 +2763,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Tuple counts determine position presence during counterexample replay. No proof obligation or stored True verdict changed.',
       },
+      {
+        version: '+prove@38 1',
+        hash: '9ac1c8e2915275b2a48ae5813b87134eb494cd4fd27d245ecb98364be1ba3212',
+        unchanged:
+          'Hold, key checks and Written reuse the same destination lookup. The goals and their order are unchanged.',
+      },
     ],
   },
   {

@@ -280,6 +280,11 @@ describe('Transition.footprint and Pairs', () => {
 
   it('reads the tag of the union a write goes under', () => {
     expect(Transition.footprint(unguarded).reads.must).toContainEqual(['state', 'phase', '_tag'])
+    // Replacing the whole union also overlaps the draft. Only the read identifies
+    // the tag that decides whether the edit can run.
+    const verdict = Pairs.commutes(unguarded, open)
+    if (!Verdict.isUnknown(verdict)) throw Error('expected a read conflict')
+    expect(verdict.reason).toContain('phase._tag')
   })
 
   it('pairs a change of variant with a write the variant decides, which do not commute', () => {
