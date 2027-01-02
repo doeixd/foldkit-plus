@@ -92,6 +92,17 @@ export default [
     tests,
   },
   {
+    name: 'Specialize substitutes the wrong known value',
+    edits: [
+      {
+        file: specialize,
+        find: 'nodeOf(residualize(term, partial, asked))',
+        replace: 'nodeOf(residualize(term, { ...partial, x: 42 }, asked))',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'Specialize drops its assumptions',
     edits: [
       {

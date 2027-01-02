@@ -193,9 +193,9 @@ describe('Normalize', () => {
 })
 
 describe('Specialize', () => {
-  it('Law.same: the residual agrees with the term on every completion of what it knows', () => {
-    let checked = 0
-    for (const x of [-0, 0, 1.5, Number.NaN]) {
+  it.each([-0, 0, 1.5, Number.NaN])(
+    'Law.same: the residual agrees on every completion of x = %s',
+    x => {
       const pass = under<Env>({ partial: { x } })
       const envs = drawn.values.map(env => ({ ...env, x }))
       const result = Law.same({
@@ -204,11 +204,9 @@ describe('Specialize', () => {
         evaluateInput: evaluate,
         evaluateOutput: evaluate,
       })
-      expect(Result.isSuccess(result)).toBe(true)
-      if (Result.isSuccess(result)) checked += result.success.checked
-    }
-    expect(checked).toBe(4 * terms.length * drawn.values.length)
-  })
+      expect(Result.getOrThrow(result).checked).toBe(terms.length * drawn.values.length)
+    },
+  )
 
   const Stock = Schema.Struct({
     qty: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
