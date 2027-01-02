@@ -7,7 +7,7 @@ import { Match, Option, type SchemaAST } from 'effect'
 import { takeEntries } from './keptMap.js'
 import { isStop, made } from './stateCopy.js'
 import { addedDelta, removedChange, updatedChange, readMove, type RowChange } from './keptDelta.js'
-import { inputAst, termInput, type KeptSource } from './keptMakePipeline.js'
+import { askRead, inputAst, termInput, type KeptSource } from './keptMakePipeline.js'
 import type { CollectionOpTop } from './keptMake.js'
 import type { FoldSpecTop } from './keptMakeFolds.js'
 import * as Node from './node.js'
@@ -65,6 +65,7 @@ export const enteringSource = ({ ast }: KeptSource): Enter => {
 
 /** One stage's rows are the root its term reads; a stage with no term reads none. */
 export const enteringStage = (op: CollectionOpTop | FoldSpecTop): Enter => {
+  if (op._tag === 'Read') return enteringSource(askRead(op).source)
   const input = termInput(op)
   return input === undefined ? row => row : enteringRow(inputAst(input))
 }

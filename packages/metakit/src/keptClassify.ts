@@ -1,3 +1,4 @@
+import { askRead } from './keptMakePipeline.js'
 /**
  * Algebraic update-or-rescan classification for kept folds and operators,
  * migrating the classification rules from `foldkit-remote/maintained/classify.ts`
@@ -108,6 +109,10 @@ export const classifyOperator = (
   options?: ClassifyOptions,
 ): Classification =>
   Match.valueTags(spec, {
+    Read: op =>
+      askRead(op).plan.kind === 'each'
+        ? Classification.Update({ by: 'row-local-map' })
+        : Classification.Rescan({ reason: 'no-incremental-rule' }),
     Filter: () => Classification.Update({ by: 'row-local-filter' }),
     Map: () => Classification.Update({ by: 'row-local-map' }),
     Sort: () => Classification.Update({ by: 'sorted-placement' }),

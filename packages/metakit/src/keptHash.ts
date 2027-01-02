@@ -13,7 +13,7 @@ import type { EncodeError } from './artifactSchema.js'
 import { claimsPayload, operationContract } from './definitionHash.js'
 import { domains, Unhashable, type Digest, type Hashable } from './hash.js'
 import type { CollectionOpTop, JoinOpTop } from './keptMake.js'
-import { inputAst, mappedInto } from './keptMakePipeline.js'
+import { askRead, inputAst, mappedInto } from './keptMakePipeline.js'
 import type { PipelineTop } from './keptMakePipeline.js'
 import { askReduce, type FoldSpecTop, type RowTerm } from './keptMakeFolds.js'
 import { isAuthentic } from './made.js'
@@ -191,6 +191,23 @@ const hashOperators = (
   return Effect.all(ops.map((op, i) => hashOperator(op, ops[i + 1] ?? fold, options)))
 }
 
+/** Capture the receiving declaration when the hash is requested, before the Effect runs. */
+const withReceiver = (
+  op: CollectionOpTop,
+  next: CollectionOpTop | FoldSpecTop | undefined,
+  build: (
+    receiver: ReturnType<typeof interfaceOfAst> | undefined,
+  ) => Effect.Effect<Hashable, Failure>,
+): Effect.Effect<Hashable, Failure> => {
+  try {
+    const input = mappedInto(op, next)
+    return build(input === undefined ? undefined : interfaceOfAst(inputAst(input), 'kept.receiver'))
+  } catch (error) {
+    if (!Node.isRefusal(error)) throw error
+    return Effect.fail(new Unhashable({ reason: 'opaque', detail: 'invalid kept receiver root' }))
+  }
+}
+
 const hashOperator = (
   op: CollectionOpTop,
   next: CollectionOpTop | FoldSpecTop | undefined,
@@ -202,22 +219,35 @@ const hashOperator = (
         _tag: 'Filter',
         predicate,
       })),
+    Read: given =>
+      withReceiver(given, next, receiver => {
+        const stage = askRead(given)
+        const source = interfaceOfAst(stage.source.ast, 'kept.source')
+        const plan = stage.plan
+        const projection =
+          plan.kind === 'each'
+            ? Effect.succeed(null)
+            : Effect.map(hashTerm(plan.selection, options), selection => ({
+                selection,
+                answer: plan.answer,
+              }))
+        return Effect.map(
+          Effect.all({ source, receiver: receiver ?? Effect.succeed(null), projection }),
+          payload => ({
+            _tag: 'Read',
+            ...payload,
+          }),
+        )
+      }),
     Map: m => {
       const transform = hashTerm(m.transform, options)
-      try {
-        const input = mappedInto(m, next)
-        if (input === undefined)
+      return withReceiver(m, next, receiver => {
+        if (receiver === undefined)
           return Effect.map(transform, transform => ({ _tag: 'Map', transform }))
-        const receiver = interfaceOfAst(inputAst(input), 'kept.receiver')
         return Effect.all({ transform, receiver }).pipe(
           Effect.map(payload => ({ _tag: 'Map', ...payload })),
         )
-      } catch (error) {
-        if (!Node.isRefusal(error)) throw error
-        return Effect.fail(
-          new Unhashable({ reason: 'opaque', detail: 'invalid kept receiver root' }),
-        )
-      }
+      })
     },
     Sort: ({ orderBy, complete, limit }) =>
       Effect.all(

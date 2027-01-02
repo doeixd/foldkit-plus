@@ -81,6 +81,198 @@ describe('W12 item 67: a kept pipeline is the reference fold maintained', () => 
     expect(keptOutcome(Kept.pipelineOutcome(after.state))).toEqual(expected)
   })
 
+  it('an observed keep emits logical rows and deltas while an ordinary filter retains storage', () => {
+    const Row = Schema.Struct({
+      x: Schema.Option(Schema.Number),
+      note: Schema.optionalKey(Schema.String),
+    })
+    const List = Schema.Array(Row)
+    const { xs } = Path.from(Schema.Struct({ xs: List }))
+    const goal = Arr.keep(xs, () => true)
+    const stage = Kept.fromExpr(goal).pipeline
+    const first = { x: Option.none<number>() }
+    const after = { x: Option.some(3), note: '\ud800' }
+    const entries = [['a', first]] as const
+    const before = Kept.initPipeline(stage, entries)
+    expect(keptOutcome(Kept.pipelineOutcome(before))).toEqual(
+      referenceOutcome(goal, { xs: [first] }),
+    )
+    const step = Kept.stepPipeline(before, [Kept.updatedChange('a', after)])
+    expect(keptOutcome(Kept.pipelineOutcome(step.state))).toEqual(
+      referenceOutcome(goal, { xs: [after] }),
+    )
+    expect(step.deltas).toEqual([
+      {
+        _tag: 'Updated',
+        key: 'a',
+        before: { x: null, note: null },
+        after: { x: 3, note: '\ufffd' },
+      },
+    ])
+    expect(step.recomputed).toEqual([])
+    expect(Kept.classifyOperator(stage.operators.at(-1)!)).toEqual({
+      _tag: 'Update',
+      by: 'row-local-map',
+    })
+    expect(
+      Kept.evaluatePipeline(
+        Kept.pipe(
+          List,
+          Kept.filter(Row, () => true),
+        ),
+        entries,
+      ),
+    ).toEqual(Kept.keptValue([first]))
+  })
+
+  it('a plain count observes the survivors; a body reads just the positions it takes', () => {
+    const Row = Schema.Struct({ id: Schema.Number, payload: Schema.Unknown })
+    const Env = Schema.Struct({ xs: Schema.Array(Row) })
+    const { xs } = Path.from(Env)
+    const goal = Arr.keep(xs, () => true)
+    const env = { xs: [{ id: 1, payload: { '\ud800': 0, '\ufffd': 1 } }] }
+    const entries = [['a', env.xs[0]!]] as const
+    const probes: ReadonlyArray<Expr.Expr<typeof Env.Type, unknown>> = [
+      goal,
+      Arr.count(goal),
+      Arr.count(goal, () => true),
+      Arr.count(Arr.keep(goal, () => false)),
+      Arr.count(xs),
+    ]
+    for (const test of probes) {
+      const pipeline = Kept.fromExpr(test).pipeline
+      const want = referenceOutcome(test, env)
+      expect(keptOutcome(Kept.evaluatePipeline(pipeline, entries))).toEqual(want)
+      expect(keptOutcome(Kept.pipelineOutcome(Kept.initPipeline(pipeline, entries)))).toEqual(want)
+    }
+  })
+
+  it('a list union reads by the branch the first keep selected and can change a surviving row', () => {
+    const A = Schema.Struct({ id: Schema.Number, x: Schema.Unknown })
+    const B = Schema.Struct({ id: Schema.Number, x: Schema.Option(Schema.Number) })
+    const Env = Schema.Struct({ xs: Schema.Union([Schema.Array(A), Schema.Array(B)]) })
+    const { xs } = Path.from(Env)
+    const first = Arr.keep(xs, () => true)
+    const goal = Arr.keep(first, r => Ord.gt(r.id, 1))
+    const a = { id: 1, x: 's' }
+    const b = { id: 2, x: Option.some(3) }
+    const entries = [
+      ['a', a],
+      ['b', b],
+    ] as const
+    const pipeline = Kept.fromExpr(goal).pipeline
+    const before = Kept.initPipeline(pipeline, entries)
+    const want = referenceOutcome(goal, { xs: [a, b] })
+    expect(keptOutcome(Kept.pipelineOutcome(before))).toEqual(want)
+    expect(keptOutcome(Kept.evaluatePipeline(pipeline, entries))).toEqual(want)
+    expect(Kept.classifyOperator(pipeline.operators.at(-1)!)).toEqual({
+      _tag: 'Rescan',
+      reason: 'no-incremental-rule',
+    })
+    const step = Kept.stepPipeline(before, [Kept.removedChange('a')])
+    expect(keptOutcome(Kept.pipelineOutcome(step.state))).toEqual(
+      referenceOutcome(goal, { xs: [b] }),
+    )
+    expect(step.deltas).toEqual([{ _tag: 'Updated', key: 'b', before: b, after: { id: 2, x: 3 } }])
+    expect(step.recomputed.map(x => x.name)).toEqual(['Arr.keep'])
+  })
+
+  it('a copied observation cannot change how an extracted list is read', () => {
+    const Row = Schema.Struct({ id: Schema.Number, x: Schema.Option(Schema.Int) })
+    const { xs } = Path.from(Schema.Struct({ xs: Schema.Tuple([Row, Row]) }))
+    const pipeline = Kept.fromExpr(Arr.keep(xs, () => true)).pipeline
+    const stage = pipeline.operators.at(-1)!
+    if (stage._tag !== 'Read' || stage.plan.kind !== 'list')
+      throw new Error('expected a list declaration')
+    expect(Object.isFrozen(stage)).toBe(true)
+    expect(Object.isFrozen(stage.plan)).toBe(true)
+    expect(Object.isFrozen(stage.source)).toBe(true)
+    let calls = 0
+    const forged = {
+      ...pipeline,
+      operators: [
+        {
+          ...stage,
+          get plan() {
+            calls++
+            return stage.plan
+          },
+        },
+      ],
+    }
+    // @ts-expect-error A copy has no authenticated list declaration.
+    expect(() => Kept.initPipeline(forged, [])).toThrow('kept list read')
+    expect(calls).toBe(0)
+  })
+
+  it('a positional selection keeps separate host keys for repeated row references', () => {
+    const Row = Schema.Struct({ id: Schema.Number, x: Schema.Option(Schema.Number) })
+    const { xs } = Path.from(Schema.Struct({ xs: Schema.Tuple([Row, Row, Row]) }))
+    const goal = Arr.keep(xs, r => Ord.gt(r.id, 1))
+    const pipeline = Kept.fromExpr(goal).pipeline
+    const a = { id: 1, x: Option.none<number>() }
+    const b = { id: 2, x: Option.some(4) }
+    const entries = [
+      ['skip', a],
+      [NaN, b],
+      [-0, b],
+    ] as const
+    const before = Kept.initPipeline(pipeline, entries)
+    const step = Kept.stepPipeline(before, [Kept.updatedChange(NaN, a)])
+    expect(step.deltas).toEqual([{ _tag: 'Removed', key: NaN, row: { id: 2, x: 4 }, at: 0 }])
+    expect(keptOutcome(Kept.pipelineOutcome(step.state))).toEqual(
+      referenceOutcome(goal, { xs: [a, a, b] }),
+    )
+  })
+  it('an extracted selection moves only declared fields to a differently held fold input', () => {
+    const Row = Schema.Struct({ n: Schema.Option(Schema.Number), extra: Schema.String })
+    const Into = Schema.Struct({ n: Schema.UndefinedOr(Schema.Number) })
+    const { xs } = Path.from(Schema.Struct({ xs: Schema.Array(Row) }))
+    const { pipeline } = Kept.fromExpr(Arr.keep(xs, () => true))
+    if (pipeline._tag !== 'CollectionPipeline') throw new Error('expected a selection')
+    const p = Kept.pipeFold(
+      pipeline,
+      Kept.sum(Into, r => r.n),
+    )
+    const entries = [
+      ['a', { n: Option.some(2), extra: 'hidden' }],
+      ['b', { n: Option.none<number>(), extra: 'hidden' }],
+    ] as const
+    const state = Kept.initPipeline(p, entries)
+    expect(Kept.operatorEntries(state.stages.at(-1)!)).toStrictEqual(
+      Kept.keptValue([
+        ['a', { n: 2 }],
+        ['b', { n: undefined }],
+      ]),
+    )
+    expect(Kept.pipelineOutcome(state)).toEqual(Kept.keptValue(2))
+    expect(Kept.evaluatePipeline(p, entries)).toEqual(Kept.keptValue(2))
+  })
+
+  it('a consumed selection still refuses an ambiguous list before the next predicate', () => {
+    const make = () => Schema.Array(Schema.Struct({ id: Schema.Number, payload: Schema.Unknown }))
+    const { xs } = Path.from(Schema.Struct({ xs: Schema.Union([make(), make()]) }))
+    const first = Arr.keep(xs, () => true)
+    const later = Arr.keep(first, r => Ord.gt(r.id, 1))
+    const goal = Arr.count(later, () => true)
+    const env = {
+      xs: [
+        { id: 1, payload: { '\ud800': 0, '\ufffd': 1 } },
+        { id: 2, payload: 3 },
+      ],
+    }
+    const entries = env.xs.map(r => [r.id, r] as const)
+    const want = referenceOutcome(goal, env)
+    expect(want).toEqual({ kind: 'refused', reason: 'unsupported' })
+    const pipeline = Kept.fromExpr(goal).pipeline
+    expect(keptOutcome(Kept.evaluatePipeline(pipeline, entries))).toEqual(want)
+    const state = Kept.initPipeline(pipeline, entries)
+    expect(keptOutcome(Kept.pipelineOutcome(state))).toEqual(want)
+    expect(Kept.pipelineOutcome(Kept.stepPipeline(state, [Kept.removedChange(1)]).state)).toEqual(
+      Kept.keptValue(1),
+    )
+  })
+
   it('#800: extracted predicates and projections share their operation table at every step', () => {
     const twice = Operation.define({
       id: 'app.twice',

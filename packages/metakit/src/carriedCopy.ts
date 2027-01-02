@@ -56,6 +56,7 @@ const again: {
   binding: 'an implementation of an operation',
   table: 'a table of implementations',
   policy: 'a rewrite policy',
+  'kept-read': 'a kept list read',
   'row-term': 'a kept row term',
   reduction: 'a kept reduction',
   admission: 'an admission',

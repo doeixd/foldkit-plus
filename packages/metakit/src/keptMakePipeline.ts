@@ -1,25 +1,10 @@
-/**
- * Pure value definitions for kept pipelines (`pipe`, `pipeFold`), AST
- * extraction (`fromExpr`), the top of every Kept spec and its `parts`.
- * Imports no reader.
- */
-import { format } from './pathStore.js'
-import { keptRows, readsSource } from './keptRows.js'
+/** Value definitions for kept pipelines, the top of every Kept spec and its parts. */
+import { isAuthentic } from './made.js'
 import { sourceKeys } from './keptSourceKeys.js'
-import { readerOptions } from './optionReads.js'
 import { Match, Option } from 'effect'
 import type { Schema, SchemaAST } from 'effect'
-import type * as Expr from './expr.js'
-import type { CollectionOp, CollectionOpTop, FilterOp, JoinOp, JoinOpTop } from './keptMake.js'
-import {
-  bindRow,
-  isIntegerNode,
-  madeReduce,
-  type FoldOver,
-  type FoldSpec,
-  type FoldSpecTop,
-  type RowTerm,
-} from './keptMakeFolds.js'
+import type { CollectionOp, CollectionOpTop, ReadOp, JoinOp, JoinOpTop } from './keptMake.js'
+import type { FoldOver, FoldSpec, FoldSpecTop, Input } from './keptMakeFolds.js'
 import {
   KeptTypeId,
   keptRecord,
@@ -28,16 +13,13 @@ import {
   type KeptVariance,
   type OutOf,
 } from './keptVariance.js'
-import { EMPTY_FOREIGN } from './implementationTable.js'
 import type { Keyed } from './keyedList.js'
 import * as Node from './node.js'
 import { dataOf } from './platform.js'
 import type * as Path from './path.js'
 import { nodeOf, isPath } from './term.js'
 import { rawAstOf } from './pathRoot.js'
-import type { Input } from './keptMakeFolds.js'
 import { refuseMadeApart } from './ops/passedOn.js'
-import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 
 /**
  * The Schema of the list a pipeline's rows come from: `Arr.keyed(Row, key)`,
@@ -53,6 +35,12 @@ export interface KeptSource {
   readonly ast: SchemaAST.AST
 }
 
+/** A read's selection, source and terminal observation belong to one extraction. */
+export const askRead = <In, Out>(stage: ReadOp<In, Out>): ReadOp<In, Out> => {
+  if (!isAuthentic('kept-read', stage)) throw Node.unmadePart('Kept', 'the kept list read')
+  return stage
+}
+
 /**
  * The root a stage's rows are read from by the next one, for a stage that makes them: a map, a group
  * or a distinct. None for a last stage. A count without a predicate consumes no row.
@@ -61,7 +49,16 @@ export const mappedInto = (
   op: CollectionOpTop,
   next: CollectionOpTop | FoldSpecTop | undefined,
 ): Input | undefined => {
-  if (next === undefined || !(op._tag === 'Map' || op._tag === 'Group' || op._tag === 'Distinct'))
+  if (op._tag === 'Read') askRead(op)
+  if (
+    next === undefined ||
+    !(
+      (op._tag === 'Read' && (op.plan.kind === 'each' || op.plan.answer === 'whole')) ||
+      op._tag === 'Map' ||
+      op._tag === 'Group' ||
+      op._tag === 'Distinct'
+    )
+  )
     return undefined
   return termInput(next)
 }
@@ -83,6 +80,7 @@ const refuseInto = (op: CollectionOpTop, next: CollectionOpTop | FoldSpecTop | u
 /** The root a stage's term reads its rows from; none where the stage reads no row. */
 export const termInput = (op: CollectionOpTop | FoldSpecTop): Input | undefined => {
   const term = Match.valueTags(op, {
+    Read: () => undefined,
     Filter: s => s.predicate,
     Sort: s => s.orderBy[0]!.term,
     Map: s => s.transform,
@@ -265,211 +263,5 @@ export const pipeFold = <In, Mid, F extends FoldSpecTop>(
     source: pipeline.source,
     operators: pipeline.operators,
     fold,
-  }
-}
-
-/** Options for extracting a kept pipeline from a MetaKit expression AST. */
-export interface FromExprOptions {
-  readonly implementations?: Node.ForeignImplementations | undefined
-  readonly rewritePolicy?: ForeignRewritePolicy | undefined
-}
-
-/**
- * Extract a kept `FoldPipeline` or `CollectionPipeline` from a MetaKit `Expr`
- * built with `Arr.keep`, `Arr.sum`, `Arr.count`, `Arr.min`, `Arr.max`,
- * `Arr.every`, `Arr.any`, or `Arr.reduce` (including chains like
- * `Arr.sum(Arr.keep(lines, pred), value)`).
- * A row may read fixed outer values. Reading the source list outside its row prevents extraction.
- */
-export const fromExpr = <Env, Out>(
-  expr: Expr.Expr<Env, Out>,
-  options?: FromExprOptions,
-): {
-  readonly sourcePath: ReadonlyArray<string>
-  readonly pipeline: KeptPipeline<unknown, Out>
-} => {
-  const given = readerOptions(options, 'implementations')
-  const implementations = given.implementations ?? EMPTY_FOREIGN
-  const filters: Array<FilterOp<unknown>> = []
-  const current: Node.Node = nodeOf(expr)
-
-  const unwindSource = (
-    node: Node.Node,
-    own: ReadonlyArray<Node.Node> = [],
-  ): { readonly sourcePath: ReadonlyArray<string>; readonly source: KeptSource } => {
-    const rows = keptRows(node, own)
-    if (Option.isNone(rows)) {
-      throw new Error(
-        '[metakit] Kept.fromExpr: source must be a list path (optionally wrapped in Arr.keep)',
-      )
-    }
-    const { path, rowTerms } = rows.value
-    if (Option.isNone(path.ast)) {
-      throw new Error(
-        '[metakit] Kept.fromExpr: the list path carries no Schema; read it through a Schema path accessor',
-      )
-    }
-    if (readsSource(path.segments, rowTerms)) {
-      throw new Error(
-        `[metakit] Kept.fromExpr: a row expression may read the source list "${format(path.segments)}" outside the row. Evaluate the expression afresh after a change.`,
-      )
-    }
-    for (const predicate of rows.value.filters) {
-      filters.push({
-        [KeptTypeId]: keptRecord,
-        _tag: 'Filter',
-        predicate: bindRow(predicate.node, predicate.binder, implementations),
-      })
-    }
-    const source = { ast: path.ast.value }
-    sourceKeys(source)
-    return { sourcePath: path.segments, source }
-  }
-
-  if (Node.$is('Call')(current) && !Node.isForeign(current.op) && current.op.id === 'arr.count') {
-    const { sourcePath, source } = unwindSource(current.args[0]!)
-    return {
-      sourcePath,
-      pipeline: {
-        [KeptTypeId]: keptRecord,
-        _tag: 'FoldPipeline',
-        source,
-        operators: filters,
-        fold: { [KeptTypeId]: keptRecord, _tag: 'Count' },
-      } as KeptPipeline<unknown, Out>,
-    }
-  }
-
-  if (!Node.$is('Rows')(current) || !Node.RowsOver.$is('List')(current.over)) {
-    throw new Error(
-      '[metakit] Kept.fromExpr: expected a list fold (Arr.sum/count/min/max/every/any/reduce/keep)',
-    )
-  }
-
-  if (current.fold.id === 'keep') {
-    const { sourcePath, source } = unwindSource(current)
-    return {
-      sourcePath,
-      pipeline: {
-        [KeptTypeId]: keptRecord,
-        _tag: 'CollectionPipeline',
-        source,
-        operators: filters,
-      } as KeptPipeline<unknown, Out>,
-    }
-  }
-
-  const { sourcePath, source } = unwindSource(current.over.list, Node.rowsBody(current))
-  const whereTerm: RowTerm<unknown, boolean | null> | undefined = Option.isSome(current.where)
-    ? bindRow(current.where.value, current.binder, implementations)
-    : undefined
-  const valueTerm: RowTerm<unknown, number | null> | undefined = Option.isSome(current.value)
-    ? bindRow(current.value.value, current.binder, implementations)
-    : undefined
-
-  const predicate = whereTerm === undefined ? {} : { where: whereTerm }
-  const requiredValue = () => {
-    if (valueTerm === undefined)
-      throw new Error(`[metakit] Kept.fromExpr: ${current.fold.id} needs a value`)
-    return valueTerm
-  }
-  let fold: FoldSpec<unknown, unknown>
-  switch (current.fold.id) {
-    case 'sum': {
-      const value = requiredValue()
-      fold = {
-        [KeptTypeId]: keptRecord,
-        _tag: 'Sum',
-        value,
-        ...predicate,
-        integerOnly: isIntegerNode(value.node),
-      }
-      break
-    }
-    case 'count':
-      fold = {
-        [KeptTypeId]: keptRecord,
-        _tag: 'Count',
-        ...predicate,
-      }
-      break
-    case 'countDistinct': {
-      const value = requiredValue()
-      fold = {
-        [KeptTypeId]: keptRecord,
-        _tag: 'CountDistinct',
-        value: value as RowTerm<unknown, string | number | boolean | null>,
-        ...predicate,
-      }
-      break
-    }
-    case 'the': {
-      const value = requiredValue()
-      fold = {
-        [KeptTypeId]: keptRecord,
-        _tag: 'The',
-        value: value as RowTerm<unknown, unknown>,
-        ...predicate,
-      }
-      break
-    }
-    case 'min': {
-      const value = requiredValue()
-      fold = {
-        [KeptTypeId]: keptRecord,
-        _tag: 'Min',
-        value,
-        nullable: true,
-        ...predicate,
-      }
-      break
-    }
-    case 'max': {
-      const value = requiredValue()
-      fold = {
-        [KeptTypeId]: keptRecord,
-        _tag: 'Max',
-        value,
-        nullable: true,
-        ...predicate,
-      }
-      break
-    }
-    case 'every': {
-      if (whereTerm === undefined) throw new Error('[metakit] Kept.fromExpr: every needs a test')
-      fold = { [KeptTypeId]: keptRecord, _tag: 'Every', where: whereTerm }
-      break
-    }
-    case 'any': {
-      if (whereTerm === undefined) throw new Error('[metakit] Kept.fromExpr: any needs a test')
-      fold = { [KeptTypeId]: keptRecord, _tag: 'Any', where: whereTerm }
-      break
-    }
-    case 'reduce': {
-      if (current.op === undefined || valueTerm === undefined) {
-        throw new Error('[metakit] Kept.fromExpr: reduce needs an operation and value')
-      }
-      fold = madeReduce({
-        op: current.op,
-        value: valueTerm as RowTerm<unknown, unknown>,
-        ...predicate,
-        implementations,
-        rewritePolicy: given.rewritePolicy,
-      })
-      break
-    }
-    default:
-      throw new Error(`[metakit] Kept.fromExpr: unsupported fold "${current.fold.id}"`)
-  }
-
-  return {
-    sourcePath,
-    pipeline: {
-      [KeptTypeId]: keptRecord,
-      _tag: 'FoldPipeline',
-      source,
-      operators: filters,
-      fold,
-    } as KeptPipeline<unknown, Out>,
   }
 }

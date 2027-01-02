@@ -1,11 +1,10 @@
-/**
- * Persistent incremental `filter`, keyed `map`, `fallback`, and unified
- * dispatch over all single-input collection operators (`initOperator`,
- * `stepOperator`, `operatorEntries`, `operatorOutcome`, `evaluateOperator`).
- */
+/** Persistent single-input collection operators. */
 import { entryTable } from './keptTable.js'
 import { normalizeMapKey } from './keptMap.js'
-import { Match } from 'effect'
+import { Match, Option } from 'effect'
+import { askRead } from './keptMakePipeline.js'
+import { openedFor } from './openedFor.js'
+import { changedSource, projectedRow, readList, type ReadState } from './keptSelection.js'
 import { sameStored } from './storedSame.js'
 import { entryAt, type KeyedTable, ordOf, partsOf, rankOf, rowAt } from './keyedTable.js'
 import {
@@ -34,7 +33,7 @@ import {
 import { sourceKeyOrder, type KeyOrder } from './keptKeyOrder.js'
 import type { Store } from './keptReceive.js'
 import type { Input, RowTerm } from './keptMakeFolds.js'
-import type { CollectionOp, FallbackOp, FilterOp, MapOp } from './keptMake.js'
+import type { CollectionOp, FallbackOp, FilterOp, MapOp, ReadOp } from './keptMake.js'
 import { enteringDeltas, enteringEntries, enteringStage } from './keptIngress.js'
 import type { RowOf, SourceList } from './keptMakePipeline.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
@@ -72,7 +71,7 @@ interface FilterState<Row> {
 interface MapState<In, Out> {
   readonly receive: Store
   readonly _tag: 'Map'
-  readonly spec: MapOp<In, Out>
+  readonly spec: MapOp<In, Out> | ReadOp<In, Out>
   readonly positions: KeyedTable<undefined, string>
   readonly table: KeyedTable<Out, string>
   readonly refusals: KeyedTable<Node.Refusal, string>
@@ -90,6 +89,7 @@ interface FallbackState<In, Out> {
 export type OperatorState<In = never, Out = unknown> =
   | (FilterState<In> & { readonly _out?: Out })
   | MapState<In, Out>
+  | ReadState<In, Out>
   | (SortState<In> & { readonly _out?: Out })
   | GroupState<In, Out>
   | DistinctState<In, Out>
@@ -109,6 +109,7 @@ export const operatorHeldEntries = <In, Out>(
   // cast: each operator variant's held table stores entries matching its declared `Out` type.
   Match.valueTags(state as OperatorState<In, unknown>, {
     Filter: s => entriesOfTable(s.table),
+    Read: s => entriesOfTable(s.output),
     Map: s => entriesOfTable(s.table),
     Sort: s => {
       const list = s.spec.limit === undefined ? s.index.toArray() : s.index.slice(0, s.spec.limit)
@@ -129,6 +130,11 @@ export const operatorEntries = <In, Out>(
       s.refusals.size > 0
         ? keptRefused(entryAt(s.refusals, 0)[2] as Node.Refusal)
         : keptValue(entriesOfTable(s.table) as ReadonlyArray<readonly [unknown, unknown]>),
+    Read: s =>
+      Option.match(s.refusal, {
+        onNone: () => keptValue(entriesOfTable(s.output)),
+        onSome: refusal => keptRefused(refusal),
+      }),
     Map: s =>
       s.refusals.size > 0
         ? keptRefused(entryAt(s.refusals, 0)[2] as Node.Refusal)
@@ -177,6 +183,36 @@ export const initOperatorOver = <In, Out>(
 ): OperatorState<In, Out> => {
   const keys = entries.map(([k]) => normalizeMapKey(k))
   const positions = makePositions(keys)
+  const mapped = (
+    s: MapOp<In, unknown> | ReadOp<In, unknown>,
+    receive: Store,
+  ): MapState<In, unknown> => {
+    let table = emptyAuxTable<unknown>()
+    let refusals = emptyAuxTable<Node.Refusal>()
+    for (let i = 0; i < entries.length; i++) {
+      const res = projectedRow(s, entries[i]![1], outerEnv, receive)
+      if (Node.isRefusal(res)) refusals = setAuxAt(refusals, keys[i]!, i, res)
+      else table = setAuxAt(table, keys[i]!, i, res)
+    }
+    return {
+      _tag: 'Map',
+      spec: s,
+      receive,
+      positions,
+      table,
+      refusals,
+      outerEnv,
+    }
+  }
+  const sourceTable = () =>
+    entryTable<In, string>(
+      '',
+      ...partsOf(
+        keys,
+        entries.map(([, r]) => r),
+      ),
+    )
+  // cast: the stage stores its declared output after applying its receiver.
   return Match.valueTags(spec as CollectionOp<In, unknown>, {
     Filter: s => {
       let table = emptyAuxTable<In>()
@@ -186,53 +222,21 @@ export const initOperatorOver = <In, Out>(
         if (Node.isRefusal(res)) refusals = setAuxAt(refusals, keys[i]!, i, res)
         else if (res === true) table = setAuxAt(table, keys[i]!, i, entries[i]![1])
       }
-      return { _tag: 'Filter', spec: s, positions, table, refusals, outerEnv } as OperatorState<
-        In,
-        Out
-      >
+      return { _tag: 'Filter', spec: s, positions, table, refusals, outerEnv }
     },
-    Map: s => {
-      const receive = s.receiver(into)
-      let table = emptyAuxTable<unknown>()
-      let refusals = emptyAuxTable<Node.Refusal>()
-      for (let i = 0; i < entries.length; i++) {
-        const res = storedRowOf(s.transform, entries[i]![1], outerEnv, receive)
-        if (Node.isRefusal(res)) refusals = setAuxAt(refusals, keys[i]!, i, res)
-        else table = setAuxAt(table, keys[i]!, i, res)
-      }
-      return {
-        _tag: 'Map',
-        spec: s,
-        receive,
-        positions,
-        table,
-        refusals,
-        outerEnv,
-      } as OperatorState<In, Out>
+    Map: s => mapped(s, s.receiver(into)),
+    Read: s => {
+      const spec = askRead(s)
+      const receive = into === undefined ? undefined : spec.receiver(into)
+      return spec.plan.kind === 'list'
+        ? readList(spec, sourceTable(), receive, outerEnv)
+        : mapped(spec, receive ?? (value => openedFor(value)))
     },
-    Sort: s => initSort(s, keyOrder, keys, entries, positions, outerEnv) as OperatorState<In, Out>,
-    Group: s =>
-      initGroup(s, keys, entries, positions, outerEnv, into && s.receiver(into)) as OperatorState<
-        In,
-        Out
-      >,
-    Distinct: s =>
-      initDistinct(
-        s,
-        keys,
-        entries,
-        positions,
-        outerEnv,
-        into && s.receiver(into),
-      ) as OperatorState<In, Out>,
+    Sort: s => initSort(s, keyOrder, keys, entries, positions, outerEnv),
+    Group: s => initGroup(s, keys, entries, positions, outerEnv, into && s.receiver(into)),
+    Distinct: s => initDistinct(s, keys, entries, positions, outerEnv, into && s.receiver(into)),
     Fallback: s => {
-      const source = entryTable<In, string>(
-        '',
-        ...partsOf(
-          keys,
-          entries.map(([, r]) => r),
-        ),
-      )
+      const source = sourceTable()
       const computed = s.compute(source.toArray())
       const output = entryTable<unknown, string>(
         '',
@@ -241,9 +245,9 @@ export const initOperatorOver = <In, Out>(
           computed,
         ),
       )
-      return { _tag: 'Fallback', spec: s, source, output } as OperatorState<In, Out>
+      return { _tag: 'Fallback', spec: s, source, output }
     },
-  })
+  }) as OperatorState<In, Out>
 }
 
 const moveOutput = <Row>(
@@ -343,7 +347,7 @@ const stepMapOne = <In, Out>(
   Match.valueTags(delta, {
     Added: ({ row }) => {
       if (sync.oldOrd !== undefined || sync.newOrd === undefined) return
-      const res = storedRowOf(state.spec.transform, row, state.outerEnv, state.receive)
+      const res = projectedRow(state.spec, row, state.outerEnv, state.receive)
       if (Node.isRefusal(res)) refusals = setAuxAt(refusals, k, sync.newOrd, res)
       else {
         const val = res as Out
@@ -364,7 +368,7 @@ const stepMapOne = <In, Out>(
       if (sync.oldOrd === undefined || sync.newOrd === undefined) return
       refusals = removeAuxKey(refusals, k)
       const curOrd = ordOf(table, k)
-      const res = storedRowOf(state.spec.transform, after, state.outerEnv, state.receive)
+      const res = projectedRow(state.spec, after, state.outerEnv, state.receive)
       if (Node.isRefusal(res)) {
         if (curOrd !== undefined) {
           out.push(removedDelta(k, rowAt(table, curOrd) as Out, rankOf(table, curOrd)))
@@ -397,28 +401,7 @@ const stepFallback = <In, Out>(
   state: FallbackState<In, Out>,
   deltas: ReadonlyArray<RowChange<In, unknown>>,
 ): OperatorStepResult<In, Out> => {
-  let source = state.source
-  for (const delta of deltas) {
-    const sync = syncPositions(entryTable<undefined, string>('', source.index, source.tree), delta)
-    const k = normalizeMapKey(delta.key)
-    source = relabelAuxTable(source, sync.relabelled)
-    Match.valueTags(delta, {
-      Added: ({ row }) => {
-        if (sync.oldOrd === undefined && sync.newOrd !== undefined) {
-          source = setAuxAt(source, k, sync.newOrd, row)
-        }
-      },
-      Removed: () => {
-        if (sync.oldOrd !== undefined) source = removeAuxKey(source, k)
-      },
-      Updated: ({ after }) => {
-        if (sync.newOrd !== undefined) source = setAuxAt(source, k, sync.newOrd, after)
-      },
-      Moved: () => {
-        if (sync.newOrd !== undefined) source = moveAuxKey(source, k, sync.newOrd)
-      },
-    })
-  }
+  const source = changedSource(state.source, deltas)
   const computed = state.spec.compute(source.toArray())
   const nextOutput = entryTable<Out, string>(
     '',
@@ -479,6 +462,16 @@ export const stepOperatorIn = <In, Out>(
       for (const delta of deltas) cur = stepDistinctOne(cur, delta, out)
       return { state: cur, deltas: out, recomputed: [] }
     },
+    Read: s => {
+      const next = readList(s.spec, changedSource(s.source, deltas), s.receiver, s.outerEnv)
+      return {
+        state: next,
+        deltas: diffTables(s.output, next.output),
+        recomputed: [
+          { name: 'Arr.keep', reason: 'the list declaration depends on its surviving rows' },
+        ],
+      }
+    },
     Fallback: s => stepFallback(s, deltas),
   }) as OperatorStepResult<In, Out>
 }
@@ -526,6 +519,7 @@ export const evaluateOperatorOver = <In, Out>(
       }
       return keptValue(out)
     },
+    Read: s => operatorEntries(initOperatorOver(keyOrder, s, entries, outerEnv, into)),
     Sort: s => evaluateSort(s, keyOrder, entries, outerEnv),
     Group: s => evaluateGroup(s, entries, outerEnv, into && s.receiver(into)),
     Distinct: s => evaluateDistinct(s, entries, outerEnv, into && s.receiver(into)),

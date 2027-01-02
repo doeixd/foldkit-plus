@@ -263,7 +263,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...sha256,
     ...under('hash-expr', ['artifactCalls.ts', 'artifactEntry.ts', 'schemaInterface.ts']),
     ...under('hash-definitions', ['definitionHash.ts']),
-    ...under('hash-kept', ['keptHash.ts']),
+    ...under('hash-kept', ['keptHash.ts', 'keptMakePipeline.ts']),
     ...under('hash-language', ['languageHash.ts']),
     ...under('hash-migration', ['migrationHash.ts']),
     ...under('hash-policy', ['policyHash.ts']),
@@ -371,7 +371,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...ofInterface,
     'stateCopy.ts':
       '`wholeCheckForms.ts` takes `priorAt` of it, which reads one own field; how a state is copied is in no hash',
-    ...under('hash-kept', ['keptHash.ts']),
+    ...under('hash-kept', ['keptHash.ts', 'keptMakePipeline.ts']),
     ...under('hash-language', ['languageHash.ts']),
     ...under('hash-migration', ['migrationHash.ts']),
     ...under('hash-policy', ['policyHash.ts']),
@@ -432,7 +432,6 @@ export const outside: Readonly<Record<string, Outside>> = {
   },
   'hash-kept': {
     ...authentic('made.ts'),
-    'pathStore.ts': 'format prints the source in a refusal, which has no pipeline to hash',
     ...each('source overlap refuses extraction before a pipeline exists', [
       'ops/reads.ts',
       'pathSegments.ts',
@@ -440,12 +439,11 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...ofInterface,
     ...under('hash-expr', ['artifactCalls.ts']),
     ...under('hash-relation', ['relationHash.ts']),
-    ...bounds('artifactRequest.ts', 'optionReads.ts'),
+    ...bounds('artifactRequest.ts'),
     ...authentic('artifactRelations.ts', 'transitionMade.ts'),
     ...terms('node.ts', 'pathRoot.ts', 'term.ts'),
     ...each('a hash of a pipeline runs none and makes none', [
       'keptSourceKeys.ts',
-      'implementationTable.ts',
       'keptMakeFolds.ts',
       'keptVariance.ts',
     ]),

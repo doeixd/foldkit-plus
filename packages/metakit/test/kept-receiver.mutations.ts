@@ -16,7 +16,7 @@ export default [
     edits: [
       {
         file: '../src/keptOperators.ts',
-        find: 'storedRowOf(s.transform, entries[i]![1], outerEnv, receive)',
+        find: 'projectedRow(s, entries[i]![1], outerEnv, receive)',
         replace: 'evalRowTerm(s.transform, entries[i]![1], outerEnv)',
       },
     ],
@@ -27,7 +27,7 @@ export default [
     edits: [
       {
         file: '../src/keptOperators.ts',
-        find: 'storedRowOf(state.spec.transform, row, state.outerEnv, state.receive)',
+        find: 'projectedRow(state.spec, row, state.outerEnv, state.receive)',
         replace: 'evalRowTerm(state.spec.transform, row, state.outerEnv)',
       },
     ],
@@ -38,7 +38,7 @@ export default [
     edits: [
       {
         file: '../src/keptOperators.ts',
-        find: 'storedRowOf(state.spec.transform, after, state.outerEnv, state.receive)',
+        find: 'projectedRow(state.spec, after, state.outerEnv, state.receive)',
         replace: 'evalRowTerm(state.spec.transform, after, state.outerEnv)',
       },
     ],

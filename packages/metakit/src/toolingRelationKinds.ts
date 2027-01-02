@@ -1,3 +1,4 @@
+import { askRead } from './keptMakePipeline.js'
 /**
  * Closed `RelationKind` sets (`FactKind`, `DependencyEdgeKind`, `DataFlowEdgeKind`,
  * `EdgeKind`), `Certainty` lattice (`Exact | May | Unknown`), normalized path
@@ -534,6 +535,10 @@ export const collectKeptOps = (
   for (const op of operators) {
     Match.valueTags(op, {
       Filter: f => terms.push(f.predicate),
+      Read: op => {
+        const { plan } = askRead(op)
+        if (plan.kind === 'list') terms.push(plan.selection)
+      },
       Map: m => terms.push(m.transform),
       Sort: s => s.orderBy.forEach(c => terms.push(c.term)),
       Group: g => {

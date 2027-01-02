@@ -480,6 +480,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `scalar` | const | formation rule: apply |
 | `scalarCall` | const | formation rule: apply |
 | `scalarNode` | const | formation rule: apply |
+| `selectionOf` | const | boundary: reader |
 | `settleNode` | const | boundary: reader |
 | `takenForms` | const | derived abstraction: absence read off a Schema |
 | `takesReading` | const | boundary: reader |

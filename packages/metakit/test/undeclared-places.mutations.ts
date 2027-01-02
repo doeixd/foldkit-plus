@@ -82,7 +82,7 @@ export default [
     ...of(
       'rows kept take what is held of the rows they stand beside',
       'ownFields.ts',
-      'while (at < own.length && own[at] !== kept[each]) at++',
+      'while (at < own.length && !same(own[at], kept[each])) at++',
       '',
     ),
     tests: ['packages/metakit/test/composition-parts.test.ts'],

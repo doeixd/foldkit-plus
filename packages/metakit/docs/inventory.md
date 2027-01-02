@@ -254,7 +254,8 @@ The generated list shows the export kinds for both entries. A namespace export m
 | `readWhole` | base | What a place holds, by its Schema and to every depth, as a term reads it, or the refusal of what no term holds. A comparison with what a term gave (a start state, a logged record, an operation's answer) reads through it. |
 | `readBy` | base | What a place holds as a term holds it: a record, a list or a set stays a reading of the stored value, so a write can still store it as it was. A migration carries a value through it. |
 | `givenTo` | base | What a write at a place takes of a value a term holds: as it stood where it goes back, as it is held where the two places read alike, else what was read. Every writer asks it. |
-| `openedFor` | base | What a reader outside of terms takes of a value a term holds: as it is held where a place of the given Schema reads it the same way, else the value with nothing left to convert. |
+| `openedFor` | base | Open a term completely or reuse a complete value at a matching place. At any other declared place the receiver takes the original term, defaulting to the ordinary write input. |
+| `selectionOf` | base | Match a stable subsequence to its source positions and read each selected row under the list declaration. Identical rows match in order. |
 | `madeOf` | base | The record made of fields a term holds, each kept as it was read until a write or another reader takes it. `rec.make` and the rows of a fold make theirs through it. |
 | `movesAsHeld` | base | Whether a value moved between two places stays as it is held, part by part, because the two hold alike. Evaluation and a compiled page ask it. |
 | `heldAs` | base | The declaration behind the list a path reads in place of a set or a keyed list; any other Schema is its own answer. |
@@ -518,6 +519,7 @@ Entity and Remote Drizzle import individual core descriptors to build calls and 
 | `readBy` | Kernel | gives what a place holds, still knowing what it was read from | 0 | No | No, reference read rule |
 | `givenTo` | Kernel | says what a write takes of a value read elsewhere | 0 | No | No, reference read rule |
 | `openedFor` | Kernel | says what a reader outside of terms takes of a value a term holds | 0 | No | No, reference read rule |
+| `selectionOf` | Kernel | gives a reader source positions and deferred term reads for a stable selection | 0 | No | No, reference read rule |
 | `madeOf` | Kernel | makes a record that keeps how its fields were read | 0 | No | No, reference read rule |
 | `movesAsHeld` | Kernel | says whether a value moved between two places stays as held | 0 | No | No, reference read rule |
 | `heldAs` | Kernel | gives the declaration behind a list a path reads | 0 | No | No, reference read rule |

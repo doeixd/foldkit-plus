@@ -1,11 +1,11 @@
 /**
  * Every kind of list a kept value may declare as its source, crossed with fields a copy rebuilds
  * only from their declaration (a class, a `Date`, a set, an `Option`, a map), through every
- * entrance that reads the source. The rows expected are the rows given.
+ * entrance that reads the source. Only a final extracted selection observes the logical rows of the expression.
  */
-import { Option, Schema } from 'effect'
-import { describe, expect, it } from 'vitest'
-import { Arr, Num, Ord, Path } from '@doeixd/metakit'
+import { Option, Result, Schema } from 'effect'
+import { describe, expect, expectTypeOf, it } from 'vitest'
+import { Arr, Expr, Num, Ord, Path } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
 import * as Key from '@doeixd/metakit/key'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -80,12 +80,16 @@ const pipelines = (source: any) => ({
 })
 
 /** A pipeline over rows 9 and 10, evaluated, started, and stepped by one more row. */
-const asksPipelines = (of: ReturnType<typeof pipelines>, key: 'id' | 'parts') => {
+const asksPipelines = (
+  of: ReturnType<typeof pipelines>,
+  key: 'id' | 'parts',
+  observed: (n: number) => unknown = row,
+) => {
   const entry = (n: number) => [keyOf[key](row(n)), row(n)] as const
   const given = [entry(9), entry(10)]
   const rowsOf = (ns: ReadonlyArray<number>) => ns.map(row)
 
-  expect(valueOf(Kept.evaluatePipeline(of.filter, given))).toEqual(rowsOf([9, 10]))
+  expect(valueOf(Kept.evaluatePipeline(of.filter, given))).toStrictEqual([9, 10].map(observed))
   expect(valueOf(Kept.evaluatePipeline(of.sort, given))).toEqual(
     rowsOf(key === 'id' ? byText : byParts),
   )
@@ -98,12 +102,35 @@ const asksPipelines = (of: ReturnType<typeof pipelines>, key: 'id' | 'parts') =>
         Kept.stepPipeline(Kept.initPipeline(pipeline, given) as any, added as never).state,
       ),
     )
-  expect(stepped(of.filter)).toEqual(rowsOf([9, 10, 11]))
+  expect(stepped(of.filter)).toStrictEqual([9, 10, 11].map(observed))
   expect(stepped(of.sort)).toEqual(rowsOf(key === 'id' ? [10, 11, 9] : [9, 10, 11]))
   expect(stepped(of.sum)).toBe(30)
 }
 
 describe('a kept value over each kind of source', () => {
+  it('a terminal keep has the logical row type of its expression', () => {
+    const Rows = Schema.Array(Full)
+    const { xs } = Path.from(Schema.Struct({ xs: Rows }))
+    const goal = Arr.keep(xs, r => Ord.gt(r.n, 0))
+    const result = Expr.evalResult(goal, { xs: [row(9), row(10)] })
+    if (Result.isFailure(result)) throw result.failure
+    if (result.success === null) throw new Error('expected a concrete list')
+    const pipeline = Kept.fromExpr(goal).pipeline
+    const out = Kept.evaluatePipeline(pipeline, [
+      ['a', row(9)],
+      ['b', row(10)],
+    ])
+    if (out._tag !== 'Value') throw new Error('expected the kept rows')
+    expectTypeOf(out.value).toEqualTypeOf(result.success)
+    expectTypeOf(out.value[0]!.o).toEqualTypeOf<number | null>()
+    expectTypeOf(out.value[0]!.s).toEqualTypeOf<ReadonlyArray<number>>()
+    expect(out.value).toStrictEqual(result.success)
+    expect(out.value[0]!.p).not.toBeInstanceOf(P)
+    expect(out.value[0]!.o).toBeNull()
+    expect(out.value[1]!.o).toBe(10)
+    expect(out.value[0]!.s).toStrictEqual([9])
+  })
+
   it.each(sources)('%s: pipelines answer its rows', (_, source, key) => {
     asksPipelines(pipelines(source), key)
   })
@@ -147,6 +174,7 @@ describe('a kept value over each kind of source', () => {
           },
         },
         key,
+        n => ({ ...row(n), o: n > 9 ? n : null, p: { x: n }, s: [n] }),
       )
     })
 

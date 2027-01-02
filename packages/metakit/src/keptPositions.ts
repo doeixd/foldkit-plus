@@ -220,3 +220,14 @@ export const storedRowOf = <Row, Out>(
   const run = evaluateWith(bound?.implementations, reading())
   return store(run(term.node, rowEnv(bound, row, outer), 'state'))
 }
+
+/** A nonlocal keep is one bound selection over the current list. */
+export const selectedRows = (
+  term: RowTerm<never, unknown>,
+  rows: ReadonlyArray<unknown>,
+  outer: unknown,
+): unknown => {
+  const bound = rowBinding(term)
+  if (bound === undefined) throw Node.unmadePart('Kept', 'the bound list selection')
+  return evaluateWith(bound.implementations)(bound.node, rowEnv(bound, rows, outer), 'term')
+}

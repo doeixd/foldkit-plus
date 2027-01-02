@@ -1035,6 +1035,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only generated code calls optionPayload in loweredBase. Interpreted writes already distinguish Effect Options from tagged records.',
       },
+      {
+        version: '90',
+        hash: '67c59d5c5e8d14f24ce5605bcec8e135b164fbafe292a884503e7c8c78848791',
+      },
     ],
   },
   {
@@ -2806,6 +2810,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '+prove@39 1',
         hash: 'd1b8681e983431a8cf447c37738e99ee0a472fff375ded88e567403c7af211a3',
+      },
+      {
+        version: '+prove@39 1',
+        hash: 'fe4f5b8c8fc02daa06b1df7ff15be77172f7114fa14dd0ee8c5cc7612d2de031',
+        unchanged:
+          'The prover uses no Kept selections. Replay follows the evaluation version separately from symbolic lowering.',
       },
     ],
   },
@@ -5127,6 +5137,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The abstract equality diagnostic changes the reason for Unknown. SQL lowering receives the same facts and verdicts.',
       },
+      {
+        version: '2,2 2 30',
+        hash: '15caa12105563a90cddd31f3408ebcc209a8cb2b33dc799af6eac0a4c2d51d15',
+        unchanged:
+          'Receiver callbacks and the stable selection reader run in memory. No SQL lowering or parameter encoding uses them.',
+      },
     ],
   },
   {
@@ -6689,6 +6705,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The write checks still test the same declared writes. Evaluation 88 covers the corrected dependencies of a fold over a chosen list.',
       },
+      {
+        version: '3',
+        hash: '83e08d57ed326f0b9e8793bfa7c78f4669f27add29577adabd31ca1e699d2c47',
+        unchanged:
+          'Write validation uses openedFor without a callback. Its diagnostic conversion is unchanged.',
+      },
     ],
   },
   {
@@ -7214,6 +7236,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The new kind rejects live row terms at copy time. No row term is a history value and the encoding of accepted values is unchanged.',
       },
+      {
+        version: 'metakit-history@3 metakit/history@1 1',
+        hash: 'a2c8f77740c2543dd2d0cbf54085b35e532ebaed1c1691e1b2b1f5b1cd967b29',
+        unchanged:
+          'A live list reader cannot enter history. Its copy refusal changes no encoded history value.',
+      },
     ],
   },
   {
@@ -7396,6 +7424,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Kept row terms cannot enter journal data. The copy diagnostic for the new kind does not change journal bytes.',
       },
+      {
+        version: "'metakit-journal@4' metakit-journal@4 1",
+        hash: 'd007c38bdc010048ea357424dbfa18bd6aa80a7e0d0f46c22efbca69fcc4ae80',
+        unchanged:
+          'Journal data cannot hold live list readers. Their rejection at copy time leaves journal bytes unchanged.',
+      },
     ],
   },
   {
@@ -7499,6 +7533,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '126fc4c40641a51d624f3f5c65d1b7c7f860a9f0428f3973066fd8c36640bf7b',
         unchanged:
           'Manifest analysis and hashing take the same expression roots in the same order. Referents, labels and encoded entries are unchanged.',
+      },
+      {
+        version: 'metakit/manifest@2 metakit/manifest@2',
+        hash: '5ff4441d40023e488670948c33c794427973e5265819958ef935818ae78772d7',
+        unchanged:
+          'The new live kind cannot be persisted. No manifest field or representation of a portable term changed.',
       },
     ],
   },
@@ -7858,6 +7898,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Authenticating Kept rows adds a live value kind only. Transition terms and the text of their hash are unchanged.',
       },
+      {
+        version: '8 2',
+        hash: '2c60082090a8004c89baf13906ee64355b2654fe4a77d81071f394a9e451ebfa',
+        unchanged:
+          'The authenticated list reader only occurs in Kept pipelines. Transition payloads contain no pipeline stages.',
+      },
     ],
   },
   {
@@ -7957,6 +8003,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9e16a242ae39b5604fdd6caa930a6a111ae6d74a0ffcbd73ad95f7a4e594fe2b',
         unchanged:
           'The body, preconditions, postconditions and obligations retain their nodes and order. Tooling labels and the list of roots hashed for each definition are unchanged.',
+      },
+      {
+        version: '2 2 4 2 2 2',
+        hash: 'e5d962bd6a7435b21b9c4cf1c74760e725d899574aac92c3236111dc2bdd462a',
+        unchanged:
+          'Kept stages belong to a pipeline digest. They add no tags to the definition payload.',
       },
     ],
   },
@@ -8206,6 +8258,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'f12548f90e7c518158d35b3ef85c87620dd70628d118069838c72e3ff033aaa5',
         unchanged:
           'Row syntax still hashes the same node and de Bruijn binder. The runtime implementation table stays out of the expression digest.',
+      },
+      {
+        version: '2',
+        hash: 'fbbbb5208f4629c3bf4ea8e7df37e1627f5934bb2e76866aead0ee73eb72e2d0',
+        unchanged:
+          'A Read stage contributes its own tag, source, receiver and selection to the digest. The payloads of prior stage kinds are unchanged.',
       },
     ],
   },

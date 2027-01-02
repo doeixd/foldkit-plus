@@ -30,7 +30,7 @@ export default [
     edits: [
       {
         file: '../src/keptMakePipeline.ts',
-        find: "op._tag === 'Group' || ",
+        find: "op._tag === 'Group' ||\n      ",
         replace: '',
       },
     ],
@@ -41,7 +41,7 @@ export default [
     edits: [
       {
         file: '../src/keptMakePipeline.ts',
-        find: " || op._tag === 'Distinct'",
+        find: " ||\n      op._tag === 'Distinct'",
         replace: '',
       },
     ],

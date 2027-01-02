@@ -104,7 +104,7 @@ export {
 } from './ops/eval.js'
 export { matchArm } from './ops/matchArm.js'
 export { readSegment, readSegments } from './pathRead.js'
-export { openedFor } from './openedFor.js'
+export { openedFor, selectionOf } from './openedFor.js'
 export { givenTo, madeOf } from './termValue.js'
 export { readBy, readWhole, sameRead } from './readBySchema.js'
 export { movesAsHeld } from './placeGuide.js'

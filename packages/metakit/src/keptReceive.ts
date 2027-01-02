@@ -6,6 +6,8 @@
 import { Option, type SchemaAST } from 'effect'
 import { Absent } from './absent.js'
 import type { Input } from './keptMakeFolds.js'
+import { openedFor } from './openedFor.js'
+import { memoized } from './memoized.js'
 import { inputAst } from './keptMakePipeline.js'
 import * as Node from './node.js'
 import { heldPlaceOf } from './ops/beside.js'
@@ -44,6 +46,14 @@ export const stageReceiver: StageReceiver = into => {
   compiled.set(into, store)
   return store
 }
+
+// state: a selection can pass through a complete row already held at its
+// declared place. Every other row goes through the ordinary receiver.
+export const readReceiver: StageReceiver = /* @__PURE__ */ memoized((into: Input): Store => {
+  const target = inputAst(into)
+  const receive: Store = value => stageReceiver(into)(value)
+  return value => openedFor(value, target, receive)
+})
 
 /** A last map's row is a value and no field: nothing is the `null` its type reads. */
 const lastRow =

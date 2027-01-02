@@ -267,6 +267,30 @@ const undeclared = {
 } as const
 /** A function takes a keyed list as its rows, and refuses the table by its contract. */
 const noTable = (cell: Cell): boolean => cell.part === 'a keyed list' || endsAtSomeNull(cell)
+const selectedPart = (cell: Cell, receiver: boolean): unknown => {
+  if (isMade(cell)) throw new Error('[metakit] a selection makes nothing')
+  const part: Schema.Top = cell.schema
+  const Row = Struct({ src: part, n: Int })
+  const { xs } = Path.from(Struct({ xs: List(Row) }))
+  const { pipeline } = Kept.fromExpr(Arr.keep(xs, () => true))
+  if (pipeline._tag !== 'CollectionPipeline') throw new Error('expected a selection')
+  const entries = [['a', { src: cell.held, n: 1 }]] as const
+  const state = receiver
+    ? Kept.initPipeline(
+        Kept.pipeFold(
+          pipeline,
+          Kept.sum(Row, row => row.n),
+        ),
+        entries,
+      )
+    : Kept.initPipeline(pipeline, entries)
+  const result = Kept.operatorEntries(state.stages.at(-1)!)
+  if (result._tag !== 'Value') throw new Error(JSON.stringify(result))
+  const row = result.value[0]![1]
+  if (!row || typeof row !== 'object' || !('src' in row)) throw new Error('expected a row')
+  return row.src
+}
+
 const asRead = {
   gives: 'read',
   before: 'passed',
@@ -503,6 +527,19 @@ const exits: Readonly<Record<string, Exit>> = {
       if (isMade(cell)) throw new Error('[metakit] a filter makes nothing')
       return keptRows(cell, Row => Kept.filter(Row, (($: any) => Eq.is($.id, 'a')) as any))[0].src
     },
+  },
+  'a row an extracted keep gives': {
+    gives: 'read',
+    before: 'held',
+    why: 'the surviving list is the value of the expression',
+    refuses: isMade,
+    run: cell => selectedPart(cell, false),
+  },
+  'a row an extracted keep passes to a fold': {
+    gives: 'held',
+    why: 'the fold receives a complete row at its own declaration',
+    refuses: isMade,
+    run: cell => selectedPart(cell, true),
   },
   'a row a kept map gives': {
     gives: 'held',
@@ -777,8 +814,10 @@ const takesUnopened: Readonly<Record<string, ReadonlyArray<string>>> = {
     'the input an upcast gives, a place that declares it',
     'the input an upcast gives, a place that declares nothing',
   ],
-  'keptOperators.ts': ['a row a kept map gives'],
-  'keptPositions.ts': ['a row a kept map gives'],
+  'keptOperators.ts': ['a row a kept map gives', 'a row an extracted keep gives'],
+  'keptPositions.ts': ['a row a kept map gives', 'a row an extracted keep gives'],
+  'keptReceive.ts': ['a row an extracted keep passes to a fold'],
+  'keptSelection.ts': ['a row an extracted keep gives', 'a row an extracted keep passes to a fold'],
   'migrationRun.ts': ['the same, by a migration'],
   'migrationStore.ts': ['the same, by a migration'],
   'openedFor.ts': ["an operation's argument"],

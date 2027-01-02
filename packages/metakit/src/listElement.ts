@@ -20,6 +20,18 @@ const listsOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Arrays> => {
   return arrays
 }
 
+/** A position-independent element. Other lists need their selected branch or position. */
+export const repeatingRow = (ast: SchemaAST.AST): Option.Option<SchemaAST.AST> => {
+  const lists = listsOf(ast)
+  const list = lists[0]
+  return lists.length === 1 &&
+    list !== undefined &&
+    list.elements.length === 0 &&
+    list.rest.length === 1
+    ? Option.some(list.rest[0]!)
+    : Option.none()
+}
+
 /** Element AST of a list/tuple/keyed AST (at fixed position `index` when given, or rest element otherwise). */
 export const elementAstOfList = (
   ast: SchemaAST.AST,

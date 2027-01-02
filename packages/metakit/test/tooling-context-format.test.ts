@@ -1,3 +1,4 @@
+import { Arr, Path } from '@doeixd/metakit'
 import { Effect, Option, Redacted, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Eq from '../src/ops/eq.js'
@@ -461,4 +462,16 @@ describe('W9 Bout 3: context, 7-state ClaimStatus obligations, and pure formatte
     expect(parsed.claims[0].status.witness.secret).toEqual(Tooling.REDACTED_MARKER)
     expect(parsed.claims[0].status.witness.self).toBe('[Circular]')
   })
+})
+it('a kept selection that rescans a tuple still exposes its terms', async () => {
+  const Row = Schema.Struct({ n: Schema.Number })
+  const { xs } = Path.from(Schema.Struct({ xs: Schema.Tuple([Row, Row]) }))
+  const kept = Kept.fromExpr(Arr.keep(xs, r => Eq.is(r.n, 2))).pipeline
+  const defs = Kit.refs('TupleSelection', { kept })
+  const index = await run(Tooling.makeIndex([Tooling.Definition.kept(defs.kept)]))
+  const ctx = await run(index.context(defs.kept))
+  expect(ctx.portable).toBe(true)
+  expect(Option.isSome(ctx.fingerprint)).toBe(true)
+  expect(ctx.unknownReasons).not.toContain('fallback-op')
+  expect(ctx.contract).toMatchObject({ _tag: 'Kept', hasFallback: false })
 })

@@ -70,8 +70,8 @@ export default [
     'what an operation is given is read where another place held it',
     [table],
     'openedFor',
-    "Option.getOrElse(storedOf(value, ast), () =>\n        givenTo(value, Option.some(ast), undefined, 'reader'),\n      )",
-    'Option.getOrElse(storedOf(value, ast), () => openedWhole(value))',
+    "givenTo(value, Option.some(ast), undefined, 'reader')",
+    'openedWhole(value)',
   ),
   mutation(
     'an operation is given a key its Schema does not declare, of a part of a record a term made',

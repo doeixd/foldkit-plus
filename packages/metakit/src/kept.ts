@@ -99,14 +99,13 @@ export {
   type SortOp,
   type SortOptions,
 } from './keptMake.js'
+export { fromExpr, type FromExprOptions } from './keptFromExpr.js'
 export {
-  fromExpr,
   parts,
   pipe,
   pipeFold,
   type CollectionPipeline,
   type FoldPipeline,
-  type FromExprOptions,
   type KeptPipeline,
   type KeptSource,
   type Parts,

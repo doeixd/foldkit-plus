@@ -1,3 +1,4 @@
+import { askRead } from './keptMakePipeline.js'
 /** The analysis `SemanticIndex` runs on each definition: its parts, readiness, and fingerprint. */
 import { nodeOf } from './term.js'
 import { Effect, Match, Option } from 'effect'
@@ -98,6 +99,12 @@ const keptOpParts = (operators: ReadonlyArray<CollectionOpTop>): ReadonlyArray<T
   operators.flatMap((op, i) =>
     Match.valueTags(op, {
       Filter: f => [{ label: `op:${i}:predicate`, node: normalizeRowTerm(f.predicate) }],
+      Read: op => {
+        const { plan } = askRead(op)
+        return plan.kind === 'each'
+          ? []
+          : [{ label: `op:${i}:selection`, node: normalizeRowTerm(plan.selection) }]
+      },
       Map: m => [{ label: `op:${i}:transform`, node: normalizeRowTerm(m.transform) }],
       Sort: s =>
         s.orderBy.map((c, j) => ({

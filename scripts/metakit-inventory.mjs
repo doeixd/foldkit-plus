@@ -302,6 +302,7 @@ const kernelClasses = {
     readBy: reader,
     givenTo: reader,
     openedFor: reader,
+    selectionOf: reader,
     madeOf: reader,
     movesAsHeld: reader,
     heldAs: reader,

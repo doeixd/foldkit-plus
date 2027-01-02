@@ -98,9 +98,9 @@ export default [
     edits: [
       {
         file: ops,
-        find: '        : keptValue(entriesOfTable(s.table) as ReadonlyArray<readonly [unknown, unknown]>),\n    Map:',
+        find: '        : keptValue(entriesOfTable(s.table) as ReadonlyArray<readonly [unknown, unknown]>),\n    Read:',
         replace:
-          '        : keptValue(\n            [...entriesOfTable(s.table)].sort((x, y) => (String(x[0]) < String(y[0]) ? -1 : 1)) as ReadonlyArray<readonly [unknown, unknown]>,\n          ),\n    Map:',
+          '        : keptValue(\n            [...entriesOfTable(s.table)].sort((x, y) => (String(x[0]) < String(y[0]) ? -1 : 1)) as ReadonlyArray<readonly [unknown, unknown]>,\n          ),\n    Read:',
       },
     ],
     tests,

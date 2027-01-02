@@ -2,7 +2,7 @@
 import type { Option, SchemaAST } from 'effect'
 import { Refusal } from './nodeOps.js'
 import { directShape, type OwnShape } from './plainOption.js'
-import { filter, includes, isArray, ownNames, put } from './platform.js'
+import { filter, includes, isArray, ownNames, put, same } from './platform.js'
 import { mayStandForAnother, wellFormed } from './portable.js'
 import { isObject } from './stateCopyMarks.js'
 import { SAME_TEXT } from './termText.js'
@@ -49,12 +49,21 @@ export const heldOfRows = (
   held: unknown,
 ): ReadonlyArray<unknown> | undefined => {
   if (!isArray(own) || !isArray(kept) || !isArray(held)) return undefined
-  const rows: Array<unknown> = []
+  return projectRows(own, kept, index => held[index])
+}
+
+/** Match a stable subsequence before opening rows can merge distinct values. */
+export const projectRows = <A>(
+  own: ReadonlyArray<unknown>,
+  kept: ReadonlyArray<unknown>,
+  project: (source: number, selected: number) => A,
+): ReadonlyArray<A> | undefined => {
+  const rows: Array<A> = []
   let at = 0
   for (let each = 0; each < kept.length; each++) {
-    while (at < own.length && own[at] !== kept[each]) at++
+    while (at < own.length && !same(own[at], kept[each])) at++
     if (at === own.length) return undefined
-    put(rows, each, held[at++])
+    put(rows, each, project(at++, each))
   }
   return rows
 }

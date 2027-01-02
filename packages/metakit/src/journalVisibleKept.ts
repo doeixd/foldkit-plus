@@ -8,12 +8,8 @@ import * as Change from './change.js'
 import type { Plan, Plans } from './changeShape.js'
 import type { AnyMachine, StateOf } from './historyTypes.js'
 import { deltasFromObserved } from './keptDelta.js'
-import {
-  fromExpr as keptFromExpr,
-  type CollectionPipeline,
-  type FoldPipeline,
-  type KeptPipeline,
-} from './keptMakePipeline.js'
+import { fromExpr as keptFromExpr } from './keptFromExpr.js'
+import type { CollectionPipeline, FoldPipeline, KeptPipeline } from './keptMakePipeline.js'
 import { initPipeline, pipelineOutcome, stepPipeline, type PipelineState } from './keptPipeline.js'
 import { entryAt, KeyedTable } from './keyedTable.js'
 import * as Node from './node.js'

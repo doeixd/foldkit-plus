@@ -3,9 +3,11 @@
  * `group`, `distinct`, `fallback`, `join`) and their tops. Pipelines are in
  * `keptMakePipeline.ts`. Imports no reader.
  */
+import type { Authentic } from './made.js'
+import type { KeptSource } from './keptMakePipeline.js'
 import { filled } from './platform.js'
 import { Option } from 'effect'
-import type { Schema } from 'effect'
+import type { Schema, SchemaAST } from 'effect'
 import { refuseCollapsedWithin } from './collapsedWithin.js'
 import {
   termFromBuilder,
@@ -35,6 +37,21 @@ export interface FilterOp<in out Row> {
   readonly [KeptTypeId]: KeptVariance<Row, Row>
   readonly _tag: 'Filter'
   readonly predicate: RowTerm<Row, boolean | null>
+}
+
+/** Observe the surviving list as the term that returned it would. */
+export interface ReadOp<in In, out Out> extends Authentic<object> {
+  readonly [KeptTypeId]: KeptVariance<In, Out>
+  readonly _tag: 'Read'
+  readonly source: KeptSource
+  readonly plan:
+    | { readonly kind: 'each'; readonly ast: SchemaAST.AST }
+    | {
+        readonly kind: 'list'
+        readonly answer: 'held' | 'whole'
+        readonly selection: RowTerm<never, unknown>
+      }
+  readonly receiver: StageReceiver
 }
 
 /** Keyed map: transform each row by a MetaKit expression while preserving keys and order. */
@@ -111,6 +128,7 @@ export interface DistinctOp<in In, out Out> {
 /** Any single-input collection operator that reads `In` rows and yields `Out` rows. */
 export type CollectionOp<In = never, Out = unknown> = (
   | FilterOp<In>
+  | ReadOp<In, Out>
   | MapOp<In, Out>
   | SortOp<In>
   | GroupOp<In, unknown, Out>
@@ -157,6 +175,7 @@ interface FallbackOpTop extends Recorded<KeptVariance<never, never>> {
 /** Any collection operator: what a consumer that reads only its kind and parts takes. */
 export type CollectionOpTop =
   | FilterOpTop
+  | ReadOp<never, unknown>
   | MapOp<never, unknown>
   | SortOpTop
   | GroupOp<never, unknown, unknown>

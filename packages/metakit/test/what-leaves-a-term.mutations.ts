@@ -10,6 +10,18 @@ const of = (name: string, file: string, find: string, replace: string) => ({
 })
 export default [
   of(
+    'a final selection leaves the surviving row unopened',
+    'keptOperators.ts',
+    'receive ?? (value => openedFor(value))',
+    'receive ?? (value => value)',
+  ),
+  of(
+    'a selection opens a complete row before its fold receives it',
+    'keptReceive.ts',
+    'openedFor(value, target, receive)',
+    'openedFor(value)',
+  ),
+  of(
     'an evaluator gives what it holds',
     'ops/eval.ts',
     'return takes === undefined ? openedWhole(value) : value',

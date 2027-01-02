@@ -57,6 +57,7 @@ export const sourceKeyOrder = (source: KeptSource): KeyOrder => {
 /** The order of an operator's output keys, given its input's. */
 export const outputKeyOrder = (op: CollectionOpTop, input: KeyOrder): KeyOrder =>
   Match.valueTags(op, {
+    Read: () => input,
     Filter: () => input,
     Map: () => input,
     Sort: () => input,
