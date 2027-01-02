@@ -407,7 +407,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307. Shared row copying and admission of page tables. Measured without margin.
   // 2026-12-28, row 307. Equality snapshots, measured without margin (+216 bytes).
   // Row 307. Shared admission snapshots, measured without margin.
-  './kept': 105_589,
+  './kept': 105_608,
   // 35,508 on 2026-12-07, plus 3% (W12 item 3): change plans, with the footprint walk, the
   // linear forms and the rules they decide by; no SQL, solver or checker.
   // 41,362 on 2026-12-07, plus 3% (W12 item 21): `Change.plans`, the rules over keyed rows,
@@ -653,7 +653,7 @@ const ceilings: Record<string, number> = {
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
   // 2026-12-29, row 307. Verification uses the same emit field check as the contract.
-  './tooling/verify': 277_280,
+  './tooling/verify': 277_346,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the

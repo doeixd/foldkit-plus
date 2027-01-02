@@ -257,7 +257,7 @@ describe('VisibleModel: make, enqueue, drop, rebase & soundness', () => {
     expect(v2.derived.total).toBe(200)
   })
 
-  it('falls back to evalNode when Kept pipeline returns Incomplete', () => {
+  it('keeps the derived count when supplied an incomplete sort as a hint', () => {
     const incompletePipe = Kept.pipe(
       Arr.keyed(LineSchema, r => r.id),
       Kept.sort(LineSchema, [{ by: $ => $.price, direction: 'desc' }], {

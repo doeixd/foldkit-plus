@@ -10,6 +10,7 @@ import * as Node from '../node.js'
 import { ownNode } from '../nodeTree.js'
 import type { Slice } from '../abstract/check.js'
 import type { ProveOptions } from '../prove.js'
+import { freeze } from '../platform.js'
 import * as Verdict from '../verdict.js'
 import { snapshotProofRequest } from './evidence.js'
 import { partitionFacts } from './facts.js'
@@ -23,9 +24,13 @@ import {
 } from './solve.js'
 import { holdsOf, valid } from './witness.js'
 
-const unreproduced: Proof = Verdict.Unknown(
-  'the solver assignment could not be reproduced on a valid environment',
-  Option.some({ kind: 'unreplayed', detail: 'the solver assignment' }),
+// Unrelated solver questions can return the same Unknown.
+const unreplayed = freeze({ kind: 'unreplayed', detail: 'the solver assignment' })
+const unreproduced: Proof = freeze(
+  Verdict.Unknown(
+    'the solver assignment could not be reproduced on a valid environment',
+    freeze(Option.some(unreplayed)),
+  ),
 )
 
 const rulesOfSlices = (slices: ReadonlyArray<Slice>): ReadonlyArray<Node.Node> =>

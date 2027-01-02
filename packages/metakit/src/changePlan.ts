@@ -11,7 +11,6 @@ import { exact, integral } from './passes/shapeExact.js'
 import { keptByKeys } from './changeRows.js'
 import {
   childrenOf,
-  emptyReceipt,
   isMembership,
   keptSource,
   type KeptSource,
@@ -35,6 +34,7 @@ import {
   type Stage,
 } from './changeShape.js'
 import { carried } from './changeShift.js'
+import { emptyReceipt } from './footprintReceipt.js'
 import { readsOf, segmentsOf, writeOf } from './footprint.js'
 import { apartWithReceipt, disjoint, regionGuard } from './footprintApart.js'
 import type { Reads } from './footprint.js'

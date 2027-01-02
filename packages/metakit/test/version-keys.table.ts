@@ -2823,6 +2823,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The prover uses no Kept selections. Replay follows the evaluation version separately from symbolic lowering.',
       },
+      {
+        version: '+prove@39 1',
+        hash: 'bd9e2109155c9f85ec97ba9506d55d0c2ebe4390ccf32dc25ddb1004dbed368c',
+        unchanged:
+          'Freezing the shared unreplayed verdict preserves its cause and result. Solver inputs, replay and the evidence format are unchanged.',
+      },
     ],
   },
   {

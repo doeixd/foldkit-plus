@@ -25,6 +25,7 @@ import type { ObservedWrite } from './transitionObserveSchema.js'
 /** Specification of one derived value maintained alongside a `VisibleModel`. */
 export interface DerivedSpec<S, A> {
   readonly expr: Expr<S, A>
+  /** An extraction from Kept.fromExpr can be reused for the same expression and implementations. */
   readonly kept?: FoldPipeline<any, A> | CollectionPipeline<any, A> | undefined
 }
 
@@ -90,8 +91,7 @@ export const resolveKept = (
     const plan = arm[key]
     if (plan !== undefined && stepsRows(plan)) {
       try {
-        const { sourcePath, pipeline } = extractPipeline(spec.expr, { implementations: foreign })
-        return { sourcePath, pipeline: spec.kept ?? pipeline }
+        return extractPipeline(spec.expr, { implementations: foreign }, spec.kept)
       } catch {
         return undefined
       }

@@ -93,7 +93,7 @@ export default [
     edits: [
       {
         file: '../src/prove/refute.ts',
-        find: "  Option.some({ kind: 'unreplayed', detail: 'the solver assignment' }),",
+        find: '  freeze(Option.some(unreplayed)),',
         replace: '  Option.none(),',
       },
     ],

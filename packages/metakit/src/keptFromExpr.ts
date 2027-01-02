@@ -13,12 +13,12 @@ import { keptRows, readsSource } from './keptRows.js'
 import { sourceKeys } from './keptSourceKeys.js'
 import { KeptTypeId, keptRecord } from './keptVariance.js'
 import { repeatingRow } from './listElement.js'
-import { made } from './made.js'
+import { type Authentic, made } from './made.js'
 import * as Node from './node.js'
 import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import { readerOptions } from './optionReads.js'
 import { format } from './pathStore.js'
-import { freeze } from './platform.js'
+import { facts, freeze } from './platform.js'
 import { endingAt } from './readPlan.js'
 import { nodeOf } from './term.js'
 
@@ -27,6 +27,11 @@ export interface FromExprOptions {
   readonly implementations?: Node.ForeignImplementations | undefined
   readonly rewritePolicy?: ForeignRewritePolicy | undefined
 }
+
+const extracted = /* @__PURE__ */ facts<
+  object,
+  { term: Node.Node; implementations: Node.ForeignImplementations; sourcePath: Node.PathNode }
+>() // state: a reusable extraction lives only as long as its pipeline
 
 /**
  * Extract a kept `FoldPipeline` or `CollectionPipeline` from a MetaKit `Expr`
@@ -42,22 +47,47 @@ export const fromExpr = <Env, Out>(
   readonly sourcePath: ReadonlyArray<string>
   readonly pipeline: KeptPipeline<unknown, Out>
 } => {
-  const { sourcePath, pipeline } = extractPipeline(expr, options)
+  const given = readerOptions(options, 'implementations')
+  const term = nodeOf(expr)
+  const implementations = given.implementations ?? EMPTY_FOREIGN
+  const { sourcePath, pipeline } = build<Out>(term, implementations, given.rewritePolicy)
+  for (const stage of pipeline.operators) freeze(stage)
+  freeze(pipeline.operators)
+  if (pipeline._tag === 'FoldPipeline') freeze(pipeline.fold)
+  freeze(pipeline)
+  if (given.rewritePolicy === undefined)
+    extracted.set(pipeline, { term, implementations, sourcePath })
   return { sourcePath: sourcePath.segments, pipeline }
 }
 
 /** Visible must read the source as the expression does, including its declared openings. */
 export const extractPipeline = <Env, Out>(
   expr: Expr.Expr<Env, Out>,
-  options?: FromExprOptions,
+  options: { readonly implementations: Authentic<Node.ForeignImplementations> | undefined },
+  hint?: KeptPipeline<unknown, Out>,
 ): {
   readonly sourcePath: Node.PathNode
   readonly pipeline: KeptPipeline<unknown, Out>
 } => {
-  const given = readerOptions(options, 'implementations')
-  const implementations = given.implementations ?? EMPTY_FOREIGN
+  const term = nodeOf(expr)
+  const implementations = options.implementations ?? EMPTY_FOREIGN
+  if (hint !== undefined) {
+    const prior = extracted.get(hint)
+    if (prior?.term === term && prior.implementations === implementations)
+      return { sourcePath: prior.sourcePath, pipeline: hint }
+  }
+  return build<Out>(term, implementations)
+}
+
+const build = <Out>(
+  current: Node.Node,
+  implementations: Authentic<Node.ForeignImplementations>,
+  rewritePolicy?: Authentic<ForeignRewritePolicy>,
+): {
+  readonly sourcePath: Node.PathNode
+  readonly pipeline: KeptPipeline<unknown, Out>
+} => {
   const operators: Array<CollectionOpTop> = []
-  const current: Node.Node = nodeOf(expr)
 
   const unwindSource = (
     node: Node.Node,
@@ -252,7 +282,7 @@ export const extractPipeline = <Env, Out>(
         value: valueTerm as RowTerm<unknown, unknown>,
         ...predicate,
         implementations,
-        rewritePolicy: given.rewritePolicy,
+        rewritePolicy,
       })
       break
     }

@@ -21,8 +21,6 @@ import * as Verdict from './verdict.js'
 
 export const MAX = Number.MAX_SAFE_INTEGER
 
-export const emptyReceipt: Receipt = { assumptions: [], applied: [], leftAlone: [] }
-
 export const merge = (receipts: ReadonlyArray<Receipt>): Receipt => ({
   assumptions: Array.from(new Set(receipts.flatMap(r => r.assumptions))),
   applied: receipts.flatMap(r => r.applied),

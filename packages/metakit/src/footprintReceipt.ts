@@ -1,6 +1,7 @@
 /** What apartness answers: a verdict with the receipt of what decided it, and how one is read from the other. */
 import { Option } from 'effect'
 import type { LeftAlone, Receipt } from './ops/factSource.js'
+import { freeze } from './platform.js'
 import * as Verdict from './verdict.js'
 
 /** Apartness result paired with its `Receipt`. */
@@ -9,7 +10,12 @@ export interface ApartResult {
   readonly receipt: Receipt
 }
 
-export const emptyReceipt: Receipt = { assumptions: [], applied: [], leftAlone: [] }
+const empty: ReadonlyArray<never> = /* @__PURE__ */ freeze([])
+export const emptyReceipt: Receipt = /* @__PURE__ */ freeze({
+  assumptions: empty,
+  applied: empty,
+  leftAlone: empty,
+})
 
 export const mergeReceipts = (a: Receipt, b: Receipt): Receipt => ({
   assumptions: [...a.assumptions, ...b.assumptions],
@@ -43,11 +49,17 @@ export const evidenceFromReceipt = (receipt: Receipt): Verdict.ProofEvidence => 
   return receipt.applied.length === 0 ? Verdict.Proved('concrete') : Verdict.Proved('zone')
 }
 
-export const concreteTrue: ApartResult = {
-  verdict: Verdict.True(Option.some(Verdict.Proved('concrete'))),
+// Graph.apart returns these verdicts directly. A later plan can skip
+// evaluation on their authority, so every shared part is immutable.
+const concrete = freeze(Option.some(freeze(Verdict.Proved('concrete'))))
+export const concreteTrue: ApartResult = freeze({
+  verdict: freeze(Verdict.True(concrete)),
   receipt: emptyReceipt,
-}
-export const meetsFalse: ApartResult = { verdict: Verdict.False(), receipt: emptyReceipt }
+})
+export const meetsFalse: ApartResult = freeze({
+  verdict: freeze(Verdict.False<never>()),
+  receipt: emptyReceipt,
+})
 export const unknownImprecise = (detail: string): ApartResult => ({
   verdict: Verdict.Unknown(detail, Option.some({ kind: 'imprecise', detail })),
   receipt: emptyReceipt,

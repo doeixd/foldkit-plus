@@ -47,12 +47,12 @@ export default [
       {
         file: '../src/changeRules.ts',
         find: '        proves(facts, call(gteOp, part, lit(-MAX))),',
-        replace: '        Option.some(emptyReceipt),',
+        replace: '        Option.some(merge([])),',
       },
       {
         file: '../src/changeRules.ts',
         find: '        proves(facts, call(lteOp, part, lit(MAX))),',
-        replace: '        Option.some(emptyReceipt),',
+        replace: '        Option.some(merge([])),',
       },
     ],
     tests,
@@ -71,7 +71,7 @@ export default [
   edit(
     'the sign of the amount is not shown',
     '    Option.map(proves(facts, call(gteOp, amount, lit(0))), receipt => ({',
-    '    Option.map(Option.some(emptyReceipt), receipt => ({',
+    '    Option.map(Option.some(merge([])), receipt => ({',
     '../src/changeRules.ts',
   ),
   edit(
