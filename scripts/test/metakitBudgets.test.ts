@@ -252,7 +252,9 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: `typeAdmits` (4,324 rendered) in place of `Schema.is` (see `./path`); measured 109,967 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaSame +5713, checkSame +4331.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 133_566.
-  './artifact': 159_415,
+  // 2027-01-02, row 307. The decoder keeps the checked state or slice root
+  // for Graph and JS lowering of nested reads. Measured +99 Brotli, no margin.
+  './artifact': 159_514,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).
@@ -318,7 +320,9 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 188_977.
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
-  './history': 218_330,
+  // 2027-01-02, row 307. History decodes artifacts. Only the decoder and
+  // its options grew (+199 and +10 rendered bytes). Measured +93 Brotli.
+  './history': 218_423,
   // 2026-12-15: initial ceiling for `@doeixd/metakit/journal` (W12 item 46, row 262).
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 144_053.
   // Row 307. Shared admission snapshots, measured without margin.

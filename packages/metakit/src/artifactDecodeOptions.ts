@@ -171,6 +171,7 @@ export const takeDecodeOptions = (options: Inputs, root: 'env' | 'schema') => {
       }
       const registry = { resolve: resolve.bind(reg), operations }
       return {
+        root,
         slices,
         rootAst,
         result,

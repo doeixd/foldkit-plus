@@ -2711,6 +2711,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '+prove@38 1',
         hash: 'a5379aa9482f3416d8148e8af3a903e4d7be0a9c66d889169f810b23e880d72c',
       },
+      {
+        version: '+prove@38 1',
+        hash: 'ad5b602b33393eb0f01158675235559081472845f4046b6e6c6e7cb0cd7360fb',
+        unchanged:
+          'The artifact decoder retains the receiving root for lowering. Neither the solver nor the proof checker decodes artifacts to prove a term.',
+      },
     ],
   },
   {

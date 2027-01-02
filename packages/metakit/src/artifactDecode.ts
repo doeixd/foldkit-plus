@@ -15,7 +15,6 @@ import {
   presenceResolver,
   presentWhere,
   UNDESCRIBED,
-  type Start,
 } from './artifactClaims.js'
 import {
   caseNarrowings,
@@ -81,14 +80,26 @@ interface Scope {
 
 const decodeAgainstRoot = <Env, A>(
   raw: unknown,
-  rootAst: SchemaAST.AST,
-  resolveRootSegment: (segments: ReadonlyArray<string>) => Place,
-  start: Start,
   options: Result.Result.Success<ReturnType<typeof takeDecodeOptions>>,
 ): Effect.Effect<Expr<Env, A>, ArtifactError> =>
   Effect.gen(function* () {
     // Invalid counts are Effect defects. Only reading the option belongs to the receiver check.
     const limits = resolveLimits(options.limits)
+    const start = options.root === 'schema' ? FROM_VALUE : FROM_SLICES
+    const whole = { at: [], ast: options.rootAst }
+    // A slice starts at its name, as in Path.forEnv. Graph and lowering
+    // need the same starting Schema used to check the read.
+    const rootOf = (segments: ReadonlyArray<string>): Node.PathRoot | undefined => {
+      if (options.root === 'schema' || segments.length === 0) return whole
+      const name = segments[0]!
+      const ast = options.slices.get(name)
+      return ast === undefined ? undefined : { at: [name], ast }
+    }
+    const resolveRootSegment = (segments: ReadonlyArray<string>): Place => {
+      const anchor = rootOf(segments)
+      if (anchor === undefined) return { kind: 'undeclared' }
+      return resolvePlace(anchor.ast, segments.slice(anchor.at.length))
+    }
     const versionFound = { present: false }
     const versionErr = codecVersionError(raw, versionFound)
     if (versionErr !== undefined) return yield* versionErr
@@ -290,6 +301,7 @@ const decodeAgainstRoot = <Env, A>(
             const path = describedPath({
               segments: [...segments],
               ast: resultOf(plan, matched.read),
+              root: binder === undefined ? rootOf(segments) : undefined,
               ...parts,
             })
             receiverReads.set(path, fitsAfter(plan, Option.flatMap(matched.read, given)))
@@ -652,18 +664,7 @@ export const decodeExpr = <
 ): Effect.Effect<Expr<EnvOf<Shape>, R['Type']>, ArtifactError> => {
   const taken = takeDecodeOptions(options, 'env')
   if (Result.isFailure(taken)) return Effect.fail(taken.failure)
-  const { rootAst, slices } = taken.success
-  return decodeAgainstRoot<EnvOf<Shape>, R['Type']>(
-    raw,
-    rootAst,
-    segments => {
-      if (segments.length === 0) return resolvePlace(rootAst, segments)
-      const slice = slices.get(segments[0]!)
-      return slice === undefined ? { kind: 'undeclared' } : resolvePlace(slice, segments.slice(1))
-    },
-    FROM_SLICES,
-    taken.success,
-  )
+  return decodeAgainstRoot<EnvOf<Shape>, R['Type']>(raw, taken.success)
 }
 
 /**
@@ -678,12 +679,5 @@ export const decodeForSchema = <S extends Schema.Top, R extends Schema.Top>(
 ): Effect.Effect<Expr<S['Type'], R['Type']>, ArtifactError> => {
   const taken = takeDecodeOptions(options, 'schema')
   if (Result.isFailure(taken)) return Effect.fail(taken.failure)
-  const { rootAst } = taken.success
-  return decodeAgainstRoot<S['Type'], R['Type']>(
-    raw,
-    rootAst,
-    segments => resolvePlace(rootAst, segments),
-    FROM_VALUE,
-    taken.success,
-  )
+  return decodeAgainstRoot<S['Type'], R['Type']>(raw, taken.success)
 }

@@ -9,7 +9,7 @@ export default [
         file,
         find: 'resolved = resolveRootSegment(segments)',
         replace:
-          'if (segments.length === 0) return found(undefined, Option.some(rootAst))\n          resolved = resolveRootSegment(segments)',
+          'if (segments.length === 0) return found(undefined, Option.some(options.rootAst))\n          resolved = resolveRootSegment(segments)',
       },
     ],
     tests,
@@ -31,8 +31,8 @@ export default [
     edits: [
       {
         file,
-        find: 'if (segments.length === 0) return resolvePlace(rootAst, segments)',
-        replace: '',
+        find: ' || segments.length === 0) return whole',
+        replace: ') return whole',
       },
     ],
     tests,
