@@ -49,7 +49,7 @@ export default [
   change(
     'the evaluator reads terminal fields again',
     'pathRead.ts',
-    'enterAtEnd(as.ast.value, value, reads.reads?.shape)',
+    'enterAtEnd(as.ast.value, value, readShape(value, reads))',
     'enterAtEnd(as.ast.value, value)',
   ),
   change(

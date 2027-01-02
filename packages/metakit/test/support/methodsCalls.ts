@@ -121,6 +121,7 @@ const checkEmit: Call = lie => destination.test(undefined, lie({ _tag: 'Seen', r
 export const calls: Readonly<Record<string, Call>> = {
   'Destination.test': checkEmit,
   'EmitDestination.test': checkEmit,
+  'OwnShape.refused': lie => reads(null).shape!.refused!(lie({ _tag: 'Refusal', ...row() })),
   'EnvReads.compare': lie => {
     const value = lie(row())
     const walk = reads(value)

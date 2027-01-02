@@ -5,12 +5,13 @@
  * of a value it is given in place of a read (`readLiteral.ts`).
  */
 import { Option } from 'effect'
-import { type Copying, fieldOnce, isStop, Stop } from './copyWalk.js'
+import { type Copying, fieldOnce, isObject, isStop, shapeOnce, Stop } from './copyWalk.js'
 import { formAt, heldAt, observed } from './heldRead.js'
 import { toLogicalValue } from './logicalDomain.js'
 import { askPlaceReaders } from './keptSchemas.js'
 import { isUndeclared } from './logicalGuide.js'
 import { isList, isPart, isTable, PARTIAL_LIST } from './loweredTable.js'
+import { suppliedRefusal } from './made.js'
 import * as Node from './node.js'
 import { readValue } from './nodeText.js'
 import { rowAtSegment } from './pathStore.js'
@@ -196,6 +197,10 @@ const readSegmentsRaw = (
   return isPart(leaf) ? partialList() : leaf
 }
 
+// Standalone projections and partial fold answers may have no evaluation traversal.
+const readShape = (value: unknown, reads?: Copying) =>
+  reads?.reads?.shape ?? (isObject(value) ? shapeOnce(suppliedRefusal) : undefined)
+
 /**
  * `value`, which a path's read ended at, as a value of the logical domain:
  * the one way a read with no Schema (`forms` left out) enters a term, asked by
@@ -204,12 +209,10 @@ const readSegmentsRaw = (
  * how it is held retains nested storage while normalizing its text.
  */
 export const enterRead = (value: unknown, as?: ReadAs, reads?: Copying): unknown => {
-  const shape = reads?.reads?.shape
+  const shape = readShape(value, reads)
   if (as === undefined || as.forms.terminal === 'logical')
     return toLogicalValue(value, 'path', { allowNonFinite: true, shape })
-  return Option.isSome(as.ast)
-    ? readAtEnd(as.ast.value, value, shape)
-    : readDeclared(value, reads?.reads?.shape)
+  return Option.isSome(as.ast) ? readAtEnd(as.ast.value, value, shape) : readDeclared(value, shape)
 }
 
 /** How a path reads what it ends at: its plan, and the Schema of the place where it has one. */
@@ -267,7 +270,7 @@ export const readHeld = (
 /** `value`, which `as` reads, as a term holds it. */
 export const enterHeld = (value: unknown, as: ReadAs, reads: Copying): unknown =>
   as.forms.terminal === 'declared' && Option.isSome(as.ast)
-    ? enterAtEnd(as.ast.value, value, reads.reads?.shape)
+    ? enterAtEnd(as.ast.value, value, readShape(value, reads))
     : enterRead(value, as, reads)
 
 /** A declared place opens its own Option. At an Unknown place the guide keeps values intact,
@@ -285,7 +288,7 @@ export const enterRow = (list: ReadAs, reads: Copying, position?: Position) => {
     const held = readSegmentsRaw(row, [], reads, forms)
     if (Node.isRefusal(held)) return held
     return list.forms.terminal === 'declared' && Option.isSome(list.ast)
-      ? elementBy(list.ast.value, held, reads.reads?.shape, position)
+      ? elementBy(list.ast.value, held, readShape(held, reads), position)
       : enterElement(held, list, reads)
   }
 }
@@ -293,7 +296,7 @@ export const enterRow = (list: ReadAs, reads: Copying, position?: Position) => {
 /** An element of the list `list` reads, which this has read already. */
 const enterElement = (held: unknown, list: ReadAs, reads?: Copying): unknown =>
   list.forms.terminal === 'declared' && Option.isSome(list.ast)
-    ? readElement(list.ast.value, held, reads?.reads?.shape)
+    ? readElement(list.ast.value, held, readShape(held, reads))
     : enterRead(held, { forms: list.forms, ast: Option.none() }, reads)
 
 /** The path `rows` are read through, where they are of a list a path reads. */
@@ -320,6 +323,6 @@ export const readFoldResult = (
   const form = list === undefined ? 'storage' : elementForm(list)
   const leaf = single ? heldAt(value, form, reads?.reads?.shape) : value
   if (Node.isRefusal(leaf)) return leaf
-  if (list === undefined) return readDeclared(leaf, reads?.reads?.shape)
+  if (list === undefined) return readDeclared(leaf, readShape(leaf, reads))
   return single ? enterElement(leaf, list, reads) : enterRead(leaf, list, reads)
 }

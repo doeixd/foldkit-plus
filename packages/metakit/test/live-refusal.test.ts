@@ -70,6 +70,12 @@ it('refuses an observed part of a whole value without inspecting an unread sibli
   check(choose, { ...env, flag: true })
 })
 
+it('keeps a supplied diagnostic out of Path.get errors even on a nested read', () => {
+  for (const value of [plainStack, { field: plainStack }, [plainStack], new Set([plainStack])])
+    expect(() => Path.get(root, value)).toThrow('[metakit] Path.get: a refusal supplied as data')
+  expect(Path.get(row.flag, { field: live, flag: false })).toEqual(Option.some(false))
+})
+
 it('checks origin before taking a fast path for a plain record', () => {
   const schema = Schema.Struct({ detail: Schema.String })
   const rows = Path.forSchema(Schema.Array(schema))

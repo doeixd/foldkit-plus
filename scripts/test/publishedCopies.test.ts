@@ -155,6 +155,7 @@ const unread: Readonly<Record<string, string>> = {
   './kit': DEFINITION,
   './language': DEFINITION,
   './language/sql': NO_TERM,
+  './lowered': 'reads caller values and checks the private refusal stamp, never a term',
   './machine': DEFINITION,
   './operation': DEFINITION,
   './operation/sql': NO_TERM,
@@ -195,6 +196,22 @@ describe('every entry of the built package shares one record of what was made', 
     )
     // An entry that loads the record needs a row: a call that hands it a term, or why there is none.
     expect(loads.toSorted()).toEqual([...Object.keys(readers), ...Object.keys(unread)].toSorted())
+  })
+
+  test('the lowered expression reader recognizes a refusal from its own node entry', async () => {
+    const load = loadFrom(root)
+    const { Refusal } = await load('./node')
+    const { reads } = await load('./lowered')
+    const data = { reason: 'failed', at: 'caller', detail: 'private' }
+    const read = reads(null)
+    expect(() => read.end(new Refusal(data))).toThrow(
+      expect.objectContaining({
+        reason: 'unsupported',
+        at: 'path',
+        detail: 'a refusal supplied as data',
+      }),
+    )
+    expect(read.end(data)).toEqual(data)
   })
 
   test.each(Object.keys(readers))('%s takes a term made through another entry', async entry => {

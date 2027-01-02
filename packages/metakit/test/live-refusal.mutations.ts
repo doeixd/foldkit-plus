@@ -7,6 +7,12 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
+    'standalone path projections trust nested caller diagnostics',
+    'pathRead',
+    'isObject(value) ? shapeOnce(suppliedRefusal) : undefined',
+    'isObject(value) ? shapeOnce() : undefined',
+  ),
+  mutation(
     'a changed prototype hides the origin of a refusal',
     'readOnce',
     'suppliedRefusal(value) === undefined && (isPlainRecord(value) || isPlainArray(value))',

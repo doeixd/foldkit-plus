@@ -38,7 +38,7 @@ export default [
   mutation(
     'a row a fold gives of a declared list is read with no Schema',
     'pathRead.ts',
-    '? elementBy(list.ast.value, held, reads.reads?.shape, position)',
+    '? elementBy(list.ast.value, held, readShape(held, reads), position)',
     '? enterRead(held, undefined, reads)',
   ),
   mutation(

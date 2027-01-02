@@ -92,6 +92,8 @@ export const UNREACHED_METHODS: Readonly<Record<string, Unreached>> = {
   'OrderedEnum.next': 'tells',
   'OrderedEnum.prev': 'tells',
   'OrderedEnum.rank': 'tells',
+  // The private stamp, like Node.isRefusal, answers without a property read.
+  'OwnShape.refused': 'tells',
   'Parts.returns': 'ours',
   'PersistentMap.get': 'kernel',
   'PersistentMap.has': 'kernel',
