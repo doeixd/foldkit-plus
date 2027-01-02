@@ -46,15 +46,6 @@ const visible = ['visible, made', 'visible, enqueued'] as const
  * is removed; a disagreement no entry names fails it too.
  */
 const known: ReadonlyArray<Known> = [
-  // A whole table and its rows agree here. The separate promise that Visible
-  // retains the index is still checked by item67-visible.test.ts (#809).
-  {
-    issue: 807,
-    family: 'collectionForm',
-    readers: visible,
-    holds: /^arr\.count\((maybe|set|nullable)\) @ .* => \{"kind":"value","value":0\}$/,
-    why: 'Visible counts a list under an Option, a set or a null from raw storage',
-  },
   {
     issue: 808,
     readers: visible,

@@ -83,7 +83,7 @@ export default [
         replace: "      if (outcome._tag === 'Value') {\n        putOwn(out, k, null)",
       },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/visible-source.test.ts'],
   },
   {
     name: 'evaluation stops refusing a NaN inside a record an equality reads',

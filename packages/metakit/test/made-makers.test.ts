@@ -60,7 +60,8 @@ const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
   'interpreterBackend.ts': ['makeMemoryBackend'],
   'interpreterLayers.ts': ['withAllowlist', 'withForeign'],
   // Kept builders stamp a fresh row term around a Schema root and a node.
-  // Only fromExpr binds one, from a Rows binder and a checked table.
+  // Both extraction callers bind the Rows binder and the checked table.
+  'journalVisibleCore.ts': ['make'],
   'keptMake.ts': ['distinct', 'filter', 'group', 'map', 'sort'],
   'keptMakeFolds.ts': [
     'any',

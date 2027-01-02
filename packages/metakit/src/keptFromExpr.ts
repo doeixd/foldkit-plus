@@ -42,6 +42,18 @@ export const fromExpr = <Env, Out>(
   readonly sourcePath: ReadonlyArray<string>
   readonly pipeline: KeptPipeline<unknown, Out>
 } => {
+  const { sourcePath, pipeline } = extractPipeline(expr, options)
+  return { sourcePath: sourcePath.segments, pipeline }
+}
+
+/** Visible must read the source as the expression does, including its declared openings. */
+export const extractPipeline = <Env, Out>(
+  expr: Expr.Expr<Env, Out>,
+  options?: FromExprOptions,
+): {
+  readonly sourcePath: Node.PathNode
+  readonly pipeline: KeptPipeline<unknown, Out>
+} => {
   const given = readerOptions(options, 'implementations')
   const implementations = given.implementations ?? EMPTY_FOREIGN
   const operators: Array<CollectionOpTop> = []
@@ -51,7 +63,7 @@ export const fromExpr = <Env, Out>(
     node: Node.Node,
     answer: 'whole' | 'held',
     own: ReadonlyArray<Node.Node> = [],
-  ): { readonly sourcePath: ReadonlyArray<string>; readonly source: KeptSource } => {
+  ): { readonly sourcePath: Node.PathNode; readonly source: KeptSource } => {
     const rows = keptRows(node, own)
     if (Option.isNone(rows)) {
       throw new Error(
@@ -109,7 +121,7 @@ export const fromExpr = <Env, Out>(
         if (answer === 'whole') observe({ kind: 'each', ast: row.value })
       }
     }
-    return { sourcePath: path.segments, source }
+    return { sourcePath: path, source }
   }
 
   if (Node.$is('Call')(current) && !Node.isForeign(current.op) && current.op.id === 'arr.count') {

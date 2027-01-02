@@ -27,19 +27,24 @@ const counted = <S extends Schema.Top>(
   S: S,
   base: S['Type'],
   expr: Expr.Expr<S['Type'], number | null>,
+  next: S['Type'],
 ) => {
-  const derived = Visible.make(closing(S), base, { derived: { size: { expr } } }).derived.size
-  stillDisagrees(807, referenceOutcome(expr, base), value(derived))
+  const model = Visible.make(closing(S), base, { derived: { size: { expr } } })
+  expect(value(model.derived.size)).toEqual(referenceOutcome(expr, base))
+  const rebased = Visible.rebase(model, next, 1)
+  expect(value(rebased.derived.size)).toEqual(referenceOutcome(expr, next))
 }
 
 describe("W12 item 67: Visible's derived values are fresh evaluation maintained", () => {
   it('#807: the count of a list under an Option, a set or a null is the fresh count', () => {
     const InOption = Schema.Struct({ xs: Schema.Option(Schema.Array(Schema.Int)) })
-    counted(InOption, { xs: Option.some([2, 3]) }, Arr.count(Path.from(InOption).xs))
+    counted(InOption, { xs: Option.some([2, 3]) }, Arr.count(Path.from(InOption).xs), {
+      xs: Option.none(),
+    })
     const InSet = Schema.Struct({ xs: Sets.of(Schema.Int) })
-    counted(InSet, { xs: new Set([2, 3]) }, Arr.count(Path.from(InSet).xs))
+    counted(InSet, { xs: new Set([2, 3]) }, Arr.count(Path.from(InSet).xs), { xs: new Set([4]) })
     const InNull = Schema.Struct({ xs: Schema.NullOr(Schema.Array(Schema.Int)) })
-    counted(InNull, { xs: null }, Arr.count(Path.from(InNull).xs))
+    counted(InNull, { xs: null }, Arr.count(Path.from(InNull).xs), { xs: [] })
   })
 
   it('#808: an overflowing derived value is a refusal its type says, not a number', () => {

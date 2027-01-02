@@ -3,6 +3,7 @@
  * ordered queue of pending commands, folded with zero emitted records and
  * maintained incrementally via `Change` plans and `Kept` pipelines.
  */
+import { reading, type Copying } from './copyWalk.js'
 import { nodeOf } from './term.js'
 import { readerOptions } from './optionReads.js'
 import { Data, Option, Result } from 'effect'
@@ -191,6 +192,7 @@ const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   const keys = Object.keys(int.specs)
   if (keys.length === 0) return { derived: prevDerived, kept: prevKept }
 
+  const reads = reading()
   const armPlans = int.plansByArm.get(armTag)
   const beforeEnv = { state: before, input, supplied }
   const nextDerived: Record<string, unknown> = {}
@@ -207,7 +209,7 @@ const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
 
     const evalFresh = () => {
       ranEvaluate = true
-      return evalNode(nodeOf(spec.expr), after, foreign)
+      return evalNode(nodeOf(spec.expr), after, foreign, reads)
     }
 
     const val =
@@ -222,7 +224,15 @@ const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
               if (b === undefined || prevPipe === undefined || Option.isNone(writes)) {
                 return evalFresh()
               }
-              const res = stepKept(prevPipe, before, after, writes.value, listPath)
+              const res = stepKept(
+                prevPipe,
+                before,
+                after,
+                writes.value,
+                listPath,
+                b.sourcePath,
+                reads,
+              )
               if (Option.isNone(res)) return evalFresh()
               pipeAfter = res.value.state
               updatedViaRows = true
@@ -236,7 +246,7 @@ const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
       !updatedViaRows &&
       (ranEvaluate || !Option.exists(wrote, all => !writesOverlap(all, b.sourcePath)))
     ) {
-      pipeAfter = initKept(b, after)
+      pipeAfter = initKept(b, after, reads)
     }
     nextKept[k] = pipeAfter
   }
@@ -313,11 +323,12 @@ const foldIntents = <M extends AnyMachine, Specs extends SpecsOf<M>>(
 const keptOver = (
   bindings: Readonly<Record<string, KeptBinding | undefined>>,
   base: unknown,
+  reads: Copying,
 ): KeptMap => {
   const kept = nullDict<PipelineState<any, any> | undefined>()
   for (const k of Object.keys(bindings)) {
     const b = bindings[k]
-    kept[k] = b === undefined ? undefined : initKept(b, base)
+    kept[k] = b === undefined ? undefined : initKept(b, base, reads)
   }
   return kept
 }
@@ -340,9 +351,11 @@ export const make = <M extends AnyMachine, const Specs extends SpecsOf<M> = Reco
   const baseRevision = options?.baseRevision ?? 0
   const plansByArm = buildPlansByArm(machine, specs, options?.plans)
   const keptBindings = nullDict<KeptBinding | undefined>()
-  for (const k of Object.keys(specs)) keptBindings[k] = resolveKept(specs[k]!)
-  const baseKept = keptOver(keptBindings, base)
-  const baseDerived = evalDerivedAll(specs, base, baseKept, foreign)
+  for (const k of Object.keys(specs))
+    keptBindings[k] = resolveKept(specs[k]!, plansByArm, k, foreign)
+  const reads = reading()
+  const baseKept = keptOver(keptBindings, base, reads)
+  const baseDerived = evalDerivedAll(specs, base, baseKept, reads, foreign)
   const int: VisibleInternal<M, Specs> = {
     specs,
     plansByArm,
@@ -459,8 +472,9 @@ export const rebase = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   const remaining =
     confirmed === undefined ? visible.pending : visible.pending.filter(p => !confirmed.has(p.id))
 
-  const nextBaseKept = keptOver(int.keptBindings, nextBase)
-  const nextBaseDerived = evalDerivedAll(int.specs, nextBase, nextBaseKept, foreign)
+  const reads = reading()
+  const nextBaseKept = keptOver(int.keptBindings, nextBase, reads)
+  const nextBaseDerived = evalDerivedAll(int.specs, nextBase, nextBaseKept, reads, foreign)
   return foldIntents(
     visible.machine,
     visible.mode,

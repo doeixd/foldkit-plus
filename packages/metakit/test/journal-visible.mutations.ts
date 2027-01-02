@@ -32,7 +32,7 @@ export default [
     edits: [
       {
         file: '../src/journalVisibleCore.ts',
-        find: 'const nextBaseKept = keptOver(int.keptBindings, nextBase)',
+        find: 'const nextBaseKept = keptOver(int.keptBindings, nextBase, reads)',
         replace: 'const nextBaseKept = (void keptOver, int.baseKept)',
       },
     ],

@@ -8,13 +8,15 @@ import * as Change from './change.js'
 import type { Plan, Plans } from './changeShape.js'
 import type { AnyMachine, StateOf } from './historyTypes.js'
 import { deltasFromObserved } from './keptDelta.js'
-import { fromExpr as keptFromExpr } from './keptFromExpr.js'
+import { extractPipeline } from './keptFromExpr.js'
 import type { CollectionPipeline, FoldPipeline, KeptPipeline } from './keptMakePipeline.js'
 import { initPipeline, pipelineOutcome, stepPipeline, type PipelineState } from './keptPipeline.js'
-import { entryAt, KeyedTable } from './keyedTable.js'
+import { isTable } from './keyedTable.js'
+import { entriesOfTable } from './keptPositions.js'
 import * as Node from './node.js'
-import { evalNode, type ForeignImplementations } from './ops/eval.js'
-import { readAt } from './pathStore.js'
+import { evalNode, readPath, type ForeignImplementations } from './ops/eval.js'
+import { isLiteralPrefix } from './pathSegments.js'
+import type { Copying } from './copyWalk.js'
 import type { Expr } from './path.js'
 import type { ObservedWrite } from './transitionObserveSchema.js'
 
@@ -33,7 +35,7 @@ export type SpecsOf<M extends AnyMachine> = Readonly<Record<string, DerivedSpec<
 export type KeptMap = Readonly<Record<string, PipelineState<any, any> | undefined>>
 
 export interface KeptBinding {
-  readonly sourcePath: ReadonlyArray<string>
+  readonly sourcePath: Node.PathNode
   readonly pipeline: KeptPipeline<any, any>
 }
 
@@ -48,73 +50,41 @@ export const putOwn = (out: object, key: string, value: unknown): void => {
 
 export const nullDict = <T>(): Record<string, T> => Object.create(null) as Record<string, T>
 
-const findRowsSourcePath = (node: Node.Node): ReadonlyArray<string> | undefined =>
-  Node.$match(node, {
-    Lit: () => undefined,
-    Path: () => undefined,
-    Opaque: () => undefined,
-    Call: ({ args }) =>
-      args.reduce<ReadonlyArray<string> | undefined>(
-        (h, a) => h ?? findRowsSourcePath(a),
-        undefined,
-      ),
-    If: ({ cond, then, otherwise }) =>
-      findRowsSourcePath(cond) ?? findRowsSourcePath(then) ?? findRowsSourcePath(otherwise),
-    Match: ({ on, cases, otherwise }) =>
-      findRowsSourcePath(on) ??
-      cases.reduce<ReadonlyArray<string> | undefined>(
-        (h, [, b]) => h ?? findRowsSourcePath(b),
-        undefined,
-      ) ??
-      Option.match(otherwise, { onNone: () => undefined, onSome: findRowsSourcePath }),
-    Rows: ({ over }) => {
-      const src = Node.rowsSource(over)
-      if (src._tag === 'Path' && src.bound === undefined) {
-        return src.segments.filter((s): s is string => typeof s === 'string')
+/** Only a row update can use a retained pipeline. All other sources stay with the evaluator. */
+const stepsRows = (plan: Plan<unknown>): boolean => {
+  if (plan._tag === 'KeepWhile') plan = plan.otherwise
+  return plan._tag === 'Update' && plan.change._tag === 'Rows'
+}
+
+export const resolveKept = (
+  spec: DerivedSpec<any, any>,
+  plans: ReadonlyMap<string, Readonly<Record<string, Plan<unknown>>>>,
+  key: string,
+  foreign?: Authentic<ForeignImplementations>,
+): KeptBinding | undefined => {
+  for (const arm of plans.values()) {
+    const plan = arm[key]
+    if (plan !== undefined && stepsRows(plan)) {
+      try {
+        const { sourcePath, pipeline } = extractPipeline(spec.expr, { implementations: foreign })
+        return { sourcePath, pipeline: spec.kept ?? pipeline }
+      } catch {
+        return undefined
       }
-      return findRowsSourcePath(src)
-    },
-  })
-
-export const resolveKept = (spec: DerivedSpec<any, any>): KeptBinding | undefined => {
-  if (spec.kept !== undefined) {
-    let sourcePath: ReadonlyArray<string> | undefined
-    try {
-      sourcePath = keptFromExpr(spec.expr).sourcePath
-    } catch {
-      sourcePath = findRowsSourcePath(nodeOf(spec.expr))
     }
-    return sourcePath === undefined ? undefined : { sourcePath, pipeline: spec.kept }
   }
-  try {
-    const ext = keptFromExpr(spec.expr)
-    return { sourcePath: ext.sourcePath, pipeline: ext.pipeline }
-  } catch {
-    return undefined
-  }
+  return undefined
 }
 
-const readPath = (state: unknown, segs: ReadonlyArray<string>) =>
-  Option.getOrUndefined(readAt(segs, state))
-
-const entriesOf = (col: unknown): ReadonlyArray<readonly [unknown, unknown]> => {
-  if (col instanceof KeyedTable) {
-    const out: Array<readonly [unknown, unknown]> = []
-    for (let i = 0; i < col.size; i++) {
-      const e = entryAt(col, i)
-      out.push([e[1], e[2]])
-    }
-    return out
-  }
-  return Array.isArray(col) ? col.map((row, idx) => [idx, row] as const) : []
+export const initKept = (b: KeptBinding, state: unknown, reads: Copying) => {
+  const col = readPath(b.sourcePath, state, reads, true)
+  if (!isTable(col)) return undefined
+  return initPipeline(b.pipeline, entriesOfTable(col), state)
 }
-
-export const initKept = (b: KeptBinding, state: unknown) =>
-  initPipeline(b.pipeline, entriesOf(readPath(state, b.sourcePath)), state)
 
 export const writesOverlap = (
   writes: ReadonlyArray<ObservedWrite>,
-  target: ReadonlyArray<string>,
+  { segments: target }: Node.PathNode,
 ): boolean =>
   writes.some(w => {
     const len = Math.min(w.path.length, target.length)
@@ -139,10 +109,14 @@ export const stepKept = (
   afterState: unknown,
   writes: ReadonlyArray<ObservedWrite>,
   listPath: ReadonlyArray<string>,
+  path: Node.PathNode,
+  reads: Copying,
 ) => {
-  const beforeCol = readPath(beforeState, listPath)
-  const afterCol = readPath(afterState, listPath)
-  if (!(beforeCol instanceof KeyedTable) || !(afterCol instanceof KeyedTable)) return Option.none()
+  if (path.segments.length !== listPath.length || !isLiteralPrefix(path.segments, listPath))
+    return Option.none()
+  const beforeCol = readPath(path, beforeState, reads, true)
+  const afterCol = readPath(path, afterState, reads, true)
+  if (!isTable(beforeCol) || !isTable(afterCol)) return Option.none()
   const stepped = stepPipeline(prevPipe, deltasFromObserved(listPath, beforeCol, afterCol, writes))
   return Match.valueTags(pipelineOutcome(stepped.state), {
     Value: ({ value }) => Option.some({ state: stepped.state, value }),
@@ -155,6 +129,7 @@ export const evalDerivedAll = <S, Specs extends Readonly<Record<string, DerivedS
   specs: Specs,
   state: S,
   keptStates: KeptMap,
+  reads: Copying,
   foreign?: Authentic<ForeignImplementations>,
 ): DerivedValues<Specs> => {
   const out: Record<string, unknown> = {}
@@ -167,7 +142,7 @@ export const evalDerivedAll = <S, Specs extends Readonly<Record<string, DerivedS
         continue
       }
     }
-    putOwn(out, k, evalNode(nodeOf(specs[k]!.expr), state, foreign))
+    putOwn(out, k, evalNode(nodeOf(specs[k]!.expr), state, foreign, reads))
   }
   return Object.freeze(out) as DerivedValues<Specs>
 }
