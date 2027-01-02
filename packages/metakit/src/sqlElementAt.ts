@@ -68,12 +68,14 @@ const mayHoldLoneSurrogate = (ast: SchemaAST.AST): boolean =>
  * driver binds it and evaluation reads it (`Node.wellFormed`): `json_extract`
  * decodes a `"\ud800"` escape, which `JSON.stringify` writes for one, to three
  * bytes a driver reads as three. A pair of escapes decodes to its one code
- * point, so only a lone one is left as those bytes. Text holding nothing GLOB
- * reads as U+FFFD is returned as it is; the rest is rebuilt one character at a
- * time. A `CHECK` holds no subquery, so there the text is compared as decoded.
+ * point, so only a lone one is left as those bytes. GLOB reads U+FFFD, U+FFFE,
+ * U+FFFF and lone surrogates alike. Strip the three valid code points by
+ * byte equality only for the test, so only malformed text pays for rebuilding
+ * the original one character at a time. A `CHECK` holds no subquery, so there
+ * the text is compared as decoded.
  */
-const wellFormedSqlite = (text: Sql): Sql =>
-  q`(SELECT CASE WHEN NOT ("__wf"."t" GLOB ('*' || char(65533) || '*')) THEN "__wf"."t" ELSE (WITH RECURSIVE "__wf_at"("i") AS (SELECT 1 UNION ALL SELECT "i" + 1 FROM "__wf_at" WHERE "i" < length("__wf"."t")) SELECT group_concat(CASE WHEN hex(substr("__wf"."t", "i", 1)) BETWEEN 'EDA080' AND 'EDBFBF' THEN char(65533) ELSE substr("__wf"."t", "i", 1) END, '' ORDER BY "i") FROM "__wf_at") END FROM (SELECT ${text} AS "t") AS "__wf")`
+export const wellFormedSqlite = (text: Sql): Sql =>
+  q`(SELECT CASE WHEN NOT (replace(replace(replace("__wf"."t", char(65533), ''), char(65534), ''), char(65535), '') GLOB ('*' || char(65533) || '*')) THEN "__wf"."t" ELSE (WITH RECURSIVE "__wf_at"("i") AS (SELECT 1 UNION ALL SELECT "i" + 1 FROM "__wf_at" WHERE "i" < length("__wf"."t")) SELECT group_concat(CASE WHEN hex(substr("__wf"."t", "i", 1)) BETWEEN 'EDA080' AND 'EDBFBF' THEN char(65533) ELSE substr("__wf"."t", "i", 1) END, '' ORDER BY "i") FROM "__wf_at") END FROM (SELECT ${text} AS "t") AS "__wf")`
 
 export const lowerElementAt = (
   list: Node.Node,

@@ -4998,6 +4998,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only the proof of record copies changed. SQL reads the same list of record members from structsOf.',
       },
+      {
+        version: '2,2 2 30',
+        hash: 'da0cde8db309b65e35bf16b3af66fd95ec39142b50fa5374f9150d0c51308a02',
+      },
     ],
   },
   {

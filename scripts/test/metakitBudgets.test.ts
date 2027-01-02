@@ -533,7 +533,9 @@ const ceilings: Record<string, number> = {
   // 6,641 on 2026-12-12, plus 2%: a missing lowering is the one LowerUnsupportedError, its parts and message (compile-passes item F).
   // 2026-12-14: `targetTable` combinator (`a476193cd`) and `RowsSql.toSql` soundness fixes (`f51674fcd`); measured 7,280, plus 2%.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 7_394.
-  './operation/sql': 7_417,
+  // 2027-01-02, row 307. SQL pass 30 changes compression at the same
+  // rendered length (+25 Brotli). No membership code is added to this page.
+  './operation/sql': 7_442,
   // 27,804 bytes measured on 2026-11-29.
   // 32,203 on 2026-12-02: W12 items 25/27/28/29/32/35 (`Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // Effect 4.2: 31,348.
@@ -684,7 +686,9 @@ const ceilings: Record<string, number> = {
   // 2026-12-25: each column a statement names is checked against the Schema of its rows (`columnOfRows`), row 307.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 136_752.
   // 2026-12-29, row 307. SQL 28 leaves null admission to the column instead of repeating it for a union.
-  './sql': 162_999,
+  // 2027-01-02, row 307. Sharing SQLite text conversion removes 338 rendered
+  // bytes from sqlHas and adds 78 to sqlElementAt. Measured +49 Brotli.
+  './sql': 163_048,
   // 68,286 bytes measured on 2026-12-01 at the W4 C6 commit ("proofs and SQL kept in an
   // EvidenceStore"): `./sql` with the definition hashes that key a statement, and Effect's
   // KeyValueStore the store is.

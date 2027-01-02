@@ -46,14 +46,14 @@ const fixes: ReadonlyArray<
   ],
   [
     '6: text elements are compared by bytes alone',
-    "return q`${type} = 'text' AND (${element} = ${needle} OR",
-    "return q`${type} = 'text' AND (${element} = ${needle} OR FALSE AND",
+    'exactText(dialect, wellFormedSqlite(element))',
+    'exactText(dialect, element)',
     'swept',
   ],
   [
-    '6: GLOB alone reads U+FFFE as U+FFFD',
-    'AND ${nonCharactersApart(element)} GLOB ${globLiteral(nonCharactersApart(needle))}',
-    '',
+    '6: U+FFFE reads as U+FFFD',
+    '${exactText(dialect, wellFormedSqlite(element))} = ${needle}',
+    '${exactText(dialect, wellFormedSqlite(element))} GLOB ${needle}',
   ],
   [
     "10: a template literal's text is not screened for NUL",

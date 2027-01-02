@@ -1,6 +1,7 @@
 /** The SQL lowering of `arr.has`: whether a list held in a column has an element equal to a needle, as evaluation compares them. */
 import * as Node from './node.js'
-import { exactValue } from './sqlExact.js'
+import { wellFormedSqlite } from './sqlElementAt.js'
+import { exactText, exactValue } from './sqlExact.js'
 import { q, joined, sqlBool, unsupported, Sql, type SqlDialect } from './sqlPieces.js'
 import { isNull, nullTests } from './sqlNull.js'
 import type { SameKindLowerer } from './sqlOperandKinds.js'
@@ -22,23 +23,8 @@ const nullDecides = (operands: ReadonlyArray<readonly [Node.Node, Sql]>, body: S
   return checks.length === 0 ? q`(${body})` : nullOnRefusal(joined(checks, ' OR '), body)
 }
 
-/** SQLite's GLOB pattern matching `text` itself: its `*`, `?` and `[` each in a class of its own. */
-const globLiteral = (text: Sql): Sql =>
-  q`replace(replace(replace(${text}, '[', '[[]'), '*', '[*]'), '?', '[?]')`
-
-/** `text` with U+FFFE and U+FFFF as `a` and `b`, which GLOB reads as U+FFFD. */
-const nonCharactersApart = (text: Sql): Sql =>
-  q`replace(replace(${text}, char(65534), 'a'), char(65535), 'b')`
-
-/**
- * Whether a `json_each` element of SQLite's list equals the needle as
- * evaluation compares them. A JSON escape of a lone surrogate decodes to bytes
- * no driver writes, which `=` tells from the U+FFFD the driver binds for one
- * and evaluation reads both as. GLOB reads a surrogate as
- * U+FFFD, but U+FFFE and U+FFFF too; the second GLOB, with those two spelled
- * apart on both sides, tells them from U+FFFD, and the first holds a real `a`
- * or `b` apart from them. A needle only ever null is answered NULL before this.
- */
+/** A json_each text element may contain escaped lone surrogates. Read it as
+ * arr.at does. A GLOB built from the needle can exceed SQLite's pattern limit. */
 const hasMatch = (
   dialect: SqlDialect,
   kind: ReturnType<typeof needleKind>,
@@ -52,7 +38,7 @@ const hasMatch = (
     case 'number':
       return q`${type} IN ('integer', 'real') AND ${element} = ${needle}`
     case 'text':
-      return q`${type} = 'text' AND (${element} = ${needle} OR (length(${element}) = length(${needle}) AND ${element} GLOB ${globLiteral(needle)} AND ${nonCharactersApart(element)} GLOB ${globLiteral(nonCharactersApart(needle))}))`
+      return q`${type} = 'text' AND ${exactText(dialect, wellFormedSqlite(element))} = ${needle}`
     case 'unknown':
       return sqlBool(dialect, false)
   }
