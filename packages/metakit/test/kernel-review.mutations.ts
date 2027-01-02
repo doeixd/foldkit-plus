@@ -98,7 +98,7 @@ export default [
   edit(
     'lookupPartial omits HeldList segment handling',
     'ops/partial.ts',
-    '    if (isTable(current)) {\n      // The index of a row among the known rows of a longer list is not its index.\n      if (isPart(current)) return Option.none()\n      const row = rowAtSegment(current, segment)\n      if (Option.isNone(row)) return Option.some(null)\n      current = row.value\n      continue\n    }',
+    '    if (isTable(current)) {\n      // The index of a row among the known rows of a longer list is not its index.\n      if (isPart(current)) return Option.none()\n      const row = rowAtSegment(current, segment)\n      if (Option.isNone(row)) return Option.some(null)\n      current = observed(row.value)\n      if (Node.isRefusal(current)) return Option.some(current)\n      continue\n    }',
     '',
     bothTests,
   ),

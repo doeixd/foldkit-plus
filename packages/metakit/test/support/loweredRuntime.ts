@@ -85,6 +85,9 @@ export const loweredCopying = [
   'placeBefore',
   // An expression's one read of its environment, as evaluation has it.
   'readOnce',
+  // Row 331. Only the in-process expression reader tests the private host stamp.
+  // Like readOnce, this leaf must shake out of standalone lowered steps.
+  'made',
   // The copy a whole check reads its state through (row 240): its built-in copiers, marks and refusal.
   'stateCopy',
   'stateCopyBuiltins',

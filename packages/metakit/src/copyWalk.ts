@@ -11,6 +11,7 @@
  * It calls platform functions only as captured at load (`platform.ts`), and
  * imports nothing of Effect.
  */
+import { suppliedRefusal } from './made.js'
 import type { Admission } from './stateCopy.js'
 import { noteUnordered, unorderedList } from './loweredTable.js'
 import { enclosing, lazyMarks } from './copyMarks.js'
@@ -89,10 +90,11 @@ export const copying = (): Copying => ({ fresh: lazyMarks(), open: enclosing() }
 const threw = Symbol('unreadable property')
 
 /** A missing descriptor and a trap that threw are both final answers for this read. */
-export const shapeOnce = (): OwnShape => {
+export const shapeOnce = (refused?: OwnShape['refused']): OwnShape => {
   const fields = facts<object, object>()
   const keys = facts<object, ReadonlyArray<string | symbol> | typeof threw>()
   return {
+    refused,
     fields: { active: false, declared: undefined },
     descriptor(owner, key) {
       let seen = fields.get(owner)
@@ -145,7 +147,7 @@ export const reading = (knownRows = false): Copying & { readonly reads: Reads } 
     knownRows,
     snapshots: knownRows ? facts<object, object>() : undefined,
     options: knownRows ? facts<object, OptionRead>() : undefined,
-    shape: shapeOnce(),
+    shape: shapeOnce(suppliedRefusal),
     lists: facts(),
     once: fieldOnce,
   },

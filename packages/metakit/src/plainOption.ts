@@ -14,6 +14,8 @@ export interface ComparedFields {
 
 /** The same view of an object's own properties for recognition and for reading. */
 export interface OwnShape {
+  /** A live host diagnostic can arrive through data only in an in-process read. */
+  readonly refused: ((value: unknown) => string | undefined) | undefined
   /** Symbol fields on records built by this read. Never indexed by a caller's object. */
   readonly fields:
     | { active: boolean; declared: Facts<object, ComparedFields> | undefined }
@@ -35,7 +37,12 @@ export const comparingFields = <A>(shape: OwnShape | undefined, read: () => A): 
   }
 }
 
-export const directShape: OwnShape = { fields: undefined, descriptor: descriptorOf, ownKeys }
+export const directShape: OwnShape = {
+  fields: undefined,
+  refused: undefined,
+  descriptor: descriptorOf,
+  ownKeys,
+}
 
 /** An Option read once: a `None`, a `Some` and what it holds, or an accessor where its tag or what it holds would run code. */
 export type OptionRead =

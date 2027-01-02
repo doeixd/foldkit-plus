@@ -362,7 +362,7 @@ export const copyChecked = (
 export interface EnvReads {
   /** Reuse descriptors already read during this evaluation. */
   readonly shape?: OwnShape | undefined
-  /** The environment a read starts from: the caller's plain record, or any other value walked once. */
+  /** A path walks the environment on first use. An unchosen branch leaves it alone. */
   readonly root: unknown
   /** One segment of a read, `from` at `key`, or null where it holds none. */
   readonly at: (from: unknown, key: string) => unknown
@@ -406,7 +406,7 @@ export const reads = (env: unknown): EnvReads => {
     return held
   }
   return {
-    root: walked(env),
+    root: env,
     shape: state.reads?.shape,
     at: (from, key) => {
       const held = walked(from)

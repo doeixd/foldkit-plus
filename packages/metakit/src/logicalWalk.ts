@@ -414,6 +414,12 @@ export const logicalReader = <R>(
   ): unknown => {
     if (!isObject(value)) return scalar(value, at, options, guide)
     const normalize = (value: object) => {
+      // Only a child of the supplied container is raw here. A root may be a
+      // diagnostic returned by a preceding read.
+      if (inside && shape.refused !== undefined) {
+        const issue = shape.refused(value)
+        if (issue !== undefined) return unsupported(at, issue)
+      }
       if (isRefusal(value)) return value
       if (ancestors.has(value)) return unsupported(at, 'a value that holds itself')
       ancestors.add(value)

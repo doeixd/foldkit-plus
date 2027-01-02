@@ -3,7 +3,7 @@ import { Data, Option, type Result, type Schema, type SchemaAST } from 'effect'
 import { foreignName } from './foreignNames.js'
 import { heldOption } from './heldOption.js'
 import { claimsList, LIST_NOT_MADE_HERE } from './loweredTable.js'
-import { type Authentic, isAuthentic } from './made.js'
+import { type Authentic, isAuthentic, stampRefusal } from './made.js'
 import type { Node } from './nodeTree.js'
 import { NAN_REFUSED, NUL_REFUSED } from './portable.js'
 import { asText, errorProto, filled, isArray, protoOf } from './platform.js'
@@ -93,25 +93,16 @@ export const readable = (value: unknown): unknown => {
   return Option.isNone(option) ? value : Option.getOrNull(option.value)
 }
 
-let refused!: (value: unknown) => value is Refusal // state: the brand check, set once by the class's static block
-
 export class Refusal extends Data.TaggedError('Refusal')<{
   readonly reason: RefusalReason
   /** The operator id, or `if` or `match`. */
   readonly at: string
   readonly detail: string
 }> {
-  // Its brand: a private field only this class's constructor gives, read by `#brand in`, which no
-  // `Symbol.hasInstance`, prototype or proxy can answer for.
-  readonly #brand = true
+  readonly #brand = stampRefusal(this)
 
   override get message(): string {
     return `${this.at}: ${this.detail}`
-  }
-
-  static {
-    refused = (value: unknown): value is Refusal =>
-      typeof value === 'object' && value !== null && #brand in value
   }
 }
 
@@ -125,7 +116,7 @@ Object.freeze(Refusal) // at load
 Object.freeze(Refusal.prototype) // at load
 
 /** Whether `value` is a refusal this class made: by its private brand, never `instanceof`. */
-export const isRefusal = (value: unknown): value is Refusal => refused(value)
+export const isRefusal = (value: unknown): value is Refusal => isAuthentic('refusal', value)
 
 /** The refusal of an operand that is not of the operator's type. */
 export const illTyped = (at: string, expected: string, value: unknown): Refusal =>

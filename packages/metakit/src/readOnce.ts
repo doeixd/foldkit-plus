@@ -31,6 +31,7 @@ import {
   Stop,
   walkWith,
 } from './copyWalk.js'
+import { suppliedRefusal } from './made.js'
 import { ComparedRecord } from './valueEquality.js'
 import type { CoreOpId } from './nodeOps.js'
 import { directShape } from './plainOption.js'
@@ -69,6 +70,8 @@ const readGuide: Guide<undefined, Place> = {
   element: () => undefined,
   entry: () => [undefined, undefined],
   kind: (_, value, _proto, _earlier, copy, state) => {
+    const issue = suppliedRefusal(value)
+    if (issue !== undefined) return new Stop<Place>([], issue)
     if (!state.reads?.knownRows && isPart(value)) return new Stop<Place>([], PARTIAL_LIST)
     return optionRead(value, state, held => copy(undefined, held, undefined))
   },
@@ -129,7 +132,10 @@ export const listRead = (value: unknown, state: Copying): unknown => {
  * other object walked once (`copyRead`), or the `Stop` that refuses it.
  */
 export const onTheWay = (value: unknown, state: Copying): unknown =>
-  !isObject(value) || isPlainRecord(value) || isPlainArray(value) ? value : copyRead(value, state)
+  !isObject(value) ||
+  (suppliedRefusal(value) === undefined && (isPlainRecord(value) || isPlainArray(value)))
+    ? value
+    : copyRead(value, state)
 
 /** Refuse own accessors or throwing traps on non-plain leaf objects (class instances, hostile proxies). */
 export const leafStop = (value: unknown, reads: Copying): Stop<Place> | undefined => {

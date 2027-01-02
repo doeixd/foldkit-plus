@@ -5,6 +5,7 @@
  * so evaluation, partial evaluation and the prepared interpreter read the
  * declared form here and keep no Schema reader.
  */
+import { suppliedRefusal } from './made.js'
 import { Refusal } from './nodeOps.js'
 import { opened } from './loweredOption.js'
 import type { HeldRead } from './nodeTree.js'
@@ -13,6 +14,12 @@ import type { OwnShape } from './plainOption.js'
 export type { HeldRead } from './nodeTree.js'
 
 export { HELD_READS } from './readPlan.js'
+
+// Only successful projections carry caller data. Keep a failure of the read itself separate.
+export const observed = (value: unknown): unknown => {
+  const detail = suppliedRefusal(value)
+  return detail === undefined ? value : new Refusal({ reason: 'unsupported', at: 'path', detail })
+}
 
 /**
  * `value` at one position of a read, as `form` takes it: where the Schema
@@ -23,8 +30,13 @@ export { HELD_READS } from './readPlan.js'
  * Schema is carried (`storage`), by its runtime shape, an Effect `Option`
  * opened at every level.
  */
-export const heldAt = (value: unknown, form: HeldRead, shape?: OwnShape): unknown =>
-  opened(value, form, shape, detail => new Refusal({ reason: 'unsupported', at: 'path', detail }))
+export const heldAt = (value: unknown, form: HeldRead, shape?: OwnShape): unknown => {
+  let failure: Refusal | undefined
+  const held = opened(value, form, shape, detail => {
+    failure = new Refusal({ reason: 'unsupported', at: 'path', detail })
+  })
+  return failure ?? observed(held)
+}
 
 /** The form of position `at` of a read whose path carries `forms`: storage where it carries none. */
 export const formAt = (forms: ReadonlyArray<HeldRead> | undefined, at: number): HeldRead =>

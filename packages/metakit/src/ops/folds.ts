@@ -16,6 +16,7 @@ import { type CallFrame } from '../foreignFrame.js'
 import { Option, type SchemaAST } from 'effect'
 import { Absent } from '../absent.js'
 import { refusalAtTarget } from '../absenceWrite.js'
+import { observed } from '../heldRead.js'
 import * as Node from '../node.js'
 import { kernelFold } from '../foldMade.js'
 import { putField } from '../putField.js'
@@ -451,7 +452,7 @@ export const theFold: Node.Fold = /* @__PURE__ */ fold(
     if (passing.length === 0) return null
     if (passing.length > 1) return ambiguous(rows)
     const idx = passing[0]!
-    const found = Option.isSome(rows.value) ? answers.value(idx) : elements[idx]
+    const found = Option.isSome(rows.value) ? answers.value(idx) : observed(elements[idx])
     return found === undefined ? null : found
   },
 )
@@ -461,7 +462,7 @@ export const findFold: Node.Fold = /* @__PURE__ */ fold(
   { givesNull: 'always' },
   (rows, elements, answers) =>
     eachPassing(rows, elements, answers, index => {
-      const found = Option.isSome(rows.value) ? answers.value(index) : elements[index]
+      const found = Option.isSome(rows.value) ? answers.value(index) : observed(elements[index])
       return found === undefined ? null : found
     }) ?? null,
 )

@@ -969,6 +969,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '83',
         hash: '39019aadecf85aa37367ecdf88a30d0db7b4167d4feb22c2a1bde17341969d62',
       },
+      {
+        version: '84',
+        hash: 'fb93ee2e77bd9d19f4b998e9e01eb45d06ad34c37770a08cdf6798bc6a2d7e55',
+      },
     ],
   },
   {
@@ -2649,6 +2653,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation 82 retires previous proofs. The solver still encodes the same node and replays witnesses against the keyed evaluator.',
       },
+      {
+        version: '+prove@37 1',
+        hash: 'de62fb08e66510df10486e256e1416d005ca79ddcc00aac91dcacea75e013d35',
+        unchanged:
+          'Only the time of the lowered environment read changed in this group. No solver encoding or proof check changed. Evaluation 84 retires the stored proofs.',
+      },
     ],
   },
   {
@@ -3704,6 +3714,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,17,2,13,2 metakit/lowered@46 metakit/lowered-structured@7 11',
         hash: '261fce9e2e83abab9573cbe0a0ea81469e412f3fadb27b2a888e0cbd12ad140f',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@47 metakit/lowered-structured@7 11',
+        hash: 'a3cc606390109555b0814048bc540d3985d44b9873a3bc4037bb817653559edd',
       },
     ],
   },
@@ -6657,6 +6671,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A foreign term now fails in the Effect before nodeTable runs. A genuine term supplies the same node and produces the same entries.',
       },
+      {
+        version: '7',
+        hash: '065a0861ad7df1e1dba6aafc069cc8fb3020725a3f043a06d5504e9a06db2627',
+        unchanged:
+          'The host Option projection rejects replayed diagnostics. No artifact encodes a live instance and its read forms and node declarations are unchanged.',
+      },
     ],
   },
   {
@@ -6925,6 +6945,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The removed path-member stamp was never encoded. The copy helper still copies all own properties in order, and term replacement is outside history decoding.',
       },
+      {
+        version: 'metakit-history@3 metakit/history@1 1',
+        hash: 'a209618842e208eb8b4dfdfdf758b6487813735226cfa7e88b8e25acd3bdd242',
+        unchanged:
+          'The private stamp now recognizes a runtime refusal. A decoded history cannot carry the stamp and the history format is unchanged.',
+      },
     ],
   },
   {
@@ -7094,6 +7120,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '465f0f149c9da936f53d5e2c5dcdf2a2ee2f428cbc53aeb4ce0e139719604bc5',
         unchanged:
           'The path-member stamp was local to expression construction. Journal copies retain the same properties in the same order and never use term replacement.',
+      },
+      {
+        version: "'metakit-journal@4' metakit-journal@4 1",
+        hash: '1f9a589f4491645fa00a6c2ce85dfd549691a7a5cbf382204e73383770597573',
+        unchanged:
+          'The stamp for a live refusal is private to the process. The journal encodes no such stamp and the wire format did not change.',
       },
     ],
   },
@@ -7538,6 +7570,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '286a7399efabcdac3db4acd7e2c44e022b2496c033ca408778d0d0355f1082a9',
         unchanged:
           'The removed path-member stamp never entered a transition digest. Existing copies keep all own properties and the hash reads the same write targets and nodes.',
+      },
+      {
+        version: '8 2',
+        hash: '832900df380f8574e43812649e2bb88972594f69cee8d07f197b56bbb6dcd426',
+        unchanged:
+          'The additional private kind for live refusals changes neither the transition description nor its executable or contract hash inputs.',
       },
     ],
   },

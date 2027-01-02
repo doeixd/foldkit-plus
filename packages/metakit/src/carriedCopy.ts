@@ -48,6 +48,7 @@ const again: {
   node: 'a node',
   'opaque-result': 'the result of an opaque function',
   binder: 'a binder',
+  refusal: 'a refusal',
   op: 'an operator',
   fold: 'a fold',
   relation: 'a relation',

@@ -28,9 +28,9 @@ export default [
   ),
   edit(
     'H1-ownAt: lookupPartial swallows fieldOnce Stop into Option.none()',
-    'ops/partial.ts',
-    'return isStop<unknown>(read) ? unreadable(read) : read.value',
-    'return isStop<unknown>(read) ? undefined : read.value',
+    'pathRead.ts',
+    'return isStop<unknown>(read) ? unreadable(read) : observed(read.value)',
+    'return isStop<unknown>(read) ? undefined : observed(read.value)',
   ),
   edit(
     'H1-copyRead: lookupPartial swallows leaf copyRead Stop into Option.none()',

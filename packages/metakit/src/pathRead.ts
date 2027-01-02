@@ -6,7 +6,7 @@
  */
 import { Option } from 'effect'
 import { type Copying, fieldOnce, isStop, Stop } from './copyWalk.js'
-import { formAt, heldAt } from './heldRead.js'
+import { formAt, heldAt, observed } from './heldRead.js'
 import { toLogicalValue } from './logicalDomain.js'
 import { askPlaceReaders } from './keptSchemas.js'
 import { isUndeclared } from './logicalGuide.js'
@@ -76,7 +76,7 @@ export const safeHeldAt = (value: unknown, form: Node.HeldRead, reads?: Copying)
 /** `Node.rootOf` guarded against revoked proxies and throwing descriptor traps. */
 export const safeRootOf = (env: unknown): unknown => {
   try {
-    return Node.rootOf(env)
+    return observed(Node.rootOf(env))
   } catch {
     return unreadable(throwingStop())
   }
@@ -130,32 +130,42 @@ const stepTo = (
   reads?: Copying,
   form: Node.HeldRead = 'storage',
 ): unknown => {
-  const held = reads === undefined ? current : settled(current, reads)
+  const held = reads === undefined ? observed(current) : settled(current, reads)
   if (Node.isRefusal(held)) return held
   const value = safeHeldAt(held, form, reads)
   if (Node.isRefusal(value)) return value
   if (isTable(value)) {
     return isPart(value)
       ? partialList()
-      : Option.getOrElse(rowAtSegment(value, segment), () => MISSING)
+      : observed(Option.getOrElse(rowAtSegment(value, segment), () => MISSING))
   }
   if (value === null || value === undefined) return null
   if (typeof value !== 'object') return MISSING
   const refused = undeclaredStep(value, reads)
   if (refused !== undefined) return refused
+  return ownAt(value, segment, reads, MISSING)
+}
+
+/** Total and partial reads distinguish a missing descriptor from its value differently. */
+export const ownAt = (
+  value: object,
+  segment: string,
+  reads: Copying | undefined,
+  missing: unknown,
+): unknown => {
   if (reads === undefined) {
     try {
       const desc = descriptorOf(value, segment)
-      if (desc === undefined) return MISSING
+      if (desc === undefined) return missing
       if (!hasOwn(desc, 'value')) return unreadable(new Stop([], undefined))
-      return desc.value
+      return observed(desc.value)
     } catch {
       return unreadable(throwingStop())
     }
   }
   const read = fieldOnce<unknown>(value, segment, reads)
-  if (read === undefined) return MISSING
-  return isStop<unknown>(read) ? unreadable(read) : read.value
+  if (read === undefined) return missing
+  return isStop<unknown>(read) ? unreadable(read) : observed(read.value)
 }
 
 /**
@@ -179,7 +189,7 @@ const readSegmentsRaw = (
     current = stepTo(current, segments[at]!, reads, formAt(forms, at))
     if (current === null || current === MISSING || Node.isRefusal(current)) return current
   }
-  if (reads !== undefined) current = whole(current, reads, rows)
+  current = reads === undefined ? observed(current) : whole(current, reads, rows)
   if (Node.isRefusal(current)) return current
   const leaf = safeHeldAt(current, formAt(forms, segments.length), reads)
   if (Node.isRefusal(leaf)) return leaf

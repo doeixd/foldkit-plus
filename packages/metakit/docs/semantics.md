@@ -11,6 +11,8 @@ Evaluation of a node against an environment produces one of four outcomes:
 3. **`Refusal`** — evaluation declined to answer (`unsafe-integer`, `non-finite`, `ill-typed`, `unmatched`, `unportable`, `unsupported`, `failed`, and `duplicate-key` when storing two rows with the same key at a keyed destination). An expression can produce those rows. It keeps them in order without an index, so a later operation can remove the duplicate before storage.
 4. **`Unknown`** _(static/partial readers only)_ — insufficient information to decide. **`Unknown` is never `null` and never a concrete value.** Such a reader answers a predicate with a `Verdict`, which says whether it holds, not what it evaluates to: `True` where it holds in every environment asked about, `False` where the reader knows one where it is false, null or refused (`Expr.judge` carries the refusal as the `False`'s witness), and `Unknown` only where it cannot tell.
 
+Reading a live `Node.Refusal` as caller data produces a new `unsupported` refusal at `path`. This also applies to a failure replayed from a previous evaluation. Plain records with the same fields remain data. An unread sibling or unselected row supplies no failure.
+
 ### Precedence & Evaluation Order
 
 - **Refusal decides before `null`:** for any strict operator (`nulls: 'strict'`), if any operand evaluates to a `Refusal`, or triggers the operator's `refuses` screen (e.g. `NaN` in ordering/equality, NUL byte `\u0000` in text/equality), the call returns that `Refusal` even if another operand is `null`.

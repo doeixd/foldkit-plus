@@ -150,8 +150,8 @@ export default [
     edits: [
       {
         file: evaluate,
-        find: 'return isPart(value)\n      ? partialList()\n      : Option.getOrElse(',
-        replace: 'return Option.getOrElse(',
+        find: 'return isPart(value)\n      ? partialList()\n      : observed(Option.getOrElse(',
+        replace: 'return observed(Option.getOrElse(',
       },
     ],
     tests: [test, 'packages/metakit/test/partial-ingress.test.ts'],

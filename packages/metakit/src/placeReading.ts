@@ -22,6 +22,7 @@ import { effectOption, HELD_LOST, readsSomeAsNothing, SOME_OF_NOTHING } from './
 import type { KeyedTable } from './keyedTable.js'
 import { isTable, listAt } from './loweredTable.js'
 import { heldOfRows, isPlain, storedName } from './ownFields.js'
+import { LIVE_REFUSAL } from './made.js'
 import { isRefusal } from './nodeOps.js'
 import { elementGuide, type Position, read, unsupported } from './readWhole.js'
 import { readNumber } from './termText.js'
@@ -317,6 +318,7 @@ export const enter = (
   whole = guide,
 ): unknown => {
   const entry = entryOf(guide)
+  if (isRefusal(stored)) return unsupported(LIVE_REFUSAL)
   if (!isObject(stored) || entry === undefined) return read(stored, guide, shape)
   if (entry.choose !== undefined) {
     const at = entry.choose(stored, shape)

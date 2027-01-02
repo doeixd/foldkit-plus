@@ -10,6 +10,7 @@
  * and a proxy have none. A thing carries it from the moment it is made, so
  * making one costs no entry in a table.
  */
+import type { Refusal } from './nodeOps.js'
 import { freeze } from './platform.js'
 
 /** The kinds of thing a record names; a part of one kind is no proof of another. */
@@ -18,6 +19,7 @@ export type MadeKind =
   | 'path'
   | 'node'
   | 'opaque-result'
+  | 'refusal'
   | 'binder'
   | 'op'
   | 'fold'
@@ -63,6 +65,16 @@ class Stamp extends Handed {
       : undefined
   }
 }
+
+// An Effect error retains its own stack descriptor. Only its origin is stamped.
+export const stampRefusal = (value: Refusal): void => {
+  new Stamp(value, 'refusal')
+}
+
+export const LIVE_REFUSAL = 'a refusal supplied as data'
+
+export const suppliedRefusal = (value: unknown): string | undefined =>
+  isAuthentic('refusal', value) ? LIVE_REFUSAL : undefined
 
 /**
  * Records that this copy made `value`, as a `kind`, freezes it and gives it

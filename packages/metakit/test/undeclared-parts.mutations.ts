@@ -159,8 +159,8 @@ export default [
   one(
     'Path.get says a hidden field is missing',
     'pathRead.ts',
-    '      if (desc === undefined) return MISSING',
-    '      if (desc === undefined || !desc.enumerable) return MISSING',
+    '      if (desc === undefined) return missing',
+    '      if (desc === undefined || !desc.enumerable) return missing',
   ),
   one(
     'a union asks what its member stored as if it were read by the value',

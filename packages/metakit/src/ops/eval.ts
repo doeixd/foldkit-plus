@@ -77,6 +77,7 @@ const positionIn = ([list, index]: ReadonlyArray<unknown>): Position | undefined
   isList(list) && typeof index === 'number' ? { index: index + 0, length: list.length } : undefined
 
 const compared = (value: unknown, traversal: Copying): unknown => {
+  if (Node.isRefusal(value)) return value
   const copy = comparisonOf(value, traversal)
   return isStop<unknown>(copy) ? unreadable(copy) : copy
 }
@@ -202,7 +203,8 @@ const storedState = (node: Node.Opaque): Node.Refusal =>
 /** What `path` reads in `env`; `rows` where it is the list a fold takes its rows from. */
 const heldPath = (path: Node.PathNode, env: unknown, reads: Copying, rows = false): unknown => {
   const base = path.bound === undefined ? safeRootOf(env) : Node.element(env, path.bound)
-  if (Node.isRefusal(base)) return base
+  // A bound element is still raw. Only safeRootOf can have failed here.
+  if (path.bound === undefined && Node.isRefusal(base)) return base
   // Rows a term made are values of a term: a Schema says how a stored one is read, and no more of these.
   if (readsMade(path, reads)) return readMade(base, path, reads, rows)
   return readHeld(base, path, reads, rows)

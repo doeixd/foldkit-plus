@@ -5,17 +5,17 @@
  */
 import { Option, type SchemaAST } from 'effect'
 import * as Node from '../node.js'
-import { formAt } from '../heldRead.js'
+import { formAt, observed } from '../heldRead.js'
 import * as Path from '../path.js'
 import { isList, isPart, isTable } from '../loweredTable.js'
 import { rowAtSegment } from '../pathStore.js'
-import { descriptorOf, hasOwn, isArray, some } from '../platform.js'
+import { isArray, some } from '../platform.js'
 import { isUndeclared } from '../logicalGuide.js'
 import { positionalList } from '../listElement.js'
 import { elementOf } from '../readWhole.js'
 import { fitsLiteral } from '../unheld.js'
 import { copyRead, listRead } from '../readOnce.js'
-import { type Copying, fieldOnce, isStop, Stop } from '../copyWalk.js'
+import { type Copying, isStop } from '../copyWalk.js'
 import { applyCallOp, evaluateWith, normalizeRead, passesRefusal, readsRows } from './eval.js'
 import { argumentOf } from './foreignArgument.js'
 import { someNode } from './waits.js'
@@ -26,6 +26,7 @@ import {
   enterRead,
   asMade,
   readsMade,
+  ownAt,
   safeHeldAt,
   safeOnTheWay,
   safeRootOf,
@@ -71,13 +72,14 @@ export const lookupPartial = (
       if (isPart(current)) return Option.none()
       const row = rowAtSegment(current, segment)
       if (Option.isNone(row)) return Option.some(null)
-      current = row.value
+      current = observed(row.value)
+      if (Node.isRefusal(current)) return Option.some(current)
       continue
     }
     if (current === undefined || typeof current !== 'object') return Option.none()
     const refused = undeclaredStep(current, reads)
     if (refused !== undefined) return Option.some(refused)
-    const next = ownAt(current, segment, reads)
+    const next = ownAt(current, segment, reads, undefined)
     if (Node.isRefusal(next)) return Option.some(next)
     if (next === undefined) return Option.none()
     current = next
@@ -99,22 +101,6 @@ export const lookupPartial = (
     : Option.none()
 }
 
-/** `owner`'s own property `segment`, read once by its descriptor where `reads` is given; undefined where it holds none, or the path refusal where no copy reads it. */
-const ownAt = (owner: object, segment: string, reads: Copying | undefined): unknown => {
-  if (reads === undefined) {
-    try {
-      const d = descriptorOf(owner, segment)
-      if (d === undefined) return undefined
-      return hasOwn(d, 'value') ? d.value : unreadable(new Stop([], undefined))
-    } catch {
-      return unreadable(new Stop([], 'a value whose reading throws'))
-    }
-  }
-  const read = fieldOnce<unknown>(owner, segment, reads)
-  if (read === undefined) return undefined
-  return isStop<unknown>(read) ? unreadable(read) : read.value
-}
-
 const readPartial = (
   partial: unknown,
   path: Node.PathNode,
@@ -125,7 +111,9 @@ const readPartial = (
   const isMade = readsMade(path, reads)
   const positions = isMade ? asMade(path) : path.forms.positions
   const found = heldAtPath(partial, path, reads, raw || isMade, positions)
-  return raw || isMade ? found : Option.map(found, value => enterRead(value, path, reads))
+  return raw || isMade
+    ? found
+    : Option.map(found, value => (Node.isRefusal(value) ? value : enterRead(value, path, reads)))
 }
 
 /**

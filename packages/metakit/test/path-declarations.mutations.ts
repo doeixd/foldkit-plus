@@ -8,7 +8,7 @@ export default [
   change(
     'a missing record key reads as zero',
     'pathRead',
-    'if (read === undefined) return MISSING',
+    'if (read === undefined) return missing',
     'if (read === undefined) return 0',
   ),
   change(
