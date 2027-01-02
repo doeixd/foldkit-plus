@@ -28,9 +28,7 @@ export default [
         replace: '  for (let each = 0; each < 0; each++) {',
       },
     ],
-    tests,
-    survives:
-      "The only typed write into one variant's field is a phase transition's, whose own guard refuses the other variant first; a typed path through a variant kills it.",
+    tests: [...tests, 'packages/metakit/test/union-variant-write.test.ts'],
   },
   {
     name: 'a record built below the top keeps the field the child wrote as it was',

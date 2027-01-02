@@ -192,8 +192,6 @@ export default [
       },
     ],
     tests,
-    survives:
-      'equivalent on a list held by its key: every other row holds a valid key unequal to the pinned one, so its test is false without refusing; the pin is what makes the step read one row, which keyed-step-time and the each-reads test measure',
   },
   // The keyed table a page holds a keyed list in (`keyedTable.ts`).
   {
@@ -310,7 +308,7 @@ export default [
     tests,
   },
   {
-    name: 'a fold or an append through a union field reads an array',
+    name: 'a union of keyed lists in a bound row is classified as unkeyed',
     edits: [
       {
         file: '../src/passes/heldAsts.ts',
@@ -320,8 +318,6 @@ export default [
       },
     ],
     tests,
-    survives:
-      'a path whose Schema says none falls through to scope.mayBeKeyed, which answers maybe for the same union field, and no other caller classifies a list by its Schema alone: the answer is the same either way',
   },
   {
     name: 'an operator lowers a list a union field may hold keyed as a value',

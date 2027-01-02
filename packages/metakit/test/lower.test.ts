@@ -3,13 +3,17 @@
 // the same refusal and the same reported writes, over random states and
 // inputs, invalid ones included. The printed module is imported as a page
 // imports it, from a file.
-import { lowerMachinePass } from '../src/compileJsPipeline.js'
+import { executeModule } from '../src/compileJs.js'
+import * as LoweredStructured from '../src/loweredStructured.js'
+import * as Front from '../src/passes/front.js'
+import * as Pipeline from '../src/passes/pipeline.js'
+import { jsPipelines, lowerMachinePass } from '../src/compileJsPipeline.js'
 import { rmSync, writeFileSync } from 'node:fs'
 import { testFolder } from './support/testFolder.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Option, Result, Schema } from 'effect'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { Arr, Bool, Eq, Expr, Num, Ord, Path, Rec, Sets, Str, Transition } from '../src/index.js'
 import * as Compile from '../src/compile.js'
 import { unkeyedPlan } from '../src/compileScope.js'
@@ -362,6 +366,28 @@ describe('the cart, lowered, agrees with it stepped as it is', () => {
         if (reference.ok) state = reference.state
       }
     }
+  })
+
+  it('gives the lowered guard only rows at the addressed key', () => {
+    // Ingress can inspect the whole state. Measure the rows passed to the fold itself.
+    const guard = vi.fn(Lowered.any)
+    const program = Result.getOrThrow(
+      Pipeline.runSync(jsPipelines(Front.standard).transition, HandCart.transitions.Add),
+    )
+    const add = executeModule(program, { ...Lowered, any: guard }, LoweredStructured)
+    if (typeof add !== 'function') throw Error('expected a lowered step')
+    const rows = ['other', 'selected'].map(id => ({
+      id,
+      name: '',
+      qty: 1,
+      stock: 3,
+      tags: [],
+      meta: { note: '' },
+    }))
+    const lines = Lowered.keyed('id', rows)
+    expect(add({ lines }, { id: 'selected' }).ok).toBe(true)
+    expect(add({ lines }, { id: 'missing' }).ok).toBe(false)
+    expect(guard.mock.calls.map(([elements]) => elements)).toEqual([[rows[1]], []])
   })
 
   const KeyedCart = Schema.Struct({ lines: Lines })
@@ -745,6 +771,13 @@ const Either = Schema.Struct({
   xs: Schema.Union([Arr.keyed(Slot, each => each.id), Arr.keyed(Slot, each => each.sku)]),
   n: Schema.Int,
 })
+it('refuses equality on a keyed union field inside a bound row', () => {
+  const expression = Expr.in({ groups: Schema.Array(Either) }, ({ groups }) =>
+    Arr.every(groups, group => Eq.is(group.xs, group.xs)),
+  )
+  expect(() => Compile.expr(expression)).toThrow(/eq.is of a keyed list/)
+})
+
 const EitherMachine = Machine.make({
   state: Either,
   transitions: {

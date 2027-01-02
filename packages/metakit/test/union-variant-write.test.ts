@@ -16,9 +16,10 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { Effect, Option, Result, Schema } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Bool, Eq, Expr, Opt, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Opt, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
 import type { NoSupplied } from '@doeixd/metakit'
 import { Abstract } from '@doeixd/metakit/abstract'
+import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Pairs from '@doeixd/metakit/pairs'
 import * as Prove from '@doeixd/metakit/prove'
@@ -111,6 +112,23 @@ const editingOnly = writeDraft(Dialog, ({ state }) => Eq.is(state.phase._tag, 'E
 const closedOnly = writeDraft(Dialog, ({ state }) => Eq.is(state.phase._tag, 'Closed'))
 
 describe('Transition.run', () => {
+  it('checks the addressed variant when the unguarded write is placed on a row', () => {
+    const rows = Arr.keyed(Dialog, row => row.id)
+    const path = Path.from(Schema.Struct({ rows }))
+    const child = Machine.make({ state: Dialog, transitions: { edit: unguarded } })
+    const edit = Machine.each(path.rows, child).transitions.edit
+    const state = { rows: Keyed.make(rows, [editing, closed]) }
+    const run = (id: number) => Transition.run(edit, state, { id, value: 'new' })
+    const denied = run(closed.id)
+    if (Result.isSuccess(denied)) throw Error('wrote a draft on a closed row')
+    expect(denied.failure.reason).toContain('Closed')
+    const accepted = Result.getOrThrow(run(editing.id))
+    expect(Keyed.toArray(accepted.rows)).toEqual([
+      { id: editing.id, phase: { _tag: 'Editing', draft: 'new' } },
+      closed,
+    ])
+  })
+
   it('refuses a write to a field the variant held does not declare, naming both', () => {
     const stepped = Transition.run(unguarded, closed, { value: 'x' })
     expect(Result.isFailure(stepped)).toBe(true)
