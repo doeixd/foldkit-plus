@@ -128,7 +128,5 @@ export default [
       },
     ],
     tests,
-    survives:
-      'the solver picks a small count where nothing asks for a large one; the guard keeps a count past 2^32 from throwing a RangeError instead of answering Unknown',
   },
 ]

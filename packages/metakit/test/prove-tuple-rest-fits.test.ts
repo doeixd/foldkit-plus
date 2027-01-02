@@ -8,7 +8,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Eq, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 import { wholeCheck } from '../src/wholeCheck.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
@@ -104,6 +104,21 @@ const agrees = (
 }
 
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
+
+it('builds a tuple witness at the list limit and declines one element beyond it', async () => {
+  const state = Schema.Struct({
+    xs: Schema.TupleWithRest(Schema.Tuple([Schema.Int]), [Schema.Int]),
+  })
+  const count = Arr.count(Path.forSchema(state).xs)
+  // Refuting inequality forces the solver to supply exactly this length.
+  const witnessAt = (length: number) => run(Prove.invariant(state, Eq.isNot(count, length)))
+  const edge = await witnessAt(1_024)
+  if (!Verdict.isFalse(edge)) throw Error('expected a tuple witness')
+  const witness = Option.getOrThrow(edge.witness)
+  expect(Schema.is(state)(witness)).toBe(true)
+  expect(witness.xs).toHaveLength(1_024)
+  expect(Verdict.isUnknown(await witnessAt(1_025))).toBe(true)
+})
 
 describe.each(tuples)('a write into a tuple with a rest whose first position is $first', tuple => {
   const schema = stateOf(tuple.t)
