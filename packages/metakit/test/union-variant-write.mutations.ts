@@ -121,7 +121,7 @@ export default [
       'The tests reach it (a draft its variants give two Schemas), and with the guard gone the solver is asked no goal there yet the verdict is still not True (probed); a decided False of Tier 3 stands over the solver, which is the likely reason. Before #715 a tag written alone reached it with no Tier 3 refutation; that write now proves (union-tag-write-715.test.ts). The throw also narrows `info` for the goals below it.',
   },
   {
-    name: 'the checker takes a literal with a key its Schema does not declare',
+    name: 'an ordinary emit accepts an undeclared nested key',
     edits: [
       {
         file: '../src/storesExactly.ts',
@@ -129,9 +129,7 @@ export default [
         replace: "      onExcessProperty: 'ignore',\n",
       },
     ],
-    tests: [test],
-    survives:
-      "every literal a reader asks of a write is first stored by the writer's plan (`storesExactly`), which leaves out a key its place does not declare (#915), so no value reaching the excess-property check holds one while the plan is right; the check guards the plan, whose own mutations write-declared.mutations.ts kills. The literal case it once decided is asked as stored in write-literal-stored.test.ts",
+    tests: ['packages/metakit/test/declared-emits-proof.test.ts'],
   },
   {
     name: 'the solver holds a tagged union as a token',

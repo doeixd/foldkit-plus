@@ -27,6 +27,23 @@ it('proves the ordinary step where the declaration accepts null', async () => {
   expect(proof._tag).toBe('True')
 })
 
+it('refutes an undeclared nested key retained by an ordinary emit', async () => {
+  const contract = base.emits(Schema.TaggedStruct('Moved', { at: Schema.Struct({ id: Int }) }))
+  const at = { id: 1, extra: 2 }
+  const body = { apply: move.apply, emits: () => [Transition.emit('Moved', { at })] }
+  const step = Transition.make({ state, input, ...body })
+  const before = { at: null, n: 0 }
+  expect(Result.getOrThrow(Transition.step(step, before, {})).emitted).toStrictEqual([
+    { _tag: 'Moved', at },
+  ])
+  const placed = contract.implement(body)
+  expect(Result.getOrThrow(Transition.step(placed, before, {})).emitted).toStrictEqual([
+    { _tag: 'Moved', at: { id: 1 } },
+  ])
+  expect((await Effect.runPromise(Prove.implements(contract, step)))._tag).toBe('False')
+  expect((await Effect.runPromise(Prove.implements(contract, placed)))._tag).toBe('True')
+})
+
 for (const [name, destination] of [
   ['optional', Schema.TaggedStruct('Moved', { at: Schema.optionalKey(Int) })],
   ['undefined', Schema.TaggedStruct('Moved', { at: Schema.UndefinedOr(Int) })],
