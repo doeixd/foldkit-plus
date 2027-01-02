@@ -55,7 +55,6 @@ import {
   marks,
   type Marks,
   objectProto,
-  protoOf,
   put,
   regExpText,
   regexpProto,
@@ -346,11 +345,15 @@ export const logicalReader = <R>(
       if (option.read === 'none') return undeclared ? value : null
       if (undeclared) {
         const next = member(option.held)
-        return isRefusal(next) ? next : same(next, option.held) ? value : someLike(value, next)
+        return isRefusal(next)
+          ? next
+          : same(next, option.held)
+            ? value
+            : someLike(value, next, shape)
       }
       return read(option.held, guide === undefined ? undefined : insideOption(guide))
     }
-    const proto: object | null = protoOf(value)
+    const proto: object | null = shape.prototypeOf(value)
     // JavaScript Set: exact Set.prototype, no own properties.
     if (proto === setProto) {
       if (shape.ownKeys(value).length > 0)
@@ -361,9 +364,9 @@ export const logicalReader = <R>(
       const next = membersOf(items, member)
       return isRefusal(next) ? next : next === items ? value : setFromRows(next)
     }
-    if (isEffectHashSet(value, shape.descriptor)) {
+    if (isEffectHashSet(value, shape)) {
       if (hasOwnAccessor(value, shape)) return accessor(at)
-      return undeclared ? value : setOf(hashSetItems(value, shape.descriptor), at, member, shape)
+      return undeclared ? value : setOf(hashSetItems(value, shape), at, member, shape)
     }
     if (isPart(value)) return unsupported(at, PARTIAL_LIST)
     if (isTable(value)) return heldListOf(value, member, guide !== undefined && !undeclared)
@@ -374,11 +377,11 @@ export const logicalReader = <R>(
     const host =
       (proto === dateProto && dateTime(value) !== undefined) ||
       (proto === regexpProto && regExpText(value) !== undefined)
-    const time = !host && isEffectDateTime(value)
-    if (time && heldBy(found(value, '_tag', shape.descriptor)) !== 'Utc') {
+    const time = !host && isEffectDateTime(value, shape)
+    if (time && heldBy(found(value, '_tag', shape)) !== 'Utc') {
       return unsupported(at, 'DateTime.Zoned is outside the logical domain; use DateTime.Utc')
     }
-    if (host || time || isEffectDuration(value) || isEffectDecimal(value)) {
+    if (host || time || isEffectDuration(value, shape) || isEffectDecimal(value, shape)) {
       return hasOwnAccessor(value, shape) ? accessor(at) : value
     }
     // Plain arrays (exact Array.prototype) and records (`Object.prototype` or none). Where a place

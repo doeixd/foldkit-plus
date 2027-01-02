@@ -8,7 +8,6 @@ import {
   facts,
   hasOwn,
   isArray,
-  protoOf,
   put,
   recordPrototype,
   same,
@@ -78,9 +77,9 @@ export const termText = (
     if (option !== undefined) {
       if (option.read !== 'some') return part
       const next = visit(option.held, at?.inside())
-      return same(next, option.held) ? part : someLike(part, next)
+      return same(next, option.held) ? part : someLike(part, next, shape)
     }
-    const proto: object | null = protoOf(part)
+    const proto: object | null = shape.prototypeOf(part)
     if (proto === setProto) {
       const rows = setItems(part)
       const each = at?.each()

@@ -12,19 +12,8 @@ import { type Alternative, type GuideEntry, type GuideRef, readApart } from './l
 import { EITHER_OPTION, type LogicalIngressOptions } from './logicalWalk.js'
 import { effectOption } from './loweredOption.js'
 import { isTable, tableRows } from './loweredTable.js'
-import {
-  append,
-  facts,
-  filter,
-  find,
-  hasOwn,
-  isArray,
-  isPlainObject,
-  ownKeys,
-  put,
-  some,
-} from './platform.js'
-import type { OptionRead, OwnShape } from './plainOption.js'
+import { append, facts, filter, find, hasOwn, isArray, ownKeys, put, some } from './platform.js'
+import { isPlain, type OptionRead, type OwnShape } from './plainOption.js'
 import { isRelationSlot } from './relationSlots.js'
 import { supplemental } from './unionProjection.js'
 
@@ -182,7 +171,7 @@ export const chooserOf =
       if (each !== undefined) {
         const list = isArray(value)
         let items: ArrayLike<unknown> | undefined
-        if (child === undefined && entry.finish === undefined) items = setMembers(value)
+        if (child === undefined && entry.finish === undefined) items = setMembers(value, shape)
         else if (list) items = value
         else if (child !== undefined && isTable(value)) items = tableRows(value)
         if (items === undefined) return DESCRIBED[NOT]
@@ -200,7 +189,8 @@ export const chooserOf =
       }
       if (child !== undefined) {
         // A set or a list has no fields, whatever a check of the fields says of it.
-        if (entry.admits === undefined && !isPlainObject(value)) return DESCRIBED[NOT]
+        if (entry.admits === undefined && (isArray(value) || !isPlain(value, shape)))
+          return DESCRIBED[NOT]
         const keys = shape.ownKeys(value)
         return least(keys.length, index => {
           const name = keys[index]!

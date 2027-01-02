@@ -122,17 +122,17 @@ export default [
     ': copyRead(value, state)\n  } catch (error) {\n    throw error',
   ),
   edit(
-    'a second prototype trap escapes the Option check',
+    'the Option check inspects a prototype twice',
     'readOnce.ts',
-    'new Stop([], UNDECLARED_OPTION) : undefined\n  } catch {\n    return throwingStop()',
-    'new Stop([], UNDECLARED_OPTION) : undefined\n  } catch (error) {\n    throw error',
+    'stepsIntoOption(owner, reads?.reads?.shape)',
+    'stepsIntoOption(owner)',
   ),
   edit(
     'Confirm-M2-listRead: listRead checks the prototype outside its guard',
     'readOnce.ts',
     `try {
-    if (!isPlainArray(value)) return copyRead(value, state)`,
-    `if (!isPlainArray(value)) return copyRead(value, state)
+    if (!isArray(value) || !isPlain(value, state.reads?.shape)) return copyRead(value, state)`,
+    `if (!isArray(value) || !isPlain(value, state.reads?.shape)) return copyRead(value, state)
   try {`,
   ),
   edit(

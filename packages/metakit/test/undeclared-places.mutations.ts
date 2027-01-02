@@ -66,7 +66,7 @@ export default [
   of(
     'a step keeps a set that is itself the value',
     'placeReading.ts',
-    'if (protoOf(stored) === setProto && declaresNothing(inOption(place))) return Option.none()',
+    'if (this.#shape.prototypeOf(stored) === setProto && declaresNothing(inOption(place)))\n      return Option.none()',
     '',
   ),
   {

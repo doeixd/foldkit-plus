@@ -21,15 +21,15 @@ import { HOLDERS, withTextRead } from './heldText.js'
 import { effectOption, HELD_LOST, readsSomeAsNothing, SOME_OF_NOTHING } from './loweredOption.js'
 import type { KeyedTable } from './keyedTable.js'
 import { isList, isTable, listAt } from './loweredTable.js'
-import { heldOfRows, isPlain, storedName } from './ownFields.js'
+import { heldOfRows, storedName } from './ownFields.js'
 import { LIVE_REFUSAL } from './made.js'
 import { isRefusal } from './nodeOps.js'
 import { elementGuide, type Position, read, unsupported } from './readWhole.js'
 import { readNumber } from './termText.js'
 import { askPlaceReaders, readsAgainAs } from './keptSchemas.js'
 import { isObject, keptOfMade, readsAsHeld } from './stateCopyMarks.js'
-import { facts, hasOwn, isArray, protoOf, setProto } from './platform.js'
-import type { OwnShape } from './plainOption.js'
+import { facts, hasOwn, isArray, setProto } from './platform.js'
+import { isPlain, type OwnShape } from './plainOption.js'
 
 /** A fresh row has a hold plan but can alias an untouched row. A reader has no plan. */
 export type Destination = 'place' | 'row' | 'reader'
@@ -95,7 +95,7 @@ class Reading {
 
   /** Whether it reads a record; else it reads a list or a set. */
   isRecord(): boolean {
-    return Option.isNone(this.list()) && protoOf(this.#stored) !== setProto
+    return Option.isNone(this.list()) && this.#shape.prototypeOf(this.#stored) !== setProto
   }
 
   /** `stored`, rows of the list it reads, read as it reads them. */
@@ -242,7 +242,8 @@ class Reading {
     const stored = this.#stored
     const { readTextOf, inOption, choosesMember, movesAsHeld, declaresNothing } = askPlaceReaders()
     // A set goes as the list a term reads of it where nothing says that it is one.
-    if (protoOf(stored) === setProto && declaresNothing(inOption(place))) return Option.none()
+    if (this.#shape.prototypeOf(stored) === setProto && declaresNothing(inOption(place)))
+      return Option.none()
     if (mine === undefined) {
       const { guide, at } = this.#whole
       if (this.#held === undefined) {
@@ -341,13 +342,13 @@ const enterPlace = (
       : read(stored, guide, shape)
   // A set is a list to a term. It is kept, since the list alone says neither that it was one nor which absence an element was.
   const held =
-    protoOf(stored) === setProto
+    shape.prototypeOf(stored) === setProto
       ? entry.each !== undefined
       : (entry.child !== undefined ||
           // What no Schema describes is stored as it is where it is passed on, and which it was is kept.
           entry.whole === true) &&
         (entry.admits === undefined
-          ? isPlain(stored) || isTable(stored) || option !== undefined
+          ? isPlain(stored, shape) || isTable(stored) || option !== undefined
           : entry.admits(stored, shape))
   // What is no list or record of the place is refused as a whole read refuses it.
   return held ? new Reading(stored, guide, shape, place, whole) : read(stored, guide, shape)

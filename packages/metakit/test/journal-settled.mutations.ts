@@ -20,21 +20,21 @@ export default [
     each(
       `${kind} is marked as unable to change`,
       'stateCopyMarks',
-      'value !== null && made.has(value))',
-      `value !== null && (made.has(value) || value instanceof ${type}))`,
+      'isObject(value) && made.has(value))',
+      `isObject(value) && (made.has(value) || value instanceof ${type}))`,
     ),
   ),
   each(
     'any value a copy made is marked',
     'stateCopyMarks',
-    'value !== null && made.has(value))',
-    'value !== null && ours.has(value))',
+    'isObject(value) && made.has(value))',
+    'isObject(value) && ours.has(value))',
   ),
   each(
     'a value its caller froze is marked',
     'stateCopyMarks',
-    'value !== null && made.has(value))',
-    'value !== null && (made.has(value) || Object.isFrozen(value)))',
+    'isObject(value) && made.has(value))',
+    'isObject(value) && (made.has(value) || Object.isFrozen(value)))',
   ),
   each(
     'an Option is marked whatever it holds',

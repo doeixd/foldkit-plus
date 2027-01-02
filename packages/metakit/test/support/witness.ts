@@ -1,3 +1,6 @@
+import { Path } from '@doeixd/metakit'
+import { hasOwn, put } from '../../src/platform.js'
+
 /**
  * The segments of a witness key, as `Path.format` wrote them: split at each
  * `.` not escaped, a `\.`, `\\` or `\$` read as the character it escapes.
@@ -17,18 +20,18 @@ const segmentsOf = (path: string): ReadonlyArray<string> => {
 export const named = (witness: Readonly<Record<string, unknown>>): Record<string, unknown> => {
   const env: Record<string, unknown> = {}
   for (const [path, held] of Object.entries(witness)) {
-    // An environment that holds nothing is named by the empty path.
-    if (path === '') continue
+    // The root names an empty environment. The empty string names its own field.
+    if (path === Path.format([])) continue
     const segments = segmentsOf(path)
     let parent = env
     for (const segment of segments.slice(0, -1)) {
-      const next = parent[segment]
+      const next = hasOwn(parent, segment) ? parent[segment] : undefined
       const child: Record<string, unknown> =
         typeof next === 'object' && next !== null ? { ...next } : {}
-      parent[segment] = child
+      put(parent, segment, child)
       parent = child
     }
-    parent[segments.at(-1)!] = held
+    put(parent, segments.at(-1)!, held)
   }
   return env
 }
@@ -36,5 +39,5 @@ export const named = (witness: Readonly<Record<string, unknown>>): Record<string
 /** The slice `root` of the environment a witness names, `{}` where it names nothing of it. */
 export const under = (witness: Readonly<Record<string, unknown>>, root: string): unknown => {
   const env = named(witness)
-  return root in env ? env[root] : {}
+  return hasOwn(env, root) ? env[root] : {}
 }

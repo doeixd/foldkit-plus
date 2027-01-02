@@ -987,6 +987,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '86',
         hash: '8adb933fd698c8eda16dece3c76066cb2c6e921e98ab482231b4f06aa32f8c84',
       },
+      {
+        version: '87',
+        hash: '853c8df17855c4c906c20b02ac70f29f74a0a1c2efa786153da03fd95516e0be',
+      },
     ],
   },
   {
@@ -2685,6 +2689,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The proof encoding and checks are unchanged. Evaluation 86 retires evidence that depends on the corrected values.',
       },
+      {
+        version: '+prove@37 1',
+        hash: '19e32d124697ca9e2a4cacf9d6774d2492dc1f2954a53c2a4555e32d4ed2d636',
+        unchanged:
+          'Evaluation 87 retires evidence relying on earlier reads. Preserving witness names changes False counterexamples only. Stored proofs and solver encoding are unchanged.',
+      },
     ],
   },
   {
@@ -3748,6 +3758,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,17,2,13,2 metakit/lowered@48 metakit/lowered-structured@7 11',
         hash: '77a1aafa9cdb0c7db64b632dffdf564ac3b44229aae834e5eefc6b043230a27c',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@49 metakit/lowered-structured@7 11',
+        hash: '4eeb61cfb0408681fea6e3bb574d777c360b9932ce0ea035a543745acadfd042',
       },
     ],
   },
@@ -4943,6 +4957,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 29',
         hash: '4571918b66e0735d04d476d1614a7e17e765fb774148bc4301b5ff298ebdb682',
         unchanged: 'Evaluation 86 covers host reads. SQL generation and its inputs are unchanged.',
+      },
+      {
+        version: '2,2 2 29',
+        hash: '14df494544d4e7d6501eab18b076df7ca216628a1bb3771602f1a590e897af7d',
+        unchanged:
+          'Counterexample field names affect witness replay only. SQL generation and its inputs are unchanged.',
       },
     ],
   },

@@ -280,7 +280,10 @@ const scan = (): {
     const { expression: called, arguments: given } = node
     const name = ts.isPropertyAccessExpression(called) ? called.name.text : called.getText()
     const from = given[0]
-    if (from === undefined || !/^(protoOf|getPrototypeOf|getOwnPropertyDescriptors)$/.test(name))
+    if (
+      from === undefined ||
+      !/^(protoOf|prototypeOf|getPrototypeOf|getOwnPropertyDescriptors)$/.test(name)
+    )
       return false
     const parent = node.parent
     const makes =
@@ -299,7 +302,7 @@ const scan = (): {
     if (file === undefined) continue
     // A file that names none of these holds no such object: its types are not asked for.
     if (
-      !/made\.js|Transition|keeps|recorded|protoOf|getPrototypeOf|PropertyDescriptors/i.test(
+      !/made\.js|Transition|keeps|recorded|protoOf|prototypeOf|getPrototypeOf|PropertyDescriptors/i.test(
         source.text,
       )
     )

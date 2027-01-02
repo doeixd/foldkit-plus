@@ -23,8 +23,6 @@ import {
   type Copying,
   type Guide,
   isObject,
-  isPlainArray,
-  isPlainRecord,
   isStop,
   NOT_MINE,
   positionsOf,
@@ -34,8 +32,8 @@ import {
 import { suppliedRefusal } from './made.js'
 import { ComparedRecord } from './valueEquality.js'
 import type { CoreOpId } from './nodeOps.js'
-import { directShape } from './plainOption.js'
-import { arrayProto, facts, hasOwn, isArray, objectProto, protoOf } from './platform.js'
+import { directShape, isPlain } from './plainOption.js'
+import { arrayProto, facts, hasOwn, isArray, objectProto } from './platform.js'
 import { isTable, isPart, PARTIAL_LIST } from './loweredTable.js'
 import { UNDECLARED_OPTION } from './portable.js'
 import { effectOption, stepsIntoOption } from './loweredOption.js'
@@ -113,7 +111,7 @@ export const comparisonOf = (value: unknown, state: Copying): unknown => {
  */
 export const listRead = (value: unknown, state: Copying): unknown => {
   try {
-    if (!isPlainArray(value)) return copyRead(value, state)
+    if (!isArray(value) || !isPlain(value, state.reads?.shape)) return copyRead(value, state)
     // A whole walk stops at a row no reader opens, which refuses nothing of a list read by its positions.
     const walked = state.wholes?.get(value)
     const known = isStop(walked) ? undefined : walked
@@ -135,7 +133,7 @@ export const listRead = (value: unknown, state: Copying): unknown => {
 export const onTheWay = (value: unknown, state: Copying): unknown => {
   try {
     return !isObject(value) ||
-      (suppliedRefusal(value) === undefined && (isPlainRecord(value) || isPlainArray(value)))
+      (suppliedRefusal(value) === undefined && isPlain(value, state.reads?.shape))
       ? value
       : copyRead(value, state)
   } catch {
@@ -145,7 +143,6 @@ export const onTheWay = (value: unknown, state: Copying): unknown => {
 
 export const throwingStop = (): Stop<Place> => new Stop([], 'a value whose reading throws')
 
-/** Even an owner that passed the plain record check can throw on the next prototype read. */
 export const stepStop = (owner: object, reads?: Copying): Stop<Place> | undefined => {
   try {
     return stepsIntoOption(owner, reads?.reads?.shape) ? new Stop([], UNDECLARED_OPTION) : undefined
@@ -156,14 +153,14 @@ export const stepStop = (owner: object, reads?: Copying): Stop<Place> | undefine
 
 /** Refuse own accessors or throwing traps on non-plain leaf objects (class instances, hostile proxies). */
 export const leafStop = (value: unknown, reads: Copying): Stop<Place> | undefined => {
-  if (value === null || typeof value !== 'object') return undefined
+  if (!isObject(value)) return undefined
   try {
-    const proto: object | null = protoOf(value)
+    const shape = reads.reads?.shape ?? directShape
+    const proto = shape.prototypeOf(value)
     if (proto === objectProto || proto === null || (isArray(value) && proto === arrayProto)) {
       return undefined
     }
     if (isTable(value)) return undefined
-    const shape = reads.reads?.shape ?? directShape
     const keys = shape.ownKeys(value)
     for (let at = 0; at < keys.length; at++) {
       const descriptor = shape.descriptor(value, keys[at]!)

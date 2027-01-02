@@ -22,14 +22,20 @@ export default [
   one(
     'a key a value holds itself makes it one of the kind',
     'effectValue.ts',
-    'byEffect(value) && found(protoOf(value), mark) !== undefined',
-    "typeof value === 'object' && value !== null && found(value, mark) !== undefined",
+    'equalMethod(value, proto, shape) !== undefined && found(proto, mark, shape) !== undefined',
+    'found(value, mark, shape) !== undefined',
   ),
   one(
     'an object under a parsed record is one of the kind',
     'effectValue.ts',
-    'byEffect(value) && found(protoOf(value), mark) !== undefined',
-    "typeof value === 'object' && value !== null && found(protoOf(value), mark) !== undefined",
+    'equalMethod(value, proto, shape) !== undefined && found(proto, mark, shape) !== undefined',
+    'found(proto, mark, shape) !== undefined',
+  ),
+  one(
+    'a proxy can send the walk around the same prototype chain forever',
+    'effectValue.ts',
+    "    if (at === checkpoint) throw new TypeError('a cyclic prototype chain')\n",
+    '',
   ),
   one(
     'data on Object.prototype is read as a key Effect gave',
@@ -40,14 +46,14 @@ export default [
   one(
     'an equality a value holds itself is run',
     'effectValue.ts',
-    "found(proto, '~effect/Equal')",
-    "found(value, '~effect/Equal')",
+    "found(proto, '~effect/Equal', shape)",
+    "found(value, '~effect/Equal', shape)",
   ),
   one(
     'an instance of a class with an equality and a field of that name is a HashSet',
     'effectValue.ts',
     ` &&
-    typeof found(under, iterator, descriptorAt)?.value === 'function'`,
+    typeof found(under, iterator, shape)?.value === 'function'`,
     '',
   ),
   one(
@@ -59,7 +65,7 @@ export default [
   one(
     'any iterable value with an equality is a HashSet',
     'effectValue.ts',
-    "  descriptorAt(value, '~effect/HashSet') !== undefined &&\n",
+    "  shape.descriptor(value, '~effect/HashSet') !== undefined &&\n",
     '',
   ),
   one(
@@ -71,8 +77,8 @@ export default [
   one(
     'a module walks a prototype chain itself',
     'logicalWalk.ts',
-    "if (time && heldBy(found(value, '_tag', shape.descriptor))",
-    "let tag:unknown; for (let at: object | null = value; at !== null; at = protoOf(at)) { const own = Object.getOwnPropertyDescriptor(at, '_tag'); if (own !== undefined) { tag=heldBy(own); break } }\n    if (time && tag",
+    "if (time && heldBy(found(value, '_tag', shape))",
+    "let tag:unknown; for (let at: object | null = value; at !== null; at = Object.getPrototypeOf(at)) { const own = Object.getOwnPropertyDescriptor(at, '_tag'); if (own !== undefined) { tag=heldBy(own); break } }\n    if (time && tag",
   ),
   one(
     'a node written by hand is taken as a record',
@@ -83,8 +89,8 @@ export default [
   one(
     'whatever is no node of this copy claims to be one',
     'effectValue.ts',
-    "value !== null && found(value, '~effect/Schema') !== undefined",
-    'value !== null',
+    "isObject(value) && found(value, '~effect/Schema') !== undefined",
+    'isObject(value)',
   ),
   {
     name: 'a reader asks Effect',

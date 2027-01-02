@@ -44,8 +44,8 @@ export default [
   edit(
     'a witness names null for each field it read',
     'prove/witness',
-    'flat[name] = read(info.segments)',
-    'flat[name] = null',
+    'put(flat, name, read(info.segments))',
+    'put(flat, name, null)',
   ),
   edit(
     "row 78's boundedFold: every position of a bounded list is held, whatever its count",

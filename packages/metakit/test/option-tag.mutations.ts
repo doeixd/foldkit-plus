@@ -5,7 +5,7 @@ export default [
     edits: [
       {
         file: '../src/loweredOption.ts',
-        find: 'effectOptionTag(owner, shape.descriptor)',
+        find: 'effectOptionTag(owner, shape)',
         replace: 'effectOptionTag(owner)',
       },
     ],
@@ -27,9 +27,9 @@ export default [
     edits: [
       {
         file: '../src/loweredOption.ts',
-        find: 'effectOptionTag(owner, shape.descriptor) !== undefined',
+        find: 'effectOptionTag(owner, shape) !== undefined',
         replace:
-          "effectOptionTag(owner, shape.descriptor) !== undefined && effectOptionTag(owner, shape.descriptor) !== 'accessor'",
+          "effectOptionTag(owner, shape) !== undefined && effectOptionTag(owner, shape) !== 'accessor'",
       },
     ],
     tests,

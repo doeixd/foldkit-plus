@@ -13,8 +13,8 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'the witness holds what evaluation reads, null or the bare value, not the Option',
-    'flat[name] = read(info.segments)',
-    'flat[name] = ((v: unknown) => (Option.isOption(v) ? Option.getOrNull(v) : v))(read(info.segments))',
+    'put(flat, name, read(info.segments))',
+    'put(flat, name, ((v: unknown) => (Option.isOption(v) ? Option.getOrNull(v) : v))(read(info.segments)))',
   ),
   edit(
     'a field inside an Option is named on its own too',
@@ -31,7 +31,7 @@ export default [
     edits: [
       {
         file: '../src/prove/witness.ts',
-        find: '    flat[name] = record\n',
+        find: '    put(flat, name, record)\n',
         replace: '\n',
       },
     ],

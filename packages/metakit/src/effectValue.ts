@@ -30,29 +30,61 @@ import type {
   SchemaAST,
 } from 'effect'
 import {
+  isObject,
   apply,
   descriptorOf,
   drained,
   hasOwn,
   objectProto,
+  ownKeys,
   protoOf,
   setItems,
   setProto,
 } from './platform.js'
 import type { OwnShape } from './plainOption.js'
 
+export const directShape: OwnShape = {
+  fields: undefined,
+  refused: undefined,
+  descriptor: descriptorOf,
+  prototypeOf: protoOf,
+  ownKeys,
+}
+
+/** The first answer before Object.prototype. A proxy can report a cycle.
+ * Brent's doubling checkpoints need neither a visited set per lookup nor
+ * a second walk that asks a trap again. */
+export const onPrototypeChain = <Key, Answer>(
+  value: object | null,
+  key: Key,
+  read: (owner: object, key: Key) => Answer | undefined,
+  prototypeOf: (owner: object) => object | null,
+): Answer | undefined => {
+  let checkpoint = value
+  let span = 1
+  let distance = 0
+  let at = value
+  while (at !== null && at !== objectProto) {
+    const answer = read(at, key)
+    if (answer !== undefined) return answer
+    at = prototypeOf(at)
+    if (at === checkpoint) throw new TypeError('a cyclic prototype chain')
+    if (++distance === span) {
+      checkpoint = at
+      span *= 2
+      distance = 0
+    }
+  }
+  return undefined
+}
+
 /** The descriptor a read of `key` finds: `value`'s own, or the nearest prototype's before `Object.prototype`. */
 export const found = (
   value: object | null,
   key: PropertyKey,
-  descriptorAt: OwnShape['descriptor'] = descriptorOf,
-): PropertyDescriptor | undefined => {
-  for (let at = value; at !== null && at !== objectProto; at = protoOf(at)) {
-    const descriptor = descriptorAt(at, key)
-    if (descriptor !== undefined) return descriptor
-  }
-  return undefined
-}
+  shape = directShape,
+): PropertyDescriptor | undefined =>
+  onPrototypeChain(value, key, shape.descriptor, shape.prototypeOf)
 
 /**
  * The equality an Effect data type gives its values (`BigDecimal`,
@@ -62,20 +94,20 @@ export const found = (
 export const equalMethod = (
   value: object,
   proto: object | null = protoOf(value),
+  shape = directShape,
 ): ((other: unknown) => boolean) | undefined => {
-  const fn: unknown = found(proto, '~effect/Equal')?.value
+  const fn: unknown = found(proto, '~effect/Equal', shape)?.value
   // cast: Effect's `Equal` symbol holds `(that: unknown) => boolean`
   return typeof fn === 'function' ? (fn as (other: unknown) => boolean) : undefined
 }
 
-/** Whether `value` is under a prototype that gives an equality, as each of these kinds is. */
-const byEffect = (value: unknown): value is object =>
-  typeof value === 'object' && value !== null && equalMethod(value) !== undefined
-
 const made =
   <A>(mark: string) =>
-  (value: unknown): value is A =>
-    byEffect(value) && found(protoOf(value), mark) !== undefined
+  (value: unknown, shape = directShape): value is A => {
+    if (!isObject(value)) return false
+    const proto: object | null = shape.prototypeOf(value)
+    return equalMethod(value, proto, shape) !== undefined && found(proto, mark, shape) !== undefined
+  }
 
 /** Whether a descriptor is an accessor, not a data property. */
 export const isAccessor = (descriptor: PropertyDescriptor | undefined): boolean =>
@@ -90,21 +122,20 @@ export const optionTag = (tag: PropertyDescriptor | undefined) => {
 const underOption = /* @__PURE__ */ made<Option.Option<unknown>>('~effect/Option')
 
 /** A prototype alone lets Option.map and Option.isSome disagree on a shadowing tag. */
-export const effectOptionTag = (
-  value: object,
-  descriptorAt: OwnShape['descriptor'] = descriptorOf,
-) => {
-  if (!underOption(value)) return undefined
-  return optionTag(found(value, '_tag', descriptorAt))
+export const effectOptionTag = (value: object, shape = directShape) => {
+  if (!underOption(value, shape)) return undefined
+  return optionTag(found(value, '_tag', shape))
 }
 
 export const isEffectOption = (value: unknown): value is Option.Option<unknown> => {
-  if (typeof value !== 'object' || value === null) return false
+  if (!isObject(value)) return false
   const tag = effectOptionTag(value)
   return tag === 'some' || tag === 'none'
 }
 
-export const isEffectRedacted = /* @__PURE__ */ made<Redacted.Redacted<unknown>>('~effect/Redacted')
+const underRedacted = /* @__PURE__ */ made<Redacted.Redacted<unknown>>('~effect/Redacted')
+export const isEffectRedacted = (value: unknown): value is Redacted.Redacted<unknown> =>
+  underRedacted(value)
 export const isEffectDecimal = /* @__PURE__ */ made<BigDecimal.BigDecimal>('~effect/BigDecimal')
 export const isEffectDuration = /* @__PURE__ */ made<Duration.Duration>('~effect/Duration')
 export const isEffectDateTime = /* @__PURE__ */ made<DateTime.DateTime>('~effect/DateTime')
@@ -115,43 +146,42 @@ const iterator: symbol = Symbol.iterator // at load
 /** A `HashSet` holds its key itself, so it is told by the iterator its prototype has beside the equality. */
 export const isEffectHashSet = (
   value: unknown,
-  descriptorAt: OwnShape['descriptor'] = descriptorOf,
+  shape = directShape,
   proto?: object | null,
 ): value is HashSet.HashSet<unknown> => {
-  if (typeof value !== 'object' || value === null) return false
+  if (!isObject(value)) return false
   // A caller that has asked for the prototype gives it: a proxy could answer a second ask otherwise.
-  const under = proto === undefined ? protoOf(value) : proto
+  const under: object | null = proto === undefined ? shape.prototypeOf(value) : proto
   return (
-    equalMethod(value, under) !== undefined &&
-    descriptorAt(value, '~effect/HashSet') !== undefined &&
-    typeof found(under, iterator, descriptorAt)?.value === 'function'
+    equalMethod(value, under, shape) !== undefined &&
+    shape.descriptor(value, '~effect/HashSet') !== undefined &&
+    typeof found(under, iterator, shape)?.value === 'function'
   )
 }
 
 /** The members of a `HashSet`, by the iterator it has and the step that iterator has, each found and not looked up. */
 export const hashSetItems = (
   value: HashSet.HashSet<unknown>,
-  descriptorAt: OwnShape['descriptor'] = descriptorOf,
+  shape = directShape,
 ): ArrayLike<unknown> => {
-  const each: unknown = found(protoOf(value), iterator, descriptorAt)?.value
+  const each: unknown = found(shape.prototypeOf(value), iterator, shape)?.value
   const items: unknown = typeof each === 'function' ? apply(each, value, []) : undefined
-  const next: unknown = typeof items === 'object' ? found(items, 'next')?.value : undefined
+  const next: unknown = typeof items === 'object' ? found(items, 'next', shape)?.value : undefined
   if (typeof next !== 'function') throw new TypeError('a HashSet with no iterator')
   return drained(items, next)
 }
 
 /** The members of a set as a state holds it, a JavaScript `Set` or a `HashSet`; none of any other value. */
-export const setMembers = (value: object): ArrayLike<unknown> | undefined =>
-  protoOf(value) === setProto
+export const setMembers = (value: object, shape: OwnShape): ArrayLike<unknown> | undefined =>
+  shape.prototypeOf(value) === setProto
     ? setItems(value)
-    : isEffectHashSet(value)
-      ? hashSetItems(value)
+    : isEffectHashSet(value, shape)
+      ? hashSetItems(value, shape)
       : undefined
 
 /** An AST holds its key itself and has no equality; it is told by the `toString` its class gives. It asks for none of Effect's Schema code, so a page that reads no Schema carries none. */
 export const isEffectAst = (value: unknown): value is SchemaAST.AST =>
-  typeof value === 'object' &&
-  value !== null &&
+  isObject(value) &&
   descriptorOf(value, '~effect/Schema') !== undefined &&
   typeof found(protoOf(value), 'toString')?.value === 'function'
 
@@ -161,10 +191,11 @@ export const isEffectAst = (value: unknown): value is SchemaAST.AST =>
  * to read it as one.
  */
 export const claimsEffectAst = (value: unknown): boolean =>
-  typeof value === 'object' && value !== null && found(value, '~effect/Schema') !== undefined
+  isObject(value) && found(value, '~effect/Schema') !== undefined
 
 /** A `Cause` holds its key itself too, and is told by the `toJSON` of its prototype. */
 export const isEffectCause = (value: unknown): value is Cause.Cause<unknown> =>
-  byEffect(value) &&
+  isObject(value) &&
+  equalMethod(value) !== undefined &&
   descriptorOf(value, '~effect/Cause') !== undefined &&
   typeof found(protoOf(value), 'toJSON')?.value === 'function'

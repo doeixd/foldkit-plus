@@ -127,10 +127,10 @@ describe("a copy of an Effect Some whose value is an accessor names it, whether 
   const OptionCheck = Option.getOrThrow(portableCheck(checkOf(Schema.Option(Schema.Number))))
   it.each([
     ['a page, handed none', undefined],
-    ['a host', effectOptions],
-  ])('%s', (_, effect) => {
+    ['a host', copyGuide(effectOptions)],
+  ])('%s', (_, guide) => {
     const { some, reads } = getterSome(1)
-    const stop = copyChecked(OptionCheck, some, undefined, copying(), copyGuide(effect))
+    const stop = copyChecked(OptionCheck, some, undefined, copying(), guide)
     expect(stop).toMatchObject({ kind: 'an Option whose tag or value is an accessor' })
     expect(reads.count).toBe(0)
   })

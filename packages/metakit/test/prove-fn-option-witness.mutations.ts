@@ -7,9 +7,9 @@ export default [
     edits: [
       {
         file: '../src/prove/witness.ts',
-        find: 'flat[name] = read(info.segments)',
+        find: 'put(flat, name, read(info.segments))',
         replace:
-          'flat[name] = ((v: unknown) => (Option.isOption(v) ? Option.getOrNull(v) : v))(read(info.segments))',
+          'put(flat, name, ((v: unknown) => (Option.isOption(v) ? Option.getOrNull(v) : v))(read(info.segments)))',
       },
     ],
     tests,

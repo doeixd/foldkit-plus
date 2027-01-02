@@ -256,7 +256,7 @@ export default [
   edit(
     'a set is described as a record of no fields',
     'placeChoice.ts',
-    'if (entry.admits === undefined && !isPlainObject(value)) return DESCRIBED[NOT]',
+    'if (entry.admits === undefined && (isArray(value) || !isPlain(value, shape)))\n          return DESCRIBED[NOT]',
     '',
   ),
   edit(

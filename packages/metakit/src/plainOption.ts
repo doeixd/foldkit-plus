@@ -4,8 +4,8 @@
  * a lowered page and a shared module read the same rule. Read by descriptors,
  * so a getter never runs.
  */
-import { isAccessor, optionTag } from './effectValue.js'
-import { type Facts, descriptorOf, objectProto, ownKeys, protoOf } from './platform.js'
+import { directShape, isAccessor, optionTag } from './effectValue.js'
+import { arrayProto, isArray, isObject, type Facts, objectProto } from './platform.js'
 
 export interface ComparedFields {
   readonly names: ReadonlyArray<symbol>
@@ -21,6 +21,7 @@ export interface OwnShape {
     | { active: boolean; declared: Facts<object, ComparedFields> | undefined }
     | undefined
   readonly descriptor: (owner: object, key: PropertyKey) => PropertyDescriptor | undefined
+  readonly prototypeOf: (owner: object) => object | null
   readonly ownKeys: (owner: object) => ReadonlyArray<string | symbol>
 }
 
@@ -37,11 +38,12 @@ export const comparingFields = <A>(shape: OwnShape | undefined, read: () => A): 
   }
 }
 
-export const directShape: OwnShape = {
-  fields: undefined,
-  refused: undefined,
-  descriptor: descriptorOf,
-  ownKeys,
+export { directShape }
+
+/** Whether `value` is a plain record or list. */
+export const isPlain = (value: object, shape = directShape): boolean => {
+  const proto: unknown = shape.prototypeOf(value)
+  return isArray(value) ? proto === arrayProto : proto === objectProto || proto === null
 }
 
 /** An Option read once: a `None`, a `Some` and what it holds, or an accessor where its tag or what it holds would run code. */
@@ -62,8 +64,8 @@ export const ACCESSOR: OptionRead = { read: 'accessor' }
 
 /** A plain object whose own keys are `_tag` and, for a `Some`, `value`, with `_id: 'Option'` beside them where `withId`. */
 const tagged = (value: unknown, withId: boolean, shape: OwnShape): OptionRead | undefined => {
-  if (typeof value !== 'object' || value === null) return undefined
-  const proto: unknown = protoOf(value)
+  if (!isObject(value)) return undefined
+  const proto = shape.prototypeOf(value)
   if (proto !== objectProto && proto !== null) return undefined
   if (withId) {
     const id = shape.descriptor(value, '_id')

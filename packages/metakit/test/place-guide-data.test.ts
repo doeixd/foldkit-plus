@@ -7,7 +7,9 @@ import { HashSet, Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Sets } from '@doeixd/metakit'
 import { Text } from '@doeixd/metakit/domain'
+import { shapeOnce } from '../src/copyWalk.js'
 import { toLogicalValue } from '../src/logicalDomain.js'
+import { isRefusal } from '../src/nodeOps.js'
 import { placeGuideDataOf, placeGuideOf, portableGuide } from '../src/placeGuideData.js'
 import { guidedBy } from '../src/loweredPlaced.js'
 import { readWhole } from '../src/readBySchema.js'
@@ -36,6 +38,37 @@ const agrees = (schema: Schema.Top, value: unknown): boolean => {
     return false
   }
 }
+
+it('refuses a cyclic prototype while choosing a set or list from the guide', () => {
+  const schema = Schema.Union([Sets.of(Int), Schema.Array(Int)])
+  const guide = guidedBy(placeGuideOf(schema.ast))
+  let reads = 0
+  const value: object = new Proxy(
+    {},
+    {
+      getPrototypeOf() {
+        if (++reads > 8) throw new Error('the raw walk did not stop')
+        return value
+      },
+    },
+  )
+  // A lost cycle check would loop on the cached answer without asking the proxy.
+  const shape = shapeOnce()
+  let steps = 0
+  const result = toLogicalValue(value, 'path', {
+    guide,
+    shape: {
+      ...shape,
+      prototypeOf(owner) {
+        if (++steps > 8) throw new Error('the cached walk did not stop')
+        return shape.prototypeOf(owner)
+      },
+    },
+  })
+  expect(isRefusal(result)).toBe(true)
+  expect(reads).toBe(1)
+  expect(steps).toBeLessThanOrEqual(8)
+})
 
 it('reads each value a drawn place holds as the Schema reads it', { timeout: 120_000 }, () => {
   const apart: Array<string> = []

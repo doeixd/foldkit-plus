@@ -89,47 +89,44 @@ export const copying = (): Copying => ({ fresh: lazyMarks(), open: enclosing() }
 
 const threw = Symbol('unreadable property')
 
-/** A missing descriptor and a trap that threw are both final answers for this read. */
+// These keys never leave the private record of answers, so no caller key can collide.
+const keysOf = Symbol()
+const prototype = Symbol()
+
+/** Missing descriptors and failed traps are final answers for this read too. */
 export const shapeOnce = (refused?: OwnShape['refused']): OwnShape => {
   const fields = facts<object, object>()
-  const keys = facts<object, ReadonlyArray<string | symbol> | typeof threw>()
+  const once = <A>(
+    owner: object,
+    key: PropertyKey,
+    read: (owner: object, key: PropertyKey) => A,
+  ): A => {
+    let seen = fields.get(owner)
+    if (seen === undefined) {
+      const record: object = create(null)
+      seen = record
+      fields.set(owner, seen)
+    }
+    const before = descriptorOf(seen, key)
+    if (before !== undefined) {
+      if (before.value === threw) throw threw
+      return before.value
+    }
+    try {
+      const answer = read(owner, key)
+      put(seen, key, answer)
+      return answer
+    } catch {
+      put(seen, key, threw)
+      throw threw
+    }
+  }
   return {
     refused,
     fields: { active: false, declared: undefined },
-    descriptor(owner, key) {
-      let seen = fields.get(owner)
-      if (seen === undefined) {
-        const record: object = create(null)
-        seen = record
-        fields.set(owner, seen)
-      }
-      const before = descriptorOf(seen, key)
-      if (before !== undefined) {
-        if (before.value === threw) throw threw
-        return before.value
-      }
-      try {
-        const descriptor = descriptorOf(owner, key)
-        put(seen, key, descriptor)
-        return descriptor
-      } catch {
-        put(seen, key, threw)
-        throw threw
-      }
-    },
-    ownKeys(owner) {
-      const before = keys.get(owner)
-      if (before === threw) throw threw
-      if (before !== undefined) return before
-      try {
-        const names = ownKeys(owner)
-        keys.set(owner, names)
-        return names
-      } catch {
-        keys.set(owner, threw)
-        throw threw
-      }
-    },
+    descriptor: (owner, key) => once(owner, key, descriptorOf),
+    ownKeys: owner => once(owner, keysOf, ownKeys),
+    prototypeOf: owner => once<object | null>(owner, prototype, protoOf),
   }
 }
 
@@ -326,7 +323,7 @@ export const objectCopy = <G, S>(
   state: Copying,
   others: Kinds,
 ): unknown => {
-  const proto: object | null = protoOf(value)
+  const proto: object | null = (state.reads?.shape ?? directShape).prototypeOf(value)
   const known = side.kind(guide, value, proto, earlier, copy, state)
   if (known !== NOT_MINE) return known
   if (isArray(value)) {

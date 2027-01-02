@@ -15,8 +15,8 @@ export default [
   mutation(
     'a changed prototype hides the origin of a refusal',
     'readOnce',
-    'suppliedRefusal(value) === undefined && (isPlainRecord(value) || isPlainArray(value))',
-    'isPlainRecord(value) || isPlainArray(value)',
+    'suppliedRefusal(value) === undefined && isPlain(value, state.reads?.shape)',
+    'isPlain(value, state.reads?.shape)',
   ),
   mutation(
     'a caller can replay a refusal at the root',

@@ -2,16 +2,7 @@
 import type { Option, SchemaAST } from 'effect'
 import { Refusal } from './nodeOps.js'
 import { directShape, type OwnShape } from './plainOption.js'
-import {
-  arrayProto,
-  filter,
-  includes,
-  isArray,
-  objectProto,
-  ownNames,
-  protoOf,
-  put,
-} from './platform.js'
+import { filter, includes, isArray, ownNames, put } from './platform.js'
 import { mayStandForAnother, wellFormed } from './portable.js'
 import { isObject } from './stateCopyMarks.js'
 import { SAME_TEXT } from './termText.js'
@@ -50,12 +41,6 @@ export const without = (record: object, names: ReadonlyArray<string>): object =>
 /** A field of a record of the logical domain; null where it has none. */
 export const ownField = (record: unknown, name: string): unknown =>
   isObject(record) ? (directShape.descriptor(record, name)?.value ?? null) : null
-
-/** Whether `value` is a plain record or list. */
-export const isPlain = (value: object): boolean => {
-  const proto: unknown = protoOf(value)
-  return isArray(value) ? proto === arrayProto : proto === objectProto || proto === null
-}
 
 /** The rows of `held` that stand where those of `kept` do in `own`, in whose order they are; none where one is not of it. */
 export const heldOfRows = (

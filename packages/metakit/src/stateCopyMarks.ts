@@ -7,6 +7,7 @@
 import { bitMarks } from './copyMarks.js'
 import {
   arrayProto,
+  isObject,
   descriptorOf,
   facts,
   freeze,
@@ -103,7 +104,7 @@ export const readsAsHeld = (
   const known = made.has(value)
   for (let at = above; at !== undefined; at = at.above) if (at.value === value) return false
   const inside = { value, above }
-  const set = protoOf(value) === setProto
+  const set = shape.prototypeOf(value) === setProto
   const items = set ? setItems(value) : parts.rows(value)
   if (items !== undefined) {
     if (set && !parts.inOrder(items)) return false
@@ -184,7 +185,7 @@ export const isScalar = (value: unknown): boolean =>
 
 /** Whether `value` can never change: a scalar, or a value `made` records. */
 export const settled = (value: unknown): boolean =>
-  isScalar(value) || (typeof value === 'object' && value !== null && made.has(value))
+  isScalar(value) || (isObject(value) && made.has(value))
 
 /**
  * Whether a step that leaves `state` as it began hands it back unchecked:
@@ -195,8 +196,7 @@ export const settled = (value: unknown): boolean =>
 export const standsAsGiven = (state: unknown): boolean =>
   !isObject(state) || made.has(state) || !ours.has(state)
 
-export const isObject = (value: unknown): value is object =>
-  typeof value === 'object' && value !== null
+export { isObject }
 
 /**
  * What `read` says of a value a place is named by, or `otherwise` where

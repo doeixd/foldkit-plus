@@ -35,7 +35,7 @@ export default [
     edits: [
       {
         file: placed,
-        find: "if (asItIs === undefined || typeof value !== 'object' || value === null) return undefined",
+        find: 'if (asItIs === undefined || !isObject(value)) return undefined',
         replace: 'if (value !== undefined) return undefined',
       },
     ],

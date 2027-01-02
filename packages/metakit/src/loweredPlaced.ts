@@ -23,11 +23,11 @@ import { heldPlace } from './heldPlace.js'
 import type { ChoiceReads } from './placeChoice.js'
 import { guideReader } from './placeGuideRead.js'
 import {
+  isObject,
   every,
   isArray,
-  isPlainObject,
+  recordPrototype,
   listOf,
-  protoOf,
   setFromRows,
   setProto,
 } from './platform.js'
@@ -67,10 +67,7 @@ export const heldAgain = (
 ): unknown => {
   const followed = guidedHeld(guide)
   const given = readGuided(value, followed, undefined)
-  const held =
-    typeof value === 'object' && value !== null
-      ? withTextRead(value, undefined, heldPlace(followed))
-      : given
+  const held = isObject(value) ? withTextRead(value, undefined, heldPlace(followed)) : given
   if (read.length === 0) return held
   if (readsSomeAsNothing(held)) throw new Refusal('unsupported', 'path', SOME_OF_NOTHING)
   return readAgain(read[0], guide)
@@ -115,9 +112,7 @@ export const readPlaced = (
  * evaluation answers of a record or a list with no look inside (`placeReading.ts` `enter`).
  */
 export const present = (value: unknown, guide: PlacedBy<TestAsData>, reads?: EnvReads): unknown =>
-  typeof value === 'object' && value !== null
-    ? presentAt(value, guidedBy(guide), reads, false)
-    : readBy(value, guide, reads)
+  isObject(value) ? presentAt(value, guidedBy(guide), reads, false) : readBy(value, guide, reads)
 
 const presentAt = (
   value: object,
@@ -137,16 +132,17 @@ const presentAt = (
     if (option.read !== 'some' || entry?.option === undefined)
       return readGuided(value, guide, reads)
     const inside = insideOption(guide)
-    return typeof option.held === 'object' && option.held !== null
+    return isObject(option.held)
       ? presentAt(option.held, inside, reads, false)
       : readGuided(option.held, inside, reads)
   }
+  const proto = shape.prototypeOf(value)
   const isHeld =
-    protoOf(value) === setProto
+    proto === setProto
       ? entry?.each !== undefined
       : (entry?.child !== undefined || (entry?.whole === true && isChosen)) &&
         (entry.admits === undefined
-          ? isArray(value) || isPlainObject(value) || isTable(value)
+          ? isArray(value) || recordPrototype(proto) || isTable(value)
           : entry.admits(value, shape))
   return isHeld ? value : readGuided(value, guide, reads)
 }
@@ -183,7 +179,7 @@ const asHeldWhole = (
   sets: SetsRead | undefined,
   asItIs: HeldFor | undefined,
 ): unknown => {
-  if (asItIs === undefined || typeof value !== 'object' || value === null) return undefined
+  if (asItIs === undefined || !isObject(value)) return undefined
   const followed = guidedBy(guide)
   if (asItIs === 'alike' && entryOf(followed)?.whole === true)
     return readTerm(value, sets, reads?.shape)
@@ -191,9 +187,12 @@ const asHeldWhole = (
   const read = readGuided(value, followed, reads, () => {
     all = false
   })
-  if (typeof read !== 'object' || read === null) return undefined
+  if (!isObject(read)) return undefined
   // Under a Schema that says nothing a set is given as its list.
-  if (protoOf(value) === setProto && (asItIs === 'passed' || !readsMembers(value, followed, reads)))
+  if (
+    (reads?.shape ?? directShape).prototypeOf(value) === setProto &&
+    (asItIs === 'passed' || !readsMembers(value, followed, reads))
+  )
     return read
   // As in Reading.forPlace, a complete read and canonical text and zeros leave nothing to project.
   if (all && asHeld(value, undefined)) return value
@@ -228,8 +227,7 @@ export const movedWhole = (
 ): unknown => {
   if (
     asItIs === 'alike' &&
-    typeof value === 'object' &&
-    value !== null &&
+    isObject(value) &&
     made.has(value) &&
     isArray(value) &&
     guide.at !== 'any'
@@ -244,7 +242,7 @@ export const movedWhole = (
       const direct = directMember({ guide: guide.guide, at: list.rest })
       if (
         direct !== undefined &&
-        every(value, row => typeof row === 'object' && row !== null && direct(row) >= 0) &&
+        every(value, row => isObject(row) && direct(row) >= 0) &&
         asHeld(value, undefined)
       )
         return value

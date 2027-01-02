@@ -234,6 +234,22 @@ it.each(names)(
   },
 )
 
+it('refuses a prototype walk that loops back through a proxy', () => {
+  let reads = 0
+  const proxy: object = new Proxy(
+    {},
+    {
+      getPrototypeOf() {
+        // Bound the mutation that drops cycle detection.
+        if (++reads > 8) throw new Error('the walk did not stop')
+        return other
+      },
+    },
+  )
+  const other: object = Object.create(proxy)
+  expect(() => isEffectOption(proxy)).toThrow('a cyclic prototype chain')
+})
+
 it.each(names)(
   'data a merge put on Object.prototype under the key of %s makes no value one',
   kind => {

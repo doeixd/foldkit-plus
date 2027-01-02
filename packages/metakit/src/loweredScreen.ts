@@ -25,6 +25,7 @@ import { effectOption, opened, optionOf } from './loweredOption.js'
 import type { HeldRead } from './nodeTree.js'
 import type { OptionRead, OwnShape } from './plainOption.js'
 import {
+  isObject,
   create,
   dateTime,
   isFiniteNumber,
@@ -57,7 +58,7 @@ export const heldOf = (at: string, option: OptionRead): unknown => {
  * same reason; the operand itself otherwise.
  */
 export const screened = (at: string, value: unknown): unknown => {
-  const option = typeof value === 'object' && value !== null ? effectOption(value) : undefined
+  const option = effectOption(value)
   return option === undefined ? value : heldOf(at, option)
 }
 
@@ -68,7 +69,7 @@ export const nulRefusal = (
   seen: Marks = marks(),
 ): Refusal | undefined => {
   if (typeof value === 'string') return hasNul(value) ? unportable(at) : undefined
-  if (value === null || typeof value !== 'object' || seen.has(value)) return undefined
+  if (!isObject(value) || seen.has(value)) return undefined
   seen.add(value)
   const option = effectOption(value)
   if (option !== undefined) {
@@ -125,7 +126,7 @@ const refusedWithin = (at: string, value: unknown, within: Within): Refusal | un
       return new Refusal('non-finite', at, `${value} in a set or list`)
     return objectIs(value, NaN) ? unordered(at) : undefined
   }
-  if (value === null || typeof value !== 'object') return undefined
+  if (!isObject(value)) return undefined
   if (within.open.has(value)) return new Refusal('unsupported', at, 'a value that holds itself')
   if (within.seen.has(value)) return undefined
   within.open.add(value)

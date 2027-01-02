@@ -10,16 +10,21 @@ export default [
   edit(
     'forget a missing own descriptor when looking up an inherited Option tag',
     'copyWalk.ts',
-    'put(seen, key, descriptor)',
-    'if (descriptor !== undefined) put(seen, key, descriptor)',
+    'put(seen, key, answer)',
+    'if (answer !== undefined) put(seen, key, answer)',
   ),
   edit('retry a failed Option payload descriptor', 'copyWalk.ts', 'put(seen, key, threw)', ''),
-  edit('retry a failed Option key enumeration', 'copyWalk.ts', 'keys.set(owner, threw)', ''),
+  edit(
+    'retry a failed Option key enumeration',
+    'copyWalk.ts',
+    'put(seen, key, threw)',
+    'if (key !== keysOf) put(seen, key, threw)',
+  ),
   edit(
     'inspect a fresh set of keys while opening a plain Option',
     'plainOption.ts',
     'const keys = shape.ownKeys(value).length',
-    'const keys = ownKeys(value).length',
+    'const keys = directShape.ownKeys(value).length',
   ),
   edit(
     'read a new payload while opening a declared Option',

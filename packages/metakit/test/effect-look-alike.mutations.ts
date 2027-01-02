@@ -10,7 +10,7 @@ export default [
   one(
     'a reader takes a record that spells the key for an Option it reads',
     'effectValue.ts',
-    'if (!underOption(value)) return undefined',
+    'if (!underOption(value, shape)) return undefined',
     "if (!('~effect/Option' in Object(value))) return undefined",
   ),
   one(

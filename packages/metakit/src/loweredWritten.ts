@@ -17,7 +17,13 @@
  * `Compile` declines a Schema whose check has no plain form, so every check
  * here is one the oracle makes. It imports nothing of Effect.
  */
-import { copyChecked, type CopyGuide, copyGuide, type EffectOptions } from './loweredCopy.js'
+import {
+  copyChecked,
+  type CopyGuide,
+  copyGuide,
+  pageGuide,
+  type EffectOptions,
+} from './loweredCopy.js'
 import { earlierAt, ownedAt, type Owners, putOwned } from './loweredPlaces.js'
 import { startsWith, storedPlace } from './loweredStoredPlace.js'
 import { at as fieldAt, type Origin, type Segment, type Why } from './loweredBase.js'
@@ -114,7 +120,7 @@ export const writtenRoot = (
   targets: ReadonlyArray<ReadonlyArray<string>>,
   given: unknown = before,
   copies: Copying = copying(),
-  guide: CopyGuide = copyGuide(undefined),
+  guide: CopyGuide = pageGuide,
   stage: 'State' | 'Written' = 'Written',
 ): Written =>
   unchanged(before, state, given) ??
@@ -141,7 +147,7 @@ export const written = (
   targets: ReadonlyArray<ReadonlyArray<string>>,
   given: unknown = before,
   copies: Copying = copying(),
-  guide: CopyGuide = copyGuide(undefined),
+  guide: CopyGuide = pageGuide,
   stage: 'State' | 'Written' = 'Written',
 ): Written => {
   const kept = unchanged(before, state, given)
@@ -204,7 +210,7 @@ export const startedRow = (
   list: ReadonlyArray<string>,
   keyField: string,
   row: unknown,
-  guide: CopyGuide = copyGuide(undefined),
+  guide: CopyGuide = pageGuide,
 ): unknown => {
   const started = written(owners, undefined, row, [], row, copying(), guide, 'State')
   if (!started.ok) throw rowRefusal(started.why, base, list, keyField, row)
@@ -223,7 +229,7 @@ export const keptRow = (
   list: ReadonlyArray<string>,
   keyField: string,
   row: unknown,
-  guide: CopyGuide = copyGuide(undefined),
+  guide: CopyGuide = pageGuide,
 ): void => {
   const checked = written(owners, undefined, row, [], row, copying(), guide)
   if (!checked.ok) throw rowRefusal(checked.why, base, list, keyField, row)
@@ -261,7 +267,7 @@ export const taken = (
   check: PortableCheck,
   value: unknown,
   stage: 'Input' | 'Supplied',
-  guide: CopyGuide = copyGuide(undefined),
+  guide: CopyGuide = pageGuide,
   admission?: Admission,
 ): Taken => {
   const copy = copyChecked(check, value, undefined, copying(), guide, admission)
@@ -364,7 +370,7 @@ const copyOwner = (
 export const copiedRoot = (
   check: PortableCheck,
   given: unknown,
-  guide: CopyGuide = copyGuide(undefined),
+  guide: CopyGuide = pageGuide,
   admission?: Admission,
 ): Copied => {
   const copies = copying()
@@ -395,7 +401,7 @@ export const copiedRoot = (
 export const copied = (
   owners: Owners,
   given: unknown,
-  guide: CopyGuide = copyGuide(undefined),
+  guide: CopyGuide = pageGuide,
   admission?: Admission,
 ): Copied => {
   const copies = copying()

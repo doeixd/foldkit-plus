@@ -374,7 +374,7 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['memberName', ['memberName']],
   ['openedFor', ['openedFor', 'storedOf']],
   ['optionAmbiguity', ['optionAmbiguity', 'requiresOutsideOption']],
-  ['ownFields', ['heldOfRows', 'isPlain', 'ownField', 'storedName', 'without']],
+  ['ownFields', ['heldOfRows', 'ownField', 'storedName', 'without']],
   ['pathReadOf', ['describedPath']],
   ['placeChoice', ['NO_ALTERNATIVE', 'chooserOf', 'onlyDeclared']],
   ['placeEntails', ['entails']],

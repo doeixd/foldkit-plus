@@ -6,6 +6,7 @@
  * traps are never asked.
  */
 import {
+  isObject,
   create,
   dataOf,
   isArray,
@@ -34,27 +35,25 @@ import {
 } from './plainOption.js'
 
 export const effectOption = (value: unknown, shape = directShape): OptionRead | undefined => {
-  if (typeof value !== 'object' || value === null) return undefined
-  const tag = effectOptionTag(value, shape.descriptor)
+  if (!isObject(value)) return undefined
+  const tag = effectOptionTag(value, shape)
   if (tag === undefined) return undefined
   if (tag === 'accessor') return ACCESSOR
   if (tag === 'none') return NONE
-  const held = found(value, 'value', shape.descriptor)
+  const held = found(value, 'value', shape)
   return isAccessor(held) ? ACCESSOR : { read: 'some', held: held?.value }
 }
 
 /** The Option `option` is, holding `held` in place of what it holds. */
-export const someLike = (option: object, held: unknown): object => {
-  const out: object = create(protoOf(option))
+export const someLike = (option: object, held: unknown, shape: OwnShape): object => {
+  const out: object = create(shape.prototypeOf(option))
   put(out, 'value', held)
   return out
 }
 
 /** An Option in either form a compiled reader takes at a place its Schema declares one. */
 export const optionOf = (value: unknown, shape = directShape): OptionRead | undefined =>
-  typeof value === 'object' && value !== null
-    ? (effectOption(value, shape) ?? plainOption(value, shape))
-    : undefined
+  isObject(value) ? (effectOption(value, shape) ?? plainOption(value, shape)) : undefined
 
 /**
  * Whether a path's step from `owner` is into an Option its Schema declares none at: each position opens or
@@ -62,7 +61,7 @@ export const optionOf = (value: unknown, shape = directShape): OptionRead | unde
  * record may declare `value`, and an Option may be given keys of its own.
  */
 export const stepsIntoOption = (owner: object, shape = directShape): boolean =>
-  protoOf(owner) !== objectProto && effectOptionTag(owner, shape.descriptor) !== undefined
+  shape.prototypeOf(owner) !== objectProto && effectOptionTag(owner, shape) !== undefined
 
 /** Host and page share the read of a place, including which absence it holds.
  * The host returns a refusal while a page throws its own refusal.
@@ -73,7 +72,7 @@ export const opened = (
   shape: OwnShape | undefined,
   refuse: (detail: string) => unknown,
 ): unknown => {
-  if (typeof value !== 'object' || value === null || form === 'exact') return value
+  if (!isObject(value) || form === 'exact') return value
   const heldIn = (option: OptionRead): unknown => {
     switch (option.read) {
       case 'none':
@@ -93,11 +92,11 @@ export const opened = (
 
   let held: unknown = value
   let seen: Marks | undefined
-  while (typeof held === 'object' && held !== null) {
+  while (isObject(held)) {
     const inner = effectOption(held, shape)
     if (inner === undefined) return held
     if (inner.read !== 'some') return heldIn(inner)
-    if (typeof inner.held !== 'object' || inner.held === null) return inner.held
+    if (!isObject(inner.held)) return inner.held
     seen ??= marks()
     if (seen.has(held)) return refuse('a value that holds itself')
     seen.add(held)
@@ -111,7 +110,7 @@ export const opened = (
  * known by the recogniser the `'value'` read refuses one by (`heldAt`).
  */
 export const holdsAnOption = (value: unknown): boolean => {
-  if (typeof value !== 'object' || value === null) return false
+  if (!isObject(value)) return false
   if (effectOption(value) !== undefined) return true
   if (isArray(value)) return some(value, holdsAnOption)
   return isPlainObject(value) && some(ownNames(value), key => holdsAnOption(dataOf(value, key)))
@@ -127,7 +126,7 @@ export const HELD_LOST =
 
 /** Whether a value as it is held has, at any depth, a `Some` that a term reads as nothing. */
 export const readsSomeAsNothing = (value: unknown): boolean => {
-  if (typeof value !== 'object' || value === null) return false
+  if (!isObject(value)) return false
   const option = effectOption(value)
   if (option !== undefined)
     return (

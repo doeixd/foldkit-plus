@@ -171,25 +171,22 @@ const optionCopy = (
   return keep(out, settled(part), state)
 }
 
-/** The copy's guide where a host hands it Effect's `Option` (`effect`); a page's where it hands none. */
-export const copyGuide = (effect: EffectOptions | undefined): CopyGuide =>
-  effect === undefined
-    ? pageGuide
-    : {
-        fields: pageGuide.fields,
-        inherited: pageGuide.inherited,
-        index: pageGuide.index,
-        element: pageGuide.element,
-        entry: pageGuide.entry,
-        indexSegment: pageGuide.indexSegment,
-        keySegment: pageGuide.keySegment,
-        kind: (checks, value, proto, earlier, copy, state) =>
-          proto !== null && (proto === effect.someProto || proto === effect.noneProto)
-            ? optionCopy(effect, checks, value, proto, copy, state)
-            : pageGuide.kind(checks, value, proto, earlier, copy, state),
-      }
+/** Only a host rebuilds Effect Options. Standalone steps use the page guide directly. */
+export const copyGuide = (effect: EffectOptions): CopyGuide => ({
+  fields: pageGuide.fields,
+  inherited: pageGuide.inherited,
+  index: pageGuide.index,
+  element: pageGuide.element,
+  entry: pageGuide.entry,
+  indexSegment: pageGuide.indexSegment,
+  keySegment: pageGuide.keySegment,
+  kind: (checks, value, proto, earlier, copy, state) =>
+    proto !== null && (proto === effect.someProto || proto === effect.noneProto)
+      ? optionCopy(effect, checks, value, proto, copy, state)
+      : pageGuide.kind(checks, value, proto, earlier, copy, state),
+})
 
-const pageGuide: Guide<Checks, Segment> = {
+export const pageGuide: Guide<Checks, Segment> = {
   fields: checks => name => {
     const parts = scratch<PortableCheck>()
     let declared = false

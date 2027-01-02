@@ -53,6 +53,9 @@ export const arrayProto: object = /* @__PURE__ */ (() => Array.prototype)() // a
 export const objectProto: object = /* @__PURE__ */ (() => Object.prototype)() // at load
 export const errorProto: object = /* @__PURE__ */ (() => Error.prototype)() // at load
 export const promiseProto: object = /* @__PURE__ */ (() => Promise.prototype)() // at load
+export const isObject = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null
+
 export const define = Reflect.defineProperty
 
 // The one descriptor `put` hands the platform: no prototype, so a `get` or `set` a caller adds to `Object.prototype` never joins it.

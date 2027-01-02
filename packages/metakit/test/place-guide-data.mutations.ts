@@ -3,6 +3,17 @@ const data = '../src/placeGuideData.ts'
 
 export default [
   {
+    name: 'a set check asks a proxy for its prototype outside the snapshot',
+    edits: [
+      {
+        file: '../src/valueAdmits.ts',
+        find: 'const { prototypeOf } = shape',
+        replace: 'const { prototypeOf } = directShape',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the data lets a place that mixes an Option and a record like one be read',
     edits: [{ file: data, find: 'if (mixed !== undefined) {', replace: 'if (false) {' }],
     tests,

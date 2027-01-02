@@ -3,11 +3,12 @@
  * has the Schema and on a page alike: it imports nothing of Effect, and is told
  * how its caller reads an `Option`, which a page may hold as plain data.
  */
+import { onPrototypeChain } from './effectValue.js'
 import { denseLayout } from './arrayLayout.js'
 import { holds, listPlaces, obeys } from './loweredRules.js'
 import { isHeldList } from './loweredTable.js'
-import type { OptionRead, OwnShape } from './plainOption.js'
-import { every, isArray, listOf, ownNames, protoOf, setItems, setProto, some } from './platform.js'
+import { directShape, type OptionRead, type OwnShape } from './plainOption.js'
+import { isObject, every, isArray, listOf, ownNames, setItems, setProto, some } from './platform.js'
 import type { CheckOf, PortableCheck } from './valueCheck.js'
 
 /**
@@ -23,12 +24,14 @@ export interface TestAsData {
 
 type ListCheck<Test> = Extract<CheckOf<Test>, { readonly _tag: 'List' }>
 
+const matchesPrototype = (at: object, sought: object): true | undefined =>
+  at === sought ? true : undefined
+
 /** Whether `value` has `Set.prototype` on its chain, as `instanceof Set` asks, without reading `Set[Symbol.hasInstance]`. */
-const isSet = (value: unknown): value is object => {
-  if (typeof value !== 'object' || value === null) return false
-  for (let proto = protoOf(value); proto !== null; proto = protoOf(proto))
-    if (proto === setProto) return true
-  return false
+const isSet = (value: unknown, shape = directShape): value is object => {
+  if (!isObject(value)) return false
+  const { prototypeOf } = shape
+  return onPrototypeChain(prototypeOf(value), setProto, matchesPrototype, prototypeOf) === true
 }
 
 type Admitters<Test> = {
@@ -108,7 +111,7 @@ export const admitsBy = <Test extends TestOf>(
     const asks = admits as (check: CheckOf<TestAsData>, value: unknown, shape?: OwnShape) => boolean
     if (!asks(of, value, shape)) return false
     if (keys.length > 0) {
-      if (typeof value !== 'object' || value === null) return false
+      if (!isObject(value)) return false
       const names = shape === undefined ? ownNames(value) : shape.ownKeys(value)
       for (let at = 0; at < names.length; at++) {
         const name = names[at]!
@@ -129,8 +132,7 @@ export const admitsBy = <Test extends TestOf>(
     Struct: (check, value, shape) => {
       if (check.fields.length === 0) return value !== null && value !== undefined
       return (
-        typeof value === 'object' &&
-        value !== null &&
+        isObject(value) &&
         !isArray(value) &&
         every(check.fields, field => {
           // A union read must admit the same own data its logical walk sees.
@@ -149,7 +151,7 @@ export const admitsBy = <Test extends TestOf>(
         ? isArray(value)
           ? admitsList(check, value, shape)
           : stillHeld &&
-            (isSet(value)
+            (isSet(value, shape)
               ? admitsList(check, listOf(setItems(value)), shape)
               : isHeldList(value) && admitsList(check, value.toArray(), shape))
         : isHeldList(value) &&
@@ -164,7 +166,7 @@ export const admitsBy = <Test extends TestOf>(
       )
     },
     Set: (check, value, shape) => {
-      if (!isSet(value)) return false
+      if (!isSet(value, shape)) return false
       const elements = setItems(value)
       for (let at = 0; at < elements.length; at++)
         if (!admits(check.element, elements[at], shape)) return false

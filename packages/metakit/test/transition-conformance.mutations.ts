@@ -81,8 +81,8 @@ export default [
       },
       {
         file: '../src/prove/witness.ts',
-        find: 'flat[name] = read(info.segments)',
-        replace: 'flat[name] = read(info.segments) ?? null',
+        find: 'put(flat, name, read(info.segments))',
+        replace: 'put(flat, name, read(info.segments) ?? null)',
       },
     ],
     tests,

@@ -10,19 +10,9 @@
  */
 import { SchemaAST } from 'effect'
 import { fieldOnce, isObject, isStop, type Copying, type CopyMemo } from './copyWalk.js'
-import type { OwnShape } from './plainOption.js'
+import { isPlain, type OwnShape } from './plainOption.js'
 import { sameItems } from './listItems.js'
-import {
-  append,
-  facts,
-  type Facts,
-  find,
-  isArray,
-  isPlainObject,
-  listOf,
-  marks,
-  some,
-} from './platform.js'
+import { append, facts, type Facts, find, isArray, listOf, marks, some } from './platform.js'
 import { copyUnder } from './stateCopyForms.js'
 import type { Nodes } from './stateCopyNodes.js'
 
@@ -68,7 +58,7 @@ const seenIn = (shape: OwnShape): Seen => {
       made.at.length === 0 &&
       made.kind !== undefined &&
       !isArray(part) &&
-      !isPlainObject(part) &&
+      !isPlain(part, shape) &&
       !some(held, looksInside)
         ? part
         : made

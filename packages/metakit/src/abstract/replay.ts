@@ -8,7 +8,7 @@ import { textChecksOf } from '../ops/textChecks.js'
 import * as Path from '../path.js'
 import { EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import { setListOf } from '../pathSchema.js'
-import { isPlainObject } from '../platform.js'
+import { isPlainObject, put } from '../platform.js'
 import { breaksClaim } from '../refusalClaims.js'
 import { rebuiltType } from '../schemaRebuild.js'
 import { areSame } from '../schemaSame.js'
@@ -202,7 +202,7 @@ const witnessOf = (value: unknown): Witness => {
   const walk = (at: ReadonlyArray<string>, held: unknown): void => {
     const keys = isPlainObject(held) ? Object.keys(held) : []
     if (!isPlainObject(held) || keys.length === 0) {
-      named[Path.format(at)] = held
+      put(named, Path.format(at), held)
       return
     }
     for (const key of keys) walk([...at, key], held[key])

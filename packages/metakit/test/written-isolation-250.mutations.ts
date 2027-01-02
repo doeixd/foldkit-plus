@@ -99,8 +99,8 @@ export default [
   one(
     "M-2: the lowered copy asks a value's prototype chain by `in`",
     'effectValue.ts',
-    'byEffect(value) && found(protoOf(value), mark) !== undefined',
-    "typeof value === 'object' && value !== null && mark in value",
+    'equalMethod(value, proto, shape) !== undefined && found(proto, mark, shape) !== undefined',
+    'mark in value',
   ),
   one(
     "M-2: the host's options are not asked for supplied values before they are read",

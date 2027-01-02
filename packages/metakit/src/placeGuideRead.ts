@@ -231,15 +231,18 @@ export const guideReader = (reads: ChoiceReads, of?: 'again' | 'stillHeld') => {
       const undecided = maySayNothing(held)
       return {
         cases: [
-          { at: wholeAt(each), takes: value => effectOption(value) !== undefined },
-          { at: inner, takes: value => effectOption(value) === undefined },
+          {
+            at: wholeAt(each),
+            takes: (value, _once, shape) => effectOption(value, shape) !== undefined,
+          },
+          { at: inner, takes: (value, _once, shape) => effectOption(value, shape) === undefined },
         ],
         choose: (value, shape) =>
           effectOption(value, shape) !== undefined
             ? undecided
               ? OPENED_OR_WHOLE
               : wholeAt(each)
-            : reads.optionOf(value) === undefined
+            : reads.optionOf(value, shape) === undefined
               ? inner
               : EITHER_OPTION,
       }

@@ -9,6 +9,7 @@ import * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
 import type { TextChecks } from '../ops/textChecks.js'
 import * as Path from '../path.js'
+import { put } from '../platform.js'
 import type * as Transition from '../transition.js'
 import { withoutStateChecks } from '../transitionPreserve.js'
 import { evaluateStep } from '../transitionRun.js'
@@ -259,7 +260,7 @@ export const readModel = (
   const flat: Record<string, unknown> = {}
   // A list's elements are named by the list, whole.
   const shown = named.filter(([, info]) => !inside(info.segments) && info.element === undefined)
-  for (const [name, info] of shown) flat[name] = read(info.segments)
+  for (const [name, info] of shown) put(flat, name, read(info.segments))
   // A present record is named by its fields; one that names none is named itself, or the witness
   // would leave out a value the model holds. A slice named by nothing is read as `{}`.
   const roots = new Set(slices.map(([under]) => Path.format(under)))
@@ -270,7 +271,7 @@ export const readModel = (
       continue
     const record = read(info.segments)
     if (typeof record !== 'object' || record === null) continue
-    flat[name] = record
+    put(flat, name, record)
     shown.push([name, info])
   }
   return Option.some({ env, flat })

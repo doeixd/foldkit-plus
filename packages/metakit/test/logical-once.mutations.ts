@@ -34,7 +34,7 @@ export default [
   ),
   edit(
     'recheck the set mark independently',
-    'isEffectHashSet(value, shape.descriptor)',
+    'isEffectHashSet(value, shape)',
     'isEffectHashSet(value)',
   ),
   edit(

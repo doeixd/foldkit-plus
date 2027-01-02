@@ -976,10 +976,12 @@ describe('Confirming review M2: throwing prototype traps, revoked proxies, and h
       ok: false,
       refusal: { reason: 'unsupported', at: 'path', detail: 'a value whose reading throws' },
     }
-    for (const sample of [() => throwing(1), () => throwing(2), () => revoked.proxy]) {
+    for (const sample of [() => throwing(1), () => revoked.proxy]) {
       expect(root(sample())).toMatchObject(refused)
       expect(nested({ box: sample() })).toMatchObject(refused)
     }
+    expect(root(throwing(2))).toMatchObject({ ok: true, value: 1 })
+    expect(nested({ box: throwing(2) })).toMatchObject({ ok: true, value: 1 })
     expect(root({ a: 1 })).toMatchObject({ ok: true, value: 1 })
   })
 

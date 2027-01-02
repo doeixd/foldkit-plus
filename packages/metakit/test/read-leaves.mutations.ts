@@ -20,7 +20,7 @@ export default [
   one(
     'a member is not told by what a HashSet holds',
     'effectValue.ts',
-    ': isEffectHashSet(value)\n      ? hashSetItems(value)\n      : undefined\n\n/** An AST',
+    ': isEffectHashSet(value, shape)\n      ? hashSetItems(value, shape)\n      : undefined\n\n/** An AST',
     ': undefined\n\n/** An AST',
     'place-guide-data',
   ),
