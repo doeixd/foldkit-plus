@@ -41,7 +41,6 @@ describe('a stored form opened inside a term', () => {
       'ops/kind.ts': 1,
       'ops/partialRows.ts': 1,
       'ops/rows.ts': 1,
-      'ops/waits.ts': 1,
       'sqlStatements.ts': 1,
     })
   })

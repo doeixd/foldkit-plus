@@ -15,7 +15,7 @@ import { suppliedRefusal } from './made.js'
 import * as Node from './node.js'
 import { readValue } from './nodeText.js'
 import { rowAtSegment } from './pathStore.js'
-import { descriptorOf, hasOwn } from './platform.js'
+import { descriptorOf, hasOwn, map } from './platform.js'
 import { elementBy, enterAtEnd } from './enterPlace.js'
 import { elementOf, type Position, readAtEnd, readElement } from './readWhole.js'
 import { readDeclared } from './readDeclared.js'
@@ -213,9 +213,9 @@ export const readSegments = (
   return rows && isList(raw) ? raw : enterRead(raw, as, reads)
 }
 
-/** How `path` reads a value a term made: it is read already, so nothing on the way or at the end is opened. */
-export const asMade = ({ segments }: Node.PathNode): ReadonlyArray<Node.HeldRead> =>
-  Array.from({ length: segments.length + 1 }, () => 'exact')
+/** A term's values are already open. An undeclared Option at a selected position still refuses. */
+export const asMade = ({ forms }: Node.PathNode): ReadonlyArray<Node.HeldRead> =>
+  map(forms.positions, form => (form === 'value' ? 'value' : 'exact'))
 
 /** What `path` reads of a row a term made (`readsMade`). */
 export const readMade = (
@@ -253,6 +253,13 @@ const elementForm = (list: ReadAs, position?: Position): Node.HeldRead => {
   if (isUndeclared(askPlaceReaders().openedGuideOf(list.ast.value))) return 'storage'
   return isUndeclared(elementOf(list.ast.value, position)) ? 'value' : 'exact'
 }
+
+/** A set is ordered by its members' reads. An open member stays as held until selected. */
+export const needsRowRead = (source: Node.Node): boolean =>
+  Node.$is('Path')(source) &&
+  source.forms.terminal === 'declared' &&
+  Option.isSome(source.ast) &&
+  elementForm(source) !== 'exact'
 
 /** The row an operator takes of a list read by its positions (`readsRows`), as the list's own whole read gives it. */
 export const enterRow = (list: ReadAs, reads: Copying, position?: Position) => {

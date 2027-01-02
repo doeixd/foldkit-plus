@@ -7,7 +7,7 @@
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Node, Opt, Path } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Node, Opt, Path, Sets } from '@doeixd/metakit'
 import { coreOps } from '@doeixd/metakit/build'
 import { judgeNode } from '../src/ops/judge.js'
 import { residualVerdict } from '../src/residualJudge.js'
@@ -45,6 +45,61 @@ const row = Path.forSchema(
 it('keeps no dependency on the list when every row fits a literal', () => {
   const left = Expr.residualize(Arr.at(row.xs, row.index), { xs: [10, 20] })
   expect(Expr.reads(left)).toEqual(Expr.reads(row.index))
+})
+
+const byFlag = Arr.keep(row.xs, () => row.flag)
+const selected = Expr.when(row.flag, { then: row.xs, else: null })
+
+it.each([some(20), none])('keeps the row read through a pending filter or choice for %s', held => {
+  const xs = [held]
+  const env = { xs, flag: true, index: 0 }
+  for (const list of [byFlag, selected]) {
+    const term = Arr.any(list, x => Opt.isSome(x))
+    const expected = Expr.evalResult(term, env)
+    expect(expected).toMatchObject({ failure: { reason: 'unsupported' } })
+    expect(Expr.evalResult(Expr.residualize(term, { xs }), env)).toEqual(expected)
+  }
+})
+
+it('keeps the read of an open field inside a declared row', () => {
+  const path = Path.from(Struct({ xs: Schema.Array(Struct({ v: Unknown })), flag: Schema.Boolean }))
+  const term = Arr.any(
+    Arr.keep(path.xs, () => path.flag),
+    x => Opt.isSome(x.v),
+  )
+  const xs = [{ v: none }]
+  const env = { xs, flag: true }
+  const expected = Expr.evalResult(term, env)
+  expect(expected).toMatchObject({ failure: { reason: 'unsupported' } })
+  expect(Expr.evalResult(Expr.residualize(term, { xs }), env)).toEqual(expected)
+})
+
+it('reads a filtered row by storage where no place declares its form', () => {
+  const path = Path.from(Struct({ xs: Schema.Any, flag: Schema.Boolean }))
+  const list = Arr.keep(path.xs, () => path.flag)
+  const term = Arr.any(list, x => Opt.isSome(x))
+  const env = { xs: [none], flag: true }
+  expect(Expr.evaluate(term, env)).toBe(false)
+  expect(Expr.evaluate(Expr.residualize(term, { xs: env.xs }), env)).toBe(false)
+})
+
+it('keeps a chosen set as a term when its members are still unknown', () => {
+  const path = Path.from(Struct({ xs: Sets.of(Unknown), flag: Schema.Boolean }))
+  const source = Expr.when(path.flag, { then: path.xs, else: null })
+  const term = Opt.isSome(Arr.find(source, () => true))
+  const partial = { flag: true }
+  const env = { xs: new Set([none]), flag: true }
+  expect(Expr.evaluate(term, env)).toBe(true)
+  expect(Expr.evalResult(Expr.residualize(term, partial), env)).toEqual(Expr.evalResult(term, env))
+  expect(judgeNode(Path.nodeOf(term), partial)).toEqual(residualVerdict(Path.nodeOf(term), partial))
+})
+
+it('specializes rows that fit a literal through a pending filter or choice', () => {
+  for (const list of [byFlag, selected]) {
+    const term = Arr.any(list, x => Opt.isSome(x))
+    const left = Expr.residualize(term, { xs: [10, 20] })
+    expect(Expr.reads(left)).toEqual(Expr.reads(row.flag))
+  }
 })
 
 describe.each([

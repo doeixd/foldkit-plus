@@ -7,7 +7,6 @@
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { listRows } from '../loweredTable.js'
-import { openedInTerm } from '../pathStore.js'
 import { asksHeld } from './foreignArgument.js'
 
 /** Whether `asks` holds of `node` or of a node anywhere inside it. */
@@ -71,8 +70,8 @@ export const argsWait = (op: Node.AnyOp, waits: boolean): boolean =>
  * list is refused for a row its reader may never read, and the read it came from refuses the same.
  */
 export const holdsRow = (value: unknown): boolean => {
-  const held = openedInTerm(value)
-  if (typeof held !== 'object' || held === null) return false
-  const rows = listRows(held)
+  // An Option still inside a list is itself a row. Opening it here would erase that read.
+  if (typeof value !== 'object' || value === null) return false
+  const rows = listRows(value)
   return rows === undefined || rows.some(holdsRow)
 }

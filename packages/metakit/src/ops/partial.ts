@@ -25,6 +25,7 @@ import {
   checkLeafReadable,
   enterRead,
   asMade,
+  needsRowRead,
   readsMade,
   ownAt,
   safeHeldAt,
@@ -130,16 +131,18 @@ export const noteRows = (
   const list = Node.rowsSource(rows.over)
   const computed = (reads.computed ??= new Set())
   const lookup = lookupSource(partial, foreign, reads)
-  const isStored = Option.isSome(Option.flatMap(lookup(list), storedRows))
+  const isStored = Option.exists(
+    lookup(list),
+    held => Option.isSome(storedRows(held)) || needsRowRead(list),
+  )
   if (isStored) computed.delete(rows.binder)
   else computed.add(rows.binder)
 }
 
 /**
  * The answer of `op` over `values`, all known. An operator that takes a row of a list by its position
- * is given the list `partial` holds as it is stored, as evaluation gives it one, so the row is read by
- * its Schema once; a list no place holds is given as the value it is, and so is a set, whose members
- * are read before it is a list.
+ * is given the list as stored. Sets order their members after conversion, so only a member that
+ * stayed as held needs the path to read it.
  */
 export const applyKnown = (
   op: Node.Op,
@@ -155,7 +158,12 @@ export const applyKnown = (
     : Option.filter(lookupHeld(partial, list, reads), isList)
   return Option.match(stored, {
     onNone: () =>
-      applyCallOp(op, values, [Node.Lit({ value: values[0] }), ...args.slice(1)], reads),
+      applyCallOp(
+        op,
+        values,
+        needsRowRead(list) ? args : [Node.Lit({ value: values[0] }), ...args.slice(1)],
+        reads,
+      ),
     onSome: held => applyCallOp(op, [held, ...values.slice(1)], args, reads),
   })
 }
@@ -274,6 +282,10 @@ export const refusedForRow = (
 export const addsRowRead = (op: Node.AnyOp, path: Node.PathNode): boolean =>
   readsRows(op, [path]) !== undefined &&
   Option.exists(path.ast, ast => Option.isSome(positionalList(ast)) || isUndeclared(elementOf(ast)))
+
+// A choice can pass on a list without reading it as a path does at the head of a fold.
+export const addsFoldRead = (rows: Node.Rows, source: Node.Node): boolean =>
+  Node.RowsOver.$is('List')(rows.over) && !Node.$is('Path')(rows.over.list) && needsRowRead(source)
 
 /** An open index still needs its path if a row the list holds cannot be a literal on its own. */
 export const losesRowRead = (value: unknown): boolean =>

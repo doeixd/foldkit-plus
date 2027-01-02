@@ -7,6 +7,24 @@ const change = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   change(
+    'an Option no longer holds a row for the pending filter',
+    'waits',
+    'const rows = listRows(value)',
+    'if (Option.isOption(value)) return false\n  const rows = listRows(value)',
+  ),
+  change(
+    'choosing a set makes the fold read an extra position',
+    'residualize',
+    'addsFoldRead(kept, source)',
+    'false',
+  ),
+  change(
+    'the judge drops the source of a chosen set',
+    'judge',
+    'addsFoldRead(kept, given.path)',
+    'false',
+  ),
+  change(
     'a list passed on forgets which tuple position is read',
     'eval',
     'given.element(row, positionIn(checked))',

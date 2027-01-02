@@ -6,7 +6,7 @@ export default [
     edits: [
       {
         file: '../src/ops/operands.ts',
-        find: 'isReading(value) || readsMade(path, reads)',
+        find: '(isReading(value) && !needsRowRead(path)) || readsMade(path, reads)',
         replace: 'readsMade(path, reads)',
       },
     ],
@@ -39,8 +39,8 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: 'Option.flatMap(lookup(list), storedRows)',
-        replace: 'lookup(list)',
+        find: 'Option.isSome(storedRows(held)) || needsRowRead(list)',
+        replace: 'true',
       },
     ],
     tests,

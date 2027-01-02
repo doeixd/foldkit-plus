@@ -1,7 +1,9 @@
 import { Option, Schema } from 'effect'
-import { Arr, Eq, type Expr, Opt, Path } from '@doeixd/metakit'
+import { Arr, Eq, type Expr, Opt, Path, Sets } from '@doeixd/metakit'
 
 const { Array: List, Int, Option: Optional, Struct, Tuple } = Schema
+const members = Struct({ rows: Sets.of(Schema.Unknown) })
+const wrapped = Struct({ rows: Sets.of(Optional(Schema.Unknown)) })
 const scalar = Struct({ rows: List(Int) })
 const record = Struct({ rows: List(Struct({ x: Int })) })
 const declared = Struct({ rows: List(Optional(Int)) })
@@ -23,7 +25,7 @@ export const rowReads = [Option.some(7), Option.none<number>()].flatMap(held => 
   const example = (
     label: string,
     schema: Schema.Top,
-    env: { readonly rows: ReadonlyArray<unknown>; readonly index?: number },
+    env: { readonly rows: ReadonlyArray<unknown> | ReadonlySet<unknown>; readonly index?: number },
     term: Expr.Expr<never, unknown>,
     expected:
       | typeof undeclared
@@ -34,6 +36,9 @@ export const rowReads = [Option.some(7), Option.none<number>()].flatMap(held => 
       | { readonly n: Option.Option<number> | number | null },
   ) => ({ label: `${label} with ${held._tag}`, schema, env, node: Path.nodeOf(term), expected })
   const one = { rows: [held] }
+  const set = { rows: new Set([held]) }
+  const xs = Path.forSchema(members).rows
+  const ys = Path.forSchema(wrapped).rows
   const { rows } = Path.forSchema(scalar)
   const options = Path.forSchema(declared).rows
   const records = Path.forSchema(record).rows
@@ -49,6 +54,35 @@ export const rowReads = [Option.some(7), Option.none<number>()].flatMap(held => 
   const second = Arr.at(rest.rows, rest.index)
   const matching = Arr.find(rows, row => Eq.is(row, 99))
   return [
+    example('set at', members, set, Arr.at(xs, 0), undeclared),
+    example(
+      'set find',
+      members,
+      set,
+      Arr.find(xs, () => true),
+      undeclared,
+    ),
+    example(
+      'set predicate',
+      members,
+      set,
+      Arr.any(xs, x => Opt.isSome(x)),
+      undeclared,
+    ),
+    example(
+      'set ignored member',
+      members,
+      set,
+      Arr.any(xs, () => true),
+      true,
+    ),
+    example(
+      'set declared outer Option',
+      wrapped,
+      { rows: new Set([Option.some(held)]) },
+      Arr.find(ys, () => true),
+      held,
+    ),
     example('scalar at', scalar, one, Arr.at(rows, 0), undeclared),
     example('tuple find', tuple, { rows: [held, 3] }, first, undeclared),
     example('tuple find ignores unselected', tuple, { rows: [3, held] }, first, 3),

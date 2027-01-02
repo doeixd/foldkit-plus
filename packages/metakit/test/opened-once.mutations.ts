@@ -7,6 +7,17 @@ const tests = ['packages/metakit/test/opened-once.test.ts']
 
 export default [
   {
+    name: 'skip the undeclared Option check on a selected field of a converted row',
+    edits: [
+      {
+        file: '../src/pathRead.ts',
+        find: "map(forms.positions, form => (form === 'value' ? 'value' : 'exact'))",
+        replace: "map(forms.positions, () => 'exact')",
+      },
+    ],
+    tests: ['packages/metakit/test/set-row-option.test.ts'],
+  },
+  {
     name: 'a field of a record a term made is opened again',
     edits: [
       {
@@ -22,8 +33,8 @@ export default [
     edits: [
       {
         file: '../src/pathRead.ts',
-        find: "Array.from({ length: segments.length + 1 }, () => 'exact')",
-        replace: "Array.from({ length: segments.length + 1 }, () => 'storage')",
+        find: "map(forms.positions, form => (form === 'value' ? 'value' : 'exact'))",
+        replace: "map(forms.positions, () => 'storage')",
       },
     ],
     tests,
@@ -110,7 +121,7 @@ export default [
     edits: [
       {
         file: '../src/ops/partialRows.ts',
-        find: "Node.RowsOver.$is('List')(rows.over) && Option.isNone(stored)",
+        find: "Node.RowsOver.$is('List')(rows.over) &&\n        Option.isNone(stored)",
         replace: "Node.$is('Path')(sourceNode) && Option.isNone(stored)",
       },
     ],

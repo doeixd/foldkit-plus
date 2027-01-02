@@ -5,6 +5,30 @@ const change = (name: string, file: string, find: string, replace: string) => ({
 })
 export default [
   change(
+    'the ordered members of an open set skip the selected row read',
+    'ops/operands.ts',
+    '(isReading(value) && !needsRowRead(path))',
+    'isReading(value)',
+  ),
+  change(
+    'partial evaluation forgets the form of the selected member',
+    'ops/partial.ts',
+    'needsRowRead(list) ? args :',
+    'false ? args :',
+  ),
+  change(
+    'a partially known predicate treats every set member as fully read',
+    'ops/partial.ts',
+    ' || needsRowRead(list)',
+    '',
+  ),
+  change(
+    'a partially known find returns a member without reading it',
+    'ops/partialRows.ts',
+    '(Option.isNone(given) || !needsRowRead(sourceNode))',
+    'true',
+  ),
+  change(
     'an operator is given a set its list is made of',
     'ops/partial.ts',
     ': Option.filter(lookupHeld(partial, list, reads), isList)',

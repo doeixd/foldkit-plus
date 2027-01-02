@@ -50,6 +50,7 @@ import { nullBesideUnrefused, rewrite } from './laws.js'
 import { type Copying, reading } from '../copyWalk.js'
 import { applyForeign, frameOf, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import {
+  addsFoldRead,
   addsRowRead,
   answeredBeside,
   applyKnown,
@@ -394,7 +395,11 @@ const settleWithTracker = (
             judge: (inner, at, ofInner) => visit(inner, at, activeFacts, inBranch, ofInner),
             known: view.known,
             value: value => value,
-            kept: (kept, source, outer, lowerBound) => {
+            kept: (kept, given, outer, lowerBound) => {
+              const source =
+                isLeftover(given) && given.path !== undefined && addsFoldRead(kept, given.path)
+                  ? leftoverOfNode(Node.rowsSource(kept.over), foreign)
+                  : given
               const body = Node.rowsBody(kept).map(each =>
                 visit(each, outer, activeFacts, true, waits),
               )

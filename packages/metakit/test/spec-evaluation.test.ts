@@ -1,4 +1,4 @@
-import { Result, Schema } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { expect, it } from 'vitest'
 import { Arr, Expr, Path } from '@doeixd/metakit'
 import { evaluate, NotSpecified, Refused } from './spec/evaluate.js'
@@ -24,3 +24,20 @@ it('the spec distinguishes a null list from an empty one before folding', () => 
   expect(read([])).toEqual([false, null])
   expect(read([7])).toEqual([true, 7])
 })
+
+for (const held of [Option.none(), Option.some(7)]) {
+  it(`the spec opens the declared row once through a choice (${held._tag})`, () => {
+    const State = Schema.Struct({
+      rows: Schema.Array(Schema.Option(Schema.Unknown)),
+      show: Schema.Boolean,
+    })
+    const { rows, show } = Path.forSchema(State)
+    const chosen = Expr.when(show, { then: rows, else: null })
+    const env = { rows: [Option.some(held)], show: true }
+    for (const list of [rows, chosen]) {
+      const first = Arr.at(list, 0)
+      expect(Expr.evaluate(first, env)).toEqual(held)
+      expect(evaluate(Path.nodeOf(first), State, env)).toEqual(Result.succeed(held))
+    }
+  })
+}

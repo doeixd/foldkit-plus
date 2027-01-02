@@ -74,9 +74,8 @@ const strict = (op: Node.Op, args: ReadonlyArray<unknown>): Evaluated => {
 /** The operators that read positions only ("Lists are read row by row"). */
 const positional = new Set(['arr.count', 'arr.isEmpty', 'arr.at'])
 
-/** Whether `node` is a read that gives its value converted all the way down. */
-const converts = (node: Node.Node | undefined): boolean =>
-  node?._tag === 'Path' && node.forms.terminal === 'logical'
+/** Whether `path` is a read that gives its value converted all the way down. */
+const converts = (path: Node.PathNode): boolean => path.forms.terminal === 'logical'
 
 const refusedRead = (read: Read, position: 'place' | 'row' = 'place'): Evaluated =>
   Result.mapError(read, reason =>
@@ -88,16 +87,15 @@ const refusedRead = (read: Read, position: 'place' | 'row' = 'place'): Evaluated
 /** The source place and position decide how a selected row reads, even when the binder has no Schema. */
 const selected = (
   schema: Schema.Top,
-  list: Node.Node,
+  list: Node.PathNode,
   index: number,
-  length: number,
+  rows: ReadonlyArray<unknown>,
   row: unknown,
   shallow = false,
 ): Evaluated => {
-  const read =
-    list._tag === 'Path' && !converts(list)
-      ? rowOf([schema.ast], list.segments, index, length, row, shallow)
-      : converted(row)
+  const read = !converts(list)
+    ? rowOf([schema.ast], list.segments, index, rows, row, shallow)
+    : converted(row)
   return refusedRead(read, 'row')
 }
 
@@ -152,7 +150,9 @@ const call = (
     }
     if (op.id !== 'arr.at' || list === undefined || !isList(held) || typeof index !== 'number')
       return answered
-    return Result.flatMap(answered, row => selected(schema, list, index, held.length, row))
+    // A computed list has already read each row. Only a path deferred the selected row.
+    if (list._tag !== 'Path') return answered
+    return Result.flatMap(answered, row => selected(schema, list, index, held, row))
   })
 }
 
@@ -182,7 +182,7 @@ const foldRows = (rows: Node.Rows, schema: Schema.Top, env: unknown, ask: Ask): 
       return Result.fail(Refused.named('unsupported', 'rows.find'))
     let answer: Evaluated = Result.succeed(fold.id === 'any' ? false : null)
     for (const [index, row] of held.entries()) {
-      const read = (shallow: boolean) => selected(schema, list, index, held.length, row, shallow)
+      const read = (shallow: boolean) => selected(schema, list, index, held, row, shallow)
       const test = evaluate(where.value, schema, env, false, { binder, read })
       if (Result.isFailure(test)) {
         if (fold.id === 'find') return test

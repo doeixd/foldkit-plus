@@ -3,6 +3,18 @@ const file = './spec/evaluate.ts'
 
 export default [
   {
+    name: 'the spec converts the selected row of a computed list a second time',
+    edits: [
+      {
+        file,
+        find: "if (list._tag !== 'Path') return answered",
+        replace:
+          "if (list._tag !== 'Path') return Result.flatMap(answered, row => refusedRead(converted(row), 'row'))",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the spec visits a Match fallback before checking the subject',
     edits: [
       {

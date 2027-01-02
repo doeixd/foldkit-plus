@@ -53,6 +53,7 @@ import { partialFoldCannotRefuse } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { type BoundHint, viewFor } from './nodeView.js'
 import {
+  addsFoldRead,
   addsRowRead,
   answeredBeside,
   applyKnown,
@@ -491,7 +492,7 @@ const runSpecialize = (
             kept: (kept, source, outer, lowerBound) => {
               const built = Node.mapRows(
                 kept,
-                () => source,
+                original => (addsFoldRead(kept, source) ? original : source),
                 body => visit(body, outer, activeFacts, true, waits),
               )
               if (lowerBound !== undefined) {

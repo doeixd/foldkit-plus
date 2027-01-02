@@ -7,7 +7,19 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Bool, Eq, Expr, Node, Ord, Path, Sets, Transition, Verdict } from '@doeixd/metakit'
+import {
+  Arr,
+  Bool,
+  Eq,
+  Expr,
+  Node,
+  Opt,
+  Ord,
+  Path,
+  Sets,
+  Transition,
+  Verdict,
+} from '@doeixd/metakit'
 import * as Build from '@doeixd/metakit/build'
 import { Abstract, covers } from '@doeixd/metakit/abstract'
 import * as Compile from '@doeixd/metakit/compile'
@@ -247,6 +259,23 @@ describe('a set is converted before it is counted', () => {
     each: Arr.count(xs, () => Eq.is(1, 1)),
   })
   const Any = Sets.of(Schema.Unknown)
+  const untyped = Path.forSchema(Schema.Struct({ xs: Schema.Any })).xs
+  it.each([Option.some(3), Option.none<number>()])('reads %s only when a term selects it', held => {
+    const env = { xs: new Set([held]) }
+    for (const term of [
+      Arr.at(declared, 0),
+      Arr.find(declared, () => true),
+      Arr.any(declared, x => Opt.isSome(x)),
+    ])
+      expect(answers(term, env)).toEqual(agreed('unsupported'))
+    const found = Arr.find(declared, () => true)
+    expect(Expr.judge(Opt.isSome(found), env)).toMatchObject({
+      _tag: 'False',
+      witness: { value: { reason: 'unsupported' } },
+    })
+    expect(answers(Arr.count(declared), env)).toEqual(agreed(1))
+    expect(answers(Arr.at(untyped, 0), env)).toEqual(agreed(Option.getOrNull(held)))
+  })
   const declared = Path.forSchema(Schema.Struct({ xs: Any })).xs
   it.each([
     { name: 'text', set: new Set<unknown>([high, formed, low]) },

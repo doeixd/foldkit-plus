@@ -11,7 +11,7 @@ import { Option } from 'effect'
 import * as Node from '../node.js'
 import { withoutEach } from '../foldScope.js'
 import { isTable } from '../loweredTable.js'
-import { readFoldResult, takesOne } from '../pathRead.js'
+import { needsRowRead, readFoldResult, takesOne } from '../pathRead.js'
 import { isRecord, openedInTerm, partialListAt, pinnedAt } from '../pathStore.js'
 import { isPlainObject } from '../platform.js'
 import { isReading, type Reading, storedRows } from '../placeReading.js'
@@ -234,7 +234,10 @@ export const partialRows = <T>(
         return reader.value(partOf(passedOn.value, rows, combined))
       // A list a term made, or a part of one, is a term's value already.
       const isTerms =
-        Node.RowsOver.$is('List')(rows.over) && Option.isNone(stored) && Option.isSome(found)
+        Node.RowsOver.$is('List')(rows.over) &&
+        Option.isNone(stored) &&
+        Option.isSome(found) &&
+        (Option.isNone(given) || !needsRowRead(sourceNode))
       return reader.value(isTerms ? combined : readFoldResult(rows, combined))
     }
   }

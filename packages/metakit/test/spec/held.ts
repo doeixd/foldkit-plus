@@ -66,6 +66,9 @@ const parameterOf = (
   return matches ? Option.fromUndefinedOr(ast.typeParameters[0]) : Option.none()
 }
 
+const setElements = (members: Schemas): Schemas =>
+  members.flatMap(ast => Option.toArray(parameterOf(ast, 'effect/schema/ReadonlySet')))
+
 const insideOption = (ast: SchemaAST.AST) => parameterOf(ast, 'effect/schema/Option')
 
 const insidesOf = (place: Place): Schemas =>
@@ -423,9 +426,7 @@ const wholeOf = (declared: Schemas, value: unknown): Read => {
   const members =
     declared.length === 1 && isObject(value) ? declared : declared.filter(ast => admits(ast, value))
   if (value instanceof Set) {
-    const elements = members.flatMap(ast =>
-      Option.toArray(parameterOf(ast, 'effect/schema/ReadonlySet')),
-    )
+    const elements = setElements(members)
     const read = (each: unknown) => (elements.length ? readPart(elements, each) : asHeld(each))
     return Result.flatMap(Result.all([...value].map(read)), orderedMembers)
   }
@@ -578,17 +579,22 @@ export const rowOf = (
   place: Place,
   segments: ReadonlyArray<string>,
   index: number,
-  length: number,
+  rows: ReadonlyArray<unknown>,
   row: unknown,
   shallow: boolean,
 ): Read => {
   const list = segments.reduce(placeUnder, place)
-  const elements = [...membersOf(list), ...membersOf(insidesOf(list))]
-    .filter(SchemaAST.isArrays)
-    .flatMap(member => {
-      const at = elementAt(member, index, length)
-      return at === undefined ? [] : [at]
-    })
+  const members = [...membersOf(list), ...membersOf(insidesOf(list))]
+  const origin = readFrom.get(rows)
+  if (origin && 'stored' in origin && origin.stored instanceof Set) {
+    // A set has already read its members for ordering. An open member stayed as held.
+    const each = setElements(members)
+    if (each.length > 0) return isOpen(each) ? readWhole(each, row) : Result.succeed(row)
+  }
+  const elements = members.filter(SchemaAST.isArrays).flatMap(member => {
+    const at = elementAt(member, index, rows.length)
+    return at === undefined ? [] : [at]
+  })
   if (elements.length === 0) {
     if (!isOpen(list)) return converted(row)
     // No Schema declares the row itself. Open its storage, then keep the open

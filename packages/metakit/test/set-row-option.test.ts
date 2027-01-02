@@ -1,6 +1,7 @@
 import { Effect, Option, Schema } from 'effect'
 import { expect, it } from 'vitest'
-import { Arr, Expr, Path, Sets } from '@doeixd/metakit'
+import { Arr, Expr, Opt, Path, Sets } from '@doeixd/metakit'
+import * as Compile from '@doeixd/metakit/compile'
 import * as Interpreter from '@doeixd/metakit/interpreter'
 
 const Some = Schema.Struct({ _tag: Schema.Literal('Some'), value: Schema.Int })
@@ -67,3 +68,27 @@ it('keeps the result of a list fold inside a known set member intact', () => {
   expect(Expr.evaluate(nested, state)).toStrictEqual(row)
   expect(Expr.evaluate(Expr.residualize(nested, state), state)).toStrictEqual(row)
 })
+
+for (const value of [Option.none(), Option.some(7)]) {
+  it(`checks only the selected set field and opens its declared Option once (${value._tag})`, () => {
+    const Fields = Schema.Struct({ raw: Schema.Unknown, declared: Schema.Option(Schema.Unknown) })
+    const state = Schema.Struct({ items: Sets.of(Fields), show: Schema.Boolean })
+    const { items, show } = Path.forSchema(state)
+    const input = { items: new Set([{ raw: value, declared: Option.some(value) }]), show: true }
+    const chosen = Expr.when(show, { then: items, else: null })
+    const selected = Arr.any(items, item => Opt.isSome(item.raw))
+    const refusal = { reason: 'unsupported', detail: expect.stringContaining('declares none') }
+    expect(Compile.expr(selected)(input)).toMatchObject({ ok: false, refusal })
+    for (const list of [items, chosen]) {
+      const declared = Arr.any(list, item => Opt.isSome(item.declared))
+      const raw = Arr.any(list, item => Opt.isSome(item.raw))
+      expect(Effect.runSync(Interpreter.prepare(raw)).evaluateSync(input)).toMatchObject(refusal)
+      expect(() => Expr.evaluate(raw, input)).toThrow('declares none')
+      expect(Expr.evaluate(declared, input)).toBe(true)
+      for (const known of [input, { items: input.items }, { show: true }]) {
+        expect(() => Expr.evaluate(Expr.residualize(raw, known), input)).toThrow('declares none')
+        expect(Expr.evaluate(Expr.residualize(declared, known), input)).toBe(true)
+      }
+    }
+  })
+}

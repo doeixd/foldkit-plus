@@ -1009,6 +1009,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only explicit Kept entry keys can be NaN. Evaluation reads those rows by position and rejects NaN in a declared key or lookup.',
       },
+      {
+        version: '88',
+        hash: '39e8acdf00838272851898fa41e1892d039fee87dcadcf3a182dd0c72bd63f23',
+      },
     ],
   },
   {
@@ -2734,6 +2738,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '3efd36137f30e22ed22cc294900d8fb51f9392c2446eaf5bc8c926638f248e55',
         unchanged:
           'The prover reaches heldAsts through listElementAsts. Only walkAstOptions changed, which no proof uses.',
+      },
+      {
+        version: '+prove@38 1',
+        hash: '5b1b975f983a0beac8a8c9fe8952f942e373136b9bb009e3728fb77fb4ba94ca',
+        unchanged:
+          'Evaluation 88 retires earlier proof keys. The judge tracks the source of a chosen list, while the solver encoding and proof checks stay the same.',
       },
     ],
   },
@@ -5039,6 +5049,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'SQL uses listElementAsts through replacedReads. The nested Option refusal is confined to the JavaScript path walk.',
       },
+      {
+        version: '2,2 2 30',
+        hash: '36a26071a08318cdba90acd857bd917e2a77f309d781ecfa3246c4490b82e28c',
+        unchanged:
+          'Evaluation 88 retires prior target identities. The judge tracks a fold source still needed by a residual, without changing SQL generation.',
+      },
     ],
   },
   {
@@ -5632,6 +5648,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '7,7,6 1 3,1 5',
         hash: '01b96807f1add8f93a5a86a448f67970f6cd9cca34c27aab417f148c8c6e4754',
+      },
+      {
+        version: '7,7,6 1 3,1 5',
+        hash: '6419198e57cfa83fafc311d6c47e4473e63f25292cd867c6820d17c81ba1397c',
+        unchanged:
+          'The passes still call the same specializer. Evaluation 88 retires earlier results that added or lost a row read when a branch chose a list.',
       },
     ],
   },
@@ -6588,6 +6610,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '08c7079e3610b33fdb297749547db426ecc7c92365dad494498e415e1fa62233',
         unchanged:
           'Evaluation 86 covers entry to a declared place. Neither the write checks nor their output changed.',
+      },
+      {
+        version: '3',
+        hash: 'bcddaadafb61746d4f48018b414ec4c134c2bd7becda4006549afda5830fb5de',
+        unchanged:
+          'The write checks still test the same declared writes. Evaluation 88 covers the corrected dependencies of a fold over a chosen list.',
       },
     ],
   },
