@@ -17,22 +17,15 @@ const drawn = <A>(cases: ReadonlyArray<A>, share: number, seed: number): Readonl
   return whole ? cases : cases.filter(() => next() < share)
 }
 
-/**
- * A page may hold an Option as plain data, so of a value nothing describes it cannot say
- * whether this record is one: moved to a place that opens an Option, it is taken as one.
- */
-const PLAIN_OPTION = `{ _tag: 'Some', value: 1 }`
-
 /** The cases the two readers part on, and how many each kind of answer was compared in. */
 const compare = (asked: ReadonlyArray<readonly [string, () => ReadonlyArray<Answers>]>) => {
   const apart: Array<string> = []
-  const compared = { answered: 0, refused: 0, plainOption: 0 }
+  const compared = { answered: 0, refused: 0 }
   for (const [name, ask] of asked)
     for (const { of, evaluated, compiled } of ask()) {
       if (Option.isNone(compiled)) continue
       compared[evaluated.startsWith('refused') ? 'refused' : 'answered']++
-      if (of === PLAIN_OPTION && compiled.value !== evaluated) compared.plainOption++
-      else if (compiled.value !== evaluated || evaluated.startsWith('threw'))
+      if (compiled.value !== evaluated || evaluated.startsWith('threw'))
         apart.push(`${name}, of ${of}: ${evaluated}, and compiled ${compiled.value}`)
     }
   return { apart, compared }
@@ -53,8 +46,6 @@ describe('evaluation and the page answer alike', () => {
     expect(apart).toEqual([])
     expect(compared.answered).toBeGreaterThan(500)
     expect(compared.refused).toBeGreaterThan(500)
-    // Once a page tells the two apart there is none: take `PLAIN_OPTION` out.
-    expect(compared.plainOption).toBeGreaterThan(0)
   }, 300_000)
 
   it('of a term that reads a place', () => {
@@ -67,7 +58,6 @@ describe('evaluation and the page answer alike', () => {
     expect(apart).toEqual([])
     expect(compared.answered).toBeGreaterThan(500)
     expect(compared.refused).toBeGreaterThan(200)
-    expect(compared.plainOption).toBe(0)
   }, 300_000)
 })
 
@@ -84,6 +74,18 @@ const MaybeInt = Schema.Option(Int)
 const some = (value: string) => `{ _id: 'Option', _tag: 'Some', value: ${value} }`
 
 describe('a value moved to another place', () => {
+  it.each([
+    [{ _tag: 'Some', value: 1 }, "{ _tag: 'Some', value: 1 }"],
+    [{ _tag: 'None' }, "{ _tag: 'None' }"],
+  ] as const)('projects a tagged record and stores it as an Option payload (%s)', (value, held) => {
+    expect(stored(Unknown, Struct({ v: Schema.optionalKey(Int) }), value)).toEqual(
+      both(`{ first: ${held}, then: {} }`),
+    )
+    expect(stored(Unknown, Schema.Option(Unknown), value)).toEqual(
+      both(`{ first: ${held}, then: ${some(held)} }`),
+    )
+  })
+
   it('preserves Some(null) when another field needs its zero normalized', () => {
     const record = Struct({ v: Schema.Option(Schema.NullOr(Int)), n: Int })
     const held = `{ v: ${some('null')}, n: 0 }`

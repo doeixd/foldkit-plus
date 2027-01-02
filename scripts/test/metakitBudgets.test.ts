@@ -1081,7 +1081,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 97_651.
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
-  './compile': 121_666,
+  './compile': 122_147,
   // 2026-12-14: initial ceiling for `@doeixd/metakit/compile/stored` (W12 item 54, row 257: kept-output lowering store over `EvidenceStore` and `targetIdentity`); measured 77,137, plus 3%.
   // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); measured 79,680 (78,581 at ee2e1b334), plus 0.5%.
   // 2026-12-20: modules gained since 6de3abab6, by rendered bytes: new `absenceWrite` 1,337 (`e65b66f06`), `plainOption` 1,031 (`4c8a7684e`), `portable` 1,019 (`94e2a29a8`), `absence` 584 (``), `readFormsJoin` 376 (`4ddb1ec3f`), `loweredTable` 376 (``), `redactedMarker` 163 (`861be1901`); grown `writeHolds` +3,189 (`c35090273`, `148caff12`, `e65b66f06`), `writeHoldsOf` +1,193 (`1fa6827b3`, `c35090273`, `148caff12`), `pathSchema` +665 (`1fa6827b3`, `4ddb1ec3f`), `passes/held` +335 (`c35090273`, `148caff12`, `e65b66f06`); measured 80,135 (79,630 at 6de3abab6) on a clean export of `29496b1b5`, plus 0.5%.
@@ -1093,7 +1093,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-28, row 307. Removing the missing-field shortcut saves 49 bytes.
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
-  './compile/stored': 136_715,
+  './compile/stored': 137_156,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the
@@ -1128,7 +1128,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-28, row 307. Equality snapshots, measured without margin (+88 bytes).
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
-  './lowered': 36_980,
+  './lowered': 37_267,
   // 1,414 on 2026-12-06: W12 item 56 structured keyed-list runtime for lowered steps (`loweredStructured`,
   // `loweredBase`, `loweredOps`, `keyedTable`), kept off ordinary lowered pages.
   // 1,560 on 2026-12-07, plus 3%: footprint4/expr3 lowered structured-key updates (`3762c1cf2`, `76a8ee9bb`).
@@ -2896,7 +2896,7 @@ console.log(Increment({ count: 0 }, {}))`,
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // 2026-12-27, row 307. Shared table copying and refusal of partial lists, measured without margin.
     // Row 307. Shared admission snapshots, measured without margin.
-    ceilings: { rolldown: 34_612, esbuild: 35_303 },
+    ceilings: { rolldown: 34_877, esbuild: 35_582 },
   },
   cartLowered: {
     source: `import AddItem from './AddItemLowered.mjs'
@@ -2941,7 +2941,7 @@ console.log(AddItem({ items: [], checkout: { step: 'idle' } }, { id: 'a', sku: '
     // 2026-12-20, the defect above fixed as in `counterLowered`; measured 37,129 in Rolldown / 37,793 in esbuild (47,970 / 48,677 before; brotli 11,588) on a clean export, plus 0.5%.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // Row 307. Shared admission snapshots, measured without margin.
-    ceilings: { rolldown: 43_701, esbuild: 44_534 },
+    ceilings: { rolldown: 43_962, esbuild: 44_814 },
   },
   // A cart whose lines are a keyed list, lowered: the page holds the keyed table, so an insert
   // or a patch by key costs O(log n); only a page that writes a keyed list keeps the table.
@@ -2996,7 +2996,7 @@ console.log(Cart({ lines: keyed('id', []) }, { _tag: 'Insert', input: { id: 'a',
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // Row 307. Shared admission snapshots, measured without margin.
     // Row 307. SameValueZero through keyed lookup and replacement, +39 in each build.
-    ceilings: { rolldown: 60_153, esbuild: 61_164 },
+    ceilings: { rolldown: 60_414, esbuild: 61_448 },
   },
   // The `step` use's transition lowered: a guard, two writes, no Effect and no interpreter.
   stepLowered: {
@@ -3037,7 +3037,7 @@ console.log(Add({ count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-20, the defect above fixed as in `counterLowered`; measured 36,038 in Rolldown / 36,685 in esbuild (46,874 / 47,561 before; brotli 11,339) on a clean export, plus 0.5%.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // Row 307. Shared admission snapshots, measured without margin.
-    ceilings: { rolldown: 38_449, esbuild: 39_186 },
+    ceilings: { rolldown: 38_713, esbuild: 39_463 },
   },
   machine: {
     source: `import { Schema } from 'effect'

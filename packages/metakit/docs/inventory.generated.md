@@ -1643,9 +1643,11 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `neg` | const |
 | `not` | const |
 | `nulRefusal` | const |
+| `optionPayload` | const |
 | `optionSet` | const |
 | `or` | const |
 | `patch` | const |
+| `payloadParts` | const |
 | `pin` | const |
 | `pinned` | const |
 | `present` | const |

@@ -18,7 +18,9 @@ import {
   fieldInto,
   type Given,
   type Into,
+  logicalParts,
   partInto,
+  payloadAt,
   placeInto,
   readDeclaredAt,
 } from './compileGiven.js'
@@ -117,7 +119,7 @@ const storedNames = (
 /** `value` as it is held, where `from` is the Schema of the place it is read from. */
 const lowerHeld = (scope: Scope, value: Node.Node, from: Given): J.Js =>
   Option.match(readAgainOf(value), {
-    onNone: () => lower(scope, value, undefined, from),
+    onNone: () => lower(scope, value, undefined, Option.map(from, inOption)),
     onSome: ([read, place]) =>
       J.invoke(use(scope.unit, 'heldAgain'), [
         lowerHeld(scope, read, from),
@@ -173,15 +175,21 @@ const lowerCall = (
       : Option.none()
     if (Option.isSome(each)) return lower(scope, each.value, undefined, into)
     const held = isStored ? heldAst(scope, value) : Option.none()
-    if (Option.isSome(held))
-      return J.invoke(use(unit, 'heldAgain'), [
+    if (Option.isSome(held)) {
+      const from = inOption(held.value)
+      const moves = Option.exists(placeInto(into), to => partsMoveAsHeld(from, to))
+      const again = J.invoke(use(unit, 'heldAgain'), [
         lowerHeld(scope, value, held),
         guide,
-        ...(Option.exists(placeInto(into), to => partsMoveAsHeld(inOption(held.value), to))
-          ? []
-          : [lower(scope, value)]),
+        ...(moves ? [] : [lower(scope, value)]),
       ])
-    return J.invoke(use(unit, 'readAgain'), [lower(scope, value), guide])
+      return payloadAt(scope, into, logicalParts(scope, into, again, moves ? from : undefined))
+    }
+    return payloadAt(
+      scope,
+      into,
+      logicalParts(scope, into, J.invoke(use(unit, 'readAgain'), [lower(scope, value), guide])),
+    )
   }
   // The place of a row a write puts in the list.
   const rowInto: Into = edit
@@ -385,15 +393,21 @@ export const lower = (
       const onRefuse = (reason: string) => refuse(scope, reason, lit)
       if (givesOptionLiteral(lit)) {
         const option = (held: J.Js) => J.invoke(use(scope.unit, 'toOption'), [held])
-        return hoist(scope.unit, 'k', literalOfOptions(lit.value, option, onRefuse))
+        const { code, from } = literalOfOptions(lit.value, option, onRefuse)
+        return payloadAt(scope, into, logicalParts(scope, into, hoist(scope.unit, 'k', code), from))
       }
       const plain = plainLiteral(lit.value, onRefuse)
       return plain !== null && typeof plain === 'object'
-        ? hoist(scope.unit, 'k', J.value(plain))
+        ? payloadAt(scope, into, logicalParts(scope, into, hoist(scope.unit, 'k', J.value(plain))))
         : J.value(plain)
     },
-    Path: path => lowerPath(scope, path, edit, into),
-    Call: call => lowerCall(scope, call, edit, into),
+    Path: path => payloadAt(scope, into, lowerPath(scope, path, edit, into)),
+    Call: call => {
+      const value = lowerCall(scope, call, edit, into)
+      return call.op.id === 'null.coalesce' || call.op.id === 'value.as'
+        ? value
+        : payloadAt(scope, into, value)
+    },
     If: ({ cond, then, otherwise }) =>
       lowerBranch(
         scope,
@@ -438,8 +452,11 @@ export const lower = (
         (inner, path) => lowerPath(inner, path, true),
         place,
       )
+      // A find's callback already lowers its result into the destination.
+      if (rows.fold.id === 'find') return result
       // A write takes the storage a removal or a patch leaves. A term is given its rows read.
-      if ((rows.fold.id !== 'keep' && rows.fold.id !== 'patch') || takes === 'state') return result
+      if ((rows.fold.id !== 'keep' && rows.fold.id !== 'patch') || takes === 'state')
+        return payloadAt(scope, into, result)
       const source = Node.rowsSource(rows.over)
       const ended = endRead(scope, result)
       const placed = Node.$is('Path')(source)

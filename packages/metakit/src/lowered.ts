@@ -18,6 +18,7 @@ export {
   Blocked,
   branch,
   isOption,
+  optionPayload,
   read,
   readTerm,
   toOption,
@@ -89,6 +90,7 @@ export {
 export { rekeyed } from './loweredEdit.js'
 export {
   hold,
+  payloadParts,
   type FieldPlan,
   type Plan,
   type PrintedPlan,

@@ -7,6 +7,7 @@ import { Option } from 'effect'
 import * as J from './compileJs.js'
 import type { KeyedArray, KeyedBy } from './keyedArray.js'
 import type { Keyed } from './keyedList.js'
+import type { Guided, GuideEntry, GuideRef } from './logicalGuide.js'
 import type { KeyedTable } from './keyedTable.js'
 import { readLiteral } from './loadableWrite.js'
 import { effectOption } from './loweredOption.js'
@@ -66,32 +67,55 @@ const refusedPart =
         : REASONS[fault],
     )
 
-/**
- * The code that builds a literal holding an Effect `Option`: `option` writes each, given what it
- * holds or null, as the code's host holds one. For a term that only passes the literal on.
- */
+interface LiteralPart {
+  readonly code: J.Js
+  readonly at: GuideRef
+}
+
+/** Capture each Effect Option before printing erases its distinction from a tagged record. */
 export const literalOfOptions = (
   value: unknown,
   option: (held: J.Js) => J.Js,
   onRefuse: Refuse,
-): J.Js =>
-  readLiteral<J.Js>(value, {
-    scalar: J.value,
-    list: (length, items) =>
-      items.size === length
-        ? J.list([...items.values()])
-        : onRefuse('a list with holes that holds an Effect Option'),
-    record: J.record,
+): { readonly code: J.Js; readonly from: Guided } => {
+  const guide: Array<GuideEntry> = []
+  const entry = (part: GuideEntry) => guide.push(part) - 1
+  const { code, at } = readLiteral<LiteralPart>(value, {
+    scalar: scalar => ({ code: J.value(scalar), at: null }),
+    list: (length, items) => {
+      if (items.size !== length) return onRefuse('a list with holes that holds an Effect Option')
+      const codes: Array<J.Js> = []
+      const elements: Array<GuideRef> = []
+      for (const item of items.values()) {
+        codes.push(item.code)
+        elements.push(item.at)
+      }
+      return { code: J.list(codes), at: entry({ elements }) }
+    },
+    record: fields => {
+      const parts: Array<readonly [string, GuideRef]> = []
+      const code = J.record(
+        fields.map(([key, field]) => {
+          if (field.at !== null) parts.push([key, field.at])
+          return [key, field.code]
+        }),
+      )
+      return { code, at: parts.length === 0 ? null : entry({ fields: parts }) }
+    },
     option: {
       read: effectOption,
       make: Option.match({
-        onNone: () => option(J.value(null)),
+        onNone: () => ({ code: option(J.value(null)), at: entry({ option: null }) }),
         onSome: held =>
-          isNull(held) ? onRefuse('a literal Option that holds null') : option(held),
+          isNull(held.code)
+            ? onRefuse('a literal Option that holds null')
+            : { code: option(held.code), at: entry({ option: held.at }) },
       }),
     },
     refuse: refusedPart(onRefuse),
   })
+  return { code, from: { guide, at } }
+}
 
 /**
  * A literal's snapshot at lowering ingress (`readLiteral`): plain data of its

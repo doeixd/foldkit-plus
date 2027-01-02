@@ -7,11 +7,12 @@
  * holds no keyed list keeps none of it.
  */
 import { visitFields } from './storedOrder.js'
+import { type Guided, childOf, insideOption, opensOption, variantOf } from './logicalGuide.js'
 import { matchesTag } from './portable.js'
-import { ABSENT } from './loweredBase.js'
+import { ABSENT, optionPayload } from './loweredBase.js'
 import { isRefusal, Refusal, rowsToHold } from './loweredRefusal.js'
 import type { EffectOptions } from './loweredCopy.js'
-import { effectOption } from './loweredOption.js'
+import { effectOption, optionOf } from './loweredOption.js'
 import { storedPlace } from './loweredPlaces.js'
 import { heldOf } from './loweredScreen.js'
 import { isTable } from './loweredTable.js'
@@ -158,7 +159,7 @@ const unkeyed = (): never => {
 const hasFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
   value !== null && typeof value === 'object'
 
-const isEffectOption = (value: unknown, effect: EffectOptions | undefined): value is object => {
+const isEffectOption = (value: unknown, effect: EffectOptions | undefined): boolean => {
   if (effect === undefined || !hasFields(value)) return false
   const proto: unknown = protoOf(value)
   return proto === effect.someProto || proto === effect.noneProto
@@ -262,8 +263,42 @@ const refusedOr = (ask: () => unknown): unknown => {
   }
 }
 
+interface Payload {
+  readonly option: (value: unknown, plan: Plan & { readonly _tag: 'Option' }) => unknown
+  readonly item: (index: number, length: number) => Payload
+  readonly fields: (record: Readonly<Record<string, unknown>>) => (field: string) => Payload
+}
+
+// Keep guide traversal out of pages that only write already-held children.
+const payloadReader = (phase: Guided): Payload => ({
+  option(value, plan) {
+    if (opensOption(phase)) {
+      if (plan.inner === undefined) return value
+      const stored = optionOf(value)
+      if (stored?.read !== 'some') return value
+      const held = payloadParts(stored.held, plan.inner, insideOption(phase))
+      return objectIs(held, stored.held) ? value : makeSome(held, undefined)
+    }
+    const raw = plan.inner === undefined ? value : payloadParts(value, plan.inner, phase)
+    return optionPayload(raw)
+  },
+  item: (i, length) => payloadReader(childOf(phase, `${i}`, () => length)),
+  fields(record) {
+    const source = variantOf(phase, key => record[key])
+    return field => payloadReader(childOf(source, field))
+  },
+})
+
+/** Protect record payloads in a whole value before the destination stores its Options. */
+export const payloadParts = (
+  value: unknown,
+  plan: Plan,
+  from: Guided = { guide: [], at: null },
+): unknown =>
+  holdAt(payloadReader(from), undefined, undefined, value, plan, NothingStood, undefined)
+
 const holdAt = (
-  phase: HoldPhase,
+  phase: HoldPhase | Payload,
   keyed: KeyedHolding | undefined,
   effect: EffectOptions | undefined,
   value: unknown,
@@ -279,6 +314,7 @@ const holdAt = (
           ? value
           : holdAt(phase, keyed, effect, value, plan.inner, before, state)
     case 'Option': {
+      if (typeof phase === 'object') return phase.option(value, plan)
       if (value === undefined) return undefined
       const stood = readOpt(before, effect)
       const none = (): unknown => (stood?.read === 'none' ? before : makeNone(effect))
@@ -298,6 +334,14 @@ const holdAt = (
       return asGiven && objectIs(raw, kept) ? value : makeSome(kept, effect)
     }
     case 'Keyed':
+      if (typeof phase === 'object') {
+        const row = plan.row
+        return row !== undefined && isArray(value)
+          ? mapMembers(value, (item, i) =>
+              holdAt(phase.item(i, value.length), keyed, effect, item, row, NothingStood, state),
+            )
+          : value
+      }
       return (keyed ?? unkeyed()).keyed(
         value,
         plan,
@@ -326,25 +370,22 @@ const holdAt = (
               ? heldBefore(prevArr[i])
               : NothingStood
         if (untouchedRow(rows, prevArr, item, elementBefore)) return item
-        return positioned(holdAt(phase, keyed, effect, item, slot, elementBefore, state))
+        const at = typeof phase === 'object' ? phase.item(i, rows.length) : phase
+        return positioned(holdAt(at, keyed, effect, item, slot, elementBefore, state))
       })
     }
     case 'Fields': {
-      if (
-        !hasFields(value) ||
-        isArray(value) ||
-        isTable(value) ||
-        readOpt(value, effect) !== undefined
-      ) {
+      if (!hasFields(value) || isArray(value) || isTable(value) || isEffectOption(value, effect)) {
         return value
       }
       const record = value
+      const source = typeof phase === 'object' ? phase.fields(record) : phase
       const prevRaw = unwrapOpt(valueBefore(before), effect)
       const prevRec = hasFields(prevRaw) ? prevRaw : undefined
       let next: Record<string, unknown> | undefined
       const holdField = (field: string, slot: Plan): void => {
         const kept = holdAt(
-          phase,
+          typeof source === 'function' ? source(field) : source,
           keyed,
           effect,
           record[field],
@@ -368,7 +409,7 @@ const holdAt = (
             holdField(key, rest)
         },
       )
-      if (plan.closed === true) {
+      if (typeof phase !== 'object' && plan.closed === true) {
         // A symbol key is never declared here (`Compile` refuses a Schema that declares one).
         const keys = ownKeys(record)
         for (let i = 0; i < keys.length; i++) {

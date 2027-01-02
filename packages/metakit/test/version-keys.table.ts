@@ -1029,6 +1029,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The new authentic kind belongs to Kept. Row bindings change incremental execution alone. Expr evaluation still uses the same implementation table and scope.',
       },
+      {
+        version: '89',
+        hash: '9656c49bf6c1189a3806c3de0c4111981f6ab10ba1348223f2d4b6633c5c074d',
+        unchanged:
+          'Only generated code calls optionPayload in loweredBase. Interpreted writes already distinguish Effect Options from tagged records.',
+      },
     ],
   },
   {
@@ -2791,6 +2797,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Kept row authenticity and execution affect neither proof goals nor the implementations used in replay.',
       },
+      {
+        version: '+prove@38 1',
+        hash: '329531b19c3ecb37d0517cb3a890b5670f08e3fbf6770f6b19523292dd2ef247',
+        unchanged:
+          'Literal option positions and storage guides are used by JavaScript emission. Neither symbolic obligations nor evaluator replay use those emitted helpers.',
+      },
     ],
   },
   {
@@ -3877,6 +3889,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,17,2,13,2 metakit/lowered@49 metakit/lowered-structured@7 12',
         hash: '5e7f5ada1ea8593fa9f24c97e86ce2b5c5d9d47832e890ef8efcc4f2982b25ee',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@50 metakit/lowered-structured@7 12',
+        hash: 'f0726cf2067b9c01b0e6b283a7aa81bc8b1d5979601aaa59b39d8e86a3993ee8',
       },
     ],
   },

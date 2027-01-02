@@ -128,7 +128,7 @@ export default [
     edits: [
       {
         file: '../src/loweredHold.ts',
-        find: 'if (plan.closed === true) {',
+        find: "if (typeof phase !== 'object' && plan.closed === true) {",
         replace: 'if (false) {',
       },
     ],

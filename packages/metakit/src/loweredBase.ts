@@ -11,7 +11,7 @@
 import { Absent } from './absent.js'
 import { equalityBy, sameByEffect } from './valueEquality.js'
 import { optionOf } from './loweredOption.js'
-import type { OwnShape, PlainOption } from './plainOption.js'
+import { plainOption, type OwnShape, type PlainOption } from './plainOption.js'
 import { wellFormed } from './portable.js'
 import { type HeldPlace, readNumber, termText } from './termText.js'
 import { requireWhole, ill, isRefusal, Refusal } from './loweredRefusal.js'
@@ -182,6 +182,10 @@ export const isOption = (value: unknown): boolean => optionOf(value) !== undefin
 /** `value` held as a page's plain Option: null and undefined as a `None`. */
 export const toOption = (value: unknown): PlainOption =>
   value === null || value === undefined ? { _tag: 'None' } : { _tag: 'Some', value }
+
+/** Preserve a logical record that the receiving place would otherwise open as a stored Option. */
+export const optionPayload = (value: unknown): unknown =>
+  plainOption(value) === undefined ? value : toOption(value)
 
 /** A read's value as evaluation gives it: absent is null, -0 is 0, text is well formed, and a Set is its canonical sorted array, which a page handed no `sets` refuses. */
 export const read = (value: unknown, sets?: SetsRead): unknown => {

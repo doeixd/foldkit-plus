@@ -229,7 +229,7 @@ export default [
     edits: [
       {
         file: '../src/compileNode.ts',
-        find: 'partsMoveAsHeld(inOption(held.value), to)',
+        find: 'partsMoveAsHeld(from, to)',
         replace: 'true',
       },
     ],

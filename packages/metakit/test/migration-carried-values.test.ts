@@ -56,9 +56,6 @@ const seen = (value: unknown): unknown => {
 const text = (value: unknown): string =>
   inspect(seen(value), { depth: 12, breakLength: Infinity, compact: 99 })
 
-/** As `placeAnswers.ts` says a page may take it: a plain record a page cannot tell from an Option. */
-const PLAIN_OPTION = text({ _tag: 'Some', value: 1 })
-
 /** The kinds whose Schema no page checks, so none is made of a migration from one. */
 const UNPAGED = new Set(
   Object.keys(places).filter(name => /date|time|decimal|keyed record/.test(name)),
@@ -99,7 +96,7 @@ describe('a value a migration carries', () => {
           if (mine !== 'refused') stored++
           if (mine !== theirs)
             apart.push(`${text(value)} to ${name}: ${mine}, and a step ${theirs}`)
-          if (page === undefined || text(value) === PLAIN_OPTION) return
+          if (page === undefined) return
           const answer = page({ v: value })
           const compiled = answer.ok ? text(some(answer.value)) : 'refused'
           paged++
