@@ -109,6 +109,8 @@ const myTarget = Target.make({
 
 ## What does SQL assume of a column?
 
+**SQLite requires a UTF-8 database.** Check `PRAGMA main.encoding` on the connection that runs the generated SQL. It must return `UTF-8`. The SQL generator sees no connection. SQLite can replace U+FFFE and U+FFFF with U+FFFD while storing text in a UTF-16 database, before any comparison runs. Its binary collation also compares the stored bytes, so UTF-16 can change the order even for ordinary text. Setting the encoding after creating the database does not convert existing tables.
+
 `Sql.toWhere`, `Sql.toValue` and `Sql.toCheck` see a Schema, not the table, so they read each column as holding and comparing the value its Schema declares. These are the column forms where that needs care (`test/sql-column-forms.test.ts`):
 
 - **Text compares by code point.** A comparison of text, an ordering, a membership and a pattern test are pinned to code points whatever collation the column declares: SQLite's `COLLATE BINARY` on the column, Postgres's `COLLATE "C"` on the value it is compared with and in ordering and pattern tests. Postgres drops the clause where the value meets a `uuid` or enum column (see the next point). An equality or membership on Postgres is written twice, plain and pinned (`("k" = $1) AND ("k" = $2 COLLATE "C")`), since Postgres uses an index only under the collation it was built with: the plain test lets an index of the column's own collation find the rows.

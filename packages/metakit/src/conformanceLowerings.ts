@@ -42,7 +42,7 @@ export interface SqlStatement {
 /**
  * Runs statements on one database. Each selects one row of one column, `v`;
  * the runner gives its value as the driver returns it, or the error the
- * database raised.
+ * database raised. A SQLite batch also checks that the database stores UTF-8.
  */
 export interface SqlRunner {
   readonly dialect: SqlDialect
@@ -311,8 +311,9 @@ export const checkOpLowerings = async (
   const checks = tally(op.id)
 
   for (const runner of options.sql ?? []) {
-    const idle = () => 'it refuses every choice of operands, or no column holds them'
-    const ask = (reads: string): Expect => checks.ask({ reader: runner.dialect, reads }, idle)
+    const { dialect } = runner
+    let reason = 'it refuses every choice of operands, or no column holds them'
+    const ask = (reads: string): Expect => checks.ask({ reader: dialect, reads }, () => reason)
     const reads = {
       value: ask('the value'),
       where: op.returns === 'boolean' ? Option.some(ask('whether a WHERE holds')) : Option.none(),
@@ -320,12 +321,29 @@ export const checkOpLowerings = async (
     const planned = drawn
       .map(({ c, concrete }) => ({
         c,
-        checked: sqlChecks(c, runner.dialect, concrete, reads),
+        checked: sqlChecks(c, dialect, concrete, reads),
       }))
       .filter(({ checked }) => checked.length > 0)
       .slice(0, cap)
     const flat = planned.flatMap(({ c, checked }) => checked.map(check => ({ c, check })))
-    const answers = await runner.evaluate(flat.map(({ check }) => check.statement))
+    if (flat.length === 0) continue
+    const statements = flat.map(({ check }) => check.statement)
+    // SQLite converts U+FFFE and U+FFFF to U+FFFD in a UTF-16 database, even
+    // before comparison. Check the same batch without counting it as a sample.
+    if (dialect === 'sqlite') {
+      statements.push({
+        text: "SELECT CASE WHEN CAST(? AS BLOB) = x'efbfbdefbfbeefbfbf' THEN 'UTF-8' END AS v",
+        params: ['\ufffd\ufffe\uffff'],
+      })
+    }
+    const answers = await runner.evaluate(statements)
+    if (dialect === 'sqlite') {
+      const probe = answers[flat.length]
+      if (probe === undefined || Result.isFailure(probe) || probe.success !== 'UTF-8') {
+        reason = 'SQLite requires a UTF-8 database and a driver that preserves its text'
+        continue
+      }
+    }
     flat.forEach(({ c, check }, index) => {
       const answer = answers[index] ?? Result.fail('no answer')
       check.expect(c.chosen, check.agrees(answer), check.claim(answer))

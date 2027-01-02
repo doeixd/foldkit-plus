@@ -7,6 +7,7 @@ import { hasNul } from './portable.js'
 import { onlyPiece, pieces, Sql } from './sqlRope.js'
 import { copySite, sourced } from './sqlSource.js'
 
+/** SQLite requires a UTF-8 database for lossless text and code point ordering. */
 export type SqlDialect = 'postgres' | 'sqlite'
 
 /** The name the SQL target's refusals carry (`LowerUnsupportedError.target`). */

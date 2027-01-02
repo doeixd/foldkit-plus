@@ -14,6 +14,13 @@ const residual = (name: string, find: string, replace: string) =>
   edit(name, 'conformance', find, replace, 'conformance')
 
 export default [
+  edit(
+    'SQLite compares samples even when the database loses noncharacters',
+    'conformanceLowerings',
+    "probe.success !== 'UTF-8'",
+    'false',
+    'conformance',
+  ),
   residual(
     'residualize soundness checks only the first environment',
     'for (const env of envs) {',

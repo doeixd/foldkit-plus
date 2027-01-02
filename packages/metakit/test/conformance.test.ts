@@ -213,6 +213,36 @@ const sqlite = (db: DatabaseSync): Conformance.SqlRunner => ({
     }),
 })
 
+it.each(['UTF-8', 'UTF-16le', 'UTF-16be'])(
+  'SQLite conformance checks database encoding before counting samples on %s',
+  async encoding => {
+    const db = new DatabaseSync(':memory:')
+    try {
+      db.exec("PRAGMA encoding = '" + encoding + "'; CREATE TABLE items (value TEXT)")
+      // A boolean alone would pass even on a database that loses text.
+      const report = await Conformance.checkOpLowerings(coreOps['bool.and'], {
+        sql: [sqlite(db)],
+        samples: 2,
+      })
+      expect(report.failures).toEqual([])
+      if (encoding === 'UTF-8') {
+        expect(report.ok).toBe(true)
+        expect(report.checkedBy).toEqual({ sqlite: 4 })
+      } else {
+        expect(report.ok).toBe(false)
+        expect(report.checked).toBe(0)
+        expect(report.uncompared.map(read => read.reads)).toEqual([
+          'the value',
+          'whether a WHERE holds',
+        ])
+        for (const read of report.uncompared) expect(read.reason).toContain('UTF-8')
+      }
+    } finally {
+      db.close()
+    }
+  },
+)
+
 /** The kind of value an operand's sample holds, null ones by their column; none for a bare null literal. */
 const kindOf = (label: string): ReadonlyArray<string> => {
   if (label.startsWith('the literal ')) {
