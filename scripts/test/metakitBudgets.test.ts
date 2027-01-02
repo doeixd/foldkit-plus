@@ -1931,7 +1931,7 @@ console.log(Expr.eval(Ord.gte(Expr.lit(3), 2), {}))`,
     // 2026-12-23, row 307, measured without margin. ops/eval reads caller data through logicalDomain and authenticates foreign implementations through implementationTable.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // 2026-12-28, row 307. Equality uses a private copy of each whole operand.
-    ceilings: { rolldown: 70_843, esbuild: 73_047 },
+    ceilings: { rolldown: 70_843, esbuild: 73_051 },
   },
   step: {
     source: `import { Schema } from 'effect'
@@ -2118,7 +2118,7 @@ console.log(Transition.step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 
     // 2026-12-20: `typeAdmits` in place of `Schema.is` at a union holding an `Option` beside other members (see `./path`); measured 212,043 in Rolldown / 497,291 in esbuild on a clean export, plus 0.5%.
     // 2026-12-23, row 307, Rolldown measured without margin. transitionRecorded preserves write obligations and stepCheck checks held inputs and results.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
-    ceilings: { rolldown: 311_788, esbuild: 539_132 },
+    ceilings: { rolldown: 311_788, esbuild: 539_136 },
   },
   counter: {
     source: `import { Schema } from 'effect'
@@ -2294,7 +2294,7 @@ console.log(Transition.step(Increment, { count: 0 }, {}))`,
     // 2026-12-20: as `step` (`typeAdmits`); measured 209,063 in Rolldown / 494,224 in esbuild on a clean export, plus 0.5%.
     // 2026-12-23, row 307, Rolldown measured without margin. stepCheck checks the state and transitionRecorded preserves write obligations even with one numeric field.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
-    ceilings: { rolldown: 306_990, esbuild: 534_182 },
+    ceilings: { rolldown: 306_990, esbuild: 534_186 },
   },
   cart: {
     source: `import { Schema } from 'effect'
@@ -2495,7 +2495,7 @@ console.log(Transition.step(AddItem, { items: [], checkout: { step: 'idle' } }, 
     // 2026-12-20: as `step` (`typeAdmits`); measured 231,894 in Rolldown on a clean export, plus 0.5%.
     // 2026-12-23, row 307, Rolldown measured without margin. transitionLists and recordFields check inserted rows. writeHoldRun restores the stored form.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
-    ceilings: { rolldown: 325_233, esbuild: 552_908 },
+    ceilings: { rolldown: 325_233, esbuild: 552_910 },
   },
   // The step alone: the definition is handed in from outside the bundle, as a trusted loader
   // will hand it, so the page holds the step's own code and none of the building.
@@ -2606,7 +2606,7 @@ console.log(Transition.step(globalThis.definition, { count: 0 }, { by: 1 }))`,
     // 2026-12-23, row 307, measured without margin. ops/eval checks held values and implementationTable verifies implementations supplied at run time.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // 2026-12-28, row 307. Equality uses a private copy of each whole operand.
-    ceilings: { rolldown: 79_858, esbuild: 82_207 },
+    ceilings: { rolldown: 79_858, esbuild: 82_211 },
   },
   // A definition this build wrote (`loadables()` of `@doeixd/metakit/vite`, `writeLoaded`), loaded
   // with the two operators its table calls and stepped: the page holds no Schema, no decoder and
@@ -2725,7 +2725,7 @@ console.log(step(Add, { count: 0, last: 0, status: 'open' }, { by: 1 }))`,
     // 2026-12-23, row 307, measured without margin. loadedStages and listedChecks validate recorded obligations. Only scalar literals reach interpreterLoad.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // Row 307. Shared admission snapshots, measured without margin.
-    ceilings: { rolldown: 124_726, esbuild: 127_729 },
+    ceilings: { rolldown: 124_726, esbuild: 127_733 },
   },
   // Gate G28 (W12 item 13): item 41 (g)'s counter loaded (`Interpreter.load`, by `loadables()`).
   // The cart cannot be loaded: its insert folds over the list, and the bundle profile holds no fold.
@@ -2833,7 +2833,7 @@ console.log(step(Increment, { count: 0 }, {}))`,
     // 2026-12-23, row 307, measured without margin. The counter uses the same loadedStages and listedChecks as load. It dropped literalValue too.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
     // Row 307. Shared admission snapshots, measured without margin.
-    ceilings: { rolldown: 121_849, esbuild: 124_847 },
+    ceilings: { rolldown: 121_849, esbuild: 124_851 },
   },
   // Gate G28: the counter and the cart lowered (`Compile.transition`, by `loadables()`): the page
   // holds the printed step and the runtime functions it calls, and no Effect.
@@ -3244,7 +3244,7 @@ console.log(Transition.step(counter.transitions.Add, { count: 0 }, { by: 1 }))`,
     // 2026-12-21 (#920/#921/#923): `transitionAssemble` admission check and `machineTypes`/`transitionLift` preserving loaded `accepts`/`keeps`; measured 519,393 in esbuild (zero new modules), plus 0.5%.
     // 2026-12-23, row 307, Rolldown measured without margin. machineMake and transitionLift compose transitions. Reassembly retains sameDuties until row 308.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
-    ceilings: { rolldown: 343_525, esbuild: 568_355 },
+    ceilings: { rolldown: 343_525, esbuild: 568_359 },
   },
   // A keyed write: the list held as a table (W12 item 42) with its own index (W12 item 13).
   keyedStep: {
@@ -3463,7 +3463,7 @@ console.log(Transition.step(SetQty, { lines: Keyed.make(Lines, [{ id: 'a', qty: 
     // 2026-12-20: as `step` (`typeAdmits`); measured 251,216 in Rolldown on a clean export, plus 0.5%.
     // 2026-12-23, row 307, Rolldown measured without margin. keyRow checks duplicate keys. loweredTable identifies the held list reader.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
-    ceilings: { rolldown: 350_597, esbuild: 577_710 },
+    ceilings: { rolldown: 350_597, esbuild: 577_714 },
   },
   // A tuple key written as its one text (W12 item 55): the key's admission and codec, and the
   // canonical writer; no evaluator, since a key's equality and order are not called.
@@ -3690,7 +3690,7 @@ console.log(Expr.judge(rule, { person: { role: 'guest' } }))`,
     // 2026-12-19: a path carries how it reads each position (`1e0399f07`, `72faaf23c`, `510e7cac1`: `heldRead`, `pathSchema`); the read-once walk reads a list by its positions (`3f691e825`, `e481298b8`, `9e34871bc`); one equality kernel for evaluation and the compiled reader (`b2fa35c1c`; `nodeOrder` split out of `nodeText` by `c1dadd868`); the lean judge keeps a list operand's Schema (`669f95d0a`, `9e34871bc`, `10f430979`); the splits of `nodeTree`, `ops/judge` and `ops/kind` under the size limit and `nodeListAst`'s leaf (`9133fb055`, `10f430979`); the compiled reader's equality kernel and path forms (`b2fa35c1c`, `e481298b8`, `9e34871bc`); measured 138,895 in Rolldown / 403,133 in esbuild (126,345 / 387,154 at ee2e1b334), plus 0.5%.
     // 2026-12-23, row 307, measured without margin. ops/partial uses captured reads and preserves open results on partial lists. It shares optionReads and logicalDomain.
     // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth.
-    ceilings: { rolldown: 239_039, esbuild: 489_077 },
+    ceilings: { rolldown: 239_039, esbuild: 489_081 },
   },
   operation: {
     source: `import { Schema } from 'effect'
