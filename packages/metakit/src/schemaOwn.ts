@@ -6,10 +6,19 @@
  */
 import { Schema, type SchemaAST } from 'effect'
 import { found } from './effectValue.js'
+import type { SliceAt } from './node.js'
+import type { FactSource } from './ops/factSource.js'
 import { define, facts, freeze } from './platform.js'
 import { frozen } from './schemaFreeze.js'
 
 const owned = /*#__PURE__*/ facts<SchemaAST.AST, Schema.Top>() // state: the Schema a transition holds of an AST, one for each; dies with the AST
+
+// Only named Schema slices with no further hypotheses can justify reuse
+// after a step. A narrowed view has the same receipt but a different domain.
+export const schemaRoots = /* @__PURE__ */ facts<
+  FactSource<never>,
+  ReadonlyArray<readonly [SliceAt, Schema.Top]>
+>() // state: eligibility for replay lives only as long as the original source
 
 /**
  * The Schema a transition holds of `schema`: one of its own over the AST read

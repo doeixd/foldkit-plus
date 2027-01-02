@@ -56,6 +56,7 @@ const again: {
   binding: 'an implementation of an operation',
   table: 'a table of implementations',
   policy: 'a rewrite policy',
+  'schema-row': 'a row of change plans over the transition Schemas',
   'change-plans': 'a batch of change plans',
   'kept-read': 'a kept list read',
   'row-term': 'a kept row term',

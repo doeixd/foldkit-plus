@@ -36,6 +36,7 @@ const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   table: ['implementationTable.ts', 'implementationTableMake.ts'],
   policy: ['ops/lawsForeign.ts'],
   'change-plans': ['change.ts'],
+  'schema-row': ['change.ts'],
   'kept-read': ['keptFromExpr.ts'],
   'row-term': ['keptMakeFolds.ts'],
   reduction: ['keptMakeFolds.ts'],

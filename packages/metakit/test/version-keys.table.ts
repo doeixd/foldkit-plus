@@ -1045,6 +1045,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The new option reader snapshots planner and Visible inputs only. The evaluator never consumes a change plan or its authenticity mark.',
       },
+      {
+        version: '90',
+        hash: '5c8bad0f3864ad90156d1a8b19648c23f557d400a45c07170f2bfa7599b1a083',
+        unchanged:
+          'The planner records which Schema facts a committed step establishes. Neither the evaluator nor its refusal rules consume the planning record.',
+      },
     ],
   },
   {
@@ -2829,6 +2835,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Freezing the shared unreplayed verdict preserves its cause and result. Solver inputs, replay and the evidence format are unchanged.',
       },
+      {
+        version: '+prove@39 1',
+        hash: '07abdfa3c3baafa8202544eb015258290a93af23b753d01522715e72348f83bd',
+        unchanged:
+          'Eligibility for reusing a plan depends on the original Schema slices. It does not change solver queries, proof results or replay.',
+      },
     ],
   },
   {
@@ -3919,6 +3931,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,17,2,13,2 metakit/lowered@50 metakit/lowered-structured@7 12',
         hash: 'f0726cf2067b9c01b0e6b283a7aa81bc8b1d5979601aaa59b39d8e86a3993ee8',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@50 metakit/lowered-structured@7 12',
+        hash: '3e0f75285041a2b36e6e6d9b1124da17e33bc190816a4385427c31029b194ad5',
+        unchanged:
+          'The Schema ownership module now records the sources a plan can reuse. JavaScript lowering reads no such records and emits the same instructions.',
       },
     ],
   },
@@ -5154,6 +5172,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '15caa12105563a90cddd31f3408ebcc209a8cb2b33dc799af6eac0a4c2d51d15',
         unchanged:
           'Receiver callbacks and the stable selection reader run in memory. No SQL lowering or parameter encoding uses them.',
+      },
+      {
+        version: '2,2 2 30',
+        hash: 'f3cd53e7e03608615183f72c801526b8bcad9678b271ac812a3caff9259c4284',
+        unchanged:
+          'The new Schema source record is read by change planning alone. SQL lowering and parameter binding are unchanged.',
       },
     ],
   },
@@ -6723,6 +6747,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Write validation uses openedFor without a callback. Its diagnostic conversion is unchanged.',
       },
+      {
+        version: '3',
+        hash: '6f8b0b7de37d825645ce4ef1b7203023bd210476616e20a47c0333f64ac7f736',
+        unchanged:
+          'The change planner records the Schemas a fact source used. No write checks read the record or change the obligations they emit.',
+      },
     ],
   },
   {
@@ -7260,6 +7290,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Live change plans are refused at copy time and cannot enter an encoded history.',
       },
+      {
+        version: 'metakit-history@3 metakit/history@1 1',
+        hash: 'b3ea994fb40372b1e1d8e62794f1821ea69216e8774b43d35a6d839d26fe28b2',
+        unchanged:
+          'The new live planning row cannot be copied into a history. Encoded records and their validation are unchanged.',
+      },
     ],
   },
   {
@@ -7453,6 +7489,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '66e9eee31fbd45f0feed3b6d8dd1c10fa2e72642d79cd7bf25536ba8df11cebb',
         unchanged:
           'The new live plan kind changes a copy refusal. Accepted journal data and wire values are unchanged.',
+      },
+      {
+        version: "'metakit-journal@4' metakit-journal@4 1",
+        hash: '98c1adc0ff71a7e60068787947613929a9bffa228fe2842cf9a2aa5b1c69cffe',
+        unchanged:
+          'The extra live kind is a planning row. Journal data carries no live plans and the wire Schema is unchanged.',
       },
     ],
   },
@@ -7933,6 +7975,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '675a6dba2060b0a60b6022b169f32b0e4742ea49f4b949eacd3f79b25c6dc73b',
         unchanged:
           'Plans hold a transition and the expressions they answer. Transitions contain no plans, so their digest payload is unchanged.',
+      },
+      {
+        version: '8 2',
+        hash: '4c3d46cea709622aec1c634ea71a6bf3dcc7921bf23b2e3927f849b85ff7efb0',
+        unchanged:
+          'The planner binds a row to an existing transition. The transition does not contain the row and the hashed fields are unchanged.',
       },
     ],
   },

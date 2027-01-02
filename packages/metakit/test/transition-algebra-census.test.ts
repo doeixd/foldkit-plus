@@ -199,6 +199,7 @@ const OTHER_KINDS: ReadonlySet<string> = new Set([
   'row-term',
   'kept-read',
   'change-plans',
+  'schema-row',
   'reduction',
   'relation',
   'implementation',

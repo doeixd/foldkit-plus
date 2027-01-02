@@ -195,6 +195,7 @@ export const buildPlansByArm = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   // so advanceDerived evaluates the expression afresh.
   const tagByRef = new Map(Object.entries(machine.transitions).map(([t, a]) => [a, t] as const))
   for (const row of sourcePlans.rows) {
+    if (!isAuthentic('schema-row', row)) continue
     const tag = tagByRef.get(row.transition)
     if (tag === undefined) continue
     const perKey = nullDict<Plan<any>>()

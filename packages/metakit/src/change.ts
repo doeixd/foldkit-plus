@@ -20,7 +20,7 @@
 import { Effect, Option } from 'effect'
 import { givenBound, givenMillis } from './givenBound.js'
 import { planPair } from './changePlan.js'
-import { stepOf, type AnyStep, type Batch, type Budget } from './changeStep.js'
+import { stepOf, type AnyStep, type Batch, type Budget, type Step } from './changeStep.js'
 import { partKeys } from './changeRules.js'
 import {
   Admission,
@@ -37,6 +37,7 @@ import { ownTransition } from './transitionMade.js'
 import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import type { FactSource, FactSources } from './ops/factSource.js'
+import { schemaRoots } from './schemaOwn.js'
 import type { Expr } from './path.js'
 import { made } from './made.js'
 import { partOf, positions } from './optionReads.js'
@@ -123,6 +124,25 @@ const valuesOf = (values: Readonly<Record<string, Expr<never, unknown>>>) => {
   return entries
 }
 
+// A consumer with only a committed step can discharge its Schemas. A
+// decider or a caller's own facts may depend on stronger assumptions,
+// even when only the admission or a shared subproof used them.
+const bySchema = ({ asked, untold, schemas }: Step): boolean => {
+  if (asked.admission !== 0 || asked.values !== 0) return false
+  if (Option.isNone(untold)) return true
+  return untold.value.every(source => {
+    const roots = schemaRoots.get(source)
+    return (
+      roots !== undefined &&
+      roots.every(([at, schema]) =>
+        schemas.assumptions.some(
+          slice => slice._tag === 'Schema' && slice.at[0] === at[0] && slice.schema === schema,
+        ),
+      )
+    )
+  })
+}
+
 const sourcesOf = (facts: FactSources<never>): ReadonlyArray<FactSource<never>> =>
   freeze(isList(facts) ? itemsOf(facts) : [facts])
 
@@ -203,17 +223,16 @@ export const plans = <const V extends Values, T extends AnyStep<NoInfer<StateOf<
         if (Plan.$is('Evaluate')(plan) && plan.reason._tag === 'Undecided')
           undecided.push({ transition, key, reason: plan.reason.detail })
       }
-      rows.push(
-        freeze({
-          transition,
-          admission: step.admission ?? Admission.Possible(),
-          // Each term was paired with its answer at the original key, restoring the mapped type.
-          plans: freeze(
-            valuesIsTuple ? planned.map(([, each]) => each) : Object.fromEntries(planned),
-          ) as Row<T, V>['plans'],
-          questions: { ...step.asked },
-        }),
-      )
+      const row = {
+        transition,
+        admission: step.admission ?? Admission.Possible(),
+        // Each term was paired with its answer at the original key, restoring the mapped type.
+        plans: freeze(
+          valuesIsTuple ? planned.map(([, each]) => each) : Object.fromEntries(planned),
+        ) as Row<T, V>['plans'],
+        questions: { ...step.asked },
+      }
+      rows.push(bySchema(step) ? made('schema-row', row) : freeze(row))
     }
     return made('change-plans', {
       rows: freeze(rows),

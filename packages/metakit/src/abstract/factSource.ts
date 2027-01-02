@@ -8,9 +8,10 @@
 import { Match, Option, Schema } from 'effect'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
+import { ownSchema, schemaRoots } from '../schemaOwn.js'
 import { ownNode } from '../nodeTree.js'
 import { assumedNodes, checkedOption, givenOption, orThrow } from '../optionReads.js'
-import { descriptorOf, hasOwn, protoOf, objectProto } from '../platform.js'
+import { freeze, descriptorOf, hasOwn, protoOf, objectProto } from '../platform.js'
 import { hasNul } from '../portable.js'
 import * as Verdict from '../verdict.js'
 import { declaredRead, fieldsOf, type FieldInfo } from './fields.js'
@@ -339,11 +340,12 @@ export function facts(
 ): Expr.FactSource<never> {
   const defaultScope = checkedOption(options, 'scope', isScope, 'decoded')
   const stated = assumedNodes(options)
+  const single = Schema.isSchema(input)
   const slices: Array<Slice> = []
   const assumptions: Array<Expr.Assumption> = []
   const hypotheses: Array<Node.Node> = []
 
-  if (Schema.isSchema(input)) {
+  if (single) {
     slices.push([[], input])
     assumptions.push(
       Expr.Assumption.Schema({
@@ -359,9 +361,12 @@ export function facts(
     const scopes = bySlice(options, 'scopes', isScope)
     const labels = bySlice(options, 'labels', isLabel)
     for (const [key, schema] of Object.entries(input)) {
+      // The receipt names the caller's Schema. The proof uses an owned
+      // snapshot so replacing the caller's AST cannot relabel it.
+      const held = ownSchema(schema)
       const scope = scopes(key) ?? defaultScope
       const label = schemaLabel(schema, labels(key))
-      slices.push([[key], schema])
+      slices.push([[key], held])
       assumptions.push(
         Expr.Assumption.Schema({
           at: [key],
@@ -371,7 +376,7 @@ export function facts(
           condition: Expr.assumptionCondition(scope),
         }),
       )
-      hypotheses.push(...rulesUnder(schema, [key]).map(normalize))
+      hypotheses.push(...rulesUnder(held, [key]).map(normalize))
     }
   }
 
@@ -388,5 +393,13 @@ export function facts(
   }
 
   const fields = fieldsOf(slices)
-  return buildFactSource(fields, assumptions, hypotheses, [])
+  const root = buildFactSource<never>(fields, assumptions, hypotheses, [])
+  if (single || stated.length !== 0) return root
+  for (const fact of assumptions) {
+    if (fact._tag === 'Schema') freeze(fact.at)
+    freeze(fact)
+  }
+  freeze(assumptions)
+  schemaRoots.set(root, slices)
+  return freeze(root)
 }
