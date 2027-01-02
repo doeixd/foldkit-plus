@@ -1,10 +1,27 @@
-const change = (name: string, find: string, replace: string) => ({
+const change = (
+  name: string,
+  find: string,
+  replace: string,
+  file = '../src/artifactClaims.ts',
+) => ({
   name,
-  edits: [{ file: '../src/artifactClaims.ts', find, replace }],
+  edits: [{ file, find, replace }],
   tests: ['packages/metakit/test/artifact-presence.test.ts'],
 })
 
 export default [
+  change(
+    'the writer publishes unproved reads',
+    '    yield* checkReads(bundle.nodes, rootsOf(bundle), root)',
+    '',
+    '../src/bundle.ts',
+  ),
+  change(
+    'the reader trusts unproved reads from an earlier writer',
+    '    if (checked.refusals.length === 0) yield* checkReads(bundle.nodes, rootsOf(bundle), root)',
+    '',
+    '../src/bundleDecode.ts',
+  ),
   change(
     'a guard forgets which variant selected its field',
     'const raw = Option.orElse(narrowedRaw(narrowed, binder, segments), () => wide)',

@@ -94,12 +94,17 @@ it.each([
   ['reached through a disjunction', Bool.or(guard, true), zero],
 ] as const)('refuses a bundle with an unproved claim %s', async (_, condition, otherwise) => {
   const expr = Expr.fromNode(Node.If({ cond: Path.nodeOf(condition), then: present, otherwise }))
-  const bundle = await Effect.runPromise(Artifact.encodeExprBundle(expr, options))
+  const claim = { _tag: 'ArtifactClaimError', fact: 'read', at: 'state.opt' }
+  expect(
+    await Effect.runPromise(Effect.flip(Artifact.encodeExprBundle(expr, options))),
+  ).toMatchObject(claim)
+
+  // Older writers could send these nodes. Keep the guard's slot and the expression's own hash.
+  const envelope = await Effect.runPromise(Artifact.encodeExprBundle(guard, options))
+  const { nodes } = await Effect.runPromise(Artifact.encodeExpr(expr))
+  const fingerprint = await Effect.runPromise(Artifact.fingerprint(expr))
+  const bundle = { ...envelope, nodes, node: nodes.length - 1, fingerprint }
   expect(
     await Effect.runPromise(Effect.flip(Artifact.decodeBundle(bundle, options))),
-  ).toMatchObject({
-    _tag: 'ArtifactClaimError',
-    fact: 'read',
-    at: 'state.opt',
-  })
+  ).toMatchObject(claim)
 })
