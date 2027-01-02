@@ -331,6 +331,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ),
     ...each('it refuses what a bundle cannot say', [
       'bundleCheck.ts',
+      'bundleReads.ts',
       'bundleSchema.ts',
       'transitionOwed.ts',
     ]),

@@ -330,8 +330,14 @@ describe('slots', () => {
   /** `isNull(<read>)` over `fields`, the path built bare so any Schema can stand behind it. */
   const isNullOf = (read: ReadonlyArray<string>) =>
     Opt.isNone(Expr.fromNode<unknown, unknown>(Node.Path({ segments: read, ast: Option.none() })))
-  const slotsOver = async (fields: Readonly<Record<string, Schema.Top>>, read: Array<string>) =>
-    (await run(Artifact.encodeExprBundle(isNullOf(read), { env: fields, profile }))).slots
+  const slotsOver = async (fields: Readonly<Record<string, Schema.Top>>, read: Array<string>) => {
+    const Env = Schema.Struct(fields)
+    const path = read.reduce<Path.Path<typeof Env.Type, unknown>>(
+      (at, name) => Path.at(at, name),
+      Path.from(Env),
+    )
+    return (await run(Artifact.encodeExprBundle(Opt.isNone(path), { env: fields, profile }))).slots
+  }
 
   it.each([
     ['NullOr', { a: Schema.NullOr(Schema.Int) }, ['a'], true],

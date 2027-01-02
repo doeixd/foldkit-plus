@@ -257,7 +257,9 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 133_566.
   // 2027-01-02, row 307. The decoder keeps the checked state or slice root
   // for Graph and JS lowering of nested reads. Measured +99 Brotli, no margin.
-  './artifact': 159_514,
+  // Row 307. Bundle writers validate scoped reads and consult the declared
+  // absence forms at every slot prefix. Measured +29 Brotli, no margin.
+  './artifact': 159_543,
   // 39,765 bytes measured on 2026-11-29.
   // 43,415 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 45,022 on 2026-12-06, plus 3%: expr core soundness fixes (`7fea1e6fd`, `c2d62c205`, `45cc248f1`).

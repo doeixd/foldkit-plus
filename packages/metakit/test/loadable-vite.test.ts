@@ -142,7 +142,7 @@ describe('a page built with loadables()', { timeout: 180_000 }, () => {
         fingerprint: executable,
         reader: {
           id: '@doeixd/metakit/vite/loadable',
-          version: `${PACKAGE_VERSION}+loadable@7+codec@${Artifact.CODEC_VERSION}+evaluation@${EVALUATION_VERSION}`,
+          version: `${PACKAGE_VERSION}+loadable@8+codec@${Artifact.CODEC_VERSION}+evaluation@${EVALUATION_VERSION}`,
         },
         profile: profile.id,
       }),

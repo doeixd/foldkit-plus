@@ -45,7 +45,7 @@ export default [
     edits: [
       {
         file: '../src/bundleSlots.ts',
-        find: 'if (i < segments.length && Option.isSome(optionInner(at.value))) {',
+        find: 'if (i < segments.length && absenceOf(at.value).forms.none) {',
         replace: 'if (false) {',
       },
     ],

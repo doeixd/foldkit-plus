@@ -5,7 +5,7 @@
 const tests = ['packages/metakit/test/security-artifact-decode.test.ts']
 const claims = '../src/artifactClaims.ts'
 const decode = '../src/artifactDecode.ts'
-const bundleDecode = '../src/bundleDecode.ts'
+const bundleReads = '../src/bundleReads.ts'
 
 export default [
   {
@@ -34,7 +34,7 @@ export default [
     name: 'High 2.1: decodeBundle allows one extra visit to a shared node',
     edits: [
       {
-        file: bundleDecode,
+        file: bundleReads,
         find: 'if (++visits > maxVisits) {',
         replace: 'if (++visits > maxVisits + 1) {',
       },

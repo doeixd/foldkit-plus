@@ -2723,6 +2723,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The artifact decoder retains the receiving root for lowering. Neither the solver nor the proof checker decodes artifacts to prove a term.',
       },
+      {
+        version: '+prove@38 1',
+        hash: '0dfb85b8f771c83c11034f1f547929ce6bf592df5b9992abb19413fee72ed88b',
+        unchanged:
+          'Bundle writers check path declarations after hashing. Proof obligations, solver encodings and proof checks are unchanged.',
+      },
     ],
   },
   {
@@ -2872,7 +2878,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       'loadableWrite.ts',
       'bundle.ts',
       'bundleLoadable.ts',
+      'bundleReads.ts',
       'bundleSlots.ts',
+      'artifactClaims.ts',
+      'caseNarrowing.ts',
+      'unionDiscriminant.ts',
+      'wireRead.ts',
       'artifactKinds.ts',
       'artifactOpRef.ts',
       'checkOf.ts',
@@ -2972,6 +2983,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '883984e93d7331f381be39adc0ccc37517c6f3d48aec6346d82d1b15d1bb2aa3',
         unchanged:
           'Bundle slot checks inspect the same guard and write nodes. Slot kinds and the terms installed in a loaded module are unchanged.',
+      },
+      {
+        version: '+loadable@8',
+        hash: '22cc27bb461b799beedb521acdf079b19ae76adf31b19b518c0a8fa117e6fbed',
       },
     ],
   },
@@ -7698,6 +7713,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '832900df380f8574e43812649e2bb88972594f69cee8d07f197b56bbb6dcd426',
         unchanged:
           'The additional private kind for live refusals changes neither the transition description nor its executable or contract hash inputs.',
+      },
+      {
+        version: '8 2',
+        hash: 'd8627d4617306c34230d67f9982f0146f027c62771d43d39953576fe682653c9',
+        unchanged:
+          'The bundle checks its path declarations after computing the fingerprint. The executable and contract payloads are unchanged.',
       },
     ],
   },

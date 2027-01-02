@@ -31,7 +31,8 @@ import {
   type Refusal,
 } from './bundleSchema.js'
 import { checkParts, predicateRefusals, writeOf, type Part, type WriteTerm } from './bundleSlots.js'
-import { checkBundle } from './bundleCheck.js'
+import { checkReads } from './bundleReads.js'
+import { checkBundle, rootsOf } from './bundleCheck.js'
 import { digest, domains, type Unhashable } from './hash.js'
 import type { ReadinessProfile } from './languageReadiness.js'
 import { format as formatPath, type EnvOf, type Expr } from './path.js'
@@ -235,10 +236,15 @@ export const fingerprintOf = (bundle: PortableBundle): Effect.Effect<string, Unh
   })
 
 /** Run the decoder's exact bounds on what the encoder wrote, so each accepts what the other does. */
-const sealed = <B extends PortableBundle>(bundle: B, profile: ReadinessProfile) =>
+const sealed = <B extends PortableBundle>(
+  bundle: B,
+  profile: ReadinessProfile,
+  root: SchemaAST.AST,
+) =>
   Effect.gen(function* () {
     yield* takeArtifact(bundle, profile.limits)
     yield* checkBundle(bundle, profile.limits)
+    yield* checkReads(bundle.nodes, rootsOf(bundle), root)
     return bundle
   })
 
@@ -249,7 +255,8 @@ const sealed = <B extends PortableBundle>(bundle: B, profile: ReadinessProfile) 
  * Fails with `BundleRefusedError` listing every node outside the profile and
  * every path that cannot be a slot (a float, a list, a struct read whole, an
  * `Option`, a check a slot cannot carry); with `Hash.Unhashable` for an
- * `Opaque` node; and with `ArtifactLimitError` past the profile's limits.
+ * `Opaque` node; with `ArtifactLimitError` past the profile's limits; and with
+ * `ArtifactClaimError` for a path missing its declared read or carrying a different one.
  */
 export const encodeExprBundle = <Shape extends Readonly<Record<string, Schema.Top>>>(
   expr: Expr<EnvOf<Shape>, unknown>,
@@ -270,7 +277,7 @@ export const encodeExprBundle = <Shape extends Readonly<Record<string, Schema.To
       nodes: table.entries,
       node,
     }
-    return yield* sealed(bundle, profile)
+    return yield* sealed(bundle, profile, root)
   })
 }
 
@@ -399,6 +406,6 @@ export const encodeProfiledTransition = <State, Input, Emit, Supplied, InputServ
       ...content,
       fingerprint: yield* transitionBundleHash(content, table.hashes),
     }
-    return { profile, bundle: yield* sealed(bundle, profile) }
+    return { profile, bundle: yield* sealed(bundle, profile, root) }
   })
 }

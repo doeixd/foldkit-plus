@@ -81,7 +81,7 @@ const slotOf = (
   for (let i = 1; i <= segments.length; i++) {
     const at = resolveAstSegments(root, segments.slice(0, i))
     if (Option.isNone(at)) return refuse(`not a field of the Schema`)
-    if (i < segments.length && Option.isSome(optionInner(at.value))) {
+    if (i < segments.length && absenceOf(at.value).forms.none) {
       return refuse(`read through an Option at ${formatPath(segments.slice(0, i))}`)
     }
     ast = at.value

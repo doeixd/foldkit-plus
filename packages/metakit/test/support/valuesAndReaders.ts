@@ -115,6 +115,7 @@ export const roles = {
   'bundleCheck.ts': 'reader',
   'bundleDecode.ts': 'reader',
   'bundleLoadable.ts': 'reader',
+  'bundleReads.ts': 'reader',
   'bundleSchema.ts': 'reader',
   'bundleSlots.ts': 'reader',
   'can.ts': 'reader',

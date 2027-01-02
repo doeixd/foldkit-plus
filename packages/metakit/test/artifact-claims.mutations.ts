@@ -89,7 +89,7 @@ export default [
     name: "a bundle's path forms are taken without checking them (#875)",
     edits: [
       {
-        file: bundleDecode,
+        file: '../src/bundleReads.ts',
         find: 'choosePathClaim(entry.read, entry.forms,',
         replace: 'choosePathClaim(entry.read, undefined,',
       },
