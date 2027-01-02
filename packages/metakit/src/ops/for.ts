@@ -20,7 +20,7 @@ import {
   nodeOf,
   isExpr,
   toNode,
-  wrap,
+  wrapNode,
   type EnvOfEach,
   type ExprInput,
   type NullOf,
@@ -139,7 +139,7 @@ export const every = <const S extends ForSource, R extends ExprInput<never, bool
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
 ): Expr<ForEnv<S> & EnvOfEach<R>, boolean | NullOf<R> | SourceNull<S>> =>
-  wrap(
+  wrapNode(
     expand('every', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(Bool.andOp, true, nodes),
     ),
@@ -150,7 +150,7 @@ export const any = <const S extends ForSource, R extends ExprInput<never, boolea
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
 ): Expr<ForEnv<S> & EnvOfEach<R>, boolean | NullOf<R> | SourceNull<S>> =>
-  wrap(
+  wrapNode(
     expand('any', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(Bool.orOp, false, nodes),
     ),
@@ -161,7 +161,7 @@ export const count = <const S extends ForSource, R extends ExprInput<never, bool
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
 ): Expr<ForEnv<S> & EnvOfEach<R>, number | NullOf<R> | SourceNull<S>> =>
-  wrap(
+  wrapNode(
     expand('count', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(
         Num.addOp,
@@ -182,7 +182,7 @@ export const sum = <const S extends ForSource, R extends ExprInput<never, number
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
 ): Expr<ForEnv<S> & EnvOfEach<R>, number | NullOf<R> | SourceNull<S>> =>
-  wrap(
+  wrapNode(
     expand('sum', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(Num.addOp, 0, nodes),
     ),
@@ -193,7 +193,7 @@ export const first = <const S extends ForSource, R extends ExprInput<never, unkn
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
 ): Expr<ForEnv<S> & EnvOfEach<R>, ValueOfInput<R> | null> =>
-  wrap(
+  wrapNode(
     expand('first', source, body as (entry: unknown) => ExprInput<never, unknown>, nodes =>
       balanced(Opt.coalesceOp, null, nodes),
     ),
@@ -224,7 +224,7 @@ export const tuple = <const S extends ForSource, R extends ExprInput<never, unkn
   source: S & CheckSource<S>,
   body: (entry: ForEntry<S>) => R,
 ): Expr<ForEnv<S> & EnvOfEach<R>, ForTuple<S, ValueOfInput<R>> | SourceNull<S>> =>
-  wrap(
+  wrapNode(
     expand('tuple', source, body as (entry: unknown) => ExprInput<never, unknown>, (nodes, label) =>
       appendChain(nodes, `For.tuple: ${label}`),
     ),
@@ -269,7 +269,7 @@ export const fold = <
       `[metakit] For.fold: "${Node.foreignName(op)}" must claim associative and an identity on both sides: the identity is the answer over no position, and associativity makes the answer the same however the positions are grouped`,
     )
   }
-  return wrap(
+  return wrapNode(
     expand(
       'fold',
       source,

@@ -6,6 +6,50 @@ const tests = ['packages/metakit/test/lowered-equality-screen.test.ts']
 
 export default [
   {
+    name: 'the record screen skips text keys',
+    edits: [
+      {
+        file: '../src/valueEquality.ts',
+        find: "(typeof key === 'string' && screen(key)) || screen(record[key])",
+        replace: 'screen(record[key])',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a Match loses the symbols its subject declares',
+    edits: [
+      {
+        file: '../src/ops/eval.ts',
+        find: 'const value = comparingFields(shape, () => openedWhole(read(reads)))',
+        replace: 'const value = openedWhole(read(reads))',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a prepared Match leaves its subject unscreened for declared symbols',
+    edits: [
+      {
+        file: '../src/interpreterPrepare.ts',
+        find: 'const target = matchSubject(walk => onFn(env, walk), reads)',
+        replace: 'const target = onFn(env, reads)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a lowered Match skips the record screen',
+    edits: [
+      {
+        file: '../src/loweredScreen.ts',
+        find: 'return screenRecord(value, part => nulRefusal(at, part, seen))',
+        replace: 'return undefined',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the NUL walk must descend into an Effect Option',
     edits: [
       {

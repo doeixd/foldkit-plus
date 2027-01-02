@@ -222,8 +222,8 @@ export default [
   mutation(
     'a term keeps a node nobody asked about',
     '../src/termPrototype.ts',
-    'wrapped(general, ownNode(node), own)',
-    'wrapped(general, node, own)',
+    'const checked = ownNode(node)\n  const term: Own',
+    'const checked = node\n  const term: Own',
     ['packages/metakit/test/made-parts.test.ts'],
   ),
 ]

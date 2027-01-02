@@ -73,7 +73,7 @@ export default [
   edit(
     'byKey: does not throw when list has no Arr.keyed key',
     "if (declared === undefined) {\n      throw new Error('[metakit] Arr.byKey: the list has no key declared with Arr.keyed')\n    }",
-    'if (declared === undefined) return wrap(Node.Lit({ value: null }))',
+    'if (declared === undefined) return wrapNode(Node.Lit({ value: null }))',
   ),
   edit(
     'byKey: allows opaque term in key value',

@@ -138,7 +138,7 @@ export default [
   edit(
     'a row is read by its list',
     reading,
-    'enter(row, eachOf(this.#guide)',
+    'enter(row, elementGuide(this.#guide, position)',
     'enter(row, this.#guide',
   ),
   edit(

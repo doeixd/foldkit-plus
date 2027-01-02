@@ -961,6 +961,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The proxy rejects computed indexes before consulting the child cache and skips collapsed fields during implicit probes. Neither change alters evaluation of an existing node.',
       },
+      {
+        version: '82',
+        hash: '544add99f42056413686eed6282d41ca49922d837909017e31f4df243d06a33b',
+      },
     ],
   },
   {
@@ -2635,6 +2639,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Arr.find and Arr.keep build the fold from the list they checked. This prevents a second snapshot at construction. The solver reads the same source and body from every stored fold.',
       },
+      {
+        version: '+prove@37 1',
+        hash: 'd348facccec326e7e69f67c1d59c1d5ef0f3045acc193c4674217eb322f4ee88',
+        unchanged:
+          'Evaluation 82 retires previous proofs. The solver still encodes the same node and replays witnesses against the keyed evaluator.',
+      },
     ],
   },
   {
@@ -3682,6 +3692,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '9ee46eddad6e904a6c24e423f2ff91cd432a79d77e132bd64ee9b44cdff68332',
         unchanged:
           'Front passes wrap the rewritten node on the general expression prototype and retain the original metadata. JavaScript lowering still takes that node, including the sign of a zero literal.',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@45 metakit/lowered-structured@7 11',
+        hash: '50a27530bfbbc06836e64cf14fb7b40f3f8421e6acd051a64a04394255b16318',
       },
     ],
   },
@@ -4862,6 +4876,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Arr.find and Arr.keep snapshot caller lists once at construction. SQL still lowers the same source, predicate and projection for a stored fold.',
       },
+      {
+        version: '2,2 2 29',
+        hash: '614c1bd6b9cdce2835412ba76aea17d5cb553f2126981dc4808a1ee2b2751afa',
+        unchanged:
+          'Evaluation 82 separates stored target identities. The SQL passes still read the same nodes and produce the same SQL.',
+      },
     ],
   },
   {
@@ -5439,6 +5459,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b48ce238db22e23512544782d34a154b75695f12bc53fd258ddb5d159801fb3a',
         unchanged:
           'The front still returns unchanged terms by identity and installs each replacement node over the original metadata. Only its in-memory slot and wrapper prototype changed.',
+      },
+      {
+        version: '6,6,5 1 3,1 5',
+        hash: 'e7376b35b5edf24225374224b5d1d921dcd0ffb8fb61672bffe3e7748a286ce5',
+        unchanged:
+          'Evaluation 82 now covers the position guide shared by residualization and judgment. That version retires old specialized results. The passes still invoke the same specializer.',
       },
     ],
   },
@@ -6377,6 +6403,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '26645c5d5348d8c0ec8eff838cc44d85255b5fd9e719b97670805ff1048ce9ea',
         unchanged:
           'Arr.find and Arr.keep now reuse the checked list term during construction. The checks on a stored write still see the same fold and element reads.',
+      },
+      {
+        version: '3',
+        hash: 'b5b05ff6871625d4e24582f59b9b1648fbad4d206d9fb69706b0aefbbda79e82',
+        unchanged:
+          'Evaluation 82 covers the shared row position guide. The write-check pass still issues the same checks on declared writes.',
       },
     ],
   },

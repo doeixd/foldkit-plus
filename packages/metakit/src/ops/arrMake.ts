@@ -11,7 +11,7 @@ import { positionOf } from '../listElement.js'
 import type { Expr, Read } from '../path.js'
 import { appendOp } from './arrOps.js'
 import { madeBeside } from './madeBeside.js'
-import { wrap, type EnvOfEach, type ExprInput } from './core.js'
+import { wrapNode, type EnvOfEach, type ExprInput } from './core.js'
 
 /**
  * `nodes` appended in order to the empty list. A chain of appends is one
@@ -64,7 +64,7 @@ export const make = <
     )
   }
   const given: ReadonlyArray<ExprInput<never, unknown>> = items
-  return wrap(
+  return wrapNode(
     appendChain(
       given.map((item, index) =>
         madeBeside(positionOf(ast, items.length, index), item, 'Arr.make'),

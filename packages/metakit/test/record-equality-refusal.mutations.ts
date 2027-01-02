@@ -11,9 +11,8 @@ export default [
     edits: [
       {
         file: '../src/nodeText.ts',
-        find: '  if (isComparedRecord(value)) {\n    if (member !== undefined && Object.getOwnPropertySymbols(value).length > 0) member.held = true\n    for (const key of comparisonKeys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, scalar, apart, open, member)',
-        replace:
-          '  if (false && isComparedRecord(value)) {\n    if (member !== undefined && Object.getOwnPropertySymbols(value).length > 0) member.held = true\n    for (const key of comparisonKeys(value)) {\n      const refused = refusedForEqualityInner(at, value[key], seen, scalar, apart, open, member)',
+        find: 'if (isComparedRecord(value)) {',
+        replace: 'if (false && isComparedRecord(value)) {',
       },
     ],
     tests: [test],

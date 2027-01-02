@@ -1,7 +1,7 @@
 /** Evidence-gated prepared execution: an expression compiled once into a closure tree, no `eval()` (`@doeixd/metakit/interpreter`). */
 import { nodeOf } from './term.js'
 import { applyForeign, foreignEntry } from './implementationTable.js'
-import { isAuthentic } from './made.js'
+import { givenTable } from './optionReads.js'
 import { reading, type Copying } from './copyWalk.js'
 import { Effect, Option } from 'effect'
 import * as Artifact from './artifact.js'
@@ -18,16 +18,18 @@ import {
   applyCallOp,
   evalNode,
   EVALUATION_VERSION,
+  matchSubject,
   passesRefusal,
+  readPath,
   readsRows,
+  takesReading,
   valueOf,
 } from './ops/eval.js'
 import { matchArm } from './ops/matchArm.js'
 import { asksHeld } from './ops/foreignArgument.js'
-import { readSegments } from './pathRead.js'
 
 export interface PrepareOptions {
-  /** Stable identities for foreign implementations, as `Artifact.EvidenceKeyInput.foreignIdentities`. */
+  /** Attest a stable identity for each implementation, changing it whenever its behavior changes. A table name alone does not identify an implementation. */
   readonly foreignIdentities?: Artifact.EvidenceKeyInput['foreignIdentities']
   /** The target's Schema, as `Artifact.EvidenceKeyInput.schemaFingerprint`. */
   readonly schemaFingerprint?: Artifact.SchemaFingerprint
@@ -38,10 +40,10 @@ export interface PrepareOptions {
 export interface PreparedPlan<Env, A> {
   /** Content fingerprint of the canonical portable expression (`Option.none()` if it has no hash). */
   readonly fingerprint: Option.Option<Artifact.ArtifactFingerprint>
-  /** Cache key for prepared execution: `Option.none()` if non-portable, or if a foreign operation it can run (a derived one's included) is missing from the backend or has no identity. */
+  /** Cache key for prepared execution: `Option.none()` if non-portable, or if a foreign operation it can run (a derived one's included) has no matching implementation or no identity. */
   readonly evidenceKey: Option.Option<Artifact.EvidenceKey>
   readonly portable: boolean
-  /** `'compiled'` when every node was preplanned; `'hybrid'` when `Rows` or `Opaque` delegates to reference eval. */
+  /** `'compiled'` when every node was preplanned; `'hybrid'` when a fold, callback or compound read delegates to reference evaluation. */
   readonly strategy: 'compiled' | 'hybrid'
   /** Execute the prepared plan, failing with `Node.Refusal` on refusal. */
   readonly evaluate: (env: Env) => Effect.Effect<A | null, Node.Refusal>
@@ -69,16 +71,25 @@ const compileNode = (
         const resolved = valueOf(value)
         return () => resolved
       },
-      Path: (path): CompiledFn => {
-        const { segments, bound } = path
-        // Evaluation's own whole read, so a path of any length reads here as `Expr.evaluate` reads it.
-        const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, path, rows)
-        return bound === undefined ? read : (env, reads) => read(Node.element(env, bound), reads)
-      },
+      Path:
+        (path): CompiledFn =>
+        (env, reads) =>
+          readPath(path, env, reads, rows),
       Call: ({ op, args }): CompiledFn => {
         // Evaluation knows what an argument was read from; the values here no longer do.
         if (args.some((_, index) => asksHeld(op, index))) return delegated(Node.Call({ op, args }))
         const byRows = readsRows(op, args) !== undefined
+        // A choice can pass on a list still held by its Schema. Opening it here would
+        // lose the selected row's read before the operator asks for it.
+        if (
+          !byRows &&
+          args.some(
+            (arg, i) => takesReading(op, i) && !Node.$is('Path')(arg) && !Node.$is('Lit')(arg),
+          )
+        ) {
+          hybrid = true
+          return delegated(node)
+        }
         const argFns = args.map((arg, i) => visit(arg, byRows && i === 0))
         // As `evalNode` applies a call, so a Schema-aware list builder gets its argument nodes.
         const apply = Node.isForeign(op)
@@ -116,7 +127,7 @@ const compileNode = (
         }
         const elseFn = Option.isSome(otherwise) ? visit(otherwise.value) : undefined
         return (env, reads) => {
-          const target = onFn(env, reads)
+          const target = matchSubject(walk => onFn(env, walk), reads)
           if (Node.isRefusal(target)) return target
           if (typeof target === 'string' && !hasNul(target)) {
             const hit = table.get(Node.wellFormed(target))
@@ -147,10 +158,6 @@ const compileNode = (
   return { fn: visit(root), hybrid }
 }
 
-/** The names of the operations an answer of `root` depends on the implementation of, for an evidence key. */
-const foreignRun = (root: Node.Node): ReadonlyArray<string> =>
-  [...new Set(foreignRunBy(root).map(Node.foreignName))].sort()
-
 /**
  * Prepare `expr` into a preplanned, CSP-safe closure tree bound to the current
  * `Interpreter` backend's `foreign` table, with `ArtifactFingerprint` and
@@ -180,29 +187,35 @@ export const prepare = <Env, A>(
 
     // A key names everything the answer depends on: the evaluator, the backend, and an
     // identified implementation, in the effective table, of every operation that can run.
-    const runs = foreignRun(nodeOf(expr))
+    const root = nodeOf(expr)
+    const runs = foreignRunBy(root)
+    const { schemaFingerprint, foreignIdentities, assumptions } = Option.isSome(fp)
+      ? (options ?? {})
+      : {}
     const key: Option.Option<Artifact.EvidenceKey> = Option.isSome(fp)
       ? yield* Artifact.evidenceKey({
           fingerprint: fp.value,
           reader: { id: 'metakit/prepare', version: String(EVALUATION_VERSION) },
           profile: backend.name,
-          requiredForeignOps: runs,
-          ...(options?.schemaFingerprint === undefined
-            ? {}
-            : { schemaFingerprint: options.schemaFingerprint }),
-          ...(options?.foreignIdentities === undefined
-            ? {}
-            : { foreignIdentities: options.foreignIdentities }),
-          ...(options?.assumptions === undefined ? {} : { assumptions: options.assumptions }),
+          requiredForeignOps: [...new Set(runs.map(Node.foreignName))].sort(),
+          ...(schemaFingerprint === undefined ? {} : { schemaFingerprint }),
+          ...(foreignIdentities === undefined ? {} : { foreignIdentities }),
+          ...(assumptions === undefined ? {} : { assumptions }),
         })
       : Option.none()
-    const table = backend.foreign
-    const evKey =
-      isAuthentic('table', table) && runs.every(name => foreignEntry(table, name) !== undefined)
-        ? key
-        : Option.none()
+    const table = givenTable(backend.foreign)
+    const valid = !Node.isRefusal(table)
+    const implemented =
+      valid &&
+      runs.every(op => {
+        const entry = foreignEntry(table, Node.foreignName(op))
+        return entry !== undefined && Option.isNone(entry.mismatch(op))
+      })
+    const evKey = implemented ? key : Option.none()
 
-    const { fn, hybrid } = compileNode(nodeOf(expr), backend.foreign)
+    const { fn, hybrid } = valid
+      ? compileNode(nodeOf(expr), table)
+      : { fn: () => table, hybrid: false }
     const evaluateSync = (env: Env): A | null | Node.Refusal =>
       fn(env, reading()) as A | null | Node.Refusal
     const evaluate = (env: Env): Effect.Effect<A | null, Node.Refusal> =>

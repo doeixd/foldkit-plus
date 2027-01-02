@@ -57,8 +57,8 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'readSegments(env, segments, reads, path, rows)',
-        replace: 'readSegments(env, segments, reads, { ...path, ast: Option.none() }, rows)',
+        find: 'readPath(path, env, reads, rows)',
+        replace: 'readPath(Node.Path({ ...path, ast: Option.none() }), env, reads, rows)',
       },
     ],
     tests: readForms('evaluators'),

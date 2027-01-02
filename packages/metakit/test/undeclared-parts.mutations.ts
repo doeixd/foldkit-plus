@@ -38,9 +38,9 @@ export default [
   ),
   one(
     'an equality skips screening declared symbol fields',
-    'nodeText.ts',
-    'for (const key of comparisonKeys(value))',
-    'for (const key of Object.keys(value))',
+    'valueEquality.ts',
+    'const keys = comparisonKeys(record)',
+    'const keys = ownNames(record)',
   ),
   one(
     'a value passed on keeps, in a step, what its Schema does not declare',

@@ -1,10 +1,54 @@
-import { Option, Schema } from 'effect'
+import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Eq, Expr, Path } from '@doeixd/metakit'
+import { Eq, Expr, Node, Path } from '@doeixd/metakit'
 import * as Compile from '@doeixd/metakit/compile'
+import * as Interpreter from '@doeixd/metakit/interpreter'
 import { equalityRefusal, nulRefusal } from '../src/loweredScreen.js'
 import { holdsNul as nodeHoldsNul } from '../src/nodeText.js'
 import { UNDECLARED_OPTION } from '../src/portable.js'
+
+const fallback = <E>(on: Expr.Expr<E, unknown>) =>
+  Expr.fromNode<E, boolean>(
+    Node.Match({
+      on: Path.nodeOf(on),
+      cases: [],
+      otherwise: Option.some(Path.nodeOf(Expr.lit(true))),
+    }),
+  )
+
+it('screens the text of dictionary keys in equality and before a Match fallback', async () => {
+  const { row } = Path.forSchema(Schema.Struct({ row: Schema.Record(Schema.String, Schema.Int) }))
+  const env = { row: { ['a\u0000b']: 1 } }
+  for (const [at, term] of [
+    ['match', fallback(row)],
+    ['eq.is', Eq.is(row, row)],
+  ] as const) {
+    const refused = { reason: 'unportable', at }
+    expect(Result.merge(Expr.evalResult(term, env))).toMatchObject(refused)
+    expect(Compile.expr(term)(env)).toMatchObject({ ok: false, refusal: refused })
+    expect((await Effect.runPromise(Interpreter.prepare(term))).evaluateSync(env)).toMatchObject(
+      refused,
+    )
+  }
+})
+
+it('screens declared symbol fields of the Match subject in its own place', async () => {
+  const key = Symbol('label')
+  const plain = { a: Schema.String }
+  const env = { row: { a: 'ok', [key]: 'a\u0000b' } }
+  const { row } = Path.forSchema(
+    Schema.Struct({ row: Schema.Struct({ ...plain, [key]: Schema.String }) }),
+  )
+  const term = fallback(row)
+  const refused = { reason: 'unportable', at: 'match' }
+  expect(Result.merge(Expr.evalResult(term, env))).toMatchObject(refused)
+  expect(Result.merge(Expr.evalResult(Expr.residualize(term, env), env))).toMatchObject(refused)
+  expect((await Effect.runPromise(Interpreter.prepare(term))).evaluateSync(env)).toMatchObject(
+    refused,
+  )
+  const other = Path.forSchema(Schema.Struct({ row: Schema.Struct(plain) }))
+  expect(Expr.evaluate(fallback(other.row), env)).toBe(true)
+})
 
 describe('the lowered equality screen descends into an Effect Option (#819)', () => {
   it('both NUL walks see the payload of a Some, and nothing in a None', () => {

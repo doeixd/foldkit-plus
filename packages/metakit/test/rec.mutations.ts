@@ -123,7 +123,12 @@ export default [
         file: '../src/ops/rec.ts',
         find: `onSome: rightCond =>
             Option.some(
-              nodeOf(Bool.and(wrap<unknown, boolean>(leftCond), wrap<unknown, boolean>(rightCond))),
+              nodeOf(
+                Bool.and(
+                  wrapNode<unknown, boolean>(leftCond),
+                  wrapNode<unknown, boolean>(rightCond),
+                ),
+              ),
             ),`,
         replace: 'onSome: () => Option.some(leftCond),',
       },

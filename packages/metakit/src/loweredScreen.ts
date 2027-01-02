@@ -30,7 +30,6 @@ import {
   isFiniteNumber,
   marks,
   type Marks,
-  ownNames,
   ownSymbols,
   put,
   regExpText,
@@ -38,6 +37,7 @@ import {
   setItems,
 } from './platform.js'
 import { hasNul, UNDECLARED_OPTION, wellFormed } from './portable.js'
+import { screenRecord } from './valueEquality.js'
 
 /** What `option` holds as a read gives it: null for a `None`; refused where reading it would run an accessor. */
 export const heldOf = (at: string, option: OptionRead): unknown => {
@@ -90,12 +90,7 @@ export const nulRefusal = (
     return undefined
   }
   if (!isPlain(value)) return undefined
-  const keys = ownNames(value)
-  for (let each = 0; each < keys.length; each++) {
-    const refused = nulRefusal(at, (value as Record<string, unknown>)[keys[each]!], seen)
-    if (refused !== undefined) return refused
-  }
-  return undefined
+  return screenRecord(value, part => nulRefusal(at, part, seen))
 }
 
 /** Where an equality's screen stands. */
@@ -195,12 +190,7 @@ const refusedParts = (at: string, value: object, within: Within): Refusal | unde
       : new Refusal('unsupported', at, OUTSIDE_EQUALITY)
   }
   if (within.member !== undefined && ownSymbols(value).length > 0) within.member.held = true
-  const keys = ownNames(value)
-  for (let each = 0; each < keys.length; each++) {
-    const refused = refusedWithin(at, (value as Record<string, unknown>)[keys[each]!], within)
-    if (refused !== undefined) return refused
-  }
-  return undefined
+  return screenRecord(value, part => refusedWithin(at, part, within))
 }
 
 /** What both kernels say of a value equality has no meaning for (`nodeText.OUTSIDE_EQUALITY`). */

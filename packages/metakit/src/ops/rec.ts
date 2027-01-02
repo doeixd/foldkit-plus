@@ -18,7 +18,7 @@ import { fieldPlace } from '../placeParts.js'
 import { madeBeside } from './madeBeside.js'
 import { refuseCollapsed } from '../collapsedAbsence.js'
 import * as Bool from './bool.js'
-import { nodeOf, wrap, wrapOver, type EnvOfEach, type ExprInput } from './core.js'
+import { nodeOf, wrapNode, wrapOver, type EnvOfEach, type ExprInput } from './core.js'
 import * as Opt from './opt.js'
 import { getOp } from './recGet.js'
 import { makeOp } from './recMake.js'
@@ -423,7 +423,12 @@ export const merge: {
           onNone: () => Option.some(leftCond),
           onSome: rightCond =>
             Option.some(
-              nodeOf(Bool.and(wrap<unknown, boolean>(leftCond), wrap<unknown, boolean>(rightCond))),
+              nodeOf(
+                Bool.and(
+                  wrapNode<unknown, boolean>(leftCond),
+                  wrapNode<unknown, boolean>(rightCond),
+                ),
+              ),
             ),
         }),
     })

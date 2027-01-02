@@ -300,12 +300,6 @@ const DOUBLE_OPTION_READS: ReadonlyArray<CensusRow> = [
     why: 'reads options.budget twice (undefined check then conditional spread)',
   },
   {
-    file: 'interpreterPrepare.ts',
-    fn: 'prepare',
-    detail: 'assumptions, foreignIdentities, schemaFingerprint',
-    why: 'reads each optional field twice in conditional spreads when building the evidence key input',
-  },
-  {
     file: 'keptMake.ts',
     fn: 'sort',
     detail: 'limit',

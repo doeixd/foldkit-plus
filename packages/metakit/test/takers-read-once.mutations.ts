@@ -36,7 +36,7 @@ export default [
   once(
     'termOf: hand the caller’s literal on, to be read at each place it is written',
     'ops/core.ts',
-    '  isExpr(input) ? input : wrap(toNode(input))',
+    '  isExpr(input) ? input : wrapNode(toNode(input))',
     '  input as Expr<Env, A>',
   ),
   once(

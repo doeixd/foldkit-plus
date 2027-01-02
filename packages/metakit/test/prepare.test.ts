@@ -27,6 +27,106 @@ const mathImpls = Operation.implementations(
 )
 
 describe('Interpreter.prepare (#645 P2)', () => {
+  it('reads a Set at the selected position of a list passed through a choice', () => {
+    const row = Path.forSchema(
+      Schema.Struct({ xs: Schema.Array(Schema.Unknown), flag: Schema.Boolean }),
+    )
+    const state = { xs: [10, new Set(['a'])], flag: true }
+    for (const list of [
+      row.xs,
+      Expr.when(row.flag, { then: row.xs, else: [] }),
+      Opt.getOrElse(row.xs, []),
+    ]) {
+      const term = Arr.at(list, 1)
+      const plan = Effect.runSync(Interpreter.prepare(term))
+      expect(Expr.evaluate(term, state)).toEqual(['a'])
+      expect(plan.evaluateSync(state)).toEqual(['a'])
+    }
+  })
+
+  it('withholds evidence when the table implements another operation of the same name and version', () => {
+    const Other = Operation.define({
+      id: 'math.scale',
+      version: 1,
+      args: [Schema.String, Schema.String],
+      returns: Schema.String,
+      nulls: 'strict',
+    })
+    const table = Operation.implementations(
+      'strings',
+      Operation.implement(Other, (a, b) => a + b),
+    )
+    const plan = Effect.runSync(
+      Interpreter.prepare(Scale(Expr.lit(2), 3), {
+        foreignIdentities: [[Other, Option.some('concat-v1')]],
+      }).pipe(Effect.provide(Interpreter.withForeign(table))),
+    )
+    expect(Option.isSome(plan.fingerprint)).toBe(true)
+    expect(Node.isRefusal(plan.evaluateSync({}))).toBe(true)
+    expect(Option.isNone(plan.evidenceKey)).toBe(true)
+  })
+
+  it('reads evidence options once and keys the plan by those values', async () => {
+    const expr = Expr.lit(1)
+    const assumptions = { scale: 2 }
+    let reads = 0
+    const plan = await Effect.runPromise(
+      Interpreter.prepare(expr, {
+        get assumptions() {
+          return ++reads === 1 ? assumptions : { scale: 3 }
+        },
+      }),
+    )
+    const stable = await Effect.runPromise(Interpreter.prepare(expr, { assumptions }))
+    expect(reads).toBe(1)
+    expect(Option.isSome(plan.evidenceKey)).toBe(true)
+    expect(plan.evidenceKey).toEqual(stable.evidenceKey)
+  })
+
+  it('uses one checked implementation table for both the evidence and the plan', async () => {
+    const expr = Scale(Expr.lit(3), 2)
+    let reads = 0
+    const plan = await Effect.runPromise(
+      Interpreter.prepare(expr, { foreignIdentities: [[Scale, Option.some('math-js')]] }).pipe(
+        Effect.provideService(Interpreter.Interpreter, {
+          ...Interpreter.memoryBackend,
+          get foreign() {
+            reads++
+            return reads === 1 ? mathImpls : Interpreter.memoryBackend.foreign
+          },
+        }),
+      ),
+    )
+    expect(Option.isSome(plan.evidenceKey)).toBe(true)
+    expect(plan.evaluateSync({})).toBe(6)
+    expect(reads).toBe(1)
+  })
+
+  it('refuses an unmade table even for a compiled literal', async () => {
+    const foreign = { ...mathImpls }
+    const expr = Expr.lit(1)
+    const plan = await Effect.runPromise(
+      Interpreter.prepare(expr).pipe(
+        Effect.provideService(Interpreter.Interpreter, { ...Interpreter.memoryBackend, foreign }),
+      ),
+    )
+    expect(Option.isNone(plan.evidenceKey)).toBe(true)
+    const refusal = evalNode(Path.nodeOf(expr), {}, foreign)
+    expect(refusal).toMatchObject({ reason: 'unsupported', at: 'options.foreign' })
+    expect(plan.evaluateSync({})).toEqual(refusal)
+    expect(await Effect.runPromise(Effect.flip(plan.evaluate({})))).toEqual(refusal)
+  })
+
+  it('returns the same refusal as evaluation at the root of a path', async () => {
+    const env = new Node.Refusal({ reason: 'failed', at: 'root', detail: 'example' })
+    for (const path of [Path.forSchema(Schema.Unknown), Path.root<unknown>()]) {
+      const plan = await Effect.runPromise(Interpreter.prepare(path))
+      const expected = evalNode(Path.nodeOf(path), env)
+      expect(plan.evaluateSync(env)).toEqual(expected)
+      expect(await Effect.runPromise(Effect.flip(plan.evaluate(env)))).toEqual(expected)
+    }
+  })
+
   it('matches evalNode identically across scalars, paths, If, Match, nulls, refusals, and foreign ops', async () => {
     const expr = Expr.in({ acc: Account }, ({ acc }) =>
       Expr.when(Bool.and(Ord.gte(acc.balance, acc.reserved), Bool.not(Opt.isNone(acc.note))), {

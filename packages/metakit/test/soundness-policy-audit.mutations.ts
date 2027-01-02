@@ -107,8 +107,8 @@ export default [
     edits: [
       {
         file: '../src/termPrototype.ts',
-        find: '      [NodeKey]: node,\n    }),\n',
-        replace: '      [NodeKey]: node,\n    }),\n    {},\n',
+        find: "return made('term', term as Expr<Env, A> & Own)",
+        replace: "return made('term', term as Expr<Env, A> & Own, {})",
       },
     ],
     tests,

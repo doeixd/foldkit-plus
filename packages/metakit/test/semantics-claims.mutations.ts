@@ -138,8 +138,8 @@ export default [
   edit(
     'Match evaluates its subject twice',
     'ops/eval.ts',
-    'const taken = matchArm(node, openedWhole(evalRead(node.on, env, foreign, reads)))',
-    'evalRead(node.on, env, foreign, reads)\n      const taken = matchArm(node, openedWhole(evalRead(node.on, env, foreign, reads)))',
+    'const target = matchSubject(walk => evalRead(node.on, env, foreign, walk), reads)',
+    'evalRead(node.on, env, foreign, reads)\n      const target = matchSubject(walk => evalRead(node.on, env, foreign, walk), reads)',
   ),
   edit(
     'Match takes its fallback for a refused subject',

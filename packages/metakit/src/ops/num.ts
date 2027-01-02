@@ -11,7 +11,7 @@
  */
 import * as Node from '../node.js'
 import type { Expr } from '../path.js'
-import { nodeOf, scalarCall, scalarNode, wrap, type ExprInput, type NullIn } from './core.js'
+import { nodeOf, scalarCall, scalarNode, wrapNode, type ExprInput, type NullIn } from './core.js'
 import { addOp, mulOp, negOp, subOp } from './arith.js'
 import * as Ord from './ord.js'
 
@@ -59,20 +59,20 @@ export const min = <E1, E2, L extends number | null, R extends number | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
 ): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> =>
-  wrap(choose(Ord.lteOp, scalarNode(left), scalarNode(right)))
+  wrapNode(choose(Ord.lteOp, scalarNode(left), scalarNode(right)))
 
 /** Derived helper: `if (a >= b) then a else b`; null when either is null. */
 export const max = <E1, E2, L extends number | null, R extends number | null>(
   left: ExprInput<E1, L>,
   right: ExprInput<E2, R>,
 ): Expr<E1 & E2, number | NullIn<L> | NullIn<R>> =>
-  wrap(choose(Ord.gteOp, scalarNode(left), scalarNode(right)))
+  wrapNode(choose(Ord.gteOp, scalarNode(left), scalarNode(right)))
 
 /** Derived helper: `if (x < 0) then -x else x`; null for null. */
 export const abs = <E, X extends number | null>(
   value: ExprInput<E, X>,
 ): Expr<E, number | NullIn<X>> =>
-  wrap(
+  wrapNode(
     Node.If({
       cond: nodeOf(Ord.lt(value, 0)),
       then: nodeOf(neg(value)),

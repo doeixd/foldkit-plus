@@ -27,12 +27,12 @@ export interface Position {
  * The guide of an element of the list such a path reads, of the one at `position` where that is known: a
  * tuple has no other. It opens the Option an element declares, so no one opens it before.
  */
-export const elementOf = (ast: SchemaAST.AST, position?: Position): Guided => {
-  const list = askPlaceReaders().openedGuideOf(ast)
-  return position === undefined
-    ? eachOf(list)
-    : childOf(list, `${position.index}`, () => position.length)
-}
+export const elementGuide = (list: Guided, position?: Position): Guided =>
+  position === undefined ? eachOf(list) : childOf(list, `${position.index}`, () => position.length)
+
+/** The same read from a list's declared place. */
+export const elementOf = (ast: SchemaAST.AST, position?: Position): Guided =>
+  elementGuide(askPlaceReaders().openedGuideOf(ast), position)
 
 /** What an element of the list such a path reads holds, as `readAtEnd` gives the element. */
 export const readElement = (ast: SchemaAST.AST, stored: unknown, shape?: OwnShape): unknown =>

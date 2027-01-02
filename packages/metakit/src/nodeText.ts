@@ -36,7 +36,7 @@ import {
   setFromRows,
   setItems,
 } from './platform.js'
-import { comparisonKeys, equalityBy, isComparedRecord, sameByEffect } from './valueEquality.js'
+import { equalityBy, isComparedRecord, sameByEffect, screenRecord } from './valueEquality.js'
 import { plainOption } from './plainOption.js'
 import { hasNul, UNDECLARED_OPTION } from './portable.js'
 
@@ -235,12 +235,7 @@ const valueHoldsNul = (value: unknown, seen: Set<object>): boolean => {
     for (const item of items) if (valueHoldsNul(item, seen)) return true
     return false
   }
-  if (isPlainObject(value)) {
-    for (const key of Object.keys(value)) {
-      if (valueHoldsNul(value[key], seen)) return true
-    }
-  }
-  return false
+  return isComparedRecord(value) && screenRecord(value, part => valueHoldsNul(part, seen)) === true
 }
 
 /** Whether one of `values` (or a nested array/plain-object candidate) is text holding a NUL character. */
@@ -351,11 +346,9 @@ const refusedParts = (
   }
   if (isComparedRecord(value)) {
     if (member !== undefined && Object.getOwnPropertySymbols(value).length > 0) member.held = true
-    for (const key of comparisonKeys(value)) {
-      const refused = refusedForEqualityInner(at, value[key], seen, scalar, apart, open, member)
-      if (refused !== undefined) return refused
-    }
-    return undefined
+    return screenRecord(value, part =>
+      refusedForEqualityInner(at, part, seen, scalar, apart, open, member),
+    )
   }
   if (member !== undefined && !isOrdered(value)) {
     return new Refusal({ reason: 'unsupported', at, detail: UNORDERED_MEMBER })

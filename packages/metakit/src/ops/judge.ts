@@ -49,6 +49,7 @@ import { nullBesideUnrefused, rewrite } from './laws.js'
 import { type Copying, reading } from '../copyWalk.js'
 import { applyForeign, frameOf, EMPTY_FOREIGN, foreignEntry } from '../implementationTable.js'
 import {
+  addsRowRead,
   answeredBeside,
   applyKnown,
   heldArgument,
@@ -56,6 +57,7 @@ import {
   lookupSource,
   lookupPartial,
   lookupRead,
+  losesRowRead,
   refusedForRow,
 } from './partial.js'
 import { asksHeld } from './foreignArgument.js'
@@ -230,8 +232,13 @@ const settleWithTracker = (
             : part
         })
         const list = readsRows(op, args)
-        const isKeptGiven = list !== undefined && refusedForRow(env, list, parts[0], walk)
         const isOpen = parts.some(isLeftover)
+        const [first] = parts
+        const isKeptGiven =
+          (list !== undefined && refusedForRow(env, list, parts[0], walk)) ||
+          (list === undefined
+            ? isLeftover(first) && first.path !== undefined && addsRowRead(op, first.path)
+            : isOpen && losesRowRead(first))
         const judged =
           isKeptGiven || isOpen
             ? parts.map((part, index) =>

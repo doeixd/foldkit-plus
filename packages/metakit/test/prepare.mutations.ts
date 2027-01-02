@@ -5,7 +5,39 @@
  */
 const tests = ['packages/metakit/test/prepare.test.ts']
 
+const plan = (name: string, find: string, replace: string) => ({
+  name,
+  edits: [{ file: '../src/interpreterPrepare.ts', find, replace }],
+  tests,
+})
+
 export default [
+  plan('open a list before its selected position is read', 'takesReading(op, i)', 'false'),
+  plan(
+    'accept an implementation under the right name with the wrong signature',
+    'Option.isNone(entry.mismatch(op))',
+    'true',
+  ),
+  plan(
+    'reread a prepared assumption',
+    ': { assumptions })',
+    ': { assumptions: options?.assumptions })',
+  ),
+  plan(
+    'compile with a second table',
+    'compileNode(nodeOf(expr), table)',
+    'compileNode(nodeOf(expr), backend.foreign)',
+  ),
+  plan(
+    'compile without checking the table',
+    'const valid = !Node.isRefusal(table)',
+    'const valid = true',
+  ),
+  plan(
+    'lose the refusal of a path root',
+    'readPath(path, env, reads, rows)',
+    'Node.isRefusal(env) ? null : readPath(path, env, reads, rows)',
+  ),
   {
     name: 'compiled If ignores false branch and returns null',
     edits: [

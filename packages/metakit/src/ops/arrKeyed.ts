@@ -29,7 +29,7 @@ import { schemaOf } from '../pathReadOf.js'
 import { KEYED_ANNOTATION_KEY } from '../pathSchema.js'
 import { registerCollection } from '../collectionOrigin.js'
 import { freeze, isScratch } from '../platform.js'
-import { nodeOf, toNode, wrap, type ExprInput, type ValueOfInput } from './core.js'
+import { nodeOf, toNode, wrapNode, type ExprInput, type ValueOfInput } from './core.js'
 import { besidePlace, keyPlace } from './beside.js'
 import { isOp } from './eq.js'
 import { findFold } from './folds.js'
@@ -323,7 +323,7 @@ export const byKey: {
     )
     checkBody(valueNode, 'Arr.byKey')
     const where = Node.Call({ op: isOp, args: [keyPathNode, valueNode] })
-    const expr = wrap(
+    const expr = wrapNode(
       Node.Rows({
         fold: findFold,
         over: Node.RowsOver.List({ list: source }),

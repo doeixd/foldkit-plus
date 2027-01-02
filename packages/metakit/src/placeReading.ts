@@ -11,7 +11,6 @@ import { misplacedRows, readRelated, type RelationRef } from './foldMade.js'
 import { toLogicalValue } from './logicalDomain.js'
 import {
   childOf,
-  eachOf,
   entryOf,
   insideOption,
   type Guided,
@@ -24,7 +23,7 @@ import type { KeyedTable } from './keyedTable.js'
 import { isTable, listAt } from './loweredTable.js'
 import { heldOfRows, isPlain, storedName } from './ownFields.js'
 import { isRefusal } from './nodeOps.js'
-import { read, unsupported } from './readWhole.js'
+import { elementGuide, type Position, read, unsupported } from './readWhole.js'
 import { readNumber } from './termText.js'
 import { askPlaceReaders, readsAgainAs } from './keptSchemas.js'
 import { isObject, keptOfMade, readsAsHeld } from './stateCopyMarks.js'
@@ -150,14 +149,14 @@ class Reading {
   }
 
   /** A row of the list it reads. */
-  element(row: unknown): unknown {
+  element(row: unknown, position?: Position): unknown {
     return this.#inside(
-      enter(row, eachOf(this.#guide), this.#shape),
-      other => other.element(row),
+      enter(row, elementGuide(this.#guide, position), this.#shape),
+      other => other.element(row, position),
       // The row is one of what was read: the one held stands where it does.
       held => {
         const kept = heldOfRows(this.#stored, [row], held.#stored)
-        return kept && held.element(kept[0])
+        return kept && held.element(kept[0], position)
       },
     )
   }

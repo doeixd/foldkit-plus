@@ -1,11 +1,4 @@
-/**
- * Concrete evaluation of a `Node` against a complete environment.
- *
- * Null-strict, as SQL is: an absent key reads as null, an operator over a null
- * operand gives null unless it says otherwise (`Node.Op.nulls`), and a
- * null condition chooses neither branch. Using each call's `op.evaluate`
- * keeps unused operators out of the bundle.
- */
+/** Absent keys read as null. A null condition chooses neither branch. Each call carries its own evaluator. */
 import { ifArm } from '../ifArm.js'
 import { Option, type SchemaAST } from 'effect'
 import { fieldList, literalFields } from '../recordFields.js'
@@ -60,12 +53,7 @@ type CallAwareOp = Node.Op & {
   ) => unknown
 }
 
-/**
- * The read `op` takes its list from by its positions, as a fold does
- * (`arr.count`, `arr.isEmpty`, `arr.at`): a row it does not read is not
- * converted and refuses nothing. None for any other operator, and for a list
- * that is no read: that one is a term, whole.
- */
+/** The source path for a positional list read. Unvisited rows never undergo conversion. */
 export const readsRows = (
   op: Node.AnyOp,
   args: ReadonlyArray<Node.Node>,
@@ -88,6 +76,21 @@ export const applyCallOp = (
 const positionIn = ([list, index]: ReadonlyArray<unknown>): Position | undefined =>
   isList(list) && typeof index === 'number' ? { index: index + 0, length: list.length } : undefined
 
+const compared = (value: unknown, traversal: Copying): unknown => {
+  const copy = comparisonOf(value, traversal)
+  return isStop<unknown>(copy) ? unreadable(copy) : copy
+}
+
+/** A Match screens the same declared symbol fields as equality before choosing an arm. */
+export const matchSubject = (
+  read: (reads: Copying) => unknown,
+  reads: Copying = reading(),
+): unknown => {
+  const shape = reads.reads?.shape
+  const value = comparingFields(shape, () => openedWhole(read(reads)))
+  return shape?.fields?.declared === undefined ? value : compared(value, reads)
+}
+
 /** Only a traversal owns a snapshot. Direct callers supply evaluated operands. */
 const applyHeld = (
   op: Node.Op,
@@ -99,10 +102,7 @@ const applyHeld = (
   if (traversal && comparesWhole(op.id) && (isObject(values[0]) || isObject(values[1])))
     return Node.apply(
       op,
-      map(values, value => {
-        const copy = comparisonOf(value, traversal)
-        return isStop<unknown>(copy) ? unreadable(copy) : copy
-      }),
+      map(values, value => compared(value, traversal)),
     )
   if (withRows === undefined) return Node.apply(op, values)
   if (!isAuthentic('op', op)) return Node.unmadeOp(op)
@@ -114,7 +114,7 @@ const applyHeld = (
   // A list a term only passes on is read by its place still, a row at a time.
   if (isReading(given) && held !== undefined)
     return Node.applying(op, [held, ...others], checked =>
-      withRows(checked, row => given.element(row)),
+      withRows(checked, row => given.element(row, positionIn(checked))),
     )
   const reads = traversal ?? reading()
   const list = readsRows(op, args)
@@ -141,14 +141,7 @@ export const runOpaque = (
   return isStop<unknown>(answer) ? unreadable(answer) : answer
 }
 
-/**
- * Evaluate `node` against a concrete `env`: a value, null, or a
- * `Node.Refusal`. A foreign call runs the implementation `foreign` gives.
- * The caller's `env` is read once (rule of the deciding readers): each own
- * property on a path by its descriptor, so an accessor is refused unrun, and
- * each value a path ends at off a copy made once (`reading`). An `Opaque`
- * term's function sees that same traversal through its view.
- */
+/** Evaluate to a value, null or a refusal. Paths and opaque views share a single traversal that rejects accessors without invoking them. */
 export const evalNode = (
   node: Node.Node,
   env: unknown,
@@ -207,7 +200,7 @@ const storedState = (node: Node.Opaque): Node.Refusal =>
   })
 
 /** What `path` reads in `env`; `rows` where it is the list a fold takes its rows from. */
-const readPath = (path: Node.PathNode, env: unknown, reads: Copying, rows = false): unknown => {
+const heldPath = (path: Node.PathNode, env: unknown, reads: Copying, rows = false): unknown => {
   const base = path.bound === undefined ? safeRootOf(env) : Node.element(env, path.bound)
   if (Node.isRefusal(base)) return base
   // Rows a term made are values of a term: a Schema says how a stored one is read, and no more of these.
@@ -215,8 +208,25 @@ const readPath = (path: Node.PathNode, env: unknown, reads: Copying, rows = fals
   return readHeld(base, path, reads, rows)
 }
 
+/**
+ * Read an authenticated path as a value, preserving a refusal at the root.
+ * Use `rows` for the list operand identified by `readsRows`.
+ */
+export const readPath = (
+  path: Node.PathNode,
+  env: unknown,
+  reads: Copying = reading(),
+  rows = false,
+): unknown => {
+  const checked = askNode(path)
+  if (Node.isRefusal(checked)) return checked
+  if (!Node.$is('Path')(checked)) return Node.illTyped('path', 'a path', checked)
+  return openedWhole(heldPath(checked, env, reads, rows))
+}
+
 /** Whether `op` takes a reading as it is: it gives an operand back, or a part of one, and looks at nothing inside. */
 export const takesReading = (op: Node.AnyOp, operand: number): boolean =>
+  isAuthentic('op', op) &&
   !Node.isForeign(op) &&
   (op.id === 'null.coalesce' ||
     op.id === 'null.isNull' ||
@@ -227,11 +237,7 @@ export const takesReading = (op: Node.AnyOp, operand: number): boolean =>
     op.id === 'arr.append' ||
     (op.id === 'value.as' && operand === 0))
 
-/**
- * Whether evaluation may answer a call of `op` though one of `values`, read whole, is refused: the
- * refusal is of a part inside a value `op` only passes on or looks beside. A reader that reads its
- * operands whole asks evaluation then.
- */
+/** Whether a refusal inside an operand might be irrelevant. Readers with whole operands must defer to evaluation in that case. */
 export const passesRefusal = (op: Node.AnyOp, values: ReadonlyArray<unknown>): boolean =>
   values.some((value, at) => isRefusedRead(value) && takesReading(op, at))
 
@@ -345,7 +351,7 @@ const evalRead = (
       const held = valueOf(value)
       return edit ? held : literalGives(held)
     },
-    Path: path => readPath(path, env, reads, edit),
+    Path: path => heldPath(path, env, reads, edit),
     Call: ({ op, args }) => {
       const byRows = edit || readsRows(op, args) !== undefined
       const operands = () =>
@@ -375,7 +381,8 @@ const evalRead = (
       return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads, edit) : taken.value
     },
     Match: node => {
-      const taken = matchArm(node, openedWhole(evalRead(node.on, env, foreign, reads)))
+      const target = matchSubject(walk => evalRead(node.on, env, foreign, walk), reads)
+      const taken = matchArm(node, target)
       return 'arm' in taken ? evalRead(taken.arm, env, foreign, reads) : taken.value
     },
     Opaque: node => runOpaque(node, env, foreign, reads),
@@ -427,7 +434,7 @@ const evalRows = (
   // A list the fold takes its rows from is read by its positions; the fold reads each row.
   const ofList = Node.RowsOver.$is('List')(rows.over)
   const byPath = ofList && Node.$is('Path')(source)
-  const over = byPath ? readPath(source, env, reads, true) : evalRead(source, env, foreign, reads)
+  const over = byPath ? heldPath(source, env, reads, true) : evalRead(source, env, foreign, reads)
   if (Node.RowsOver.$is('Related')(rows.over) && isReading(over) && over.isRecord()) {
     const misplaced = over.misplaced(rows.over.relation)
     if (Option.isSome(misplaced))

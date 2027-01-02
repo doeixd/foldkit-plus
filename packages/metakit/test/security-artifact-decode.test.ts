@@ -216,7 +216,13 @@ describe('High 2.1: Match DAG exponential DoS prevention', () => {
     const start = performance.now()
     const err = await failureOf(Artifact.decodeBundle(bundle, { env, profile: Language.safeIntK3 }))
     const elapsed = performance.now() - start
-    expect(err).toMatchObject({ _tag: 'ArtifactLimitError', kind: 'nodes' })
+    const limit = Math.max(nodes.length * 16, 64)
+    expect(err).toMatchObject({
+      _tag: 'ArtifactLimitError',
+      kind: 'nodes',
+      limit,
+      actual: limit + 1,
+    })
     expect(elapsed).toBeLessThan(200)
   })
 })

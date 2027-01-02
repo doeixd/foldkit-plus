@@ -9,7 +9,11 @@ import { formAt } from '../heldRead.js'
 import * as Path from '../path.js'
 import { isList, isPart, isTable } from '../loweredTable.js'
 import { rowAtSegment } from '../pathStore.js'
-import { descriptorOf, hasOwn } from '../platform.js'
+import { descriptorOf, hasOwn, isArray, some } from '../platform.js'
+import { isUndeclared } from '../logicalGuide.js'
+import { positionalList } from '../listElement.js'
+import { elementOf } from '../readWhole.js'
+import { fitsLiteral } from '../unheld.js'
 import { copyRead, listRead } from '../readOnce.js'
 import { type Copying, fieldOnce, isStop, Stop } from '../copyWalk.js'
 import { applyCallOp, evaluateWith, normalizeRead, passesRefusal, readsRows } from './eval.js'
@@ -276,6 +280,15 @@ export const refusedForRow = (
   found: unknown,
   reads: Copying,
 ): boolean => Node.isRefusal(found) && Option.exists(lookupHeld(partial, list, reads), isList)
+
+/** A path in place of a whole list would read a row by its position, which may refuse an undeclared Option. */
+export const addsRowRead = (op: Node.AnyOp, path: Node.PathNode): boolean =>
+  readsRows(op, [path]) !== undefined &&
+  Option.exists(path.ast, ast => Option.isSome(positionalList(ast)) || isUndeclared(elementOf(ast)))
+
+/** An open index still needs its path if a row the list holds cannot be a literal on its own. */
+export const losesRowRead = (value: unknown): boolean =>
+  isArray(value) && some(value, row => !fitsLiteral(row))
 
 /**
  * The value `partial` holds whole where `path` reads: of the element its

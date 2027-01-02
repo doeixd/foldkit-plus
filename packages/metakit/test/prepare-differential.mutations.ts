@@ -11,9 +11,9 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, path, rows)',
+        find: 'readPath(path, env, reads, rows)',
         replace:
-          'const read = (env: unknown) => valueOf(segments.reduce<unknown>((at, s) => (typeof at === "object" && at !== null && Object.hasOwn(at, s) ? Reflect.get(at, s) : null), env))',
+          'valueOf(path.segments.reduce<unknown>((at, s) => (typeof at === "object" && at !== null && Object.hasOwn(at, s) ? Reflect.get(at, s) : null), env))',
       },
     ],
     tests,
@@ -23,9 +23,9 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'const read: CompiledFn = (env, reads) => readSegments(env, segments, reads, path, rows)',
+        find: 'readPath(path, env, reads, rows)',
         replace:
-          'const read = (env: unknown) => (segments.reduce<unknown>((at, s) => (typeof at === "object" && at !== null && Object.hasOwn(at, s) ? Reflect.get(at, s) : null), env))',
+          '(path.segments.reduce<unknown>((at, s) => (typeof at === "object" && at !== null && Object.hasOwn(at, s) ? Reflect.get(at, s) : null), env))',
       },
     ],
     tests,
@@ -79,8 +79,8 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'runs.every(name => foreignEntry(table, name) !== undefined)',
-        replace: 'runs.every(name => name !== "")',
+        find: 'const evKey = implemented ? key : Option.none()',
+        replace: 'const evKey = valid ? key : Option.none()',
       },
     ],
     tests,

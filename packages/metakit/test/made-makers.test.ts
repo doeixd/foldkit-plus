@@ -115,6 +115,9 @@ const ASKS: ReadonlySet<string> = new Set([
   'implementationTableMake.ts watched',
   'nodeTree.ts Path',
   'nodeWalks.ts twin',
+  // Only wrapOver supplies the records. The node still crosses ownNode, and
+  // the published wrapper refuses the record slot (term-own.test.ts).
+  'termPrototype.ts wrapNode',
 ])
 
 /** Whether `specifier`, written in `file`, names `made.ts`. */

@@ -10,18 +10,17 @@ import { fromWire, type WireRead } from './wireRead.js'
 import { Effect, Option, type SchemaAST } from 'effect'
 import { callsOf } from './artifactCalls.js'
 import { childrenOf } from './artifactEntry.js'
-import { resolveAstSegments } from './schemaAt.js'
+import { mayHold } from './mayHold.js'
+import { resolveRawSegments } from './schemaAt.js'
 import { isLiteralPrefix } from './pathSegments.js'
-import { caseNarrowings, narrowedRaw, narrowedRead, type Narrowing } from './caseNarrowing.js'
+import { narrowedRaw, presentMember, readReach, type Narrowing } from './caseNarrowing.js'
 import {
   ArtifactClaimError,
   ArtifactDecodeError,
-  ArtifactLimitError,
   CODEC_VERSION,
   type ArtifactEntry,
   type PortableLiteral,
 } from './artifactSchema.js'
-import { checkCaseLabels } from './artifactWire.js'
 import { canonical, type Hashable } from './hash.js'
 import { formAt, type HeldRead } from './heldRead.js'
 import * as Node from './node.js'
@@ -119,6 +118,55 @@ export const presentWhere = (
     }
     default:
       return []
+  }
+}
+
+type DeclaredAt = (prefix: ReadonlyArray<string>) => Option.Option<SchemaAST.AST>
+
+/** A guard proves presence within the case that selected this declaration. Reuse the
+ * same member object within a decode so shared subgraphs have stable scope keys. */
+export const presenceResolver = () => {
+  const presentOf = new Map<SchemaAST.AST, Option.Option<SchemaAST.AST>>()
+  return (
+    narrowed: ReadonlyArray<Narrowing>,
+    binder: Node.Binder | undefined,
+    segments: ReadonlyArray<string>,
+    wide: Option.Option<SchemaAST.AST>,
+    declaredAt: DeclaredAt,
+  ): Narrowing | undefined => {
+    const raw = Option.orElse(narrowedRaw(narrowed, binder, segments), () => wide)
+    const reach = readReach(narrowed, binder, segments, declaredAt)
+    if (reach === 'open' || Option.isNone(raw)) return undefined
+    if (reach === 'required' && !mayHold(raw.value).noValue) return undefined
+    const known = presentOf.get(raw.value) ?? presentMember(raw.value)
+    presentOf.set(raw.value, known)
+    if (Option.isSome(known)) return { binder, prefix: segments, member: known.value }
+    return undefined
+  }
+}
+
+/** Both bundle checks visit the condition before applying its proof separately to each arm. */
+export const bundleBranches = (nodes: ReadonlyArray<ArtifactEntry>, root: SchemaAST.AST) => {
+  const presence = presenceResolver()
+  const declaredAt: DeclaredAt = prefix => resolveRawSegments(root, prefix)
+  return <E>(
+    entry: Extract<ArtifactEntry, { readonly _tag: 'If' }>,
+    narrowed: ReadonlyArray<Narrowing>,
+    visit: (index: number, scope: ReadonlyArray<Narrowing>) => Effect.Effect<void, E>,
+  ) => {
+    const branch = (held: boolean) => {
+      const added: Array<Narrowing> = []
+      for (const { segments } of presentWhere(nodes, entry.cond, held)) {
+        const found = presence(narrowed, undefined, segments, declaredAt(segments), declaredAt)
+        if (found !== undefined) added.push(found)
+      }
+      return added.length === 0 ? narrowed : [...narrowed, ...added]
+    }
+    return Effect.gen(function* () {
+      yield* visit(entry.cond, narrowed)
+      yield* visit(entry.then, branch(true))
+      yield* visit(entry.otherwise, branch(false))
+    })
   }
 }
 
@@ -324,7 +372,19 @@ export const pathCandidates = (
       Option.orElse(narrowedRaw(narrowed, binder, prefix, true), () => declaredAt(prefix)),
     ),
   }
-  return Option.isNone(wideRaw) ? [selected] : [selected, wideCandidate]
+  const candidates = [selected]
+  // Inside a presence guard the sender can still use the original field of the
+  // selected variant (Opt.map). Its storage forms are those of that same case.
+  const enclosing = narrowedRaw(narrowed, binder, segments, true)
+  if (Option.isSome(enclosing) && enclosing.value !== narrowedEndRaw.value) {
+    candidates.push({
+      raw: enclosing,
+      read: Option.map(enclosing, readerAst),
+      formsAt: selected.formsAt,
+    })
+  }
+  if (Option.isSome(wideRaw)) candidates.push(wideCandidate)
+  return candidates
 }
 
 /**
@@ -391,74 +451,6 @@ export const choosePathClaim = (
     }
     return yield* firstFormError!
   })
-
-/**
- * Validate every `Match` node's case labels under its narrowed `Match` scope
- * so nested tagged unions check labels against the narrowed variant's tags.
- */
-export const checkMatchLabels = (
-  nodes: ReadonlyArray<ArtifactEntry>,
-  roots: ReadonlyArray<number>,
-  live: ReadonlyArray<Node.Node>,
-  root: SchemaAST.AST,
-): Effect.Effect<void, ArtifactDecodeError | ArtifactLimitError> => {
-  const done = new Set<string>()
-  const narrowingKey = narrowingProjector(nodes)
-  const maxVisits = Math.max(nodes.length * 16, 64)
-  let visits = 0
-  const visit = (
-    index: number,
-    narrowed: ReadonlyArray<Narrowing>,
-  ): Effect.Effect<void, ArtifactDecodeError | ArtifactLimitError> =>
-    Effect.suspend(() => {
-      if (++visits > maxVisits) {
-        return Effect.fail(
-          new ArtifactLimitError({ kind: 'nodes', limit: maxVisits, actual: visits }),
-        )
-      }
-      const key = `${index},${narrowingKey(index, narrowed)}`
-      if (done.has(key)) return Effect.void
-      done.add(key)
-      const entry = nodes[index]!
-      if (entry._tag !== 'Match') {
-        return Effect.forEach(childrenOf(entry), child => visit(child, narrowed), { discard: true })
-      }
-      const on = nodes[entry.on]!
-      let onNode = live[entry.on]!
-      let narrowings: ReadonlyMap<string, Narrowing> = new Map()
-      if (on._tag === 'Path' && on.segments.length > 0) {
-        const narrowedOn = narrowedRead(narrowed, undefined, on.segments)
-        if (Option.isSome(narrowedOn) && Node.$is('Path')(onNode)) {
-          onNode = Node.Path({ ...onNode, ast: resultOf(onNode.forms, narrowedOn) })
-        }
-        const prefix = on.segments.slice(0, -1)
-        const prefixAst = Option.orElse(narrowedRead(narrowed, undefined, prefix), () =>
-          resolveAstSegments(root, prefix),
-        )
-        narrowings = caseNarrowings(undefined, on.segments, prefixAst)
-      }
-      return checkCaseLabels(
-        onNode,
-        entry.cases.map(([label]) => label),
-      ).pipe(
-        Effect.andThen(visit(entry.on, narrowed)),
-        Effect.andThen(
-          Effect.forEach(
-            [
-              ...entry.cases.map(([label, arm]) => {
-                const narrowing = narrowings.get(label)
-                return [arm, narrowing === undefined ? narrowed : [...narrowed, narrowing]] as const
-              }),
-              ...(entry.otherwise === undefined ? [] : [[entry.otherwise, narrowed] as const]),
-            ],
-            ([arm, inCase]) => visit(arm, inCase),
-            { discard: true },
-          ),
-        ),
-      )
-    })
-  return Effect.forEach(roots, index => visit(index, []), { discard: true })
-}
 
 /** Refuses unless `carried` is the interface of `ast`, the one Schema the receiver reads at `at`. */
 export const checkRead = (

@@ -7,14 +7,66 @@
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Expr, Node, Path } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Node, Opt, Path } from '@doeixd/metakit'
 import { coreOps } from '@doeixd/metakit/build'
+import { judgeNode } from '../src/ops/judge.js'
+import { residualVerdict } from '../src/residualJudge.js'
 import { pathAt } from './support/smallEquality.js'
 
 const { Struct, Unknown } = Schema
 const { some } = Option
 const none = Option.none()
 const Held = Schema.Option(Unknown)
+
+it('reads each tuple position by its own Schema through a conditional or fallback', () => {
+  const tuple = Schema.Tuple([Schema.Option(Schema.Int), Unknown])
+  const path = Path.forSchema(Struct({ xs: tuple, index: Schema.Int, flag: Schema.Boolean }))
+  const xs = [some(10), some(20)] as const
+  for (const list of [
+    Expr.when(path.flag, { then: path.xs, else: [0, 0] }),
+    Opt.getOrElse(path.xs, [0, 0]),
+  ]) {
+    const term = Arr.at(list, path.index)
+    for (const partial of [{ xs }, { flag: true }]) {
+      const left = Expr.residualize(term, partial)
+      for (const [index, expected] of [10, some(20), null].entries()) {
+        const env = { xs, index, flag: true }
+        expect(Expr.evaluate(term, env)).toEqual(expected)
+        expect(Expr.evaluate(left, env)).toEqual(expected)
+      }
+    }
+  }
+})
+
+const row = Path.forSchema(
+  Struct({ xs: Schema.Array(Unknown), index: Schema.Int, flag: Schema.Boolean }),
+)
+
+it('keeps no dependency on the list when every row fits a literal', () => {
+  const left = Expr.residualize(Arr.at(row.xs, row.index), { xs: [10, 20] })
+  expect(Expr.reads(left)).toEqual(Expr.reads(row.index))
+})
+
+describe.each([
+  ['a path', row.xs],
+  ['a conditional', Expr.when(row.flag, { then: row.xs, else: [] })],
+  ['a fallback', Opt.getOrElse(row.xs, [])],
+] as const)('reading one position of %s after specialization', (_, list) => {
+  it.each([some(20), none])('keeps the read of an undeclared %s', held => {
+    const xs = [10, held]
+    const term = Arr.at(list, row.index)
+    const predicate = Path.nodeOf(Eq.is(term, 10))
+    for (const partial of [{ xs }, { flag: true }]) {
+      const left = Expr.residualize(term, partial)
+      expect(judgeNode(predicate, partial)).toEqual(residualVerdict(predicate, partial))
+      for (const index of [0, 1, 2]) {
+        const env = { xs, index, flag: true }
+        const expected = Expr.evalResult(term, env)
+        expect(Expr.evalResult(left, env)).toEqual(expected)
+      }
+    }
+  })
+})
 
 const places: ReadonlyArray<
   readonly [

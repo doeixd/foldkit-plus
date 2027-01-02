@@ -443,6 +443,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `madeOf` | const | boundary: reader |
 | `mapNodes` | const | formation rule: the judgement |
 | `matchArm` | const | boundary: reader |
+| `matchSubject` | const | boundary: reader |
 | `mayHold` | const | derived abstraction: absence read off a Schema |
 | `movesAsHeld` | const | boundary: reader |
 | `nodeOf` | const | formation rule: the judgement |
@@ -461,6 +462,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `readHeld` | const | boundary: reader |
 | `readHeldValue` | const | boundary: reader |
 | `readLiteral` | const | boundary: reader |
+| `readPath` | const | boundary: reader |
 | `readSegment` | const | boundary: reader |
 | `readSegments` | const | boundary: reader |
 | `readWhole` | const | boundary: reader |
@@ -480,6 +482,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `scalarNode` | const | formation rule: apply |
 | `settleNode` | const | boundary: reader |
 | `takenForms` | const | derived abstraction: absence read off a Schema |
+| `takesReading` | const | boundary: reader |
 | `toNode` | const | formation rule: the judgement |
 | `unheld` | const | boundary: reader |
 | `valueOf` | const | function valueOf() { [native code] } |

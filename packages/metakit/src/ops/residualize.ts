@@ -1,17 +1,7 @@
 /**
- * Partial evaluation (`residualizeNode`) and receipt-bearing specialization
- * (`specializeNode`) over a partially known environment and optional static
- * facts (`FactSource`).
- *
- * A call whose arguments are all known is evaluated; otherwise each
- * operator's own rule and properties shrink it. When a `FactSource` is given,
- * `True` and `False` verdicts, `Match` decisions and proven constants shrink
- * the term further, recording every assumption used, every fact or foreign
- * claim applied, and what was left alone and why in the `Receipt`.
- *
- * Strictly separates epistemic `Unknown` (a missing environment slice or
- * opaque term) from object-level `null` (a known runtime value): `{ row: { x: null } }`
- * folds `row.x` to `Lit(null)`, never to `Unknown`.
+ * Partial evaluation and specialization over a partially known environment.
+ * A Receipt records which facts and foreign claims justified simplifications.
+ * A missing slice stays open. A known null folds to a literal.
  */
 import { ifArm } from '../ifArm.js'
 import { Option } from 'effect'
@@ -62,6 +52,7 @@ import { partialFoldCannotRefuse } from './kind.js'
 import { nullBesideUnrefused, rewrite } from './laws.js'
 import { type BoundHint, viewFor } from './nodeView.js'
 import {
+  addsRowRead,
   answeredBeside,
   applyKnown,
   heldArgument,
@@ -69,6 +60,7 @@ import {
   lookupSource,
   lookupPartial,
   lookupRead,
+  losesRowRead,
   refusedForRow,
 } from './partial.js'
 import { asksHeld } from './foreignArgument.js'
@@ -203,11 +195,13 @@ const runSpecialize = (
         )
         const list = readsRows(op, args)
         const [first] = visited
-        const isKeptGiven =
-          list !== undefined &&
-          first?._tag === 'Lit' &&
-          refusedForRow(env, list, first.value, reads)
         const isOpen = visited.some(arg => !Node.$is('Lit')(arg))
+        const isKeptGiven =
+          list === undefined
+            ? first?._tag === 'Path' && addsRowRead(op, first)
+            : first?._tag === 'Lit' &&
+              (refusedForRow(env, list, first.value, reads) ||
+                (isOpen && losesRowRead(first.value)))
         const nextArgs = visited.map((arg, index) =>
           isKeptGiven && index === 0
             ? args[0]!

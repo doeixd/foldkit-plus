@@ -67,8 +67,8 @@ export default [
   edit(
     'H3: screenMoveKey skips plain object fields on structured-object keys',
     '../src/loweredScreen.ts',
-    '  const keys = ownNames(value)\n  for (let each = 0; each < keys.length; each++) {\n    const refused = refusedWithin(at, (value as Record<string, unknown>)[keys[each]!], within)\n    if (refused !== undefined) return refused\n  }',
-    '  void ownNames',
+    'return screenRecord(value, part => refusedWithin(at, part, within))',
+    'return undefined',
   ),
   edit(
     'H3: loweredStructured.move allows unsafe integer index',

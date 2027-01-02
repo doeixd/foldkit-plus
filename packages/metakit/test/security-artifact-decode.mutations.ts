@@ -31,17 +31,15 @@ export default [
     tests,
   },
   {
-    name: 'High 2.1: decodeBundle checkReads drops total visit budget',
+    name: 'High 2.1: decodeBundle allows one extra visit to a shared node',
     edits: [
       {
         file: bundleDecode,
-        find: "      if (++visits > maxVisits) {\n        return Effect.fail(\n          new ArtifactLimitError({ kind: 'nodes', limit: maxVisits, actual: visits }),\n        )\n      }",
-        replace: '',
+        find: 'if (++visits > maxVisits) {',
+        replace: 'if (++visits > maxVisits + 1) {',
       },
     ],
     tests,
-    survives:
-      '`checkMatchLabels` has walked the same table from the same roots under the same limit before',
   },
   {
     name: 'High 2.2: decodeExpr accepts read === null without allowUntypedReads',

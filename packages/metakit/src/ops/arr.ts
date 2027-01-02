@@ -28,7 +28,7 @@ import {
   isExpr,
   termOf,
   toNode,
-  wrap,
+  wrapNode,
   wrapOver,
   type ExprInput,
   type NullIn,
@@ -373,7 +373,7 @@ export const reduce: {
     const source = toNode(list)
     const element = elementAst(source)
     const binder = Node.binder()
-    return wrap(
+    return wrapNode(
       rowsOver(reduceFold, source, {
         op: op.descriptor,
         binder,

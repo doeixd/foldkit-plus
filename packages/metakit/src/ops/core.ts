@@ -3,10 +3,17 @@
  * accepting either an `Expr<Env, A>` or a plain literal `A` at call sites.
  */
 import type { Schema } from 'effect'
+import { descriptorOf, freeze } from '../platform.js'
 import { noteMade } from '../madeBy.js'
 import * as Node from '../node.js'
-import { asLiteral, wrapped, wrap } from '../termPrototype.js'
-export { wrap } from '../termPrototype.js'
+import {
+  type CarriedRecord,
+  RecordSchemasKey,
+  asLiteral,
+  wrapped,
+  wrapNode,
+} from '../termPrototype.js'
+export { wrap, wrapNode } from '../termPrototype.js'
 import { dataLiteral, scalar, type Scalar } from '../nodeTree.js'
 import type { Expr, Path } from '../path.js'
 import { nodeOf, claimsTerm, isExpr, NOT_MADE_HERE, refuseClaim } from '../term.js'
@@ -74,28 +81,18 @@ export type EnvOfEach<V> = [V] extends [never]
 
 export const literalTerm = <A>(value: A): Expr<unknown, A> => wrapped(asLiteral, literal(value))
 
-/**
- * The record Schemas an expression knows for nodes inside it, by node identity, until a node
- * carries its type. They ride on the expression, never on the node: one node can sit in two
- * expressions that know it by different Schemas, and a Schema written onto the node would let
- * the later overwrite the earlier.
- */
-const RecordSchemasKey: unique symbol = Symbol.for('metakit/Rec.schemas')
-
-/** A node inside an expression and the record Schema the expression knows it by. */
-type CarriedRecord = readonly [node: Node.Node, schema: Schema.Struct<Schema.Struct.Fields>]
-
 type Carrying = Expr<never, unknown> & {
   readonly [RecordSchemasKey]?: ReadonlyArray<CarriedRecord>
 }
 
-const noRecords: ReadonlyArray<CarriedRecord> = []
+const noRecords: ReadonlyArray<CarriedRecord> = /* @__PURE__ */ freeze([])
 
 /** The record Schemas `input` carries: none for a literal. */
 export const carriedRecords = (input: unknown): ReadonlyArray<CarriedRecord> => {
   if (!isExpr(input)) return noRecords
-  const term: Carrying = input
-  return term[RecordSchemasKey] ?? noRecords
+  const field: TypedPropertyDescriptor<Carrying[typeof RecordSchemasKey]> | undefined =
+    descriptorOf(input, RecordSchemasKey)
+  return field?.value ?? noRecords
 }
 
 /**
@@ -113,13 +110,10 @@ export const wrapOver = <Env, A, Says = unknown>(
     for (const record of carriedRecords(input)) (carried ??= new Set()).add(record)
   }
   if (own !== undefined) {
-    ;(carried ??= new Set()).add([node, own])
+    ;(carried ??= new Set()).add(freeze([node, own] as const))
     noteMade(node, own.ast)
   }
-  const over = wrap<Env, A>(
-    node,
-    carried === undefined ? undefined : { [RecordSchemasKey]: [...carried] },
-  )
+  const over = wrapNode<Env, A>(node, carried === undefined ? undefined : [...carried])
   // cast: `Says` is a type with no value behind it, as an accessor's `StoredAt` is.
   return over as Expr<Env, A> & Says
 }
@@ -152,7 +146,7 @@ export const toNode = <Env, A>(input: ExprInput<Env, A>): Node.Node =>
  * record, and one that answers otherwise the second time would be two literals.
  */
 export const termOf = <Env, A>(input: ExprInput<Env, A>): Expr<Env, A> =>
-  isExpr(input) ? input : wrap(toNode(input))
+  isExpr(input) ? input : wrapNode(toNode(input))
 
 /** Build a `Call` expression from an operator, core or foreign, and argument `ExprInput`s. */
 export const call = <Env, A>(

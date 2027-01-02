@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/interpreterPrepare.ts',
-        find: 'readSegments(env, segments, reads, path, rows)',
-        replace: 'segments.reduce<unknown>((at, key) => Reflect.get(Object(at), key), env)',
+        find: 'readPath(path, env, reads, rows)',
+        replace: 'path.segments.reduce<unknown>((at, key) => Reflect.get(Object(at), key), env)',
       },
     ],
     tests,

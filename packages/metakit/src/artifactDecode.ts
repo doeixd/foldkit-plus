@@ -1,7 +1,6 @@
 /** Decoding and validation of wire artifacts (node tables) into typed `Expr`s. */
 import { fromWire } from './wireRead.js'
 import { fitsAfter, resultOf } from './logicalSchema.js'
-import { mayHold } from './mayHold.js'
 import { resolveLimits } from './artifactLimits.js'
 import { Effect, Match, Option, Result, Schema, SchemaAST } from 'effect'
 import {
@@ -13,6 +12,7 @@ import {
   codecVersionError,
   narrowingProjector,
   pathCandidates,
+  presenceResolver,
   presentWhere,
   UNDESCRIBED,
   type Start,
@@ -21,7 +21,6 @@ import {
   caseNarrowings,
   narrowedRaw,
   narrowedRead,
-  presentMember,
   readReach,
   type Narrowing,
 } from './caseNarrowing.js'
@@ -350,7 +349,7 @@ const decodeAgainstRoot = <Env, A>(
         Rows: rows => rebuildRows(rows, scope),
       })
 
-    const presentOf = new Map<SchemaAST.AST, Option.Option<SchemaAST.AST>>()
+    const presence = presenceResolver()
     /** `scope` inside the branch taken where `nodes[cond]` gives `held`: a place it found a value at holds one. */
     const whereHeld = (
       cond: number,
@@ -366,15 +365,10 @@ const decodeAgainstRoot = <Env, A>(
             scope.bound,
             scope.narrowed,
           )
-          const reach = readReach(scope.narrowed, binder, segments, prefix =>
+          const found = presence(scope.narrowed, binder, segments, raw, prefix =>
             declaredAt(prefix, distance, scope.bound),
           )
-          // Of an excess field nothing is known, and one that always holds a value is as it was.
-          if (reach === 'open' || Option.isNone(raw)) continue
-          if (reach === 'required' && !mayHold(raw.value).noValue) continue
-          const known = presentOf.get(raw.value) ?? presentMember(raw.value)
-          presentOf.set(raw.value, known)
-          if (Option.isSome(known)) added.push({ binder, prefix: segments, member: known.value })
+          if (found !== undefined) added.push(found)
         }
         return added.length === 0
           ? scope

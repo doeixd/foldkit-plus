@@ -90,9 +90,8 @@ export default [
     edits: [
       {
         file: bundleDecode,
-        find: '        return Effect.asVoid(\n          choosePathClaim(entry.read, entry.forms, entry.segments.length + 1, candidates, at),\n        )',
-        replace:
-          '        return Effect.asVoid(\n          choosePathClaim(entry.read, undefined, entry.segments.length + 1, candidates, at),\n        )',
+        find: 'choosePathClaim(entry.read, entry.forms,',
+        replace: 'choosePathClaim(entry.read, undefined,',
       },
     ],
     tests,
