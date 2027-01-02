@@ -38,7 +38,7 @@ export const comparisonKeys = (record: object): ReadonlyArray<string | symbol> =
 export const isComparedRecord = (value: object): value is Readonly<Record<PropertyKey, unknown>> =>
   isPlainObject(value) || symbolsOf(value) !== undefined
 
-/** A dictionary's keys are text too. Visit only the symbols declared by the place. */
+/** Keys name fields. Screen their values, including those of declared symbols. */
 export const screenRecord = <R extends boolean | object>(
   record: Readonly<Record<PropertyKey, unknown>>,
   screen: (part: unknown) => R | undefined,
@@ -46,7 +46,7 @@ export const screenRecord = <R extends boolean | object>(
   const keys = comparisonKeys(record)
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i]!
-    const issue = (typeof key === 'string' && screen(key)) || screen(record[key])
+    const issue = screen(record[key])
     if (issue) return issue
   }
   return undefined

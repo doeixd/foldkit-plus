@@ -6,12 +6,12 @@ const tests = ['packages/metakit/test/lowered-equality-screen.test.ts']
 
 export default [
   {
-    name: 'the record screen skips text keys',
+    name: 'the record screen treats field names as values',
     edits: [
       {
         file: '../src/valueEquality.ts',
-        find: "(typeof key === 'string' && screen(key)) || screen(record[key])",
-        replace: 'screen(record[key])',
+        find: 'const issue = screen(record[key])',
+        replace: "const issue = (typeof key === 'string' && screen(key)) || screen(record[key])",
       },
     ],
     tests,

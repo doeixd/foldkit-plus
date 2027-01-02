@@ -26,7 +26,7 @@ import * as LoweredObserved from '../../src/loweredObserved.js'
 import * as Structured from '../../src/loweredStructured.js'
 import { checkOf } from '../../src/checkOf.js'
 import { selectorId } from '../../src/loweredKey.js'
-import { evalNode } from '../../src/ops/eval.js'
+import { evalNode, readPath } from '../../src/ops/eval.js'
 import { placeGuideDataOf } from '../../src/placeGuideData.js'
 import { openedFor } from '../../src/openedFor.js'
 import { givenTo, openedWhole } from '../../src/termValue.js'
@@ -424,6 +424,7 @@ export const calls: Readonly<Record<string, Call>> = {
     givenTo(readBy(State.ast, lie(state())), Option.some(State.ast), undefined),
   '/build#openedFor': lie => openedFor(readBy(State.ast, lie(state())), State.ast),
   '/build#readBy': lie => openedWhole(readBy(State.ast, lie(state()))),
+  '/build#readPath': lie => readPath(Path.nodeOf($.row.n), lie(state())),
   '/build#readWhole': lie => readWhole(State.ast, lie(state())),
   '/build#sameRead': lie => {
     const held = lie(row())

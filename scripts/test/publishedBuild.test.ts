@@ -326,7 +326,13 @@ type PageModule = Awaited<ReturnType<typeof pageModules>>[number]
 
 // nodeText and equalityBy traverse the same declared keys. Only a term
 // evaluator constructs the detached symbol-field snapshot.
-const nodeEquality = ['equalityBy', 'sameByEffect', 'isComparedRecord', 'comparisonKeys']
+const nodeEquality = [
+  'equalityBy',
+  'sameByEffect',
+  'isComparedRecord',
+  'comparisonKeys',
+  'screenRecord',
+]
 
 // Form and maintained Remote judge Entity terms. A field now builds a describedPath, which
 // supplies the readers of its Schema (row 307, step 3 F). Every export below also reaches
@@ -354,7 +360,9 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
     ['indexKeys', 'isPlainStringIndex', 'settledAt', 'signaturesOf', 'signaturesForCopy'],
   ],
   ['keySelection', ['keyedDeclarations']],
-  ['listElement', ['elementAstOfList', 'itemPlace', 'positionOf']],
+  // Judgment now keeps a compound list read when selecting a tuple position
+  // could change its answer. It shares positionalList with maintained aggregates.
+  ['listElement', ['elementAstOfList', 'itemPlace', 'positionOf', 'positionalList']],
   ['listItems', ['sameItems']],
   ['logicalSchema', ['conversionOf']],
   ['loweredBase', ['UNDECLARED_SET', 'isPlain', 'isSetObject', 'same', 'tableRows']],
@@ -389,7 +397,7 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['placeReading', ['enter', 'isReading']],
   ['placeSeen', ['seenBy']],
   ['readText', ['choosesMember', 'readTextOf', 'storedTextOf']],
-  ['readWhole', ['elementOf', 'read', 'readAtEnd', 'readElement', 'unsupported']],
+  ['readWhole', ['elementGuide', 'elementOf', 'read', 'readAtEnd', 'readElement', 'unsupported']],
   ['recordFields', ['fieldList', 'literalFields']],
   ['sameData', ['sameData']],
   ['schemaAt', ['structAstOf']],
@@ -406,7 +414,7 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
   ['tableRowsCopy', ['copyTableRows', 'key', 'rowsCopy']],
   ['termValue', ['givenTo', 'isUnopened', 'itemsMade', 'madeOf', 'openedWhole']],
   ['typeAdmits', ['admitsType', 'takes', 'typeAdmits']],
-  ['unheld', ['mappedOption', 'unheld']],
+  ['unheld', ['fitsLiteral', 'mappedOption', 'unheld']],
   // Row 327. These readers project supplied fields only when a tag has not
   // selected a member. Both operations run inside the shared place reader.
   ['unionProjection', ['supplemental']],
@@ -421,7 +429,7 @@ const entityReaders = new Map<string, ReadonlyArray<string>>([
 const nodeHelpers = new Map<string, ReadonlyArray<string>>([
   // Step 3 H moved the expression constructor out of ops/core so rewrites can use it too.
   // The page still needs it to lift operands, without the separate literal prototype.
-  ['termPrototype', ['wrap', 'wrapped']],
+  ['termPrototype', ['RecordSchemasKey', 'wrap']],
   ['valueEquality', nodeEquality],
   ['objectNumber', ['identityOf']],
   ['unheld', ['mappedOption']],
@@ -437,15 +445,7 @@ const metakitKeptOffAPage = (
   const readsEntity = evaluator === 'field' || evaluator === 'aggregate'
   const allowed = (readsEntity ? entityReaders.get(file) : undefined) ?? nodeHelpers.get(file)
   if (allowed !== undefined)
-    return (
-      renderedExports.length === 0 ||
-      renderedExports.some(key => {
-        // Only maintained aggregates bind a row at a particular tuple position.
-        if (evaluator === 'aggregate' && file === 'listElement' && key === 'positionalList')
-          return false
-        return !allowed.includes(key)
-      })
-    )
+    return renderedExports.length === 0 || renderedExports.some(key => !allowed.includes(key))
   return !ON_A_PAGE.some(pattern => pattern.test(file))
 }
 

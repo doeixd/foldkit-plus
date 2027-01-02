@@ -16,19 +16,26 @@ const fallback = <E>(on: Expr.Expr<E, unknown>) =>
     }),
   )
 
-it('screens the text of dictionary keys in equality and before a Match fallback', async () => {
-  const { row } = Path.forSchema(Schema.Struct({ row: Schema.Record(Schema.String, Schema.Int) }))
-  const env = { row: { ['a\u0000b']: 1 } }
+it('screens field values, including a dictionary value whose name holds a NUL', async () => {
+  const { row } = Path.forSchema(
+    Schema.Struct({ row: Schema.Record(Schema.String, Schema.String) }),
+  )
+  const field = 'a\u0000b'
+  const named = { row: { [field]: 'ok' } }
+  const env = { row: { [field]: field } }
   for (const [at, term] of [
     ['match', fallback(row)],
     ['eq.is', Eq.is(row, row)],
   ] as const) {
+    const compiled = Compile.expr(term)
+    const prepared = await Effect.runPromise(Interpreter.prepare(term))
+    expect(Expr.evaluate(term, named)).toBe(true)
+    expect(compiled(named)).toEqual({ ok: true, value: true })
+    expect(prepared.evaluateSync(named)).toBe(true)
     const refused = { reason: 'unportable', at }
     expect(Result.merge(Expr.evalResult(term, env))).toMatchObject(refused)
-    expect(Compile.expr(term)(env)).toMatchObject({ ok: false, refusal: refused })
-    expect((await Effect.runPromise(Interpreter.prepare(term))).evaluateSync(env)).toMatchObject(
-      refused,
-    )
+    expect(compiled(env)).toMatchObject({ ok: false, refusal: refused })
+    expect(prepared.evaluateSync(env)).toMatchObject(refused)
   }
 })
 
