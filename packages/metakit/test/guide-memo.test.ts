@@ -71,42 +71,54 @@ it('requires a class declaration at every alias, through nested containers in ei
   }
 })
 
-it('shares one admitted snapshot across different guides, without rereading a caller or keeping a mutable alias', () => {
-  let descriptors = 0,
-    keys = 0,
-    prototypes = 0
-  const count = {
-    getPrototypeOf(target: object) {
-      prototypes++
-      return Reflect.getPrototypeOf(target)
-    },
-    ownKeys(target: object) {
-      keys++
-      return Reflect.ownKeys(target)
-    },
-    getOwnPropertyDescriptor(target: object, key: PropertyKey) {
-      descriptors++
-      return Reflect.getOwnPropertyDescriptor(target, key)
-    },
-  }
-  const row = new Proxy(new Row({ id: 1 }), count)
-  const outer = new Proxy({ row }, count)
-  const pair = S.Struct({
-    a: S.Struct({ row: Row }),
-    b: S.Struct({ row: Row, optional: S.optionalKey(S.Int) }),
-  })
-  const prior = reading()
-  fieldOnce(row, 'id', prior)
-  fieldOnce(outer, 'row', prior)
-  const value = receiverOf(pair.ast)({ a: outer, b: outer }, prior)
-  expect([keys, descriptors, prototypes]).toEqual([2, 2, 2])
-  if (!S.is(pair)(value)) throw Error('expected a copied pair')
-  expect(value.a).toBe(value.b)
-  expect(value.a).not.toBe(outer)
-  expect(value.a.row).toBe(value.b.row)
-  expect(value.a.row).not.toBe(row)
-  expect(value.b.row.id).toBe(1)
-})
+it.each(['receiver', 'copy'] as const)(
+  '%s shares one snapshot across guides without rereading the caller',
+  mode => {
+    let descriptors = 0,
+      keys = 0,
+      prototypes = 0
+    const count = {
+      getPrototypeOf(target: object) {
+        prototypes++
+        return Reflect.getPrototypeOf(target)
+      },
+      ownKeys(target: object) {
+        keys++
+        return Reflect.ownKeys(target)
+      },
+      getOwnPropertyDescriptor(target: object, key: PropertyKey) {
+        descriptors++
+        return Reflect.getOwnPropertyDescriptor(target, key)
+      },
+    }
+    const row = new Proxy(new Row({ id: 1 }), count)
+    const outer = new Proxy({ row }, count)
+    const pair = S.Struct({
+      a: S.Struct({ row: Row }),
+      b: S.Struct({ row: Row, optional: S.optionalKey(S.Int) }),
+    })
+    const source = { a: outer, b: outer }
+    const copy = () => {
+      // The receiver's descriptor cache can mask a second visit to the caller.
+      if (mode === 'copy') {
+        const state = copying()
+        return copyUnder(pair.ast, source, undefined, state, aliases(state))
+      }
+      const prior = reading()
+      fieldOnce(row, 'id', prior)
+      fieldOnce(outer, 'row', prior)
+      return receiverOf(pair.ast)(source, prior)
+    }
+    const value = copy()
+    expect([keys, descriptors, prototypes]).toEqual([2, 2, 2])
+    if (!S.is(pair)(value)) throw Error('expected a copied pair')
+    expect(value.a).toBe(value.b)
+    expect(value.a).not.toBe(outer)
+    expect(value.a.row).toBe(value.b.row)
+    expect(value.a.row).not.toBe(row)
+    expect(value.b.row.id).toBe(1)
+  },
+)
 
 it('checks a shared descendant reached under separate parent guides', () => {
   const row = new Row({ id: 3 })
