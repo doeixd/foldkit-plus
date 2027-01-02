@@ -73,8 +73,8 @@ export default [
     edits: [
       {
         file: '../src/abstract/fitsTypes.ts',
-        find: '  return membersDroppingChecks(source).every(member => targets.includes(member))',
-        replace: '  return targets.includes(membersDroppingChecks(source)[0]!)',
+        find: '  return membersDroppingChecks(source).every(',
+        replace: '  return membersDroppingChecks(source).slice(0, 1).every(',
       },
     ],
     tests,

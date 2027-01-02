@@ -17,9 +17,9 @@ import { tupleBody } from './ops/tupleBody.js'
 import { inOption, fieldPlace } from './placeParts.js'
 import { placeGuideDataOf } from './placeGuideData.js'
 import { declaresNothing } from './declaresNothing.js'
-import { partsMoveAsHeld } from './heldAlike.js'
+import { recordMovement } from './heldAlike.js'
 import { movesAsHeld } from './placeGuide.js'
-import { choosesMember, readTextOf } from './readText.js'
+import { choosesMember } from './readText.js'
 
 /**
  * What takes a value a page makes: a write at a place, one at a place no Schema says (`unsaid`), or
@@ -114,15 +114,14 @@ const readAt = (
     const extra = scope.reads === undefined ? [] : [scope.reads]
     if (into === 'presence') return J.invoke(use(scope.unit, 'present'), [js, guide, ...extra])
     const target = placeInto(into)
-    const alike = Option.exists(target, place => readTextOf(inOption(place)) === readTextOf(mine))
+    const movement = Option.isSome(target) ? recordMovement(mine, target.value) : 'read'
     const reads = scope.reads ?? J.value(undefined)
-    const heldOn = !alike && Option.exists(target, place => partsMoveAsHeld(mine, place))
-    if (!alike && !heldOn) return J.invoke(use(scope.unit, 'readPlaced'), [js, guide, ...extra])
+    if (movement === 'read') return J.invoke(use(scope.unit, 'readPlaced'), [js, guide, ...extra])
     const sets = readsOfSet([mine]) ? [reads, use(scope.unit, 'sets')] : extra
     // A page is told where a part no Schema describes is held as it is (`placeReading.ts` `forPlace`).
-    const asItIs = heldOn || Option.exists(target, place => movesAsHeld(mine, place))
+    const asItIs = movement === 'parts' || Option.exists(target, place => movesAsHeld(mine, place))
     const passed = Option.exists(target, place => declaresNothing(inOption(place)))
-    const heldFor = J.value(alike ? 'alike' : passed ? 'passed' : 'apart')
+    const heldFor = J.value(movement === 'alike' ? 'alike' : passed ? 'passed' : 'apart')
     // What a step checked is its own copy, whose records hold nothing a guide's read would refuse but two keys of one text.
     if (asItIs && fieldsAlone && scope.checked)
       return J.invoke(use(scope.unit, 'movedFields'), [js, guide])

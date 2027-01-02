@@ -9,7 +9,7 @@ import { mayHold } from './mayHold.js'
 import { inOption, mayBeObject, partsOf } from './placeParts.js'
 import { memoized } from './memoized.js'
 import { every, find, map, some } from './platform.js'
-import { storedTextOf } from './readText.js'
+import { readTextOf, storedTextOf } from './readText.js'
 import { flatUnion, holdsNothing } from './schemaUnion.js'
 
 interface Asked {
@@ -133,3 +133,12 @@ const known = /* @__PURE__ */ memoized((from: SchemaAST.AST) =>
  * alike: `movesAsHeld` (`placeGuide.ts`) of a value `to` declares less of.
  */
 export const partsMoveAsHeld = (from: SchemaAST.AST, to: SchemaAST.AST): boolean => known(from)(to)
+
+/** A record read at `from` (its Option already opened), then written to `to`. */
+export const recordMovement = (
+  from: SchemaAST.AST,
+  to: SchemaAST.AST,
+): 'alike' | 'parts' | 'read' => {
+  if (readTextOf(inOption(to)) === readTextOf(from)) return 'alike'
+  return partsMoveAsHeld(from, to) ? 'parts' : 'read'
+}

@@ -34,9 +34,9 @@ export default [
   ),
   change(
     'a page opens a value a write passes on',
-    'place => readTextOf(inOption(place)) === readTextOf(mine)',
-    '() => false',
-    'compileGiven.ts',
+    'readTextOf(inOption(to)) === readTextOf(from)',
+    'false',
+    'heldAlike.ts',
   ),
   change(
     'whether a record is there reads all of it',

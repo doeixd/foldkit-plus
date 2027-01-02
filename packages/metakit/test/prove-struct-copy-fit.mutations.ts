@@ -11,7 +11,7 @@ export default [
     edits: [
       {
         file: '../src/prove/transition.ts',
-        find: "  if (root.sort !== 'struct' || !Node.$is('Path')(value)) return []",
+        find: "  if (root.sort !== 'struct' && !whole) return []",
         replace: '  return []',
       },
     ],

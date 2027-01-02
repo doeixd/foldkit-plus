@@ -24,6 +24,7 @@ export {
 } from './replacedReads.js'
 export { covers, declaredCheck } from './domain.js'
 export { absentForms, formsAsDeclared, takesAbsence, type Absent } from './fields.js'
+export { membersWithin } from './fitsTypes.js'
 export { abstractOps } from './ops.js'
 export type { AbstractOp, PredicateOp, TermOp } from './ops.js'
 export { checkImplies } from './implies.js'

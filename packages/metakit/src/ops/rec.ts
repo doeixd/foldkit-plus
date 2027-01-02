@@ -6,7 +6,8 @@
 import { coreOp, screensNone } from './coreOp.js'
 import { Function, Option, SchemaAST, Struct } from 'effect'
 import type { Schema } from 'effect'
-import { readableNames } from '../fieldNames.js'
+import { fieldsComplete, readableNames } from '../fieldNames.js'
+import { descriptorOf, hasOwn, isPlainObject, ownKeys, put } from '../platform.js'
 import { fieldsOf } from '../fieldSelector.js'
 import * as Node from '../node.js'
 import * as Path from '../path.js'
@@ -44,17 +45,30 @@ type ExactKeys<F, Allowed> = { readonly [K in Exclude<keyof F, keyof Allowed>]: 
 type Simplify<T> = { [K in keyof T]: T[K] } & {}
 type FieldKeyOf<E, F> = F extends Path.Field<E, infer K> ? K : never
 
-/** Fields accepted by `Rec.make`: an `ExprInput` per field, omitting `_tag` when it is a single literal. */
+/** An index signature constrains fields but does not add names to a record term. */
+type Named<M> = { [K in keyof M as {} extends Record<K, unknown> ? never : K]: M[K] }
+type Unlisted<M> = M extends object ? Exclude<keyof M, keyof Named<M> & (string | number)> : never
+type Copyable<Env, R> = Expr<Env, R> &
+  ([Unlisted<R>] extends [never]
+    ? unknown
+    : {
+        readonly 'Rec: copying by field requires named text fields; use Rec.pick to project': never
+      })
+
+/** Inputs for named fields. A literal `_tag` is supplied automatically. A symbol can only be omitted. */
 export type MakeFields<M> = {
-  readonly [K in keyof M as K extends '_tag' ? (string extends M[K] ? K : never) : K]: ExprInput<
-    never,
-    Path.Read<M[K]>
-  >
+  readonly [
+    K in keyof M as K extends '_tag' ? (string extends M[K] ? K : never) : K
+  ]: K extends symbol ? never : ExprInput<never, Path.Read<M[K]>>
 }
+
+type DeclaredFields<S extends Schema.Top, F> = S extends { readonly ast: SchemaAST.Objects }
+  ? ExactKeys<F, Named<MakeFields<S['Type']>>>
+  : ExactKeys<F, MakeFields<S['Type']>>
 
 /** Partial field updates accepted by `Rec.with`. */
 export type WithFields<M> = {
-  readonly [K in keyof M]?: ExprInput<never, Path.Read<M[K]>>
+  readonly [K in keyof M]?: K extends symbol ? never : ExprInput<never, Path.Read<M[K]>>
 }
 
 /** Result type of merging `A` with `B`, where `B`'s fields win on overlap. */
@@ -101,6 +115,16 @@ interface RecordInfo {
   readonly ast: SchemaAST.Objects
   readonly fields: ReadonlyMap<string, Node.Node>
   readonly presentCond: Option.Option<Node.Node>
+}
+
+const copySource = (record: Expr<never, unknown>, caller: string): RecordInfo => {
+  const info = inspectRecord(record, caller)
+  if (!fieldsComplete(info.ast)) {
+    throw new Error(
+      `[metakit] ${caller}: copying by field requires named text fields; use Rec.pick to project`,
+    )
+  }
+  return info
 }
 
 const inspectRecord = (record: Expr<never, unknown>, caller: string): RecordInfo => {
@@ -213,27 +237,48 @@ const buildRecNode = (
   })
 }
 
+/** Field names and the terms whose environments we carry must come from one snapshot. */
+const suppliedFields = (fields: object, caller: string): Readonly<Record<string, unknown>> => {
+  if (!isPlainObject(fields))
+    throw new Error(`[metakit] ${caller}: expected a plain record of fields`)
+  const given: Record<string, unknown> = {}
+  for (const key of ownKeys(fields)) {
+    if (typeof key !== 'string')
+      throw new Error(`[metakit] ${caller}: cannot construct a symbol field`)
+    const field = descriptorOf(fields, key)
+    if (!field || !hasOwn(field, 'value'))
+      throw new Error(`[metakit] ${caller}: expected a data field "${key}"`)
+    put(given, key, field.value)
+  }
+  return given
+}
+
 /**
  * Build a `rec.make` expression for a `Schema.Struct` (or `Schema.TaggedStruct`,
- * filling `_tag` automatically when it is a single literal).
+ * filling `_tag` automatically when it is a single literal). The term names text
+ * fields only. An index signature may constrain them but adds no names.
  */
 export const make = <
   S extends Schema.Top & { readonly Type: object },
   const F extends MakeFields<S['Type']>,
 >(
   schema: S,
-  fields: F & ExactKeys<F, MakeFields<S['Type']>>,
+  fields: F & DeclaredFields<S, F>,
 ): Expr<EnvOfEach<F[keyof F]>, Path.Read<S['Type']>> & Path.StoredRecord<S['Type']> => {
   const ast = readableNames(schema.ast)
   if (!SchemaAST.isObjects(ast)) {
     throw new Error('[metakit] Rec.make: expected a Schema.Struct')
   }
-  const given = fields as Readonly<Record<string, unknown>>
+  const given = suppliedFields(fields, 'Rec.make')
   const declared = new Set<string>()
   const entries: Array<readonly [string, Node.Node]> = []
   const leftOut: Array<string> = []
   for (const property of ast.propertySignatures) {
-    if (typeof property.name !== 'string') continue
+    const optional = SchemaAST.isOptional(property.type)
+    if (typeof property.name !== 'string') {
+      if (optional) continue
+      throw new Error('[metakit] Rec.make: cannot construct a required symbol field')
+    }
     const name = property.name
     declared.add(name)
     const value: Option.Option<Node.Node> = isGiven(given, name, property.type)
@@ -247,7 +292,7 @@ export const make = <
       : name === '_tag'
         ? Option.map(literalOf(property.type), literal => Node.Lit({ value: literal }))
         : Option.none()
-    if (Option.isNone(value) && !SchemaAST.isOptional(property.type)) {
+    if (Option.isNone(value) && !optional) {
       throw new Error(`[metakit] Rec.make: missing required field "${name}"`)
     }
     // Every reader has a field given nothing as null, and a write leaves its key out.
@@ -266,19 +311,20 @@ export const make = <
   )
 }
 
-/** Copy a record with one or more fields replaced (data-first or `.pipe`). */
+/** Copy a record of named text fields with one or more replaced (data-first or `.pipe`). */
 const with_: {
   <Env, R extends object | null, const C extends WithFields<NonNullable<R>>>(
     changes: C & ExactKeys<C, WithFields<NonNullable<R>>>,
-  ): (record: Expr<Env, R>) => Expr<Env & EnvOfEach<C[keyof C]>, R>
+  ): (record: Copyable<Env, R>) => Expr<Env & EnvOfEach<C[keyof C]>, R>
   <Env, R extends object | null, const C extends WithFields<NonNullable<R>>>(
-    record: Expr<Env, R>,
+    record: Copyable<Env, R>,
     changes: C & ExactKeys<C, WithFields<NonNullable<R>>>,
   ): Expr<Env & EnvOfEach<C[keyof C]>, R>
 } = /* @__PURE__ */ Function.dual(
   2,
-  (record: Expr<never, object | null>, changes: Record<string, unknown>) => {
-    const info = inspectRecord(record, 'Rec.with')
+  (record: Expr<never, object | null>, fields: Record<string, unknown>) => {
+    const info = copySource(record, 'Rec.with')
+    const changes = suppliedFields(fields, 'Rec.with')
     const declared = declaredNames(info.ast)
     const extra = Object.keys(changes).find(name => !declared.has(name))
     if (extra !== undefined) {
@@ -310,11 +356,12 @@ export { with_ as with }
 
 const projectRecord = (
   record: Expr<never, object | null>,
+  source: typeof inspectRecord,
   select: (record: never) => unknown,
   derive: (struct: StructSchema, names: ReadonlyArray<string>) => StructSchema,
   caller: string,
 ): Expr<never, unknown> => {
-  const info = inspectRecord(record, caller)
+  const info = source(record, caller)
   const raw = fieldsOf(Option.some(info.ast), select, caller)
   const names = typeof raw === 'string' ? [raw] : raw
   const declared = declaredNames(info.ast)
@@ -358,24 +405,25 @@ export const pick: {
   (record: Expr<never, object | null>, select: (record: never) => unknown) =>
     projectRecord(
       record,
+      inspectRecord,
       select,
       (struct, names) => struct.mapFields(Struct.pick(names as ReadonlyArray<never>)),
       'Rec.pick',
     ),
 )
 
-/** Drop selected fields from a record (`Schema.mapFields(Struct.omit(...))`). */
+/** Drop selected fields from a record of named text fields (`Schema.mapFields(Struct.omit(...))`). */
 export const omit: {
   <Env, R extends object | null, F extends Path.AnyFieldOf<NonNullable<R>>>(
     select: (record: Path.Fields<NonNullable<R>>) => ReadonlyArray<F>,
   ): (
-    record: Expr<Env, R>,
+    record: Copyable<Env, R>,
   ) => Expr<
     Env,
     Omit<NonNullable<R>, FieldKeyOf<NonNullable<R>, F>> | (null extends R ? null : never)
   >
   <Env, R extends object | null, F extends Path.AnyFieldOf<NonNullable<R>>>(
-    record: Expr<Env, R>,
+    record: Copyable<Env, R>,
     select: (record: Path.Fields<NonNullable<R>>) => ReadonlyArray<F>,
   ): Expr<
     Env,
@@ -386,31 +434,32 @@ export const omit: {
   (record: Expr<never, object | null>, select: (record: never) => unknown) =>
     projectRecord(
       record,
+      copySource,
       select,
       (struct, names) => struct.mapFields(Struct.omit(names as ReadonlyArray<never>)),
       'Rec.omit',
     ),
 )
 
-/** Combine two records with the right record's fields winning (`Schema.mapFields(Struct.assign(...))`). */
+/** Combine two records of named text fields with the right record's fields winning. */
 export const merge: {
   <EnvB, B extends object | null>(
-    other: Expr<EnvB, B>,
+    other: Copyable<EnvB, B>,
   ): <EnvA, A extends object | null>(
-    self: Expr<EnvA, A>,
+    self: Copyable<EnvA, A>,
   ) => Expr<
     EnvA & EnvB,
     Merged<NonNullable<A>, NonNullable<B>> | (null extends A | B ? null : never)
   >
   <EnvA, A extends object | null, EnvB, B extends object | null>(
-    self: Expr<EnvA, A>,
-    other: Expr<EnvB, B>,
+    self: Copyable<EnvA, A>,
+    other: Copyable<EnvB, B>,
   ): Expr<EnvA & EnvB, Merged<NonNullable<A>, NonNullable<B>> | (null extends A | B ? null : never)>
 } = /* @__PURE__ */ Function.dual(
   2,
   (self: Expr<never, object | null>, other: Expr<never, object | null>) => {
-    const left = inspectRecord(self, 'Rec.merge')
-    const right = inspectRecord(other, 'Rec.merge')
+    const left = copySource(self, 'Rec.merge')
+    const right = copySource(other, 'Rec.merge')
     const mergedSchema = left.struct.mapFields(Struct.assign(right.struct.fields))
     const mergedAst = Option.getOrThrowWith(
       structAstOf(mergedSchema.ast),

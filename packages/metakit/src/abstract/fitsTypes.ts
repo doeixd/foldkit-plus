@@ -5,9 +5,12 @@ import * as Node from '../node.js'
 import { addOp, mulOp, negOp, subOp } from '../ops/arith.js'
 import { divOp, remOp } from '../ops/divRem.js'
 import { membersDroppingChecks } from '../absenceShape.js'
+import { areSame } from '../schemaSame.js'
+import { resolvePlace } from '../pathSchema.js'
+import { mayHold } from '../mayHold.js'
 import { taggedUnion } from '../variantWrite.js'
 import * as Verdict from '../verdict.js'
-import { collectFields, pathKey, type FieldInfo } from './fields.js'
+import { collectFields, declaredAstAt, pathKey, type FieldInfo } from './fields.js'
 import { abstractOf } from './rowOf.js'
 import type { AbstractState } from './state.js'
 import { show } from './support.js'
@@ -29,7 +32,27 @@ const FINITE_RESULTS: ReadonlySet<Node.Op | Node.ForeignOp> = new Set([
 /** Every value of `source`, null aside, is a value of a member of `target`: each is one of them. */
 export const membersWithin = (source: SchemaAST.AST, target: SchemaAST.AST): boolean => {
   const targets = membersDroppingChecks(target)
-  return membersDroppingChecks(source).every(member => targets.includes(member))
+  return membersDroppingChecks(source).every(
+    member =>
+      targets.includes(member) ||
+      (SchemaAST.isObjects(member) &&
+        targets.some(target => SchemaAST.isObjects(target) && areSame(member, target))),
+  )
+}
+
+/** A copy needs the field itself in every arm, not just agreement where it is declared. */
+export const copiedFieldOf = (
+  fields: ReadonlyMap<string, FieldInfo>,
+  segments: ReadonlyArray<string>,
+): Pick<FieldInfo, 'segments' | 'absent'> | undefined => {
+  const direct = fields.get(pathKey(segments))
+  if (direct !== undefined) return direct
+  const parent = declaredAstAt(fields, segments.slice(0, -1))
+  if (Option.isNone(parent)) return undefined
+  const field = resolvePlace(parent.value, segments.slice(-1))
+  return field.kind === 'described' && field.explicit && !field.excess
+    ? { segments, absent: mayHold(field.raw).heldForms }
+    : undefined
 }
 
 const variantFieldAst = (

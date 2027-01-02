@@ -29,8 +29,8 @@ export default [
     edits: [
       {
         file,
-        find: 'onSome: each => literalHoldGoal(held, each, destination)',
-        replace: 'onSome: () => lit(true)',
+        find: 'literal: each => literalHoldGoal(held, each, destination)',
+        replace: 'literal: () => lit(true)',
       },
     ],
     tests,

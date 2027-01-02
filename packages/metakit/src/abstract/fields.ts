@@ -7,6 +7,7 @@ import { opensOnce, readsLogically } from '../logicalSchema.js'
 import { endsAsPlace, storesAsPlace } from '../readsPlace.js'
 import { formOf, resolvePlace } from '../pathSchema.js'
 import { facts } from '../platform.js'
+import { fieldsComplete } from '../fieldNames.js'
 import { membersDroppingChecks } from '../absenceShape.js'
 import { isFiniteNumber, isInteger, isText } from '../schemaAdmits.js'
 import { upperBoundsOf } from '../schemaNumericChecks.js'
@@ -288,7 +289,8 @@ export const collectFields = (
   }
   const only = members.length === 1 ? members[0]! : undefined
   if (only !== undefined && SchemaAST.isObjects(only)) {
-    set({ kind: 'struct' })
+    // Keep direct reads of named fields even where a copy needs the whole Schema.
+    set({ kind: fieldsComplete(only) ? 'struct' : 'other' })
     for (const property of only.propertySignatures) {
       if (typeof property.name === 'string') {
         collectFields(property.type, [...prefix, property.name], fields, nullable, optional)

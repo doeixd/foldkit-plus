@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: '../src/prove/implementsEmits.ts',
-        find: "['state'],\n            actual !== undefined,",
-        replace: "['state'],\n            true,",
+        find: "['state'],\n            actual === undefined ? 'emitted' : 'placed',",
+        replace: "['state'],\n            'placed',",
       },
     ],
     tests,

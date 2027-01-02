@@ -1,5 +1,6 @@
 /** An ordinary emit gives logical values even when the contract being proved declares a destination. */
 import { Expr, Rec, Transition } from '@doeixd/metakit'
+import { covers } from '@doeixd/metakit/abstract'
 import * as Prove from '@doeixd/metakit/prove'
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -107,6 +108,13 @@ const cases: ReadonlyArray<
   ],
   ['a record held as it is read', { plain: Plain }, ({ plain }) => ({ plain }), 'True'],
   [
+    'a field of the state with an undeclared key',
+    { key: Wide },
+    ({ key, yes }) => ({ key: Expr.when(yes, { then: key, else: Rec.make(Wide, { a: 1 }) }) }),
+    'Unknown',
+    'Unknown',
+  ],
+  [
     'a field of the state of the same name, of a wider Schema',
     { r: Narrow },
     ({ r, yes }) => ({ r: Expr.when(yes, { then: r, else: Rec.make(Narrow, { a: 1 }) }) }),
@@ -114,6 +122,28 @@ const cases: ReadonlyArray<
     'refuses first',
   ],
 ]
+
+it('a successful placement can still hold an undeclared Option', async () => {
+  const state = Struct({ r: Struct({ a: Schema.Option(Int) }), yes: Schema.Boolean })
+  const payload = Struct({ a: Schema.Unknown })
+  const Told = Schema.TaggedStruct('Told', { r: payload })
+  const contract = Transition.contract({ state, input: Struct({}) }).emits(Told)
+  const step = contract.implement({
+    apply: () => [],
+    emits: ({ state: s }) => [
+      Transition.emit('Told', {
+        r: Expr.when(s.yes, { then: s.r, else: Rec.make(payload, { a: 1 }) }),
+      }),
+    ],
+  })
+  const before = { r: { a: Option.some(1) }, yes: true }
+  expect(covers(state)(before)).toBe(true)
+  const [record] = Result.getOrThrow(Transition.step(step, before, {})).emitted
+  expect(record).toEqual(Told.make({ r: before.r }))
+  expect(covers(Told)(record)).toBe(false)
+  const proof = await Effect.runPromise(Prove.implements(contract, step))
+  expect(proof._tag).toBe('Unknown')
+})
 
 describe('ordinary and placed records checked against the same declaration', () => {
   for (const [name, fields, given, verdict, placed] of cases)

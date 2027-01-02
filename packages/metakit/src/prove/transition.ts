@@ -1,11 +1,13 @@
 import { Effect, Option, Result, Schema, SchemaAST } from 'effect'
 import { nodeOf } from '../term.js'
+import { fieldsComplete } from '../fieldNames.js'
 import type { Slice } from '../abstract/check.js'
 import {
   afterWrites,
   checkTransitionGaps,
   isDistinctSetExpr,
   isRecordWrite,
+  membersWithin,
   nextAfter,
   observeTransitionStep,
   outside,
@@ -118,13 +120,26 @@ export const copyFits = (
   value: Node.Node,
   shape: Shape,
 ): ReadonlyArray<Node.Node> => {
-  if (root.sort !== 'struct' || !Node.$is('Path')(value)) return []
+  if (!Node.$is('Path')(value)) return []
   const unlike = () =>
     unsupported(
       `a struct copied from "${Path.format(value.segments)}" whose fields are not the ones "${Path.format(root.segments)}" takes`,
     )
+  // A symbol field has no solver path and an indexed record can be a token.
+  // Either requires a proof about the whole member, including at the root.
+  const wholeRecord = (info: PathInfo) =>
+    membersDroppingChecks(info.ast).some(
+      member => SchemaAST.isObjects(member) && !fieldsComplete(member),
+    )
+  const whole = wholeRecord(root)
+  if (root.sort !== 'struct' && !whole) return []
   // An `Option` copied where none is stored, or the reverse, is the wrong value held or not.
-  if (storedAt(shape, value)?.absent.none !== root.absent.none) throw unlike()
+  const origin = storedAt(shape, value)
+  if (origin === undefined || origin.absent.none !== root.absent.none) throw unlike()
+  if (whole) {
+    if (!membersWithin(origin.ast, root.ast)) throw unlike()
+    return []
+  }
   const goals: Array<Node.Node> = []
   for (const info of target.paths.values()) {
     // A list's elements are the list's to answer for, below.
@@ -157,6 +172,10 @@ export const copyFits = (
           ? call(orOp, call(isNullOp, heldRead(parent)), call(notOp, isNull))
           : call(notOp, isNull),
       )
+    }
+    if (wholeRecord(info)) {
+      if (!membersWithin(source.ast, info.ast)) throw unlike()
+      continue
     }
     if (info.sort === 'struct' || narrower(source, info)) continue
     if (!membersDroppingChecks(info.ast).some(SchemaAST.isArrays)) {
@@ -316,8 +335,9 @@ export const recordFits = (
   value: Node.Node,
   shape: Shape,
   rootPrefix: ReadonlyArray<string> = ['state'],
-  isStored = true,
+  destination: RecordReader<Node.Node>['destination'] = 'write',
 ): Node.Node => {
+  const isStored = destination !== 'emitted'
   if (membersOf(held).checks.length > 0) {
     throw unsupported(`a check on "${Path.format(target)}" written whole`)
   }
@@ -349,7 +369,7 @@ export const recordFits = (
         }
         const place = placeOf(name) ?? info.ast
         if (isRecordWrite(field, at))
-          return [recordFits(place, at, field, shape, rootPrefix, isStored)]
+          return [recordFits(place, at, field, shape, rootPrefix, destination)]
         const fieldUnread = unread.filter(check => check.at[0] === name)
         if (Node.$is('Lit')(field)) {
           if (!isStored) return [lit(takesExactly(place, field.value ?? null))]
@@ -410,14 +430,8 @@ export const recordFits = (
         ? lit(true)
         : allGoals.reduce((all, goal) => call(andOp, all, goal))
     },
-    whole: literal =>
-      Option.match(literal, {
-        onNone: () => {
-          if (!isStored) throw unsupported(`"${Path.format(target)}" of the state, emitted`)
-          return lit(true)
-        },
-        onSome: each => lit(takesWhole(held, each)),
-      }),
+    ...keptGoals(shape, acceptsNull, destination),
+    literal: each => lit(takesWhole(held, each)),
     stray: () => {
       throw unsupported(`a record of no member of "${Path.format(target)}" is written`)
     },
@@ -570,6 +584,20 @@ const nullRefusedProbe: PathInfo = {
 const nonNullGoal = (value: Node.Node, shape: Shape): ReadonlyArray<Node.Node> =>
   writtenFits(nullRefusedProbe, value, shape)
 
+const keptGoals = (
+  shape: Shape,
+  acceptsNull: boolean,
+  destination: RecordReader<Node.Node>['destination'] = 'write',
+): Pick<RecordReader<Node.Node>, 'destination' | 'stateOf' | 'kept'> => ({
+  destination,
+  stateOf: path =>
+    storedAt(shape, path) === undefined
+      ? Option.none()
+      : Option.fromUndefinedOr(shape.paths.get(Path.format(['state']))?.declared),
+  kept: (path, mayMiss) =>
+    !mayMiss || acceptsNull ? lit(true) : conjoin(nonNullGoal(path, shape)),
+})
+
 const concatGiven = (
   base: ReadonlyArray<Node.Node>,
   extra: ReadonlyArray<Node.Node>,
@@ -657,11 +685,8 @@ const holdRecordGoals = (
       })
       return conjoin(goals)
     },
-    whole: literal =>
-      Option.match(literal, {
-        onNone: () => lit(true),
-        onSome: each => literalHoldGoal(held, each, destination),
-      }),
+    ...keptGoals(shape, acceptsNull),
+    literal: each => literalHoldGoal(held, each, destination),
     stray: () => {
       throw unsupported('a record constructor with no matching destination member')
     },

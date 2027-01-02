@@ -7,6 +7,9 @@ import { nodeOf } from '../term.js'
 import type { AskedOptions } from '../optionReads.js'
 import { Data, Option, Result, Schema, type SchemaAST } from 'effect'
 import { membersOf } from '../absenceShape.js'
+import { copiedFieldOf } from './fitsTypes.js'
+import { recordMovement } from '../heldAlike.js'
+import { inOption } from '../placeParts.js'
 import { mayHold } from '../mayHold.js'
 import { absenceOf, checkKindOfId, nullWriteOf } from '../build.js'
 import * as Expr from '../expr.js'
@@ -288,7 +291,12 @@ const fitsAt = (
       info.segments.length > written.length,
   )
   // A read that gives another value than the one its place holds is asked of whole.
-  if (inside.length === 0 || !Node.$is('Path')(value) || !state.reads.of(value).kept) {
+  if (
+    whole.kind !== 'struct' ||
+    inside.length === 0 ||
+    !Node.$is('Path')(value) ||
+    !state.reads.of(value).kept
+  ) {
     return Result.succeed(kleeneAnd(state.fits(value, whole), parsedOnly))
   }
   // A struct written from a path: each field takes the field of the same name.
@@ -307,11 +315,24 @@ const fitsAt = (
     const part = heldRead(from, declaredAstAt(fields, from))
     verdict = kleeneAnd(verdict, state.fits(part, info))
   }
-  // `fits` reads every way a field holds no value as null; the copy keeps the source's way.
+  // A value rebuilt from its logical read has already had its absences checked as null.
+  // Otherwise a whole copy can keep the stored form even when only a variant declares it.
+  const rebuilt = Option.exists(
+    declaredAstAt(fields, value.segments),
+    ast => recordMovement(inOption(ast), whole.ast) === 'read',
+  )
   for (const info of fields.values()) {
     if (info.segments.length <= written.length || !Path.isPrefix(written, info.segments)) continue
-    const source = fields.get(pathKey([...value.segments, ...info.segments.slice(written.length)]))
+    const from = [...value.segments, ...info.segments.slice(written.length)]
+    const source = copiedFieldOf(fields, from)
+    if (source === undefined) {
+      verdict = kleeneAnd(
+        verdict,
+        state.gap(`"${Path.format(from)}" is not declared in every member`, Path.format(from)),
+      )
+    }
     if (source !== undefined && !takesAbsence(info.takes, source.absent)) {
+      if (rebuilt && info.takes.null) continue
       verdict = kleeneAnd(
         verdict,
         undecided(
@@ -484,20 +505,21 @@ const recordFits = (
       }
       return verdict
     },
-    whole: literal =>
-      Option.match(literal, {
-        onNone: () => proved('zone'),
-        onSome: each => {
-          if (each === null && nullWrite === 'unknown') {
-            return undecided(
-              'unsupported',
-              `whether "${Path.format(target)}" takes a null, which its own check does not say`,
-              Path.format(target),
-            )
-          }
-          return storesExactly(held, each) ? proved('concrete') : refuted()
-        },
-      }),
+    destination: 'write',
+    stateOf: path =>
+      state.reads.of(path).kept ? declaredAstAt(state.fields, ['state']) : Option.none(),
+    kept: (path, mayMiss) =>
+      !mayMiss || acceptsNull || state.hasValue(path) ? proved('zone') : state.unvalued(path),
+    literal: each => {
+      if (each === null && nullWrite === 'unknown') {
+        return undecided(
+          'unsupported',
+          `whether "${Path.format(target)}" takes a null, which its own check does not say`,
+          Path.format(target),
+        )
+      }
+      return storesExactly(held, each) ? proved('concrete') : refuted()
+    },
     stray: () =>
       undecided(
         'imprecise',

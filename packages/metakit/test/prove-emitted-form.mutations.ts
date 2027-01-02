@@ -34,13 +34,25 @@ export default [
   ),
   mutation(
     'a value of the state emitted is taken for one kept',
-    'if (!isStored) throw unsupported(',
-    'if (false) throw unsupported(',
+    '...keptGoals(shape, acceptsNull, destination)',
+    "...keptGoals(shape, acceptsNull, 'placed')",
+  ),
+  mutation(
+    'a placed record admits an undeclared source field',
+    'names.has(field.name) && scalar(field)',
+    'scalar(field)',
+    'abstract/recordFits',
+  ),
+  mutation(
+    'a placed record always excludes undeclared Options',
+    '!flatUnion(field.type).some(mayBeObject)',
+    'true',
+    'abstract/recordFits',
   ),
   mutation(
     'an ordinary record is proved as one stored',
-    "['state'],\n            actual !== undefined,",
-    "['state'],\n            true,",
+    "['state'],\n            actual === undefined ? 'emitted' : 'placed',",
+    "['state'],\n            'placed',",
     'prove/implementsEmits',
   ),
 ]

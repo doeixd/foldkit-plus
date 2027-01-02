@@ -251,7 +251,7 @@ export const verifyEmits = <State, Input, Supplied>(
             actual?.record ?? emitRecord(emitSpec),
             shape,
             ['state'],
-            actual !== undefined,
+            actual === undefined ? 'emitted' : 'placed',
           )
         } catch (error) {
           if (!(error instanceof LowerUnsupportedError)) throw error

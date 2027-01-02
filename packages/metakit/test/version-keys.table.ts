@@ -991,6 +991,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '87',
         hash: '853c8df17855c4c906c20b02ac70f29f74a0a1c2efa786153da03fd95516e0be',
       },
+      {
+        version: '87',
+        hash: '03de3e2ef8ba31613a78efad683048e2a44de0cc5808cba820a8253beeb906ae',
+        unchanged:
+          'Record builders reject unsupported fields before construction. Evaluation of already constructed terms is unchanged.',
+      },
     ],
   },
   {
@@ -2695,6 +2701,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Evaluation 87 retires evidence relying on earlier reads. Preserving witness names changes False counterexamples only. Stored proofs and solver encoding are unchanged.',
       },
+      {
+        version: '+prove@38 1',
+        hash: 'a5379aa9482f3416d8148e8af3a903e4d7be0a9c66d889169f810b23e880d72c',
+      },
     ],
   },
   {
@@ -3762,6 +3772,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,17,2,13,2 metakit/lowered@49 metakit/lowered-structured@7 11',
         hash: '4eeb61cfb0408681fea6e3bb574d777c360b9932ce0ea035a543745acadfd042',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@49 metakit/lowered-structured@7 11',
+        hash: 'd01941b19fc42fba4a4a1f650c1051273ccedf8d66a488a72e1a8db9f2a882c2',
+        unchanged:
+          'Movement between record places uses the same read and storage checks in the same order. The emitted calls are unchanged.',
       },
     ],
   },
@@ -4963,6 +4979,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '14df494544d4e7d6501eab18b076df7ca216628a1bb3771602f1a590e897af7d',
         unchanged:
           'Counterexample field names affect witness replay only. SQL generation and its inputs are unchanged.',
+      },
+      {
+        version: '2,2 2 29',
+        hash: '55eb201f3dda04873583fcc439731b27d944fb9bcd10b850876b013c323b9e4b',
+        unchanged:
+          'Only the proof of record copies changed. SQL reads the same list of record members from structsOf.',
       },
     ],
   },

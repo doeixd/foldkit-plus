@@ -6,8 +6,13 @@
  * here; a key of a dictionary is data and is read as any text is.
  */
 import { SchemaAST } from 'effect'
-import { append, asJson, asText, marks } from './platform.js'
+import { append, asJson, asText, every, marks } from './platform.js'
 import { holdsLoneSurrogate } from './portable.js'
+
+/** Whether copying or checking just the named text fields covers the whole record. */
+export const fieldsComplete = (member: SchemaAST.Objects): boolean =>
+  member.indexSignatures.length === 0 &&
+  every(member.propertySignatures, property => typeof property.name === 'string')
 
 type Part = readonly [ast: SchemaAST.AST, place: string]
 

@@ -38,7 +38,7 @@ export default [
     edits: [
       {
         file: '../src/ops/rec.ts',
-        find: 'if (Option.isNone(value) && !SchemaAST.isOptional(property.type)) {',
+        find: 'if (Option.isNone(value) && !optional) {',
         replace: 'if (Option.isNone(value) && name === undefined) {',
       },
     ],
