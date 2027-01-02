@@ -1,12 +1,11 @@
 /**
  * W12 item 67 phase 0, the incremental readers: the reproductions of the
  * issues where a kept pipeline answers otherwise than fresh evaluation of the
- * expression it was extracted from (phase 6). Each still disagrees and is held
- * by `stillDisagrees`; `#706`, fixed, is an agreement test.
+ * expression it was extracted from (phase 6). Only #800 still disagrees.
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, type Expr, Num, Ord, Path } from '@doeixd/metakit'
+import { Arr, type Expr, Opt, Num, Ord, Path } from '@doeixd/metakit'
 import * as Aggregates from '@doeixd/metakit/aggregates'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Kept from '@doeixd/metakit/kept'
@@ -16,7 +15,6 @@ import {
   keptOutcome,
   outcomeOf,
   referenceOutcome,
-  stillBroken,
   stillDisagrees,
   value,
 } from './support/holdLaw.js'
@@ -42,15 +40,51 @@ describe('W12 item 67: a kept pipeline is the reference fold maintained', () => 
     expect(keptOutcome(Kept.pipelineOutcome(Kept.initPipeline(pipeline, entries)))).toEqual(want)
   })
 
-  it('#799: a row expression reading the source list is refused at extraction or recomputed', () => {
+  it('#799: a row expression reading the source list is refused at extraction', () => {
     const p = Path.from(Schema.Struct({ xs: Schema.Array(Schema.Struct({ n: Schema.Int })) }))
     const goal = Arr.sum(p.xs, r => Num.add(r.n, Arr.count(p.xs)))
-    const a = { n: 1 }
-    const b = { n: 2 }
-    const want = referenceOutcome(goal, { xs: [a, b] })
-    expect(want).toEqual(value(7))
-    const kept = keptStep(goal, [['a', a]], { xs: [a] }, [Kept.addedDelta('b', b)])
-    stillDisagrees(799, want, kept)
+    expect(referenceOutcome(goal, { xs: [{ n: 1 }, { n: 2 }] })).toEqual(value(7))
+    expect(() => Kept.fromExpr(goal)).toThrow('outside the row')
+  })
+
+  it('checks each keep and the fold predicate for a source read, including ancestors', () => {
+    const Row = Schema.Struct({ n: Schema.Int })
+    const { xs } = Path.from(Schema.Struct({ xs: Schema.Array(Row) }))
+    const least = Arr.min(xs, row => row.n)
+    const first = Arr.keep(xs, row => Ord.gt(row.n, least))
+    const last = Arr.keep(first, () => true)
+    const { bucket } = Path.from(
+      Schema.Struct({ bucket: Schema.Struct({ xs: Schema.Array(Row) }) }),
+    )
+    const goals: ReadonlyArray<Expr.Expr<never, unknown>> = [
+      first,
+      Arr.count(last),
+      Arr.sum(last, row => row.n),
+      Arr.count(xs, row => Ord.gt(row.n, least)),
+      Arr.any(bucket.xs, () => Opt.isSome(bucket)),
+    ]
+    for (const goal of goals) {
+      expect(() => Kept.fromExpr(goal)).toThrow('outside the row')
+    }
+  })
+
+  it('keeps a nested fold on a row beside fixed outer values', () => {
+    const Row = Schema.Struct({ items: Schema.Array(Schema.Int) })
+    const p = Path.from(Schema.Struct({ xs: Schema.Array(Row), xsLimit: Schema.Int }))
+    const goal = Arr.sum(p.xs, r =>
+      Num.add(
+        Arr.sum(r.items, n => n),
+        p.xsLimit,
+      ),
+    )
+    const a = { items: [2, 3] }
+    const b = { items: [7] }
+    const before = { xs: [a], xsLimit: 5 }
+    const start = Kept.initPipeline(Kept.fromExpr(goal).pipeline, [['a', a]], before)
+    const after = Kept.stepPipeline(start, [Kept.addedDelta('b', b)])
+    const expected = referenceOutcome(goal, { ...before, xs: [a, b] })
+    expect(expected).toEqual(value(22))
+    expect(keptOutcome(Kept.pipelineOutcome(after.state))).toEqual(expected)
   })
 
   it('#800: a kept sum runs the supplied operation implementations in its rows', () => {
@@ -129,14 +163,3 @@ describe('W12 item 67: a kept pipeline is the reference fold maintained', () => 
     expect(evaluated(Aggregates.min(Row, r => r.f))).toEqual(min)
   })
 })
-
-/** A kept pipeline of `goal` started on `entries` over `outer`, then stepped by `deltas`. */
-const keptStep = <Env, A>(
-  goal: Expr.Expr<Env, A>,
-  entries: ReadonlyArray<readonly [unknown, unknown]>,
-  outer: Env,
-  deltas: ReadonlyArray<Kept.RowDelta<unknown, unknown>>,
-) => {
-  const start = Kept.initPipeline(Kept.fromExpr(goal).pipeline, entries, outer)
-  return keptOutcome(Kept.pipelineOutcome(Kept.stepPipeline(start, deltas).state))
-}

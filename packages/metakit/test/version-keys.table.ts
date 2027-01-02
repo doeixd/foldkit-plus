@@ -2773,6 +2773,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Hold, key checks and Written reuse the same destination lookup. The goals and their order are unchanged.',
       },
+      {
+        version: '+prove@38 1',
+        hash: '34676b0fe91ce31e0f8056425acadd3ad7e341bb1d43448be9d60ecb99e2cd7f',
+        unchanged:
+          'The shared source walk affects eligibility for incremental maintenance. Proof goals, translation and replay do not use that decision.',
+      },
     ],
   },
   {
@@ -8089,6 +8095,7 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       'definitionHash.ts',
       'domain/annotation.ts',
       'keptMakePipeline.ts',
+      'keptRows.ts',
       'sameData.ts',
       'schemaInterface.ts',
     ],
@@ -8137,6 +8144,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '7f8f6e32fd1027a12891dd952be0320e773a01c0707f1fd482fac86f49caf1ab',
         unchanged:
           'The changed code in definitionHash reads function clauses and bodies. It leaves the kept pipeline and join payloads unchanged.',
+      },
+      {
+        version: '2',
+        hash: 'b4a93f9357db65ea270bb53764d17392898340ea1ea8a212042782145165f18a',
+        unchanged:
+          'Extraction refuses a row that reads its changing source. Accepted pipelines retain the same filter order, terms and keys.',
       },
     ],
   },

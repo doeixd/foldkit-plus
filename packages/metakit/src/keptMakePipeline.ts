@@ -3,6 +3,8 @@
  * extraction (`fromExpr`), the top of every Kept spec and its `parts`.
  * Imports no reader.
  */
+import { format } from './pathStore.js'
+import { keptRows, readsSource } from './keptRows.js'
 import { sourceKeys } from './keptSourceKeys.js'
 import { readerOptions } from './optionReads.js'
 import { Match, Option } from 'effect'
@@ -276,6 +278,7 @@ export interface FromExprOptions {
  * built with `Arr.keep`, `Arr.sum`, `Arr.count`, `Arr.min`, `Arr.max`,
  * `Arr.every`, `Arr.any`, or `Arr.reduce` (including chains like
  * `Arr.sum(Arr.keep(lines, pred), value)`).
+ * A row may read fixed outer values. Reading the source list outside its row prevents extraction.
  */
 export const fromExpr = <Env, Out>(
   expr: Expr.Expr<Env, Out>,
@@ -290,31 +293,31 @@ export const fromExpr = <Env, Out>(
 
   const unwindSource = (
     node: Node.Node,
+    own: ReadonlyArray<Node.Node> = [],
   ): { readonly sourcePath: ReadonlyArray<string>; readonly source: KeptSource } => {
-    let cur = node
-    while (Node.$is('Rows')(cur) && cur.fold.id === 'keep' && Node.RowsOver.$is('List')(cur.over)) {
-      if (Option.isSome(cur.where)) {
-        filters.unshift({
-          [KeptTypeId]: keptRecord,
-          _tag: 'Filter',
-          predicate: { node: cur.where.value, binder: cur.binder },
-        })
-      }
-      cur = cur.over.list
+    const rows = keptRows(node, own)
+    if (Option.isNone(rows)) {
+      throw new Error(
+        '[metakit] Kept.fromExpr: source must be a list path (optionally wrapped in Arr.keep)',
+      )
     }
-    if (Node.$is('Path')(cur)) {
-      if (Option.isNone(cur.ast)) {
-        throw new Error(
-          '[metakit] Kept.fromExpr: the list path carries no Schema; read it through a Schema path accessor',
-        )
-      }
-      const source = { ast: cur.ast.value }
-      sourceKeys(source)
-      return { sourcePath: cur.segments, source }
+    const { path, rowTerms } = rows.value
+    if (Option.isNone(path.ast)) {
+      throw new Error(
+        '[metakit] Kept.fromExpr: the list path carries no Schema; read it through a Schema path accessor',
+      )
     }
-    throw new Error(
-      '[metakit] Kept.fromExpr: source must be a list path (optionally wrapped in Arr.keep)',
-    )
+    if (readsSource(path.segments, rowTerms)) {
+      throw new Error(
+        `[metakit] Kept.fromExpr: a row expression may read the source list "${format(path.segments)}" outside the row. Evaluate the expression afresh after a change.`,
+      )
+    }
+    for (const predicate of rows.value.filters) {
+      filters.push({ [KeptTypeId]: keptRecord, _tag: 'Filter', predicate })
+    }
+    const source = { ast: path.ast.value }
+    sourceKeys(source)
+    return { sourcePath: path.segments, source }
   }
 
   if (Node.$is('Call')(current) && !Node.isForeign(current.op) && current.op.id === 'arr.count') {
@@ -350,7 +353,7 @@ export const fromExpr = <Env, Out>(
     }
   }
 
-  const { sourcePath, source } = unwindSource(current.over.list)
+  const { sourcePath, source } = unwindSource(current.over.list, Node.rowsBody(current))
   const whereTerm = Option.isSome(current.where)
     ? (freeze({ node: current.where.value, binder: current.binder }) as RowTerm<
         unknown,

@@ -363,6 +363,7 @@ export const roles = {
   'keptMake.ts': 'value',
   'keptMakeFolds.ts': 'value',
   'keptMakePipeline.ts': 'value',
+  'keptRows.ts': 'value',
   'keptSourceKeys.ts': 'value',
   'keptMap.ts': 'shared',
   'keptOperators.ts': 'reader',

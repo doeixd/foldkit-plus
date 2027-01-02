@@ -67,12 +67,6 @@ const known: ReadonlyArray<Known> = [
     holds: /"Refusal"/,
     why: 'Visible publishes a refusal as the derived value',
   },
-  {
-    issue: 799,
-    family: 'foldReadsOwnList',
-    readers: ['kept, stepped'],
-    why: 'a kept fold whose row reads the source list keeps the stale count',
-  },
 ]
 
 describe('W12 item 67: the differential law', () => {

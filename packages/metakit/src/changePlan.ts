@@ -3,6 +3,7 @@
  * decider, a part of a value shown kept by a step is kept for every value that
  * holds it. What a set of plans shares is in `changeStep.ts`.
  */
+import { readsSource } from './keptRows.js'
 import { nodeOf } from './term.js'
 import { Effect, Option, Result } from 'effect'
 import { linearForm, sameForm } from './changeLinear.js'
@@ -13,6 +14,7 @@ import {
   emptyReceipt,
   isMembership,
   keptSource,
+  type KeptSource,
   merge,
   ranged,
   reorders,
@@ -288,7 +290,9 @@ export const planPair = <R>(
       // A keeper asks a row term again only of the rows a change names, so a term that
       // reads what the step writes outside its row (the list itself, through another
       // fold) would answer for every other row from the state before the step.
-      if (Option.exists(source, ({ rowTerms }) => rowTerms.some(term => !unwritten(term))))
+      const depends = ({ list, rowTerms }: KeptSource) =>
+        readsSource(list, rowTerms) || rowTerms.some(term => !unwritten(term))
+      if (Option.exists(source, depends))
         return evaluate(
           Reason.Reaches({
             detail:

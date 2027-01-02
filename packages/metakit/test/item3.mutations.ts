@@ -100,8 +100,8 @@ export default [
   ),
   edit(
     'a delta follows a list with no key',
-    '      declaredKeyOfList(list) !== undefined',
-    '      true',
+    '      declaredKeyOfList(path) === undefined',
+    '      false',
     '../src/changeRules.ts',
   ),
   edit(
@@ -195,18 +195,18 @@ export default [
   // A keeper asks a row term again only of the rows a change names.
   edit(
     'a fold whose row terms read what the step writes outside the row is updated by rows',
-    '    if (Option.exists(source, ({ rowTerms }) => rowTerms.some(term => !unwritten(term))))',
+    '    if (Option.exists(source, depends))',
     '    if (false)',
   ),
   edit(
     "a `keep`'s test is not one of the fold's row terms",
-    '      return unwind(list.over.list, [...rowTerms, ...Option.toArray(list.where)])',
-    '      return unwind(list.over.list, rowTerms)',
-    '../src/changeRules.ts',
+    '...filters.map(test => test.node)',
+    '',
+    '../src/keptRows.ts',
   ),
   edit(
     "the fold's own test and value are not its row terms",
-    '  const own = [...Option.toArray(node.where), ...Option.toArray(node.value)]',
+    '  const own = Node.rowsBody(node)',
     '  const own: ReadonlyArray<Node.Node> = []',
     '../src/changeRules.ts',
   ),

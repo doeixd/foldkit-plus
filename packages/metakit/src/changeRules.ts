@@ -3,6 +3,7 @@
  * safe range shown by the facts, the parts of a term, a reordering, the fold
  * `Kept.fromExpr` keeps and a threshold the step moves toward one answer.
  */
+import { keptRows } from './keptRows.js'
 import { nodeOf } from './term.js'
 import { Option } from 'effect'
 import { integral } from './passes/shapeExact.js'
@@ -177,22 +178,16 @@ export interface KeptSource {
 
 /** The fold a value is, over a keyed list path through any `keep`s: what `Kept.fromExpr` keeps. */
 export const keptSource = (node: Node.Node): Option.Option<KeptSource> => {
-  const unwind = (
-    list: Node.Node,
-    rowTerms: ReadonlyArray<Node.Node>,
-  ): Option.Option<KeptSource> => {
-    if (Node.$is('Rows')(list) && list.fold.id === 'keep' && Node.RowsOver.$is('List')(list.over))
-      return unwind(list.over.list, [...rowTerms, ...Option.toArray(list.where)])
-    return Node.$is('Path')(list) &&
-      list.bound === undefined &&
-      declaredKeyOfList(list) !== undefined
-      ? Option.some({ list: list.segments, rowTerms })
-      : Option.none()
-  }
+  const unwind = (list: Node.Node, own: ReadonlyArray<Node.Node>): Option.Option<KeptSource> =>
+    Option.flatMap(keptRows(list, own), ({ path, rowTerms }) =>
+      declaredKeyOfList(path) === undefined
+        ? Option.none()
+        : Option.some({ list: path.segments, rowTerms }),
+    )
   if (Node.$is('Call')(node) && !Node.isForeign(node.op) && node.op.id === 'arr.count')
     return node.args.length === 1 ? unwind(node.args[0]!, []) : Option.none()
   if (!Node.$is('Rows')(node) || !Node.RowsOver.$is('List')(node.over)) return Option.none()
-  const own = [...Option.toArray(node.where), ...Option.toArray(node.value)]
+  const own = Node.rowsBody(node)
   switch (node.fold.id) {
     case 'sum':
       // Only an integer total is the exact total, whatever the order of its rows.
