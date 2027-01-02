@@ -90,8 +90,6 @@ export default [
   },
   {
     name: 'H7: agreedHoldPlan ignores unheld union members instead of returning none',
-    survives:
-      "under the writer's plan every member of these tests' unions holds a plan (its Int fields' absence step), so no member's plan is none",
     edits: [
       {
         file: writeHolds,
@@ -99,7 +97,7 @@ export default [
         replace: '    if (Option.isNone(opt)) continue',
       },
     ],
-    tests,
+    tests: ['packages/metakit/test/soundness-footprints5.test.ts'],
   },
   {
     name: 'H7: writeHoldsOf planForTarget skips agreedHoldPlan on untagged struct unions',
