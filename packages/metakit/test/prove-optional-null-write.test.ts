@@ -55,6 +55,20 @@ describe('null written onto an optional key', () => {
     expect(proof.entries.map(entry => [entry.tag, entry.status])).toEqual([['copy', 'proved']])
   }, 30_000)
 
+  it('proves that clearing a held key leaves it absent', async () => {
+    // A postcondition also asks the solver to check the write, even when the
+    // abstract checker can already show that the result fits the Schema.
+    const clear = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      when: ({ state }) => Opt.isSome(state.o),
+      apply: ({ state }) => [Transition.set(state.o, null)],
+      ensures: ({ next }) => Opt.isNone(next.o),
+    })
+    expect(Transition.run(clear, { o: 5 }, {})).toStrictEqual(Result.succeed({}))
+    expect(await proved(State, clear)).toBe('True')
+  }, 30_000)
+
   it('Prove.transition proves it where the key also takes null', async () => {
     const Nullable = Schema.Struct({ o: Schema.optionalKey(Schema.NullOr(Positive)) })
     const copy = Transition.make({

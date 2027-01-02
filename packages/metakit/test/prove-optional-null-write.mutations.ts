@@ -8,8 +8,6 @@ const tests = ['packages/metakit/test/prove-optional-null-write.test.ts']
 export default [
   {
     name: 'the prover refuses a null onto a place that holds an absence',
-    survives:
-      "Prove.transition asks the checker first, and the checker proves each of this file's null writes onto an absence before the solver reads `nullFits`",
     edits: [
       {
         file: '../src/prove/fits.ts',
