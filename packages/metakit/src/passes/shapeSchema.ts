@@ -211,7 +211,7 @@ const meet = (length: Length, min: Option.Option<number>, max: Option.Option<num
 })
 
 /** The positions a list holds by its elements alone, before its checks. */
-const listPositions = (list: SchemaAST.Arrays): Length => {
+export const listPositions = (list: SchemaAST.Arrays): Length => {
   const required = list.elements.filter(element => !SchemaAST.isOptional(element)).length
   return {
     unit: 'positions',

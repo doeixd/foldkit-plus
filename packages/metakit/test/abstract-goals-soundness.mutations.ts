@@ -8,6 +8,12 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 
 export default [
   edit(
+    'container equality reports only the first unresolved check',
+    '../src/abstract/entail.ts',
+    "refusesNaN.has(call.op.id) && mayHoldNaN() ? 'NUL text or NaN' : 'NUL text'",
+    "'NUL text'",
+  ),
+  edit(
     'H1: notNaN treats finite upper bound alone as excluding NaN',
     '../src/abstract/values.ts',
     'return Number.isFinite(iv.lo)',

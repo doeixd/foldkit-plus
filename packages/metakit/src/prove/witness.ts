@@ -3,7 +3,8 @@ import { nodeOf } from '../term.js'
 import type { Model } from 'z3-solver'
 import type { Slice } from '../abstract/check.js'
 import { covers, heldRead } from '../abstract/readers.js'
-import { absenceOf } from '../absence.js'
+import { positionOf } from '../listElement.js'
+import { listPositions } from '../passes/shapeSchema.js'
 import * as Expr from '../expr.js'
 import * as Node from '../node.js'
 import { wrap } from '../ops/core.js'
@@ -21,16 +22,20 @@ const MAX_WITNESS_LIST_LENGTH = 1_024
 
 /**
  * A value for a path the solver holds no more of than a token: empty, where empty is valid.
- * A list holds a placeholder at each position its Schema requires and, where it has one rest,
- * as many more as the solver's `count` of it.
+ * A list needs its final length before the repeating and trailing positions can be distinguished.
  */
-const placeholder = (ast: SchemaAST.AST, count = 0): Option.Option<unknown> => {
+const placeholder = (ast: SchemaAST.AST, count?: number): Option.Option<unknown> => {
   if (SchemaAST.isArrays(ast)) {
-    const required = ast.elements.filter(element => !absenceOf(element).forms.omitted).length
-    const length = ast.rest.length === 1 ? Math.max(count, required) : required
+    const { min, max } = listPositions(ast)
+    // An unconstrained solver count can be zero even for a nonempty tuple.
+    // Replay decides whether the shortest admitted list still refutes the goal.
+    const length = Math.max(count ?? 0, min)
+    if (length > max) return Option.none()
     if (length > MAX_WITNESS_LIST_LENGTH) return Option.none()
     return Option.all(
-      Array.from({ length }, (_, index) => placeholder(ast.elements[index] ?? ast.rest[0]!)),
+      Array.from({ length }, (_, index) =>
+        Option.flatMap(positionOf(ast, length, index), placeholder),
+      ),
     )
   }
   if (SchemaAST.isObjects(ast)) return Option.some({})
@@ -39,9 +44,13 @@ const placeholder = (ast: SchemaAST.AST, count = 0): Option.Option<unknown> => {
   if (SchemaAST.isBoolean(ast)) return Option.some(false)
   if (SchemaAST.isLiteral(ast)) return Option.some(ast.literal)
   if (SchemaAST.isUnion(ast)) {
-    return Option.firstSomeOf(
-      ast.types.filter(m => !SchemaAST.isNull(m) && !SchemaAST.isUndefined(m)).map(placeholder),
-    )
+    for (const member of ast.types) {
+      if (SchemaAST.isNull(member) || SchemaAST.isUndefined(member)) continue
+      if (count !== undefined && SchemaAST.isArrays(member) && count < listPositions(member).min)
+        continue
+      const value = placeholder(member, count)
+      if (Option.isSome(value)) return value
+    }
   }
   return Option.none()
 }
@@ -198,7 +207,8 @@ export const readModel = (
       case 'other': {
         // A list the solver counts (`arr.count`, or a write's index read against it) is that long.
         const count = lengths.get(`arrCount:${Node.key(heldRead(info.segments))}`)
-        const measured = count === undefined ? 0 : Number(model.eval(count, true).toString())
+        const measured =
+          count === undefined ? undefined : Number(model.eval(count, true).toString())
         return heldAs(info, placeholder(info.ast, measured))
       }
     }

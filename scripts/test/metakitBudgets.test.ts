@@ -164,7 +164,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaSame +5760, callerView +4003.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 113_677.
   // Row 307. Shared admission snapshots, measured without margin.
-  './abstract': 131_818,
+  './abstract': 131_725,
   // 32,285 bytes measured on 2026-11-30 (was 31,229: 526980379, Money.minor, parse, format and Id.value take the Schema first).
   // 32,690 on 2026-12-02: W12 items 25/27/28/29/32/35 and #729/#730.
   // 35,500 on 2026-12-03: W12 item 31c (`Decimal.fromBigDecimal`, `Money.fromBigDecimal` via `heldForms`).
@@ -519,7 +519,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-20: `typeAdmits` (4,336 rendered) in place of `Schema.is` (see `./path`); measured 80,497 on a clean export, plus 0.5%.
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes schemaSame +6146, checkSame +3519.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 99_781.
-  './policy': 138_422,
+  './policy': 138_393,
   // 30,347 bytes measured on 2026-11-29.
   // 34,204 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `Opt`, `For`, `Rec`, dual `Arr`, #724) and #729/#730.
   // 35,739 on 2026-12-05, plus 2%: a derived operation's implementation calls `Fn.runChecked`,
@@ -653,7 +653,7 @@ const ceilings: Record<string, number> = {
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
   // 2026-12-29, row 307. Verification uses the same emit field check as the contract.
-  './tooling/verify': 276_951,
+  './tooling/verify': 277_114,
   // 46,828 bytes measured on 2026-11-30 (was 46,337: 46,798 already at 50cf46862, the custom
   // call's typed literal; 30 more from e8fc20b65, Path.format escaping a dot inside a segment).
   // 47,263 on 2026-11-30: f0d834dcd, 432bfb2cd, 326d2bcbc and 0d52b6e09, the SQL fixes from the
@@ -761,7 +761,7 @@ const ceilings: Record<string, number> = {
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
   // 2026-12-29, row 307. Prover 36 checks patterned keys before lowering an emitted record.
-  './prove': 227_945,
+  './prove': 227_956,
   // 111,048 bytes measured on 2026-11-30: 5b23c841f holds the SQL lowerings and
   // the solver to evaluation, so the entry carries both, and they grew with the
   // #692 and SQL review fixes. It is a test-time entry, never on a page.
@@ -799,7 +799,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-23, row 307, measured without margin. Rendered growth since f0ab3a706 includes journalSame +8959, sqlRenderer +7893.
   // 2026-12-27, row 307, measured without margin: a value is read by its Schema to every depth, where it was 314_318.
   // Row 307. Measured with the shared logical walk for opaque results.
-  './conformance': 347_871,
+  './conformance': 347_975,
   // 40,171 bytes measured on 2026-11-29.
   // 46,140 on 2026-12-02: W12 items 25/27/28/29/32/35 (`schemaChecks`, `absence`, `Opt`, `For`, `Rec`, dual `Arr`, `unionDiscriminant`, #724) and #729/#730.
   // 48,650 on 2026-12-03: W12 items 31/32 (`HeldForm`/`heldFormOf`/`readHeldValue` and `discriminantOf` exported on `/build`).

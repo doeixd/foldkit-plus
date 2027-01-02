@@ -1013,6 +1013,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '88',
         hash: '39e8acdf00838272851898fa41e1892d039fee87dcadcf3a182dd0c72bd63f23',
       },
+      {
+        version: '88',
+        hash: 'ec90cdc59bc5c5c9a40bbf4261c8f3f0a1a233c698ab9d8393dd5aee92870551',
+        unchanged:
+          'The list shape reader exposes its existing position bounds to witness construction. No expression reads changed.',
+      },
     ],
   },
   {
@@ -2744,6 +2750,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '5b1b975f983a0beac8a8c9fe8952f942e373136b9bb009e3728fb77fb4ba94ca',
         unchanged:
           'Evaluation 88 retires earlier proof keys. The judge tracks the source of a chosen list, while the solver encoding and proof checks stay the same.',
+      },
+      {
+        version: '+prove@38 1',
+        hash: 'ede3708b15d29acb8178baaf5ea5f2335121aecf8991e332168cfab9829aa9a0',
+        unchanged:
+          'Only counterexample construction and reasons for Unknown changed. The prover keeps only True proofs, whose obligations and checks are unchanged.',
       },
     ],
   },
@@ -5054,6 +5066,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '36a26071a08318cdba90acd857bd917e2a77f309d781ecfa3246c4490b82e28c',
         unchanged:
           'Evaluation 88 retires prior target identities. The judge tracks a fold source still needed by a residual, without changing SQL generation.',
+      },
+      {
+        version: '2,2 2 30',
+        hash: 'ccd0280bb3fc62045032012dab80905bb524702fdfa12bdcdabe15e733381f48',
+        unchanged:
+          'The abstract equality diagnostic changes the reason for Unknown. SQL lowering receives the same facts and verdicts.',
       },
     ],
   },

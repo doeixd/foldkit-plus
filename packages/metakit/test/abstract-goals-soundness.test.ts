@@ -17,6 +17,25 @@ import { isDistinctSetExpr } from '../src/abstract/readers.js'
 import * as Conformance from '../src/conformance.js'
 import * as Operation from '../src/operation.js'
 
+it('reports both unresolved equality checks for a container and only NUL for text', () => {
+  const state = Schema.Struct({ xs: Schema.Array(Schema.Number), text: Schema.String })
+  const { xs, text } = Path.from(state)
+  const numbers = Eq.is(xs, xs)
+  const strings = Eq.is(text, text)
+  const sample = { xs: [Number.NaN], text: 'a\0b' }
+  for (const [goal, risk, reason] of [
+    [numbers, 'NUL text or NaN', 'non-finite'],
+    [strings, 'NUL text', 'unportable'],
+  ] as const) {
+    const result = Expr.evalResult(goal, sample)
+    if (!Result.isFailure(result)) throw Error('expected equality to refuse the sample')
+    expect(result.failure.reason).toBe(reason)
+    const verdict = Abstract.checkInvariant(state, goal)
+    if (!Verdict.isUnknown(verdict)) throw Error('expected a refusal obligation')
+    expect(verdict.reason).toBe(`cannot rule out ${risk} in an operand of eq.is`)
+  }
+})
+
 describe('H1: upper-only numeric bounds on non-finite Schema.Number admit NaN', () => {
   const Lte10 = Schema.Struct({ x: Schema.Number.check(Schema.isLessThanOrEqualTo(10)) })
   const Lt10 = Schema.Struct({ x: Schema.Number.check(Schema.isLessThan(10)) })

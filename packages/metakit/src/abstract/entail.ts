@@ -306,12 +306,13 @@ export function decide(this: AbstractState, goal: Node.Node): Verdict.Verdict<ne
             const open = call.args.find(arg => !this.hasValue(arg))
             if (open !== undefined) return this.unvalued(open)
           }
-          // Text holding a NUL is refused, which is neither true nor false.
+          // A failed portability check alone does not tell us what a container holds.
+          const mayHoldNaN = () => !call.args.every(arg => notNaN.call(this, arg))
           if (refusesNul(call.op) && !call.args.every(arg => this.portable(arg))) {
-            return undecided('refused', 'an operand may be text holding a NUL')
+            const risk = refusesNaN.has(call.op.id) && mayHoldNaN() ? 'NUL text or NaN' : 'NUL text'
+            return undecided('refused', `cannot rule out ${risk} in an operand of ${call.op.id}`)
           }
-          // NaN is refused by equality and ordering operations, which is neither true nor false.
-          if (refusesNaN.has(call.op.id) && !call.args.every(arg => notNaN.call(this, arg))) {
+          if (refusesNaN.has(call.op.id) && mayHoldNaN()) {
             return undecided('refused', 'an operand may be NaN')
           }
           if (row.operandsFit !== undefined && !row.operandsFit(call.args, this)) {

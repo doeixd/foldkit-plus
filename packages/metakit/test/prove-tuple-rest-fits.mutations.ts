@@ -112,8 +112,41 @@ export default [
     edits: [
       {
         file: '../src/prove/witness.ts',
-        find: '    const length = ast.rest.length === 1 ? Math.max(count, required) : required',
-        replace: '    const length = count',
+        find: '    const length = Math.max(count ?? 0, min)',
+        replace: '    const length = count ?? 0',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a tuple witness repeats the rest through its trailing fields',
+    edits: [
+      {
+        file: '../src/prove/witness.ts',
+        find: 'positionOf(ast, length, index)',
+        replace: 'positionOf(ast, Infinity, index)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a union member grows a measured empty list to its own minimum',
+    edits: [
+      {
+        file: '../src/prove/witness.ts',
+        find: 'count < listPositions(member).min',
+        replace: 'false',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a union member forgets the measured count',
+    edits: [
+      {
+        file: '../src/prove/witness.ts',
+        find: 'const value = placeholder(member, count)',
+        replace: 'const value = placeholder(member)',
       },
     ],
     tests,

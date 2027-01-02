@@ -8,7 +8,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 import { wholeCheck } from '../src/wholeCheck.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
@@ -104,6 +104,59 @@ const agrees = (
 }
 
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect)
+
+it.each([
+  {
+    name: 'one trailing field with no repetitions',
+    xs: Schema.TupleWithRest(Schema.Tuple([Schema.Int]), [Schema.String, Schema.Boolean]),
+    length: 2,
+  },
+  {
+    name: 'two trailing fields after repetitions',
+    xs: Schema.TupleWithRest(Schema.Tuple([Schema.String]), [
+      Schema.Int,
+      Schema.Boolean,
+      Schema.Literal('end'),
+    ]),
+    length: 5,
+  },
+  {
+    name: 'optional prefix before the rest',
+    xs: Schema.TupleWithRest(Schema.Tuple([Schema.Int, Schema.optionalKey(Schema.String)]), [
+      Schema.Boolean,
+    ]),
+    length: 3,
+  },
+  {
+    name: 'optional position beyond the unrolled list limit',
+    xs: Schema.Tuple(Array.from({ length: 65 }, () => Schema.optionalKey(Schema.Int))),
+    length: 65,
+  },
+  {
+    name: 'a measured empty union member',
+    xs: Schema.Union([Schema.Tuple([Schema.String]), Schema.Array(Schema.Int)]),
+    length: 0,
+  },
+  {
+    name: 'a union whose second member takes the count',
+    xs: Schema.Union([Schema.Tuple([Schema.String]), Schema.Array(Schema.Int)]),
+    length: 3,
+  },
+  {
+    name: 'optional fixed position',
+    xs: Schema.Tuple([Schema.Int, Schema.optionalKey(Schema.String)]),
+    length: 2,
+  },
+])('replays an exact count with $name', async ({ xs, length }) => {
+  const state = Schema.Struct({ xs })
+  const goal = Eq.isNot(Arr.count(Path.forSchema(state).xs), length)
+  const result = await run(Prove.invariant(state, goal))
+  if (!Verdict.isFalse(result)) throw Error(`expected a counterexample, got ${result._tag}`)
+  const witness = Option.getOrThrow(result.witness)
+  if (!Schema.is(state)(witness)) throw Error('the tuple witness does not fit its state')
+  expect(witness.xs).toHaveLength(length)
+  expect(Expr.eval(goal, witness)).toBe(false)
+})
 
 it('builds a tuple witness at the list limit and declines one element beyond it', async () => {
   const state = Schema.Struct({
