@@ -34,6 +34,7 @@ import { isReading } from '../placeReading.js'
 import { givenTo, isUnopened, itemsMade, madeOf, openedWhole } from '../termValue.js'
 import { applyForeign, frameOf, EMPTY_FOREIGN } from '../implementationTable.js'
 import { askPlaceReaders } from '../keptSchemas.js'
+import { readOperands, rowsOpened } from './operands.js'
 import { matchArm } from './matchArm.js'
 
 export const normalizeRead = (value: unknown): unknown => (Object.is(value, -0) ? 0 : value)
@@ -120,7 +121,7 @@ const applyHeld = (
   const reads = traversal ?? reading()
   const list = readsRows(op, args)
   return Node.applying(op, [openedWhole(given), ...others], checked =>
-    list === undefined || readsMade(list, reads)
+    list === undefined || rowsOpened(given, list, reads)
       ? op.evaluate(checked)
       : withRows(checked, enterRow(list, reads, positionIn(checked))),
   )
@@ -212,7 +213,8 @@ const heldPath = (path: Node.PathNode, env: unknown, reads: Copying, rows = fals
 
 /**
  * Read an authenticated path as a value, preserving a refusal at the root.
- * Use `rows` for the list operand identified by `readsRows`.
+ * Use `rows` for the list operand identified by `readsRows`. Pass that operand
+ * intact to `applyCallOp`, which opens a set before selecting its member.
  */
 export const readPath = (
   path: Node.PathNode,
@@ -223,7 +225,8 @@ export const readPath = (
   const checked = askNode(path)
   if (Node.isRefusal(checked)) return checked
   if (!Node.$is('Path')(checked)) return Node.illTyped('path', 'a path', checked)
-  return openedWhole(heldPath(checked, env, reads, rows))
+  const operand = heldPath(checked, env, reads, rows)
+  return rows ? operand : openedWhole(operand)
 }
 
 /** Whether `op` takes a reading as it is: it gives an operand back, or a part of one, and looks at nothing inside. */
@@ -362,10 +365,7 @@ const evalRead = (
           if (Node.isForeign(op)) return argumentOf(op, i, value)
           return takesReading(op, i) || (edit && putsRow(op)) ? value : openedWhole(value)
         })
-      const values =
-        !Node.isForeign(op) && comparesWhole(op.id)
-          ? comparingFields(reads.reads?.shape, operands)
-          : operands()
+      const values = readOperands(op, reads, operands)
       return Node.isForeign(op)
         ? applyForeign(op, values, foreign, frameOf(foreign, reads), true)
         : op.id === 'rec.make'
@@ -443,7 +443,7 @@ const evalRows = (
       return new Node.Refusal({ reason: 'ill-typed', at: at(rows), detail: misplaced.value })
   }
   const list = isReading(over) ? Option.getOrUndefined(over.list()) : undefined
-  const made = byPath ? readsMade(source, reads) : ofList && list === undefined
+  const made = ofList && list === undefined && (!byPath || rowsOpened(over, source, reads))
   const computed = (reads.computed ??= new Set())
   if (made) computed.add(rows.binder)
   else computed.delete(rows.binder)

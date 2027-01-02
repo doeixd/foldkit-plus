@@ -783,6 +783,7 @@ const takesUnopened: Readonly<Record<string, ReadonlyArray<string>>> = {
   'migrationStore.ts': ['the same, by a migration'],
   'openedFor.ts': ["an operation's argument"],
   'ops/foreignArgument.ts': ["an operation's argument"],
+  'ops/foreignCall.ts': ["an operation's answer, stored"],
   'ops/folds.ts': ['a write to a place that declares it'],
   'ops/partial.ts': ['a residual'],
   'ops/residualize.ts': ['a residual'],

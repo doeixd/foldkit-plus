@@ -1,6 +1,7 @@
 /** Evidence-gated prepared execution: an expression compiled once into a closure tree, no `eval()` (`@doeixd/metakit/interpreter`). */
+import type { Authentic } from './made.js'
 import { nodeOf } from './term.js'
-import { applyForeign, foreignEntry } from './implementationTable.js'
+import { applyForeign, foreignEntry, frameOf } from './implementationTable.js'
 import { givenTable } from './optionReads.js'
 import { reading, type Copying } from './copyWalk.js'
 import { Effect, Option } from 'effect'
@@ -55,7 +56,7 @@ type CompiledFn = (env: unknown, reads: Copying) => unknown
 
 const compileNode = (
   root: Node.Node,
-  foreign: Expr.ForeignImplementations,
+  foreign: Authentic<Expr.ForeignImplementations>,
 ): { readonly fn: CompiledFn; readonly hybrid: boolean } => {
   let hybrid = false
 
@@ -91,7 +92,8 @@ const compileNode = (
         const argFns = args.map((arg, i) => visit(arg, byRows && i === 0))
         // As `evalNode` applies a call, so a Schema-aware list builder gets its argument nodes.
         const apply = Node.isForeign(op)
-          ? (values: ReadonlyArray<unknown>, _reads: Copying) => applyForeign(op, values, foreign)
+          ? (values: ReadonlyArray<unknown>, reads: Copying) =>
+              applyForeign(op, values, foreign, frameOf(foreign, reads))
           : (values: ReadonlyArray<unknown>, reads: Copying) => applyCallOp(op, values, args, reads)
         const whole = delegated(node)
         const run: CompiledFn = (env, reads) => {

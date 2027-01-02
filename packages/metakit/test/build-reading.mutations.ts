@@ -13,8 +13,8 @@ export default [
   ),
   change(
     'a whole path leaks its internal reading',
-    'openedWhole(heldPath(checked, env, reads, rows))',
-    'heldPath(checked, env, reads, rows)',
+    'rows ? operand : openedWhole(operand)',
+    'operand',
   ),
   change(
     'a rows path converts the list before the operator sees it',

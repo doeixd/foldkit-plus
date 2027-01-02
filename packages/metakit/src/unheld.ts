@@ -10,6 +10,7 @@ import { effectOption } from './loweredOption.js'
 import { isPart, noteUnordered, tableRows, unorderedList } from './loweredTable.js'
 import { madeAs } from './made.js'
 import type { OptionRead } from './plainOption.js'
+import { isRelationSlot } from './relationSlots.js'
 import { descriptorOf, isArray, listOf, ownKeys, setFromRows, setItems } from './platform.js'
 
 /** Only real Options hold a value to visit. Never invoke an accessor. */
@@ -54,7 +55,8 @@ export const unheldLiteral = (
 ): Option.Option<unknown> => {
   let fits = true
   const plain = unheld(value, walk, 'literal', kind => {
-    if (kind === 'unordered' || (use === 'residual' && isArray(value))) fits = false
+    if (kind === 'unordered' || (use === 'residual' && (kind === 'symbol' || isArray(value))))
+      fits = false
   })
   return fits ? Option.some(plain) : Option.none()
 }
@@ -64,7 +66,7 @@ export const unheld = (
   value: unknown,
   walk?: Copying,
   mode: 'read' | 'literal' = 'read',
-  onSet?: (kind: 'unordered' | 'held') => void,
+  onPart?: (kind: 'unordered' | 'held' | 'symbol') => void,
 ): unknown => {
   if (typeof value !== 'object' || value === null) return value
   const copies = new Map<object, unknown>()
@@ -77,8 +79,8 @@ export const unheld = (
     return result
   }
   const project = (part: object): unknown => {
-    if (onSet && unorderedList(part)) {
-      onSet('unordered')
+    if (onPart && unorderedList(part)) {
+      onPart('unordered')
       return part
     }
     const rows = tableRows(part)
@@ -90,7 +92,7 @@ export const unheld = (
     if (option !== undefined) return option
     const proto: unknown = Object.getPrototypeOf(source)
     if (proto === Set.prototype) {
-      onSet?.('held')
+      onPart?.('held')
       const items = setItems(part)
       let changed = false
       for (let at = 0; at < items.length; at++) {
@@ -108,6 +110,8 @@ export const unheld = (
     if (proto === null) Object.setPrototypeOf(out, null)
     let changed = false
     for (const key of ownKeys(source)) {
+      // A literal has no Schema to distinguish declared symbols from attachments.
+      if (typeof key === 'symbol' && !isRelationSlot(key)) onPart?.('symbol')
       const field = descriptorOf(source, key)
       if (!field) continue
       if (Object.hasOwn(field, 'value')) {

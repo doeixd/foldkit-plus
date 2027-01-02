@@ -6,7 +6,7 @@
  */
 import { parameterOf, validate } from '../operationParameter.js'
 import { reading } from '../copyWalk.js'
-import { type CallFrame, atRead, isFrame, runAdmitted } from '../foreignFrame.js'
+import { type CallFrame, atRead, isFrame, readOf, runAdmitted } from '../foreignFrame.js'
 import { Option, Result } from 'effect'
 import { isEffectOption } from '../effectValue.js'
 import { noteFault, type ForeignFault } from '../implementationTable.js'
@@ -15,6 +15,7 @@ import { type Authentic, made } from '../made.js'
 import * as Node from '../node.js'
 import { isHeldList } from '../pathStore.js'
 import { readBy, readWhole } from '../readBySchema.js'
+import { openedFor } from '../openedFor.js'
 
 import { listOf, descriptorOf, hasOwn, isArray, isPlainObject, ownKeys } from '../platform.js'
 
@@ -84,10 +85,6 @@ const declares = (op: Node.ForeignOp, value: unknown): boolean => {
     return false
   }
 }
-
-/** A value of `op`'s result as a term holds it: an answer, or the identity that stands for one over no row. */
-const answered = (op: Node.ForeignOp, value: unknown): unknown =>
-  op.result === undefined ? value : readWhole(op.result.ast, value)
 
 /**
  * What a call of `op` over argument values gives through `entry`, which is
@@ -191,10 +188,13 @@ const answer = (
         }
         if (typeof result === 'string') result = wellFormed(result)
         if (op.result !== undefined && kindOfValue(result) === 'object') {
-          const read = answered(op, result)
+          // Equality tracks declared symbols on the reader's snapshot, including nested results.
+          const shape = frame === undefined ? undefined : readOf(frame)?.reads?.shape
+          const held = readBy(op.result.ast, result, shape)
+          const read = openedFor(held)
           if (Node.isRefusal(read)) return unfit(result, read)
           if (Node.holdsNul([read])) return Node.unportable(op.id)
-          return asHeld ? readBy(op.result.ast, result) : read
+          return asHeld ? held : read
         }
         return Node.holdsNul([result]) ? Node.unportable(op.id) : Object.is(result, -0) ? 0 : result
       } catch (error) {
@@ -237,7 +237,7 @@ export const implementationOf = (
       return Result.getOrElse(
         Result.map(
           Result.flatMap(parameterOf(op.checkResult).prepare, prepare => prepare(identity)),
-          held => answered(op, held),
+          held => (op.result === undefined ? held : readWhole(op.result.ast, held)),
         ),
         why =>
           Node.isRefusal(why)

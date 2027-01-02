@@ -63,7 +63,7 @@ export default [
     'what an operation answers is read before it is stored',
     [table, own],
     'ops/foreignCall',
-    'return asHeld ? readBy(op.result.ast, result) : read',
+    'return asHeld ? held : read',
     'return read',
   ),
   mutation(

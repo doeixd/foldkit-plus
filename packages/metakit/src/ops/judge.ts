@@ -19,6 +19,7 @@ import {
   takesReading,
   type ForeignImplementations,
 } from './eval.js'
+import { readOperands } from './operands.js'
 import { matchArm } from './matchArm.js'
 import { foreignCallsIn, holdsOpaque } from '../nodeReads.js'
 import { unheld } from '../unheld.js'
@@ -224,13 +225,15 @@ const settleWithTracker = (
       },
       Call: ({ op, args }) => {
         const ofArgs = argsWait(op, waits)
-        const parts = args.map((arg, index) => {
-          const isInstance = asksHeld(op, index)
-          const part = visit(arg, env, activeFacts, inBranch, ofArgs || isInstance)
-          return isInstance && Node.isForeign(op) && isLeftover(part)
-            ? Option.getOrElse(heldArgument(op, index, arg, env, foreign, walk), () => part)
-            : part
-        })
+        const parts = readOperands(op, walk, () =>
+          args.map((arg, index) => {
+            const isInstance = asksHeld(op, index)
+            const part = visit(arg, env, activeFacts, inBranch, ofArgs || isInstance)
+            return isInstance && Node.isForeign(op) && isLeftover(part)
+              ? Option.getOrElse(heldArgument(op, index, arg, env, foreign, walk), () => part)
+              : part
+          }),
+        )
         const list = readsRows(op, args)
         const isOpen = parts.some(isLeftover)
         const [first] = parts

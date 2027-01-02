@@ -7,12 +7,12 @@ const edit = (name: string, module: string, find: string, replace: string) => ({
 export default [
   {
     name: 'specialize an unordered set into an ordered literal',
-    edits: [{ file: '../src/unheld.ts', find: 'onSet && unorderedList(part)', replace: 'false' }],
+    edits: [{ file: '../src/unheld.ts', find: 'onPart && unorderedList(part)', replace: 'false' }],
     tests: ['packages/metakit/test/unordered-operations.test.ts'],
   },
   {
     name: 'lose the row read when a list holds a set',
-    edits: [{ file: '../src/unheld.ts', find: "onSet?.('held')", replace: '' }],
+    edits: [{ file: '../src/unheld.ts', find: "onPart?.('held')", replace: '' }],
     tests: ['packages/metakit/test/unordered-operations.test.ts'],
   },
   edit('read a position by insertion order', 'arrAt', "orderRefusal('arr.at', list) ?? ", ''),

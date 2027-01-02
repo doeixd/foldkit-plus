@@ -19,7 +19,7 @@ import { type Copying, isStop } from '../copyWalk.js'
 import { applyCallOp, evaluateWith, normalizeRead, passesRefusal, readsRows } from './eval.js'
 import { argumentOf } from './foreignArgument.js'
 import { someNode } from './waits.js'
-import { isReading } from '../placeReading.js'
+import { isReading, storedRows } from '../placeReading.js'
 import { openedWhole } from '../termValue.js'
 import {
   checkLeafReadable,
@@ -129,8 +129,8 @@ export const noteRows = (
   if (!Node.RowsOver.$is('List')(rows.over)) return
   const list = Node.rowsSource(rows.over)
   const computed = (reads.computed ??= new Set())
-  const isMade = Node.$is('Path')(list) && readsMade(list, reads)
-  const isStored = !isMade && Option.isSome(lookupSource(partial, foreign, reads)(list))
+  const lookup = lookupSource(partial, foreign, reads)
+  const isStored = Option.isSome(Option.flatMap(lookup(list), storedRows))
   if (isStored) computed.delete(rows.binder)
   else computed.add(rows.binder)
 }
@@ -251,10 +251,12 @@ export const lookupHeld = (
  */
 export const lookupSource =
   (partial: unknown, foreign: Node.ForeignImplementations, reads: Copying) =>
-  (source: Node.Node): Option.Option<unknown> =>
-    Node.$is('Path')(source)
-      ? lookupHeld(partial, source, reads)
-      : Option.filter(evaluated(source, partial, foreign, reads), isReading)
+  (source: Node.Node): Option.Option<unknown> => {
+    if (!Node.$is('Path')(source))
+      return Option.filter(evaluated(source, partial, foreign, reads), isReading)
+    // A list inside a row a term made is already read, for the fold's body and its result alike.
+    return readsMade(source, reads) ? Option.none() : lookupHeld(partial, source, reads)
+  }
 
 /**
  * Whether `list`, which an operator or a fold reads by its positions, is

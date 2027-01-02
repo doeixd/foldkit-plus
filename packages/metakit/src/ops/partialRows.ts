@@ -10,11 +10,11 @@ import type { CallFrame } from '../foreignFrame.js'
 import { Option } from 'effect'
 import * as Node from '../node.js'
 import { withoutEach } from '../foldScope.js'
-import { isList, isTable } from '../loweredTable.js'
+import { isTable } from '../loweredTable.js'
 import { readFoldResult, takesOne } from '../pathRead.js'
 import { isRecord, openedInTerm, partialListAt, pinnedAt } from '../pathStore.js'
 import { isPlainObject } from '../platform.js'
-import { isReading, type Reading } from '../placeReading.js'
+import { isReading, type Reading, storedRows } from '../placeReading.js'
 import { openedWhole } from '../termValue.js'
 import { readRelated } from '../foldMade.js'
 import { foldLaws } from './foldLaws.js'
@@ -120,10 +120,10 @@ export const partialRows = <T>(
   // no list until its members are read.
   const given =
     Node.RowsOver.$is('List')(rows.over) && Option.isSome(found)
-      ? Option.filter(lookup(sourceNode), list => isList(list) || isReading(list))
+      ? lookup(sourceNode)
       : Option.none()
-  const passedOn = Option.filter(given, isReading)
-  const stored = Option.isSome(passedOn) ? passedOn.value.list() : given
+  const stored = Option.flatMap(given, storedRows)
+  const passedOn = Option.isSome(stored) ? Option.filter(given, isReading) : Option.none()
   const isRefusedForRow = Option.exists(found, Node.isRefusal) && Option.isSome(stored)
   const sourceValue = Option.orElse(stored, () => found)
   // Decided by what the source is known to give, and kept over what of it still waits.

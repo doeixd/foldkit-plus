@@ -19,6 +19,7 @@ import {
   takesReading,
   type ForeignImplementations,
 } from './eval.js'
+import { readOperands } from './operands.js'
 import { matchArm } from './matchArm.js'
 import {
   createTrace,
@@ -190,8 +191,10 @@ const runSpecialize = (
         }),
       Call: ({ op, args }) => {
         const ofArgs = argsWait(op, waits)
-        const visited = args.map((arg, index) =>
-          visit(arg, env, activeFacts, inBranch, ofArgs || asksHeld(op, index)),
+        const visited = readOperands(op, reads, () =>
+          args.map((arg, index) =>
+            visit(arg, env, activeFacts, inBranch, ofArgs || asksHeld(op, index)),
+          ),
         )
         const list = readsRows(op, args)
         const [first] = visited

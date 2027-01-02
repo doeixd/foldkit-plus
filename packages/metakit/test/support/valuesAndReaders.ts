@@ -564,6 +564,7 @@ export const roles = {
   'ops/mulScaled.ts': 'value',
   'ops/nonFinite.ts': 'value',
   'ops/num.ts': 'value',
+  'ops/operands.ts': 'reader',
   'ops/opt.ts': 'value',
   'ops/optOps.ts': 'value',
   'ops/ord.ts': 'value',

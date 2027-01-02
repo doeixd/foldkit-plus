@@ -44,11 +44,11 @@ export default [
     edits: [
       {
         file: '../src/ops/partial.ts',
-        find: 'const isStored = !isMade && ',
-        replace: 'const isStored = ',
+        find: 'readsMade(source, reads) ? Option.none() : lookupHeld(partial, source, reads)',
+        replace: 'lookupHeld(partial, source, reads)',
       },
     ],
-    tests: rows,
+    tests: [...rows, 'packages/metakit/test/set-row-option.test.ts'],
   },
   {
     name: 'a filtered list is taken for one a term made',
@@ -121,8 +121,8 @@ export default [
     edits: [
       {
         file: '../src/ops/eval.ts',
-        find: 'const made = byPath ? readsMade(source, reads) : ',
-        replace: 'const made = !byPath && ',
+        find: '!byPath || rowsOpened(over, source, reads)',
+        replace: '!byPath',
       },
     ],
     tests: rows,

@@ -13,8 +13,8 @@ export default [
   change(
     'a fold is given a set its rows are made of',
     'ops/partialRows.ts',
-    'isList(list) || isReading(list)',
-    '!Node.isRefusal(list)',
+    'Option.flatMap(given, storedRows)',
+    'Option.filter(given, list => !Node.isRefusal(list))',
   ),
   change(
     'evaluation reads the whole list for an operator over positions',

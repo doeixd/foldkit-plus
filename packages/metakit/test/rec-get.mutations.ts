@@ -44,7 +44,7 @@ export default [
     edits: [
       {
         file: '../src/placeReading.ts',
-        find: '? enter(option.held, insideOption(guide), shape)',
+        find: '? enterPlace(option.held, insideOption(guide), shape)',
         replace: '? stored',
       },
     ],

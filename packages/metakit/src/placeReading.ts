@@ -20,7 +20,7 @@ import {
 import { HOLDERS, withTextRead } from './heldText.js'
 import { effectOption, HELD_LOST, readsSomeAsNothing, SOME_OF_NOTHING } from './loweredOption.js'
 import type { KeyedTable } from './keyedTable.js'
-import { isTable, listAt } from './loweredTable.js'
+import { isList, isTable, listAt } from './loweredTable.js'
 import { heldOfRows, isPlain, storedName } from './ownFields.js'
 import { LIVE_REFUSAL } from './made.js'
 import { isRefusal } from './nodeOps.js'
@@ -85,8 +85,7 @@ class Reading {
 
   /** The list it reads, in place; none where it reads a record. */
   list(): Option.Option<ReadonlyArray<unknown> | KeyedTable> {
-    const stored: unknown = this.#stored
-    return isArray(stored) || isTable(stored) ? Option.some(stored) : Option.none()
+    return listInPlace(this.#stored)
   }
 
   /** Whether a term reads every part of what is stored as it is held. */
@@ -310,7 +309,16 @@ class Reading {
 export type { Reading }
 
 /** `stored` as `guide` reads it: a scalar or a set converted, a list or a record as a reading of it. */
-export const enter = (
+export const enter = (stored: unknown, guide: Guided, shape: OwnShape): unknown => {
+  // Choosing a representation can still inspect a caller's prototype after the path walk.
+  try {
+    return enterPlace(stored, guide, shape)
+  } catch {
+    return unsupported('a value whose reading throws')
+  }
+}
+
+const enterPlace = (
   stored: unknown,
   guide: Guided,
   shape: OwnShape,
@@ -324,12 +332,12 @@ export const enter = (
     const at = entry.choose(stored, shape)
     return typeof at === 'string'
       ? unsupported(at)
-      : enter(stored, stoodAt(guide, at), shape, place, whole)
+      : enterPlace(stored, stoodAt(guide, at), shape, place, whole)
   }
   const option = effectOption(stored, shape)
   if (option !== undefined && entry.whole !== true)
     return option.read === 'some' && opensOption(guide)
-      ? enter(option.held, insideOption(guide), shape)
+      ? enterPlace(option.held, insideOption(guide), shape)
       : read(stored, guide, shape)
   // A set is a list to a term. It is kept, since the list alone says neither that it was one nor which absence an element was.
   const held =
@@ -346,3 +354,10 @@ export const enter = (
 }
 
 export const isReading = (value: unknown): value is Reading => reading(value)
+
+const listInPlace = (stored: unknown): Option.Option<ReadonlyArray<unknown> | KeyedTable> =>
+  isList(stored) ? Option.some(stored) : Option.none()
+
+/** A set has no stored list, even when a choice passes its reading on. */
+export const storedRows = (source: unknown): Option.Option<ReadonlyArray<unknown> | KeyedTable> =>
+  isReading(source) ? source.list() : listInPlace(source)

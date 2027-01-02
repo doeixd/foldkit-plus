@@ -983,6 +983,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The host catches the same prototype and list read failures inside the shared walk. Only compiled paths acquire a new refusal.',
       },
+      {
+        version: '86',
+        hash: '8adb933fd698c8eda16dece3c76066cb2c6e921e98ab482231b4f06aa32f8c84',
+      },
     ],
   },
   {
@@ -2674,6 +2678,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e81729949a340afe64694440891976ce397501d6e951809f764938aec14776fa',
         unchanged:
           'The path guard moved inside the shared walk. The proof encoding and checker do not change.',
+      },
+      {
+        version: '+prove@37 1',
+        hash: '76be9160c887a0428c0af2adc793a60c13437f0e87f430fccdae2efd049bbf88',
+        unchanged:
+          'The proof encoding and checks are unchanged. Evaluation 86 retires evidence that depends on the corrected values.',
       },
     ],
   },
@@ -4929,6 +4939,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1bc534822224b4b706668aab66f6af403f42590b0320a8fb9e19ad14ca46bc63',
         unchanged: 'Only runtime path reads changed. SQL generation and its inputs are unchanged.',
       },
+      {
+        version: '2,2 2 29',
+        hash: '4571918b66e0735d04d476d1614a7e17e765fb774148bc4301b5ff298ebdb682',
+        unchanged: 'Evaluation 86 covers host reads. SQL generation and its inputs are unchanged.',
+      },
     ],
   },
   {
@@ -5512,6 +5527,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'e7376b35b5edf24225374224b5d1d921dcd0ffb8fb61672bffe3e7748a286ce5',
         unchanged:
           'Evaluation 82 now covers the position guide shared by residualization and judgment. That version retires old specialized results. The passes still invoke the same specializer.',
+      },
+      {
+        version: '6,6,5 1 3,1 5',
+        hash: '2102120525825615cde99d45e61eab98b3099d6201457bb228f717a97640bfeb',
+        unchanged:
+          'The passes still invoke the same specializer. Evaluation 86 retires answers that lost a declared field or opened a set member twice.',
       },
     ],
   },
@@ -6462,6 +6483,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b18ba690f20ce44b467bf4eaf8be38ae8f4efc42b981645877adf804c7f6d64c',
         unchanged:
           'The path guard moved inside the shared walk. The write checks and their output are unchanged.',
+      },
+      {
+        version: '3',
+        hash: '08c7079e3610b33fdb297749547db426ecc7c92365dad494498e415e1fa62233',
+        unchanged:
+          'Evaluation 86 covers entry to a declared place. Neither the write checks nor their output changed.',
       },
     ],
   },
