@@ -1092,7 +1092,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-28, row 307. Removing the missing-field shortcut saves 49 bytes.
   // Row 307. Measured with the shared logical walk for opaque results.
   // Row 307. Shared admission snapshots, measured without margin.
-  './compile/stored': 136_630,
+  './compile/stored': 136_651,
   // 5,619 on 2026-12-05, plus 2%: every runtime function a lowered step may call, with the keyed
   // table a page holds a keyed list in (W12 item 13; 4,052 when a page held it as an array).
   // 5,763 later that day, plus 2%: `hold`, which holds a written value's keyed lists by the

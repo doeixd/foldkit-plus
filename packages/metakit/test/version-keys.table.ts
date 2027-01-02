@@ -2729,6 +2729,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Bundle writers check path declarations after hashing. Proof obligations, solver encodings and proof checks are unchanged.',
       },
+      {
+        version: '+prove@38 1',
+        hash: '3efd36137f30e22ed22cc294900d8fb51f9392c2446eaf5bc8c926638f248e55',
+        unchanged:
+          'The prover reaches heldAsts through listElementAsts. Only walkAstOptions changed, which no proof uses.',
+      },
     ],
   },
   {
@@ -3811,6 +3817,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd01941b19fc42fba4a4a1f650c1051273ccedf8d66a488a72e1a8db9f2a882c2',
         unchanged:
           'Movement between record places uses the same read and storage checks in the same order. The emitted calls are unchanged.',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@49 metakit/lowered-structured@7 12',
+        hash: '5e7f5ada1ea8593fa9f24c97e86ce2b5c5d9d47832e890ef8efcc4f2982b25ee',
       },
     ],
   },
@@ -5023,6 +5033,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '2,2 2 30',
         hash: 'da0cde8db309b65e35bf16b3af66fd95ec39142b50fa5374f9150d0c51308a02',
       },
+      {
+        version: '2,2 2 30',
+        hash: 'b659cd9ddd9fc0dd8bbd1f1d5ed166f1c990714ddae53728abc5270aa0789074',
+        unchanged:
+          'SQL uses listElementAsts through replacedReads. The nested Option refusal is confined to the JavaScript path walk.',
+      },
     ],
   },
   {
@@ -5612,6 +5628,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2102120525825615cde99d45e61eab98b3099d6201457bb228f717a97640bfeb',
         unchanged:
           'The passes still invoke the same specializer. Evaluation 86 retires answers that lost a declared field or opened a set member twice.',
+      },
+      {
+        version: '7,7,6 1 3,1 5',
+        hash: '01b96807f1add8f93a5a86a448f67970f6cd9cca34c27aab417f148c8c6e4754',
       },
     ],
   },

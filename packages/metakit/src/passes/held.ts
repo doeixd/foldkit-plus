@@ -151,7 +151,7 @@ const transitionHeld = (
 /** The Held fact of a transition, read against its own state Schema. */
 export const heldOfTransition = fact<AnyTransition, TransitionHeld>({
   id: 'metakit.held.transition',
-  version: 6,
+  version: 7,
   of: transition =>
     transitionHeld(
       transition,
@@ -168,7 +168,7 @@ interface MachineHeld {
 export const heldOfMachine = fact<Machine<unknown, Readonly<Record<string, unknown>>>, MachineHeld>(
   {
     id: 'metakit.held.machine',
-    version: 6,
+    version: 7,
     of: machine => {
       const state = Option.some(machine.stateSchema.ast)
       const arms = new Map<AnyTransition, TransitionHeld>()
@@ -296,6 +296,6 @@ const exprHeld = (node: Node.Node): ExprHeld => {
 /** The Held fact of an expression. */
 export const heldOfExpr = fact<Node.Node, ExprHeld>({
   id: 'metakit.held.expr',
-  version: 5,
+  version: 6,
   of: exprHeld,
 })

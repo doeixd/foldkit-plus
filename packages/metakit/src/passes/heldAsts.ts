@@ -5,6 +5,7 @@
  */
 import { walkSchema } from '../schemaInside.js'
 import { Option, SchemaAST } from 'effect'
+import { absenceOf } from '../absence.js'
 import { optionInner, membersDroppingChecks } from '../absenceShape.js'
 import * as Node from '../node.js'
 import { optionAmbiguity } from '../optionAmbiguity.js'
@@ -221,6 +222,9 @@ export const walkAstOptions = (
     if (reason !== undefined) refuse(reason)
     options.push(members.some(member => Option.isSome(optionInner(member))))
     if (i < segments.length) {
+      // A step opens one wrapper. Only the terminal logical reader can open the rest.
+      if (options[i] && members.some(member => absenceOf(member).isNestedOption))
+        refuse('a path continuing through a nested Option')
       current = stepAst(refuse, current, segments[i]!)
     } else {
       return { options, leaf: members }
