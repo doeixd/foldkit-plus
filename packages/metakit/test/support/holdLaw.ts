@@ -170,8 +170,8 @@ export const judgeOutcome = <Env>(
   )
 
 /**
- * `Abstract.checkInvariant` asked of `goal` over every value `schema` admits,
- * as an answer at one admitted `env`: `True` says the goal is true there; a
+ * `Abstract.checkInvariant` asked of `goal` over the domain of `covers(schema)`,
+ * as an answer at one covered `env`: `True` says the goal is true there; a
  * `False` or `Unknown` says nothing of one environment, so declines.
  */
 export const abstractOutcome = <S extends Schema.Top>(
@@ -355,7 +355,11 @@ export const lawCase = <S extends Schema.Top>(c: {
       'residual over a part at every depth': () => residualOverParts(c.schema, expr, c.env, want),
       'judge over nothing': asked(() => judgeOutcome(predicate, nothing)),
       'judge over everything': asked(() => judgeOutcome(predicate, everything)),
-      abstract: asked(() => abstractOutcome(c.schema, predicate)),
+      abstract: asked(() =>
+        covers(c.schema)(c.env)
+          ? abstractOutcome(c.schema, predicate)
+          : declined('outside the domain of an answer'),
+      ),
       'kept, fresh': () => kept()[0],
       'kept, initialised': () => kept()[1],
       'kept, stepped': () => kept()[2],

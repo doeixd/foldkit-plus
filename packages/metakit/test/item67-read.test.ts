@@ -2,14 +2,13 @@
  * W12 item 67 phase 0, the read half and one equality: the reproductions of
  * the issues where a reader reads a stored value by a path other than the
  * plan's read, or compares with an equality other than the one kernel (phases
- * 2 to 4). Each still disagrees with the reference and is held by
- * `stillDisagrees`, so the phase that fixes it fails here until the marker
- * becomes an agreement test. `#722`, fixed, is an agreement test.
+ * 2 to 4).
  */
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { Arr, Eq, Expr, Node, Num, Opt, Path, Rec, Sets, Str, Transition } from '@doeixd/metakit'
 import { call, coreOps } from '@doeixd/metakit/build'
+import { covers } from '@doeixd/metakit/abstract'
 import { Text } from '@doeixd/metakit/domain'
 import * as Artifact from '@doeixd/metakit/artifact'
 import * as Keyed from '@doeixd/metakit/keyed'
@@ -17,12 +16,13 @@ import {
   abstractOutcome,
   agrees,
   compiledOutcome,
+  declined,
+  lawCase,
   judgeOutcome,
   referenceOutcome,
   refused,
   residualOutcome,
   stillBroken,
-  stillDisagrees,
   value,
 } from './support/holdLaw.js'
 
@@ -69,10 +69,27 @@ describe('W12 item 67: the read half and one equality', () => {
     expect(want).toEqual({ kind: 'refused', reason: 'unsupported' })
     expect(compiledOutcome(goal, env)).toEqual(want)
     expect(residualOutcome(goal, {}, env)).toEqual(want)
-    // The record it declares is still read as a value, by both.
-    expect(referenceOutcome(goal, { x: {} })).toEqual(value(true))
-    expect(compiledOutcome(goal, { x: {} })).toEqual(value(true))
-    stillDisagrees(793, want, abstractOutcome(S, goal))
+    const inside = { x: {} }
+    expect(referenceOutcome(goal, inside)).toEqual(value(true))
+    expect(compiledOutcome(goal, inside)).toEqual(value(true))
+    // The checker proves presence over declared records. Only its claim is restricted.
+    expect(covers(S)(env)).toBe(false)
+    expect(covers(S)(inside)).toBe(true)
+    expect(abstractOutcome(S, goal)).toEqual(value(true))
+    const readAt = (input: typeof S.Type) => {
+      const draw = lawCase({
+        family: 'undeclaredOption',
+        schema: S,
+        expr: goal,
+        env: input,
+        known: [{}, {}, input],
+      })
+      return draw.at(draw.node)
+    }
+    const outside = readAt(env)
+    expect(outside.got('abstract')).toEqual(declined('outside the domain of an answer'))
+    expect(outside.got('judge over everything')).toEqual({ kind: 'notTrue' })
+    expect(readAt(inside).got('abstract')).toEqual(value(true))
   })
 
   it('a prefixed or lifted read keeps how each position of the child reads (#852)', () => {

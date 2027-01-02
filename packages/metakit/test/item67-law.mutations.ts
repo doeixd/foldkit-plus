@@ -9,6 +9,28 @@ const tests = ['packages/metakit/test/item67-law.test.ts']
 
 export default [
   {
+    name: 'extend an invariant to a value outside its declared domain',
+    edits: [{ file: './support/holdLaw.ts', find: 'covers(c.schema)(c.env)', replace: 'true' }],
+    tests: ['packages/metakit/test/item67-read.test.ts'],
+  },
+  {
+    name: 'skip the checker even on the declared form',
+    edits: [{ file: './support/holdLaw.ts', find: 'covers(c.schema)(c.env)', replace: 'false' }],
+    tests: ['packages/metakit/test/item67-read.test.ts'],
+  },
+  {
+    name: 'claim a covered predicate always holds regardless of its evaluation',
+    edits: [
+      {
+        file: './support/holdLaw.ts',
+        find: 'abstractOutcome(c.schema, predicate)',
+        replace:
+          "c.family === 'undeclaredOption' ? value(true) : abstractOutcome(c.schema, predicate)",
+      },
+    ],
+    tests,
+  },
+  {
     name: 'accept unrelated opaque answers when logical equality refuses',
     edits: [
       {

@@ -46,12 +46,6 @@ const visible = ['visible, made', 'visible, enqueued'] as const
  * is removed; a disagreement no entry names fails it too.
  */
 const known: ReadonlyArray<Known> = [
-  {
-    issue: 793,
-    family: 'undeclaredOption',
-    readers: ['abstract'],
-    why: 'presence proved of a Struct({}) place holding an admitted Option.none',
-  },
   // A whole table and its rows agree here. The separate promise that Visible
   // retains the index is still checked by item67-visible.test.ts (#809).
   {
