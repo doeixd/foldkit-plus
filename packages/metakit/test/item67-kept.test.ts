@@ -1,7 +1,7 @@
 /**
  * W12 item 67 phase 0, the incremental readers: the reproductions of the
  * issues where a kept pipeline answers otherwise than fresh evaluation of the
- * expression it was extracted from (phase 6). Only #800 still disagrees.
+ * expression it was extracted from (phase 6).
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
@@ -11,13 +11,7 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import * as Kept from '@doeixd/metakit/kept'
 import * as Machine from '@doeixd/metakit/machine'
 import * as Operation from '@doeixd/metakit/operation'
-import {
-  keptOutcome,
-  outcomeOf,
-  referenceOutcome,
-  stillDisagrees,
-  value,
-} from './support/holdLaw.js'
+import { keptOutcome, outcomeOf, referenceOutcome, value } from './support/holdLaw.js'
 
 describe('W12 item 67: a kept pipeline is the reference fold maintained', () => {
   it('#798: a kept countDistinct refuses for the predicate first, as the fold does', () => {
@@ -87,7 +81,7 @@ describe('W12 item 67: a kept pipeline is the reference fold maintained', () => 
     expect(keptOutcome(Kept.pipelineOutcome(after.state))).toEqual(expected)
   })
 
-  it('#800: a kept sum runs the supplied operation implementations in its rows', () => {
+  it('#800: extracted predicates and projections share their operation table at every step', () => {
     const twice = Operation.define({
       id: 'app.twice',
       version: 1,
@@ -99,17 +93,92 @@ describe('W12 item 67: a kept pipeline is the reference fold maintained', () => 
       'memory',
       Operation.implement(twice, n => n * 2),
     )
-    const p = Path.from(Schema.Struct({ xs: Schema.Array(Schema.Struct({ n: Schema.Int })) }))
-    const goal = Arr.sum(p.xs, r => twice(r.n))
-    const row = { n: 2 }
-    const want = referenceOutcome(goal, { xs: [row] }, { foreign })
-    expect(want).toEqual(value(4))
-    const pipeline = Kept.fromExpr(goal, { implementations: foreign }).pipeline
-    stillDisagrees(
-      800,
-      want,
-      keptOutcome(Kept.pipelineOutcome(Kept.initPipeline(pipeline, [['a', row]]))),
-    )
+    const Row = Schema.Struct({ n: Schema.Int })
+    const Env = Schema.Struct({ xs: Schema.Array(Row) })
+    const { xs } = Path.from(Env)
+    const goal = Arr.sum(xs, r => twice(r.n))
+    const selected = Arr.keep(xs, r => Ord.gt(twice(r.n), 3))
+    const goals: ReadonlyArray<Expr.Expr<typeof Env.Type, unknown>> = [
+      goal,
+      Arr.count(xs, r => Ord.gt(twice(r.n), 3)),
+      Arr.count(selected),
+      Arr.sum(selected, r => twice(r.n)),
+      Arr.min(xs, r => twice(r.n)),
+      Arr.max(xs, r => twice(r.n)),
+      Arr.countDistinct(xs, r => twice(r.n)),
+      Arr.the(
+        xs,
+        r => twice(r.n),
+        r => Ord.gt(twice(r.n), 3),
+      ),
+      Arr.any(xs, r => Ord.gt(twice(r.n), 3)),
+      Arr.every(xs, r => Ord.gt(twice(r.n), 3)),
+    ]
+    const a = { n: 2 }
+    const b = { n: 1 }
+    expect(referenceOutcome(goal, { xs: [a] }, { foreign })).toEqual(value(4))
+    expect(keptOutcome(Kept.evaluatePipeline(Kept.fromExpr(goal).pipeline, [['a', a]]))).toEqual({
+      kind: 'refused',
+      reason: 'unsupported',
+    })
+    for (const term of goals) {
+      const { pipeline } = Kept.fromExpr(term, { implementations: foreign })
+      let state = Kept.initPipeline(pipeline, [['a', a]])
+      const check = (entries: ReadonlyArray<readonly [string, typeof Row.Type]>) => {
+        const want = referenceOutcome(term, { xs: entries.map(([, row]) => row) }, { foreign })
+        expect(keptOutcome(Kept.evaluatePipeline(pipeline, entries))).toEqual(want)
+        expect(keptOutcome(Kept.pipelineOutcome(state))).toEqual(want)
+        expect(
+          keptOutcome(Kept.readResumable(Kept.markUnknown(state), () => entries).outcome),
+        ).toEqual(want)
+      }
+      check([['a', a]])
+      state = Kept.stepPipeline(state, [Kept.updatedChange('a', b)]).state
+      check([['a', b]])
+      state = Kept.stepPipeline(state, [Kept.addedDelta('b', a)]).state
+      check([
+        ['a', b],
+        ['b', a],
+      ])
+    }
+
+    const { pipeline } = Kept.fromExpr(Arr.count(selected), { implementations: foreign })
+    const stage = pipeline.operators[0]!
+    if (stage._tag !== 'Filter') throw new Error('expected an extracted filter')
+    let reads = 0
+    const declared = Kept.filter(Row, () => true)
+    for (const source of [stage, declared]) {
+      const predicate = source.predicate
+      const copies: ReadonlyArray<object> = [
+        { ...predicate },
+        Object.create(predicate),
+        new Proxy(predicate, {
+          get() {
+            reads++
+            throw new Error('read proxy')
+          },
+        }),
+        {
+          ...predicate,
+          get binder() {
+            reads++
+            return predicate.binder
+          },
+          get implementations() {
+            reads++
+            return foreign
+          },
+        },
+      ]
+      for (const copy of copies) {
+        const forged = { ...pipeline, operators: [{ ...stage, predicate: copy }] }
+        // @ts-expect-error Only JavaScript callers can supply copied terms.
+        expect(() => Kept.evaluatePipeline(forged, [['a', a]])).toThrow('kept row term')
+        // @ts-expect-error Initialization has the same obligation as replay.
+        expect(() => Kept.initPipeline(forged, [['a', a]])).toThrow('kept row term')
+      }
+    }
+    expect(reads).toBe(0)
   })
 
   it('#806: deltas of an update before a removal keep the untouched rows in order', () => {

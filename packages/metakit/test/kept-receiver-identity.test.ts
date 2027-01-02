@@ -144,6 +144,7 @@ it('rejects a forged path without invoking getter claims', () => {
       }),
     },
   }
+  // @ts-expect-error JavaScript can supply an unmade row term.
   expect(() => Kept.evaluatePipeline(Kept.pipe(Rows, project, forged), entries)).toThrow(/path/)
   expect(reads).toBe(0)
 })
@@ -195,6 +196,7 @@ it('rejects a claimed receiving root getter without calling it', () => {
       },
     },
   }
+  // @ts-expect-error JavaScript can supply an unmade row term.
   expect(() => Kept.pipe(Rows, project, forged)).toThrow(/path/)
   // A stage changed after the pipeline was built is refused by each reader of it.
   const mutable = { ...req }
@@ -242,6 +244,7 @@ it('distinguishes declarations with identical constant map terms', () => {
 })
 it('a child path cannot be used as a receiving root', () => {
   const forged = { ...req, predicate: { ...req.predicate, input: Path.forSchema(Source).child } }
+  // @ts-expect-error JavaScript can supply an unmade row term.
   expect(() => Kept.pipe(Rows, project, forged)).toThrow(/root/)
   // A stage changed after the pipeline was built is refused by each reader of it.
   const mutable = { ...req }
@@ -278,6 +281,7 @@ it('captures a join fold before its effect runs', () => {
 
 it('captures a term and its binder together', () => {
   const term = { ...matches.where! }
+  // @ts-expect-error A copied term is syntax only. It cannot be run.
   const pending = keptFingerprint(Kept.join(relates, { ...matches, where: term }))
   Object.assign(term, { binder: Node.binder() })
   expect(Effect.runSync(pending)).toEqual(joinDigest())
@@ -295,4 +299,22 @@ it('refuses an unmade relation before reading its claims', () => {
   const result = Effect.runSync(Effect.result(keptFingerprint({ ...join, relation: fake })))
   expect(result).toMatchObject({ _tag: 'Failure', failure: { reason: 'opaque' } })
   expect(reads).toBe(0)
+})
+
+it('does not execute row syntax accessors when hashing', () => {
+  let calls = 0
+  const term = {
+    ...matches.where!,
+    get binder() {
+      calls++
+      return undefined
+    },
+  }
+  // @ts-expect-error A copied term is not executable.
+  const pending = keptFingerprint(Kept.join(relates, { ...matches, where: term }))
+  expect(Effect.runSync(Effect.result(pending))).toMatchObject({
+    _tag: 'Failure',
+    failure: { reason: 'opaque' },
+  })
+  expect(calls).toBe(0)
 })

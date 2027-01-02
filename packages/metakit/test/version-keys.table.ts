@@ -1023,6 +1023,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '89',
         hash: '56ab574ef00832f2e533bd0cf1977d7a7e10418830799c6c118728e6ddb907db',
       },
+      {
+        version: '89',
+        hash: '71e8cef4118ca131451afad6e27a6256b4718f2e371e783c8b81205d2dfd4eac',
+        unchanged:
+          'The new authentic kind belongs to Kept. Row bindings change incremental execution alone. Expr evaluation still uses the same implementation table and scope.',
+      },
     ],
   },
   {
@@ -2778,6 +2784,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '34676b0fe91ce31e0f8056425acadd3ad7e341bb1d43448be9d60ecb99e2cd7f',
         unchanged:
           'The shared source walk affects eligibility for incremental maintenance. Proof goals, translation and replay do not use that decision.',
+      },
+      {
+        version: '+prove@38 1',
+        hash: '613081285ad39e311148e5275a1dd7e6a2b664355541becffdfcb7c9983314e2',
+        unchanged:
+          'Kept row authenticity and execution affect neither proof goals nor the implementations used in replay.',
       },
     ],
   },
@@ -7176,6 +7188,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The private stamp now recognizes a runtime refusal. A decoded history cannot carry the stamp and the history format is unchanged.',
       },
+      {
+        version: 'metakit-history@3 metakit/history@1 1',
+        hash: '5ee0d4f92ddeef50b701e6772b5bd4b0ad11d425334becd062cbc1425e674931',
+        unchanged:
+          'The new kind rejects live row terms at copy time. No row term is a history value and the encoding of accepted values is unchanged.',
+      },
     ],
   },
   {
@@ -7351,6 +7369,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '1f9a589f4491645fa00a6c2ce85dfd549691a7a5cbf382204e73383770597573',
         unchanged:
           'The stamp for a live refusal is private to the process. The journal encodes no such stamp and the wire format did not change.',
+      },
+      {
+        version: "'metakit-journal@4' metakit-journal@4 1",
+        hash: '47a4a9c1a05de20baf9c5bd27692ce04b842bc1709cd001d81a9fb8427232b7e',
+        unchanged:
+          'Kept row terms cannot enter journal data. The copy diagnostic for the new kind does not change journal bytes.',
       },
     ],
   },
@@ -7808,6 +7832,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'The bundle checks its path declarations after computing the fingerprint. The executable and contract payloads are unchanged.',
       },
+      {
+        version: '8 2',
+        hash: 'e756e1a6866e923b33fac2e723dfb81316e9250b2fae698080eb727a66b331a0',
+        unchanged:
+          'Authenticating Kept rows adds a live value kind only. Transition terms and the text of their hash are unchanged.',
+      },
     ],
   },
   {
@@ -8150,6 +8180,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b4a93f9357db65ea270bb53764d17392898340ea1ea8a212042782145165f18a',
         unchanged:
           'Extraction refuses a row that reads its changing source. Accepted pipelines retain the same filter order, terms and keys.',
+      },
+      {
+        version: '2',
+        hash: 'f12548f90e7c518158d35b3ef85c87620dd70628d118069838c72e3ff033aaa5',
+        unchanged:
+          'Row syntax still hashes the same node and de Bruijn binder. The runtime implementation table stays out of the expression digest.',
       },
     ],
   },

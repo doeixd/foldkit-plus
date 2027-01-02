@@ -21,7 +21,7 @@ import {
 import type { RowChange } from './keptDelta.js'
 import { entryTable } from './keptTable.js'
 import { normalizeMapKey } from './keptMap.js'
-import type { RowTerm } from './keptMakeFolds.js'
+import { rowBinding, type RowTerm } from './keptMakeFolds.js'
 import type { Authentic } from './made.js'
 import * as Node from './node.js'
 import { type Copying, reading } from './copyWalk.js'
@@ -191,31 +191,22 @@ export const entriesOfTable = <Row>(
   return out
 }
 
-/** What a `RowTerm` reads over one `row`: the row itself, or the row under the term's binder. */
-export const rowEnv = <Row, Out>(
-  term: RowTerm<Row, Out>,
-  row: Row,
-  outerEnv?: unknown,
-): unknown => {
-  if (term.binder === undefined) return row
-  return outerEnv !== undefined &&
-    typeof outerEnv === 'object' &&
-    outerEnv !== null &&
-    !Array.isArray(outerEnv)
-    ? { ...(outerEnv as Record<PropertyKey, unknown>), [term.binder.slot]: row }
-    : { [term.binder.slot]: row }
-}
+/** A row in a fold uses the same scope as the original expression. */
+const rowEnv = (term: ReturnType<typeof rowBinding>, row: unknown, outer: unknown): unknown =>
+  term === undefined ? row : Node.withEach(outer, row, term.binder)
 
-/** Evaluate a `RowTerm` over one `row` (supporting both root-path and bound `Rows` terms). */
+/** A declared reduce supplies its own table. An extracted row already has one. */
 export const evalRowTerm = <Row, Out>(
   term: RowTerm<Row, Out>,
   row: Row,
   outerEnv?: unknown,
   foreign?: Authentic<Node.ForeignImplementations>,
   reads?: Copying,
-): unknown =>
-  // A row refused where it entered (`keptIngress`) is that answer to every term.
-  Node.isRefusal(row) ? row : evalNode(term.node, rowEnv(term, row, outerEnv), foreign, reads)
+): unknown => {
+  if (Node.isRefusal(row)) return row
+  const bound = rowBinding(term)
+  return evalNode(term.node, rowEnv(bound, row, outerEnv), bound?.implementations ?? foreign, reads)
+}
 
 /** What a map's `term` gives of `row`, stored by the place it goes to. */
 export const storedRowOf = <Row, Out>(
@@ -223,7 +214,9 @@ export const storedRowOf = <Row, Out>(
   row: Row,
   outer: unknown,
   store: Store,
-): unknown =>
-  Node.isRefusal(row)
-    ? row
-    : store(evaluateWith(undefined, reading())(term.node, rowEnv(term, row, outer), 'state'))
+): unknown => {
+  if (Node.isRefusal(row)) return row
+  const bound = rowBinding(term)
+  const run = evaluateWith(bound?.implementations, reading())
+  return store(run(term.node, rowEnv(bound, row, outer), 'state'))
+}

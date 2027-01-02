@@ -431,6 +431,7 @@ export const outside: Readonly<Record<string, Outside>> = {
     ...terms('term.ts'),
   },
   'hash-kept': {
+    ...authentic('made.ts'),
     'pathStore.ts': 'format prints the source in a refusal, which has no pipeline to hash',
     ...each('source overlap refuses extraction before a pipeline exists', [
       'ops/reads.ts',

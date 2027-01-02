@@ -16,6 +16,8 @@ import type { CollectionOpTop, JoinOpTop } from './keptMake.js'
 import { inputAst, mappedInto } from './keptMakePipeline.js'
 import type { PipelineTop } from './keptMakePipeline.js'
 import { askReduce, type FoldSpecTop, type RowTerm } from './keptMakeFolds.js'
+import { isAuthentic } from './made.js'
+import { dataOf, descriptorOf, hasOwn } from './platform.js'
 import * as Node from './node.js'
 import { theFold } from './ops/folds.js'
 import { isTypedRelation, relationFingerprint } from './relationHash.js'
@@ -34,7 +36,10 @@ type Failure = Unhashable | EncodeError
  * De Bruijn distance 0 (guaranteeing alpha-equivalence and avoiding
  * unbound-binder failures).
  */
-export const normalizeRowTerm = (term: RowTerm<never, unknown>): Node.Node =>
+export const normalizeRowTerm = (term: {
+  readonly node: Node.Node
+  readonly binder: Node.Binder | undefined
+}): Node.Node =>
   term.binder === undefined
     ? term.node
     : Node.Rows({
@@ -46,11 +51,25 @@ export const normalizeRowTerm = (term: RowTerm<never, unknown>): Node.Node =>
         set: [],
       })
 
+// Hashing reads syntax snapshots too, without running a copied term or a getter.
+const isSyntax = (term: {
+  readonly node: unknown
+  readonly binder: unknown
+}): term is { readonly node: Node.Node; readonly binder: Node.Binder | undefined } =>
+  isAuthentic('node', term.node) &&
+  (term.binder === undefined || isAuthentic('binder', term.binder))
+
 const hashTerm = (
   given: RowTerm<never, unknown>,
   options?: EncodeOptions,
 ): Effect.Effect<Hashable, Failure> => {
-  const term = { node: given.node, binder: given.binder }
+  const binder = descriptorOf(given, 'binder')
+  const term = {
+    node: dataOf(given, 'node'),
+    binder: binder === undefined ? undefined : dataOf(binder, 'value'),
+  }
+  if ((binder !== undefined && !hasOwn(binder, 'value')) || !isSyntax(term))
+    return Effect.fail(new Unhashable({ reason: 'opaque', detail: 'invalid kept row syntax' }))
   return Effect.map(rootHashes([normalizeRowTerm(term)], options), hashes => ({
     bound: term.binder !== undefined,
     expr: hashes[0]!,

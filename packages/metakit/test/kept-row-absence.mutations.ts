@@ -8,8 +8,8 @@ export default [
     edits: [
       {
         file: '../src/keptPositions.ts',
-        find: "(term.node, rowEnv(term, row, outer), 'state')",
-        replace: '(term.node, rowEnv(term, row, outer))',
+        find: "(term.node, rowEnv(bound, row, outer), 'state')",
+        replace: '(term.node, rowEnv(bound, row, outer))',
       },
     ],
     tests,

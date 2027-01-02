@@ -9,6 +9,7 @@ import type { RowChange } from './keptDelta.js'
 import { enteringDeltas, enteringEntries, enteringStage } from './keptIngress.js'
 import {
   askReduce,
+  rowBinding,
   keptRefused,
   keptValue,
   type FoldSpec,
@@ -93,25 +94,25 @@ export const evaluateFoldIn = <Row, Out>(
     },
     foreign?: Authentic<Node.ForeignImplementations>,
   ): unknown => {
+    const { where, value } = parts
+    if (where !== undefined) rowBinding(where)
+    if (value !== undefined) rowBinding(value)
     const binder = Node.binder()
     const asked = Node.Rows({
       fold,
       over: Node.RowsOver.List({ list: Node.Path({ segments: [], ast: Option.none() }) }),
-      where: parts.where === undefined ? Option.none() : Option.some(parts.where.node),
-      value: parts.value === undefined ? Option.none() : Option.some(parts.value.node),
+      where: where === undefined ? Option.none() : Option.some(where.node),
+      value: value === undefined ? Option.none() : Option.some(value.node),
       set: [],
       ...(parts.op === undefined ? {} : { op: parts.op }),
       binder,
     })
     const each = (body: Node.Node, env: unknown): unknown => {
       const element = Node.element(env, binder)
-      const termBinder =
-        parts.where !== undefined && body === parts.where.node
-          ? parts.where.binder
-          : parts.value !== undefined && body === parts.value.node
-            ? parts.value.binder
-            : undefined
-      return evalRowTerm({ node: body, binder: termBinder }, element as Row, outerEnv, foreign)
+      const term = where?.node === body ? where : value
+      if (term === undefined || term.node !== body)
+        throw Node.unmadePart('Kept.evaluateFold', 'the row body')
+      return evalRowTerm(term, element as Row, outerEnv, foreign)
     }
     return fold.evaluate(asked, rows, outerEnv, each, foreign)
   }

@@ -28,6 +28,7 @@ export type MadeKind =
   | 'binding'
   | 'table'
   | 'policy'
+  | 'row-term'
   | 'reduction'
   | 'transition'
   | 'emit-destination'

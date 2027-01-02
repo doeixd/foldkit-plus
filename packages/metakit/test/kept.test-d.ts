@@ -1,6 +1,6 @@
 import { Option, Schema } from 'effect'
 import { expectTypeOf, test } from 'vitest'
-import { Arr, Eq, Num, Ord, Path } from '@doeixd/metakit'
+import { Arr, Eq, Node, Num, Ord, Path } from '@doeixd/metakit'
 import * as Relation from '@doeixd/metakit/relation'
 import * as Kept from '@doeixd/metakit/kept'
 
@@ -114,4 +114,24 @@ test('Kept constructors reject ill-typed field expressions', () => {
 
   // @ts-expect-error sort clause cannot compare non-existent field
   Kept.sort(Line, [{ by: $ => (Ord.gt($.price, 0) ? $.nonexistent : $.price) }])
+})
+
+test('a kept row term requires its builder root or the binding of its fold', () => {
+  const direct = Kept.filter(Line, row => row.inStock).predicate
+  if (direct.binder !== undefined) throw new Error('expected a declared row')
+  const declared: Kept.RowTerm<Line, boolean | null> = direct
+  // @ts-expect-error Copying a declaration loses its provenance.
+  const copied: Kept.RowTerm<Line, boolean | null> = { ...direct }
+  expectTypeOf(declared.node).toEqualTypeOf<Node.Node>()
+  // @ts-expect-error A binder alone has no implementation table.
+  const missing: Kept.RowTerm<Line, boolean> = { node: direct.node, binder: Node.binder() }
+  // @ts-expect-error A row cannot have a root and a fold binder.
+  const both: Kept.RowTerm<Line, boolean | null> = { ...direct, binder: Node.binder() }
+  // @ts-expect-error A detached node alone gives no environment for a row.
+  const detached: Kept.RowTerm<Line, boolean> = { node: direct.node }
+  void [copied, missing, both, detached]
+  type Narrow = Line & { readonly more: true }
+  expectTypeOf<Kept.RowTerm<Line, true>>().toExtend<Kept.RowTerm<Narrow, boolean>>()
+  expectTypeOf<Kept.RowTerm<Narrow, boolean>>().not.toExtend<Kept.RowTerm<Line, boolean>>()
+  expectTypeOf<Kept.RowTerm<Line, boolean>>().not.toExtend<Kept.RowTerm<Line, true>>()
 })

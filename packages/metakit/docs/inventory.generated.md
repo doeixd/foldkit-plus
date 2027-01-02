@@ -1279,7 +1279,7 @@ The class says where an entry, or an export of the kernel, sits in [the calculus
 | `RowChange` | type |
 | `RowDelta` | type |
 | `RowOf` | type |
-| `RowTerm` | interface |
+| `RowTerm` | type |
 | `SortOp` | interface |
 | `SortOptions` | interface |
 | `SourceList` | type |

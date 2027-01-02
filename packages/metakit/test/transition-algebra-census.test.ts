@@ -196,6 +196,7 @@ const OTHER_KINDS: ReadonlySet<string> = new Set([
   'binder',
   'op',
   'fold',
+  'row-term',
   'reduction',
   'relation',
   'implementation',

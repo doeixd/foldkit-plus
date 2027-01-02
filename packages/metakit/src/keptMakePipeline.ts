@@ -12,6 +12,7 @@ import type { Schema, SchemaAST } from 'effect'
 import type * as Expr from './expr.js'
 import type { CollectionOp, CollectionOpTop, FilterOp, JoinOp, JoinOpTop } from './keptMake.js'
 import {
+  bindRow,
   isIntegerNode,
   madeReduce,
   type FoldOver,
@@ -30,7 +31,7 @@ import {
 import { EMPTY_FOREIGN } from './implementationTable.js'
 import type { Keyed } from './keyedList.js'
 import * as Node from './node.js'
-import { dataOf, freeze } from './platform.js'
+import { dataOf } from './platform.js'
 import type * as Path from './path.js'
 import { nodeOf, isPath } from './term.js'
 import { rawAstOf } from './pathRoot.js'
@@ -288,6 +289,7 @@ export const fromExpr = <Env, Out>(
   readonly pipeline: KeptPipeline<unknown, Out>
 } => {
   const given = readerOptions(options, 'implementations')
+  const implementations = given.implementations ?? EMPTY_FOREIGN
   const filters: Array<FilterOp<unknown>> = []
   const current: Node.Node = nodeOf(expr)
 
@@ -313,7 +315,11 @@ export const fromExpr = <Env, Out>(
       )
     }
     for (const predicate of rows.value.filters) {
-      filters.push({ [KeptTypeId]: keptRecord, _tag: 'Filter', predicate })
+      filters.push({
+        [KeptTypeId]: keptRecord,
+        _tag: 'Filter',
+        predicate: bindRow(predicate.node, predicate.binder, implementations),
+      })
     }
     const source = { ast: path.ast.value }
     sourceKeys(source)
@@ -354,17 +360,11 @@ export const fromExpr = <Env, Out>(
   }
 
   const { sourcePath, source } = unwindSource(current.over.list, Node.rowsBody(current))
-  const whereTerm = Option.isSome(current.where)
-    ? (freeze({ node: current.where.value, binder: current.binder }) as RowTerm<
-        unknown,
-        boolean | null
-      >)
+  const whereTerm: RowTerm<unknown, boolean | null> | undefined = Option.isSome(current.where)
+    ? bindRow(current.where.value, current.binder, implementations)
     : undefined
-  const valueTerm = Option.isSome(current.value)
-    ? (freeze({ node: current.value.value, binder: current.binder }) as RowTerm<
-        unknown,
-        number | null
-      >)
+  const valueTerm: RowTerm<unknown, number | null> | undefined = Option.isSome(current.value)
+    ? bindRow(current.value.value, current.binder, implementations)
     : undefined
 
   const predicate = whereTerm === undefined ? {} : { where: whereTerm }
@@ -453,7 +453,7 @@ export const fromExpr = <Env, Out>(
         op: current.op,
         value: valueTerm as RowTerm<unknown, unknown>,
         ...predicate,
-        implementations: given.implementations ?? EMPTY_FOREIGN,
+        implementations,
         rewritePolicy: given.rewritePolicy,
       })
       break

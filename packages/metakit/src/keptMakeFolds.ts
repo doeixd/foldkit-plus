@@ -19,7 +19,6 @@ import type { ForeignRewritePolicy } from './ops/rewritePolicy.js'
 import { KeptTypeId, keptRecord, type KeptVariance } from './keptVariance.js'
 import * as Path from './path.js'
 import type { PathAccessor, Read } from './path.js'
-import { freeze } from './platform.js'
 import { nodeOf } from './term.js'
 
 /** A kept value or collection's outcome: value, refusal, or incomplete. */
@@ -46,17 +45,46 @@ export const keptIncomplete = <A = never>(reason: string): KeptOutcome<A> => ({
 /** The builder root, even if the term ignores its row. */
 export type Input = Path.AnyPath
 
-/** A declared expression or a term extracted from a bound Rows body. */
-export interface RowTerm<in Row, out Out> {
-  readonly input?: Input
-  readonly node: Node.Node
-  readonly binder?: Node.Binder | undefined
+interface RowSignature<in Row, out Out> {
   readonly _phantom?: (row: Row) => Out
+}
+
+interface DeclaredRow {
+  readonly input: Input
+  readonly node: Node.Node
+  readonly binder: undefined
+}
+
+interface BoundRow {
+  readonly input?: never
+  readonly node: Node.Node
+  readonly binder: Node.Binder
+  readonly implementations: Authentic<Node.ForeignImplementations>
+}
+
+/** A builder's term reads its own root. An extracted term is bound by its fold. */
+export type RowTerm<Row, Out> = RowSignature<Row, Out> &
+  Authentic<DeclaredRow | Pick<BoundRow, 'node' | 'binder' | 'input'>>
+
+/** A bound row always carries the table of the expression it came from. */
+export const bindRow = (
+  node: Node.Node,
+  binder: Node.Binder,
+  implementations: Authentic<Node.ForeignImplementations>,
+): Authentic<BoundRow> => made('row-term', { node, binder, implementations })
+
+const isRow = (term: RowTerm<never, unknown>): term is Authentic<DeclaredRow | BoundRow> =>
+  isAuthentic('row-term', term)
+
+/** Only a term created here can supply a row's scope. */
+export const rowBinding = (term: RowTerm<never, unknown>): BoundRow | undefined => {
+  if (!isRow(term)) throw Node.unmadePart('Kept', 'the kept row term')
+  return term.binder === undefined ? undefined : term
 }
 
 const rowTerm = <Row, Out>(input: Input, node: Node.Node): RowTerm<Row, Out> => {
   refuseCallsApart(node)
-  return freeze({ input, node })
+  return made('row-term', { input, node, binder: undefined })
 }
 
 const termFromExpr = <Row, Out>(input: Input, expr: Expr.Expr<Row, Out>): RowTerm<Row, Out> =>

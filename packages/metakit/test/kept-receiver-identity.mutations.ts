@@ -16,7 +16,7 @@ export default [
     edits: [
       {
         file: '../src/keptHash.ts',
-        find: 'const term = { node: given.node, binder: given.binder }',
+        find: "const term = {\n    node: dataOf(given, 'node'),\n    binder: binder === undefined ? undefined : dataOf(binder, 'value'),\n  }",
         replace: 'const term = given',
       },
     ],
