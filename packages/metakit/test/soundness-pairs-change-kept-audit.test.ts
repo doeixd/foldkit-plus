@@ -965,7 +965,20 @@ describe('M4, M5 & L1: single-snapshot ingress, keptHash capture, and Option lea
         return { questions: 0 }
       },
     }
-    const effect = Change.plans(over, options)
+    expect(() => Change.plans(over, options)).toThrow('options.budget')
+    expect(budgetReads).toBe(0)
+    const effect = Change.plans(
+      over,
+      new Proxy(
+        { budget: { questions: 0 } },
+        {
+          getOwnPropertyDescriptor(target, key) {
+            if (key === 'budget') budgetReads++
+            return Reflect.getOwnPropertyDescriptor(target, key)
+          },
+        },
+      ),
+    )
     // Mutate caller arrays/records AFTER Change.plans(...) returned the deferred Effect.
     transitions.length = 0
     ;(values as Record<string, unknown>)['extra'] = $.items

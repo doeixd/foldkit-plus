@@ -38,8 +38,10 @@ import * as Node from './node.js'
 import { evalNode } from './ops/eval.js'
 import type { FactSource, FactSources } from './ops/factSource.js'
 import type { Expr } from './path.js'
-import { isPlainObject } from './platform.js'
-import { nodeOf } from './term.js'
+import { made } from './made.js'
+import { partOf, positions } from './optionReads.js'
+import { dataOf, freeze, isArray, isPlainObject, ownKeys } from './platform.js'
+import { isExpr, nodeOf } from './term.js'
 import type { Transition, TransitionEnv } from './transitionShape.js'
 
 export type { LinearForm } from './changeLinear.js'
@@ -91,19 +93,55 @@ type StateOf<V> = V extends ReadonlyArray<infer Each> ? ReadOver<Each> : ReadOve
 
 type ReadOver<E> = E extends Expr<infer State, unknown> ? State : never
 
-const isList = <T>(value: T | ReadonlyArray<T>): value is ReadonlyArray<T> => Array.isArray(value)
+const isList = <T>(value: T | ReadonlyArray<T>): value is ReadonlyArray<T> => isArray(value)
 
-const isTuple = (values: Values): values is ReadonlyArray<Expr<never, unknown>> =>
-  Array.isArray(values)
+const isTuple = (values: Values): values is ReadonlyArray<Expr<never, unknown>> => isArray(values)
+
+const malformed = (part: string) =>
+  new Node.Refusal({ reason: 'unsupported', at: 'Change.plans', detail: part })
+
+const itemsOf = <T>(input: ReadonlyArray<T>): ReadonlyArray<T> => {
+  try {
+    return positions(input, item => item)
+  } catch {
+    throw malformed('expected a dense list of own data properties')
+  }
+}
+
+const valuesOf = (values: Readonly<Record<string, Expr<never, unknown>>>) => {
+  const entries: Array<readonly [string, Node.Node]> = []
+  try {
+    if (!isPlainObject(values)) throw malformed('values')
+    for (const key of ownKeys(values)) {
+      const value = dataOf(values, key)
+      if (typeof key !== 'string' || !isExpr(value)) throw malformed('values')
+      entries.push([key, nodeOf(value)])
+    }
+  } catch {
+    throw malformed('expected a record of expressions as own data properties')
+  }
+  return entries
+}
 
 const sourcesOf = (facts: FactSources<never>): ReadonlyArray<FactSource<never>> =>
-  isList(facts) ? Object.freeze(Array.from(facts)) : Object.freeze([facts])
+  freeze(isList(facts) ? itemsOf(facts) : [facts])
+
+// Freeze the actions nextWith follows, guard fallbacks included. Nodes and their
+// path segments are already frozen. Witnesses may belong to a caller and are never run.
+const fixedAction = (plan: Plan<unknown>): Plan<unknown> => {
+  if (Plan.$is('KeepWhile')(plan)) {
+    freeze(plan.evidence)
+    fixedAction(plan.otherwise)
+  }
+  if (Plan.$is('Update')(plan)) freeze(plan.change)
+  return freeze(plan)
+}
 
 const snapshotBudget = (raw?: Budget): Budget => {
   if (raw === undefined) return {}
-  const questions = raw.questions
-  const millis = raw.millis
-  return Object.freeze({
+  const questions = partOf(raw, 'questions')
+  const millis = partOf(raw, 'millis')
+  return freeze({
     ...(questions === undefined ? {} : { questions }),
     ...(millis === undefined ? {} : { millis }),
   })
@@ -128,19 +166,17 @@ export const plans = <const V extends Values, T extends AnyStep<NoInfer<StateOf<
   over: { readonly transitions: ReadonlyArray<T>; readonly values: V },
   options: PlansOptions<NoInfer<T>, R> = {},
 ): Effect.Effect<Plans<T, V>, never, R> => {
-  const transitions = Object.freeze(Array.from(over.transitions, given => ownTransition(given)))
-  const rawValues = over.values
+  const steps = partOf(over, 'transitions')
+  const rawValues = partOf(over, 'values')
+  if (steps === undefined || rawValues === undefined) throw malformed('transitions and values')
+  const transitions = itemsOf(steps).map(given => ownTransition(given))
   const valuesIsTuple = isTuple(rawValues)
-  const entries: ReadonlyArray<readonly [PropertyKey, Node.Node]> = Object.freeze(
-    valuesIsTuple
-      ? Array.from(rawValues, (value, at) => Object.freeze([at, nodeOf(value)] as const))
-      : Object.entries(rawValues).map(([key, value]) =>
-          Object.freeze([key, nodeOf(value)] as const),
-        ),
-  )
-  const decide = options.decide
-  const factsOf = options.facts
-  const budget = snapshotBudget(options.budget)
+  const entries: ReadonlyArray<readonly [PropertyKey, Node.Node]> = valuesIsTuple
+    ? itemsOf(rawValues).map((value, at) => [at, nodeOf(value)] as const)
+    : valuesOf(rawValues)
+  const decide = partOf(options, 'decide')
+  const factsOf = partOf(options, 'facts')
+  const budget = snapshotBudget(partOf(options, 'budget'))
   return Effect.gen(function* () {
     const counted = new Map<string, number>()
     for (const [, node] of entries)
@@ -163,22 +199,24 @@ export const plans = <const V extends Values, T extends AnyStep<NoInfer<StateOf<
       for (const [key, node] of entries) {
         const { plan, stage } = yield* planPair(batch, step, node)
         pairs[stage]++
-        planned.push([key, { plan, stage }])
+        planned.push([key, freeze({ term: node, plan: fixedAction(plan), stage })])
         if (Plan.$is('Evaluate')(plan) && plan.reason._tag === 'Undecided')
           undecided.push({ transition, key, reason: plan.reason.detail })
       }
-      rows.push({
-        transition,
-        admission: step.admission ?? Admission.Possible(),
-        // Each value's plan, at its key: the planner kept no type but `A` of its value's `Expr`.
-        plans: (valuesIsTuple
-          ? planned.map(([, each]) => each)
-          : Object.fromEntries(planned)) as Row<T, V>['plans'],
-        questions: { ...step.asked },
-      })
+      rows.push(
+        freeze({
+          transition,
+          admission: step.admission ?? Admission.Possible(),
+          // Each term was paired with its answer at the original key, restoring the mapped type.
+          plans: freeze(
+            valuesIsTuple ? planned.map(([, each]) => each) : Object.fromEntries(planned),
+          ) as Row<T, V>['plans'],
+          questions: { ...step.asked },
+        }),
+      )
     }
-    return {
-      rows,
+    return made('change-plans', {
+      rows: freeze(rows),
       report: {
         pairs,
         questions: {
@@ -188,7 +226,7 @@ export const plans = <const V extends Values, T extends AnyStep<NoInfer<StateOf<
         millis: batch.millis,
         undecided,
       },
-    }
+    })
   })
 }
 
@@ -210,9 +248,9 @@ export const plan = <State, Input, Emit, Supplied, A, R = never>(
   derived: Expr<NoInfer<State>, A>,
   options: PlanOptions<NoInfer<TransitionEnv<State, Input, Supplied>>, R> = {},
 ): Effect.Effect<Plan<A>, never, R> => {
-  const rawFacts = options.facts
+  const rawFacts = partOf(options, 'facts')
   const facts = rawFacts === undefined ? undefined : sourcesOf(rawFacts)
-  const decide = options.decide
+  const decide = partOf(options, 'decide')
   return Effect.map(
     plans(
       { transitions: [transition], values: [derived] as const },

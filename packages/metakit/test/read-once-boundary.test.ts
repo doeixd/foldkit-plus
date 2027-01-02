@@ -122,18 +122,6 @@ const RAW_OPTION_READS: ReadonlyArray<CensusRow> = [
     why: 'reads the table and the policy an AbstractState holds, which were asked when it was made',
   },
   {
-    file: 'change.ts',
-    fn: 'plan',
-    detail: 'facts',
-    why: 'reads options.facts once by raw property access instead of ownDataOption',
-  },
-  {
-    file: 'change.ts',
-    fn: 'plans',
-    detail: 'facts',
-    why: 'reads options.facts once by raw property access instead of ownDataOption',
-  },
-  {
     file: 'footprintApart.ts',
     fn: 'apartFor',
     detail: 'facts',

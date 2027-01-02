@@ -10,6 +10,7 @@ import {
   type SchemaAST,
 } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { Abstract } from '../src/abstract.js'
 import * as Arr from '../src/ops/arr.js'
 import * as Bool from '../src/ops/bool.js'
 import * as Eq from '../src/ops/eq.js'
@@ -450,6 +451,14 @@ describe('M1, M2, L1, L3: VisibleModel Kept consistency, foreign ops & identifie
       Transfer: Transition.make({
         state: LedgerState,
         input: Schema.Struct({ from: Schema.String, to: Schema.String, amount: Schema.Int }),
+        when: ({ state, input }) =>
+          Bool.and(
+            Bool.and(
+              Arr.any(state.accounts, row => Eq.is(row.id, input.from)),
+              Arr.any(state.accounts, row => Eq.is(row.id, input.to)),
+            ),
+            Bool.not(Eq.is(input.from, input.to)),
+          ),
         apply: ({ state, input }) => [
           Transition.patchWhere(
             state.accounts,
@@ -478,7 +487,7 @@ describe('M1, M2, L1, L3: VisibleModel Kept consistency, foreign ops & identifie
 
   it('M1: keeps Kept pipeline fresh across Keep(Unchanged.Rows) mutation followed by row removal', () => {
     const sPath = Path.from(LedgerState)
-    const maxExpr = Arr.max(sPath.accounts, r => r.balance)
+    const total = Arr.sum(sPath.accounts, row => row.balance)
     const base = {
       minPrice: 10,
       accounts: keyed([
@@ -486,47 +495,29 @@ describe('M1, M2, L1, L3: VisibleModel Kept consistency, foreign ops & identifie
         { id: 'b', balance: 20 },
       ]),
     }
-    const autoPlans = Effect.runSync(
-      Change.plans({
-        transitions: Object.values(LedgerMachine.transitions) as ReadonlyArray<any>,
-        values: { maxBal: maxExpr },
-      }),
+    const plans = Effect.runSync(
+      Change.plans(
+        { transitions: Object.values(LedgerMachine.transitions), values: { total } },
+        {
+          facts: step =>
+            Abstract.facts({
+              state: LedgerState,
+              input: Option.getOrThrow<Schema.Top>(step.inputSchema),
+            }),
+        },
+      ),
     )
-    const plansWithKeep = {
-      ...autoPlans,
-      rows: autoPlans.rows.map(r => {
-        if (r.transition === LedgerMachine.transitions.Transfer) {
-          return {
-            ...r,
-            plans: {
-              ...r.plans,
-              maxBal: {
-                ...r.plans.maxBal,
-                plan: { _tag: 'Keep', because: { _tag: 'Rows' } },
-              },
-            },
-          }
-        }
-        if (r.transition === LedgerMachine.transitions.Remove) {
-          return {
-            ...r,
-            plans: {
-              ...r.plans,
-              maxBal: {
-                ...r.plans.maxBal,
-                plan: { _tag: 'Update', change: { _tag: 'Rows', list: ['accounts'] } },
-              },
-            },
-          }
-        }
-        return r
-      }),
-    }
-    const v0 = Visible.make(LedgerMachine, base, {
-      derived: { maxBal: { expr: maxExpr } },
-      plans: plansWithKeep as any,
+    const { Transfer, Remove } = LedgerMachine.transitions
+    expect(plans.rows.find(row => row.transition === Transfer)?.plans.total.plan).toMatchObject({
+      _tag: 'Keep',
+      evidence: { _tag: 'Rows', list: ['accounts'] },
     })
-    expect(v0.derived.maxBal).toBe(20)
+    expect(plans.rows.find(row => row.transition === Remove)?.plans.total.plan).toMatchObject({
+      _tag: 'Update',
+      change: { _tag: 'Rows', list: ['accounts'] },
+    })
+    const v0 = Visible.make(LedgerMachine, base, { derived: { total: { expr: total } }, plans })
+    expect(v0.derived.total).toBe(30)
 
     const v1 = Result.getOrThrow(
       Visible.enqueue(v0, {
@@ -534,12 +525,16 @@ describe('M1, M2, L1, L3: VisibleModel Kept consistency, foreign ops & identifie
         command: {
           _tag: 'Sent',
           arm: 'Transfer',
-          input: { from: 'b', to: 'a', amount: 10 },
+          input: { from: 'b', to: 'a', amount: 7 },
           supplied: {},
         },
       }),
     )
-    expect(v1.derived.maxBal).toBe(20)
+    expect(v1.derived.total).toBe(30)
+    expect(v1.state.accounts.toArray()).toEqual([
+      { id: 'a', balance: 17 },
+      { id: 'b', balance: 13 },
+    ])
 
     const v2 = Result.getOrThrow(
       Visible.enqueue(v1, {
@@ -547,7 +542,7 @@ describe('M1, M2, L1, L3: VisibleModel Kept consistency, foreign ops & identifie
         command: { _tag: 'Sent', arm: 'Remove', input: { id: 'a' }, supplied: {} },
       }),
     )
-    expect(v2.derived.maxBal).toBe(10)
+    expect(v2.derived.total).toBe(13)
   })
 
   it('M2: Visible.rebase refreshes Kept pipeline when the confirmed state changes outside the list', () => {

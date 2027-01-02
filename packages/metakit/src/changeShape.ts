@@ -7,6 +7,7 @@
 import { Data, type Effect, type Option, type Schema } from 'effect'
 import type { LinearForm } from './changeLinear.js'
 import type { Reads, Writes } from './footprint.js'
+import type { Authentic } from './made.js'
 import type * as Node from './node.js'
 import type { Receipt } from './ops/factSource.js'
 import type { Expr } from './path.js'
@@ -204,6 +205,8 @@ export const Admission = /* @__PURE__ */ Data.taggedEnum<Admission>()
 
 /** The plan for one derived value under one transition, and the step that answered it. */
 export interface Planned<A> {
+  /** The term this answer concerns, including the read forms of its paths. */
+  readonly term: Node.Node
   readonly plan: Plan<A>
   readonly stage: Stage
 }
@@ -249,7 +252,7 @@ export interface Report<T> {
 }
 
 /** The rows of a set of transitions planned against a set of values, and the report of it. */
-export interface Plans<T, Values> {
+export interface Plans<T, Values> extends Authentic<object> {
   readonly rows: ReadonlyArray<Row<T, Values>>
   readonly report: Report<T>
 }

@@ -1039,6 +1039,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '90',
         hash: '67c59d5c5e8d14f24ce5605bcec8e135b164fbafe292a884503e7c8c78848791',
       },
+      {
+        version: '90',
+        hash: 'fbe62fa2c1f2875b672464c36003c4904c089604ff81dd3a94822909e613ab01',
+        unchanged:
+          'The new option reader snapshots planner and Visible inputs only. The evaluator never consumes a change plan or its authenticity mark.',
+      },
     ],
   },
   {
@@ -7242,6 +7248,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'A live list reader cannot enter history. Its copy refusal changes no encoded history value.',
       },
+      {
+        version: 'metakit-history@3 metakit/history@1 1',
+        hash: 'c29fda2c78c326fad99e48ea79166297f05006bedcd447fed012114d033eaddc',
+        unchanged:
+          'Live change plans are refused at copy time and cannot enter an encoded history.',
+      },
     ],
   },
   {
@@ -7429,6 +7441,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'd007c38bdc010048ea357424dbfa18bd6aa80a7e0d0f46c22efbca69fcc4ae80',
         unchanged:
           'Journal data cannot hold live list readers. Their rejection at copy time leaves journal bytes unchanged.',
+      },
+      {
+        version: "'metakit-journal@4' metakit-journal@4 1",
+        hash: '66e9eee31fbd45f0feed3b6d8dd1c10fa2e72642d79cd7bf25536ba8df11cebb',
+        unchanged:
+          'The new live plan kind changes a copy refusal. Accepted journal data and wire values are unchanged.',
       },
     ],
   },
@@ -7903,6 +7921,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '2c60082090a8004c89baf13906ee64355b2654fe4a77d81071f394a9e451ebfa',
         unchanged:
           'The authenticated list reader only occurs in Kept pipelines. Transition payloads contain no pipeline stages.',
+      },
+      {
+        version: '8 2',
+        hash: '675a6dba2060b0a60b6022b169f32b0e4742ea49f4b949eacd3f79b25c6dc73b',
+        unchanged:
+          'Plans hold a transition and the expressions they answer. Transitions contain no plans, so their digest payload is unchanged.',
       },
     ],
   },

@@ -11,7 +11,7 @@ import * as Change from '@doeixd/metakit/change'
 import * as Visible from '@doeixd/metakit/journal/visible'
 import * as Keyed from '@doeixd/metakit/keyed'
 import * as Machine from '@doeixd/metakit/machine'
-import { referenceOutcome, stillBroken, stillDisagrees, value } from './support/holdLaw.js'
+import { referenceOutcome, stillBroken, value } from './support/holdLaw.js'
 
 /** A machine over `state` with one arm that writes nothing. */
 const closing = <S extends Schema.Top>(state: S) =>
@@ -119,6 +119,6 @@ describe("W12 item 67: Visible's derived values are fresh evaluation maintained"
       }),
     )
     expect(v.state.n).toBe(2)
-    stillDisagrees(811, referenceOutcome(p.n, v.state), value(v.derived.total))
+    expect(value(v.derived.total)).toEqual(referenceOutcome(p.n, v.state))
   })
 })

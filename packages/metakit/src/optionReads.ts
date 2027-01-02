@@ -43,6 +43,18 @@ export type OptionKey =
   | TableKey
   | 'rewritePolicy'
   | 'facts'
+  | 'transitions'
+  | 'values'
+  | 'decide'
+  | 'budget'
+  | 'questions'
+  | 'millis'
+  | 'plans'
+  | 'derived'
+  | 'expr'
+  | 'kept'
+  | 'baseRevision'
+  | 'mode'
   | 'assumptions'
   | 'foreignIdentities'
   | 'inFlight'
@@ -138,6 +150,17 @@ const unreadableOption = (at: string, part: string): Node.Refusal =>
     at,
     detail: `${part} cannot be read: give it as an own property, for example { ...options }`,
   })
+
+/** Read a typed option once at a synchronous boundary that throws a refusal. */
+export const partOf = <A extends object, K extends keyof A & OptionKey>(
+  given: A | undefined,
+  key: K,
+): A[K] | undefined => {
+  if (given === undefined) return undefined
+  const field = ownDataOption(given, key)
+  if (!field.ok) throw unreadableOption(`options.${key}`, key)
+  return field.value
+}
 
 /** What `options` holds under `key`, or the refusal that says by name it cannot be read. */
 export const givenOption = (

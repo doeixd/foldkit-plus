@@ -35,6 +35,7 @@ const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   binding: ['operationImplementations.ts'],
   table: ['implementationTable.ts', 'implementationTableMake.ts'],
   policy: ['ops/lawsForeign.ts'],
+  'change-plans': ['change.ts'],
   'kept-read': ['keptFromExpr.ts'],
   'row-term': ['keptMakeFolds.ts'],
   reduction: ['keptMakeFolds.ts'],
@@ -57,6 +58,7 @@ const MAKERS: Readonly<Record<string, ReadonlyArray<string>>> = {
 /** Each function a caller can reach that makes a thing, by way of no other named here: each builds it from its parts (`wrap` a term of a node, a node's constructor a node of nodes, operators and folds, each asked who made it; `reduce` a fold of an operation and a policy asked in the same way). None records an operator, a fold, an implementation, a table or a policy it is handed. One that gives a transition or a machine of transitions, or makes one of its own to answer, makes it from Schemas and terms, or of a transition it asks for (`published-takers.test.ts`); `Interpreter.load` believes the definition its page trusts. */
 const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
   'abstract/check.ts': ['checkGoal', 'checkTransition'],
+  'change.ts': ['plans'],
   'interpreterBackend.ts': ['makeMemoryBackend'],
   'interpreterLayers.ts': ['withAllowlist', 'withForeign'],
   // Kept builders stamp a fresh row term around a Schema root and a node.

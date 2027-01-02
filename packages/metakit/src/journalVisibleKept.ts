@@ -1,9 +1,11 @@
 /**
  * Internal `Change` plan and `Kept` pipeline maintenance helpers for `VisibleModel`.
  */
-import { nodeOf } from './term.js'
+import { isExpr, nodeOf } from './term.js'
+import { partOf } from './optionReads.js'
+import { dataOf, freeze, isPlainObject, ownKeys } from './platform.js'
 import { Effect, Match, Option } from 'effect'
-import type { Authentic } from './made.js'
+import { type Authentic, isAuthentic } from './made.js'
 import * as Change from './change.js'
 import type { Plan, Plans } from './changeShape.js'
 import type { AnyMachine, StateOf } from './historyTypes.js'
@@ -49,6 +51,28 @@ export const putOwn = (out: object, key: string, value: unknown): void => {
 }
 
 export const nullDict = <T>(): Record<string, T> => Object.create(null) as Record<string, T>
+
+/** Planning and every later evaluation must refer to the same expression. */
+export const snapshotSpecs = (given: unknown): object => {
+  const specs = nullDict<unknown>()
+  if (given === undefined) return specs
+  try {
+    if (isPlainObject(given)) {
+      for (const key of ownKeys(given)) {
+        const spec = dataOf(given, key)
+        if (typeof key !== 'string' || !isPlainObject(spec))
+          throw Node.unmadePart('Visible.make', 'a derived specification')
+        const expr = partOf(spec, 'expr')
+        if (!isExpr(expr)) throw Node.unmadePart('Visible.make', 'a derived expression')
+        specs[key] = freeze({ expr, kept: partOf(spec, 'kept') })
+      }
+      return freeze(specs)
+    }
+  } catch (error) {
+    if (Node.isRefusal(error)) throw error
+  }
+  throw Node.unmadePart('Visible.make', 'a record of derived specifications')
+}
 
 /** Only a row update can use a retained pipeline. All other sources stay with the evaluator. */
 const stepsRows = (plan: Plan<unknown>): boolean => {
@@ -152,6 +176,8 @@ export const buildPlansByArm = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   specs: Specs,
   provided?: Plans<any, any>,
 ) => {
+  if (provided !== undefined && !isAuthentic('change-plans', provided))
+    throw Node.unmadePart('Visible.make', 'Change.plans')
   const map = new Map<string, Readonly<Record<string, Plan<any>>>>()
   const keys = Object.keys(specs)
   if (keys.length === 0) return map
@@ -165,14 +191,18 @@ export const buildPlansByArm = <M extends AnyMachine, Specs extends SpecsOf<M>>(
         values: valuesObj as any,
       }),
     )
+  // An arm name is local to its machine. An unmatched pair has no plan,
+  // so advanceDerived evaluates the expression afresh.
   const tagByRef = new Map(Object.entries(machine.transitions).map(([t, a]) => [a, t] as const))
   for (const row of sourcePlans.rows) {
-    const tr = row.transition as { readonly name?: unknown } | null
-    const tag = tagByRef.get(tr) ?? (typeof tr?.name === 'string' ? tr.name : undefined)
+    const tag = tagByRef.get(row.transition)
     if (tag === undefined) continue
     const perKey = nullDict<Plan<any>>()
-    const rp = row.plans as Readonly<Record<string, { readonly plan: Plan<any> }>>
-    for (const k of keys) if (Object.hasOwn(rp, k)) perKey[k] = rp[k]!.plan
+    for (const [key, pair] of Object.entries(row.plans)) {
+      const current = valuesObj[key]
+      if (current !== undefined && Node.sameTerm(pair.term, nodeOf(current)))
+        perKey[key] = pair.plan
+    }
     map.set(tag, perKey)
   }
   return map

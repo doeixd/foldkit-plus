@@ -173,8 +173,8 @@ export default [
       { file: '../src/change.ts', find: 'budget: boundedBudget(budget),', replace: 'budget,' },
       {
         file: '../src/change.ts',
-        find: 'const budget = snapshotBudget(options.budget)',
-        replace: 'const budget = boundedBudget(snapshotBudget(options.budget))',
+        find: "const budget = snapshotBudget(partOf(options, 'budget'))",
+        replace: "const budget = boundedBudget(snapshotBudget(partOf(options, 'budget')))",
       },
     ],
     tests,

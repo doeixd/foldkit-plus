@@ -5,7 +5,7 @@
  */
 import { reading, type Copying } from './copyWalk.js'
 import { nodeOf } from './term.js'
-import { readerOptions } from './optionReads.js'
+import { partOf, readerOptions } from './optionReads.js'
 import { Data, Option, Result } from 'effect'
 import * as Change from './change.js'
 import type { Plan, Plans } from './changeShape.js'
@@ -21,6 +21,7 @@ import {
   nullDict,
   putOwn,
   resolveKept,
+  snapshotSpecs,
   stepKept,
   writesOverlap,
   type DerivedSpec,
@@ -346,10 +347,11 @@ export const make = <M extends AnyMachine, const Specs extends SpecsOf<M> = Reco
   },
 ): VisibleModel<M, Specs> => {
   const { foreign } = readerOptions(options)
-  const specs = (options?.derived ?? {}) as Specs
-  const mode = options?.mode ?? 'host'
-  const baseRevision = options?.baseRevision ?? 0
-  const plansByArm = buildPlansByArm(machine, specs, options?.plans)
+  // cast: the snapshot retains each key's original expression and optional pipeline.
+  const specs = snapshotSpecs(partOf(options, 'derived')) as Specs
+  const mode = partOf(options, 'mode') ?? 'host'
+  const baseRevision = partOf(options, 'baseRevision') ?? 0
+  const plansByArm = buildPlansByArm(machine, specs, partOf(options, 'plans'))
   const keptBindings = nullDict<KeptBinding | undefined>()
   for (const k of Object.keys(specs))
     keptBindings[k] = resolveKept(specs[k]!, plansByArm, k, foreign)
