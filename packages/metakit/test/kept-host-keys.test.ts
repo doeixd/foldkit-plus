@@ -55,6 +55,26 @@ const Row = Schema.Struct({ id: Schema.Int })
 const Rows = Schema.Array(Row)
 const pipe = Kept.pipe(Rows, Kept.sort(Row, [{ by: () => 0 }]))
 
+it('rejects repeated host keys before a fresh list and its index can disagree', () => {
+  const filter = Kept.filter(Row, () => true)
+  const fold = Kept.sum(Row, row => row.id)
+  for (const key of keys) {
+    const entries = [
+      [key, { id: 1 }],
+      [key === 0 ? -0 : key, { id: 2 }],
+    ] as const
+    for (const make of [
+      () => Kept.tableFromEntries('id', entries),
+      () => Kept.evaluatePipeline(pipe, entries),
+      () => Kept.initPipeline(pipe, entries),
+      () => Kept.evaluateOperator(Rows, filter, entries),
+      () => Kept.initOperator(Rows, filter, entries),
+      () => Kept.initFold(fold, entries),
+    ])
+      expect(make).toThrow('duplicate host key')
+  }
+})
+
 it('composes only changes that name the same host row', () => {
   const add = Kept.addedDelta(NaN, 1)
   const remove = Kept.removedDelta(NaN, 1)

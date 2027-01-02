@@ -18,8 +18,8 @@ export default [
     edits: [
       {
         file: '../src/keptMap.ts',
-        find: 'return [entry[0], entry[1]] as const',
-        replace: 'return [entry[0], entries[at]![1]] as const',
+        find: 'return [key, entry[1]] as const',
+        replace: 'return [key, entries[at]![1]] as const',
       },
     ],
     tests: [row205],

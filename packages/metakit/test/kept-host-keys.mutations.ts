@@ -5,6 +5,12 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 })
 export default [
   mutation(
+    'a host list admits two entries for one index slot',
+    'keptMap',
+    'if (keys.has(key))',
+    'if (false)',
+  ),
+  mutation(
     'a replacement mistakes its own NaN key for a duplicate',
     'keyedTable',
     '!sameValueZero(next, key) && ordOf(table, next)',

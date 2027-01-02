@@ -407,7 +407,7 @@ const ceilings: Record<string, number> = {
   // 2026-12-27, row 307. Shared row copying and admission of page tables. Measured without margin.
   // 2026-12-28, row 307. Equality snapshots, measured without margin (+216 bytes).
   // Row 307. Shared admission snapshots, measured without margin.
-  './kept': 104_547,
+  './kept': 104_615,
   // 35,508 on 2026-12-07, plus 3% (W12 item 3): change plans, with the footprint walk, the
   // linear forms and the rules they decide by; no SQL, solver or checker.
   // 41,362 on 2026-12-07, plus 3% (W12 item 21): `Change.plans`, the rules over keyed rows,

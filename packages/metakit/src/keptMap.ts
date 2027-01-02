@@ -3,7 +3,7 @@
  * `Array.splice`), and canonical key comparators (Unicode code point for
  * strings, -0 equal to 0, null first).
  */
-import { filled } from './platform.js'
+import { filled, seen } from './platform.js'
 import { indexOfKey, sameValueZero } from './keyedIndex.js'
 import { wellFormed } from './portable.js'
 import { byCodePoint } from './textOrder.js'
@@ -11,11 +11,17 @@ import { byCodePoint } from './textOrder.js'
 /** Read both parts of each caller's entry before the next index can change either. */
 export const takeEntries = <Row>(
   entries: ReadonlyArray<readonly [unknown, Row]>,
-): ReadonlyArray<readonly [unknown, Row]> =>
-  filled(entries.length, at => {
+): ReadonlyArray<readonly [unknown, Row]> => {
+  // An index can address only one row per SameValueZero key.
+  const keys = seen()
+  return filled(entries.length, at => {
     const entry = entries[at]!
-    return [entry[0], entry[1]] as const
+    const key = entry[0]
+    if (keys.has(key)) throw new TypeError('[metakit] Kept: duplicate host key')
+    keys.add(key)
+    return [key, entry[1]] as const
   })
+}
 
 export const insertSlot = <A>(items: ReadonlyArray<A>, at: number, value: A): ReadonlyArray<A> => {
   const len = items.length
