@@ -8,7 +8,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Eq, Expr, Opt, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 import { wholeCheck } from '../src/wholeCheck.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
@@ -143,6 +143,16 @@ it.each([
     length: 3,
   },
   {
+    name: 'an optional integer after another integer',
+    xs: Schema.Tuple([Schema.Int, Schema.optionalKey(Schema.Int)]),
+    length: 2,
+  },
+  {
+    name: 'an optional row with a required integer',
+    xs: Schema.Tuple([Schema.Int, Schema.optionalKey(Schema.Struct({ id: Schema.Int }))]),
+    length: 2,
+  },
+  {
     name: 'optional fixed position',
     xs: Schema.Tuple([Schema.Int, Schema.optionalKey(Schema.String)]),
     length: 2,
@@ -155,6 +165,18 @@ it.each([
   const witness = Option.getOrThrow(result.witness)
   if (!Schema.is(state)(witness)) throw Error('the tuple witness does not fit its state')
   expect(witness.xs).toHaveLength(length)
+  expect(Expr.eval(goal, witness)).toBe(false)
+})
+
+it('keeps the row but omits its optional key when replaying a missing field', async () => {
+  const row = Schema.Struct({ id: Schema.optionalKey(Schema.Int) })
+  const state = Schema.Struct({ xs: Schema.Tuple([row]) })
+  const goal = Arr.every(Path.forSchema(state).xs, item => Opt.isSome(item.id))
+  const result = await run(Prove.invariant(state, goal))
+  if (!Verdict.isFalse(result)) throw Error(`expected a missing field, got ${result._tag}`)
+  const witness = Option.getOrThrow(result.witness)
+  if (!Schema.is(state)(witness)) throw Error('the tuple witness does not fit its state')
+  expect(witness.xs).toStrictEqual([{}])
   expect(Expr.eval(goal, witness)).toBe(false)
 })
 

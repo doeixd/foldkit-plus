@@ -230,10 +230,19 @@ export const readModel = (
   for (const [name, info] of byDepth) {
     const element = info.element
     if (element !== undefined && element.index >= countOf(element.list)) continue
+    // Count already puts this position in the tuple. A second omission flag would
+    // shorten it and hide its children. Fields inside the row can still be omitted.
+    const key = `absent:${name}`
+    const own = shape.absences.get(key)
+    if (
+      element !== undefined &&
+      own?.as === 'omit' &&
+      info.segments.length === shape.paths.get(element.list)!.segments.length + 1
+    )
+      absent.delete(key)
     const flags = info.flags.filter(flag => absent.has(flag))
     if (flags.length > 0) {
-      const own = shape.absences.get(`absent:${name}`)
-      if (flags.length === 1 && own !== undefined && flags[0] === `absent:${name}`) {
+      if (flags.length === 1 && own !== undefined && flags[0] === key) {
         if (own.as === 'none') write(info.segments, Option.none())
         if (own.as === 'null') write(info.segments, null)
         if (own.as === 'undefined') write(info.segments, undefined)

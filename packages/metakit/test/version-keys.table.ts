@@ -2757,6 +2757,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only counterexample construction and reasons for Unknown changed. The prover keeps only True proofs, whose obligations and checks are unchanged.',
       },
+      {
+        version: '+prove@38 1',
+        hash: 'beb638a0836a09b8bf2bd97446ef4954264359a1d253df9646a6a2b9acbf0d2f',
+        unchanged:
+          'Tuple counts determine position presence during counterexample replay. No proof obligation or stored True verdict changed.',
+      },
     ],
   },
   {
