@@ -62,7 +62,12 @@ export type MakeFields<M> = {
   ]: K extends symbol ? never : ExprInput<never, Path.Read<M[K]>>
 }
 
-type DeclaredFields<S extends Schema.Top, F> = S extends { readonly ast: SchemaAST.Objects }
+// A dynamically built Struct still declares each field. Only index signatures
+// on dictionary and rest schemas introduce keys without declaring them.
+type DeclaredFields<S extends Schema.Top, F> = S extends {
+  readonly ast: SchemaAST.Objects
+  readonly fields?: never
+}
   ? ExactKeys<F, Named<MakeFields<S['Type']>>>
   : ExactKeys<F, MakeFields<S['Type']>>
 

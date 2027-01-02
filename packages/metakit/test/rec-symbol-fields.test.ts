@@ -15,6 +15,13 @@ const state = {
   optional: { id: 4, [key]: 9 },
 }
 
+it('checks dynamically declared struct fields at construction', () => {
+  const build = (schema: S.Struct<S.Struct.Fields>, fields: Record<string, unknown>) =>
+    Rec.make(schema, fields)
+  expect(Expr.eval(build(plain, { id: 4 }), {})).toStrictEqual({ id: 4 })
+  expect(() => build(plain, { id: 4, extra: 7 })).toThrow(/not a field/)
+})
+
 it('refuses a required symbol even when erased and an optional symbol only when supplied', () => {
   // @ts-expect-error a required symbol is not a field of a record term
   expect(() => Rec.make(named, { id: 1, [key]: 7 })).toThrow(/symbol field/)

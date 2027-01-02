@@ -997,6 +997,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Record builders reject unsupported fields before construction. Evaluation of already constructed terms is unchanged.',
       },
+      {
+        version: '87',
+        hash: 'a35a5aa21bdfc19f7341aac7fb5dbb233c2d2fb7227ab4cacda9c08a23263445',
+        unchanged:
+          'Only the type of a dynamically declared Struct input changed. Construction and evaluation run the same code.',
+      },
     ],
   },
   {

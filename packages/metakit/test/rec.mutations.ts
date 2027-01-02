@@ -31,7 +31,7 @@ export default [
         replace: '',
       },
     ],
-    tests,
+    tests: [...tests, 'packages/metakit/test/rec-symbol-fields.test.ts'],
   },
   {
     name: 'make drops missing required field refusal',
