@@ -18,7 +18,7 @@ import * as Keyed from '@doeixd/metakit/keyed'
 import * as Lowered from '@doeixd/metakit/lowered'
 import * as Structured from '@doeixd/metakit/lowered/structured'
 import { reading } from '../src/copyWalk.js'
-import { copyRead } from '../src/readOnce.js'
+import { comparisonOf, copyRead } from '../src/readOnce.js'
 
 const AnyEnv = Schema.Struct({ a: Schema.Any, b: Schema.Any })
 const Any = Path.from(AnyEnv)
@@ -155,7 +155,16 @@ describe('both expression readers read a caller value once', () => {
         .map(([, count]) => count),
     )
 
-  it('a second whole read reuses the first walk, even the prototype check', () => {
+  it('a whole operand read twice shares one detached comparison copy', () => {
+    const reads = reading(true)
+    const value = { n: 1 }
+    const first = comparisonOf(value, reads)
+    expect(first).toEqual(value)
+    expect(first).not.toBe(value)
+    expect(comparisonOf(value, reads)).toBe(first)
+  })
+
+  it('a second whole read reuses the prototype check', () => {
     let walks = 0
     const value = new Proxy(
       { n: 1 },
