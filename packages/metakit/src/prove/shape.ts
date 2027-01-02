@@ -1,6 +1,7 @@
 import { Option, Schema, SchemaAST } from 'effect'
 import { absentForms, type Absent } from '../abstract/readers.js'
 import { absenceOf } from '../absence.js'
+import { writtenForm } from '../absenceWrite.js'
 import { mayHold, nullWriteOf, takenForms, type MayHold, type NullWritePolicy } from '../mayHold.js'
 import * as Node from '../node.js'
 import { isFiniteNumber, isInteger } from '../schemaAdmits.js'
@@ -66,7 +67,7 @@ export interface BoundedList {
   readonly min: number
   readonly max: number
   /** Position-absence flags for optional positions (`min <= index < max`): true iff `count <= index`. */
-  readonly positionFlags: ReadonlyArray<readonly [index: number, flag: string]>
+  readonly positionFlags: ReadonlyMap<number, string>
 }
 
 interface ListElement {
@@ -91,17 +92,14 @@ export const positionSegments = (
 const listBounds = (
   list: SchemaAST.Arrays,
   segments: ReadonlyArray<string>,
-  trackPositions: boolean,
 ): Option.Option<BoundedList> => {
   if (list.rest.length > 1) return Option.none()
   const length = lengthIn(list, 'positions')
   if (Option.isNone(length) || length.value.max > MAX_POSITIONS) return Option.none()
   const into = { min: length.value.min, max: length.value.max }
-  const positionFlags: Array<readonly [index: number, flag: string]> = []
-  if (trackPositions) {
-    for (let index = into.min; index < into.max; index++) {
-      positionFlags.push([index, `pos:${Path.format(positionSegments(segments, index))}`])
-    }
+  const positionFlags = new Map<number, string>()
+  for (let index = into.min; index < into.max; index++) {
+    positionFlags.set(index, 'pos:' + Path.format(positionSegments(segments, index)))
   }
   return Option.some({ ...into, positionFlags })
 }
@@ -111,7 +109,7 @@ const oneRow = (segments: ReadonlyArray<string>): Option.Option<BoundedList> =>
   Option.some({
     min: 0,
     max: 1,
-    positionFlags: [[0, `pos:${Path.format(positionSegments(segments, 0))}`]],
+    positionFlags: new Map([[0, `pos:${Path.format(positionSegments(segments, 0))}`]]),
   })
 
 /** A path that may read as null, and what a witness writes there: what a write of null stores (`mayHold`'s `absentWrite`). */
@@ -330,12 +328,19 @@ const readShape = (
     present = [current]
   }
   const mayBeAbsent = noValue || optional
+  // Count alone decides whether a position exists. It can still hold an
+  // explicit absence, and the fields inside it retain their own optional keys.
+  const counted =
+    element !== undefined &&
+    absentWrite === 'omit' &&
+    segments.length === shape.paths.get(element.list)!.segments.length + 1
+  const form = counted ? writtenForm({ ...absent, omitted: false }) : absentWrite
   const flag = `absent:${name}`
-  const flags = mayBeAbsent ? [...above, flag] : above
+  const flags = mayBeAbsent && form !== undefined ? [...above, flag] : above
   // A field that may be absent holds some absence, so a null written there is never refused.
-  if (mayBeAbsent && absentWrite !== 'refused') {
+  if (mayBeAbsent && form !== undefined && form !== 'refused') {
     // A state may hold a none there though no write of null stores one.
-    const as = absentWrite === 'unsaid' ? 'none' : absentWrite
+    const as = form === 'unsaid' ? 'none' : form
     shape.absences.set(flag, { segments, as, always: present.length === 0 })
   }
   const inner = present.length === 1 ? present[0]! : current
@@ -438,13 +443,10 @@ const readShape = (
   if (SchemaAST.isArrays(inner)) {
     // A list inside a bounded list's element is not unrolled again: positions would multiply.
     const setReading = setReadingOf(inner)
-    // Scalar `Schema.Array`s use `setElement` (which `lowerOpsSets.agree` checks via flag count)
-    // and expose no direct tuple-index paths; track position flags for tuples and non-set lists.
-    const trackPositions = setReading.setElement === undefined
     const bounds =
       element !== undefined
         ? Option.none()
-        : Option.orElse(listBounds(inner, segments, trackPositions), () =>
+        : Option.orElse(listBounds(inner, segments), () =>
             shape.perRow.has(name) ? oneRow(segments) : Option.none(),
           )
     info('other', {
@@ -454,10 +456,7 @@ const readShape = (
     })
     if (Option.isSome(bounds)) {
       for (let index = 0; index < bounds.value.max; index++) {
-        const posFlag =
-          trackPositions && index >= bounds.value.min
-            ? `pos:${Path.format(positionSegments(segments, index))}`
-            : undefined
+        const posFlag = bounds.value.positionFlags.get(index)
         readShape(
           inner.elements[index] ?? inner.rest[0]!,
           positionSegments(segments, index),

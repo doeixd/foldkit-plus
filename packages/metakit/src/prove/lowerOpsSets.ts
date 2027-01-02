@@ -50,12 +50,21 @@ export const setReading = (ctx: LowerCtx) => {
    * null leaves the two apart, which proves nothing extra: each is free.
    */
   const agree = (info: PathInfo, set: ZSet): void => {
-    if (info.positions === undefined) return
-    const elements = Array.from({ length: info.positions.max }, (_, index) => {
+    const positions = info.positions
+    if (positions === undefined) return
+    const elements = Array.from({ length: positions.max }, (_, index) => {
       const name = Path.format(positionSegments(info.segments, index))
       return [shape.paths.get(name), vars.get(name)] as const
     })
-    if (elements.some(([element]) => element?.flags.length !== info.flags.length)) return
+    // Membership already uses the count. Only a null within the held
+    // positions can prevent agreement with the fold.
+    if (
+      elements.some(
+        ([element], index) =>
+          element?.flags.length !== info.flags.length + Number(positions.positionFlags.has(index)),
+      )
+    )
+      return
     const values = elements.map(([, value]) => {
       if (value === undefined || !z3.isArith(value)) {
         throw unsupported(`the elements of "${Path.format(info.segments)}"`)

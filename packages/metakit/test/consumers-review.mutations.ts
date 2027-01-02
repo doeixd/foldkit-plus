@@ -64,7 +64,7 @@ export default [
   mutation(
     'the solver takes a nullable or optional path for one that is never null',
     proveShape,
-    'const flags = mayBeAbsent ? [...above, flag] : above',
+    'const flags = mayBeAbsent && form !== undefined ? [...above, flag] : above',
     'const flags = above',
     proveTests,
   ),

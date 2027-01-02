@@ -9,11 +9,22 @@ const tests = ['packages/metakit/test/prove-tuple-rest-fits.test.ts']
 
 export default [
   {
+    name: 'a counted position cannot hold an explicit undefined',
+    edits: [
+      {
+        file: '../src/prove/shape.ts',
+        find: 'writtenForm({ ...absent, omitted: false })',
+        replace: 'undefined',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'the count forces presence of optional keys inside each row',
     edits: [
       {
-        file: '../src/prove/witness.ts',
-        find: 'info.segments.length === shape.paths.get(element.list)!.segments.length + 1',
+        file: '../src/prove/shape.ts',
+        find: 'segments.length === shape.paths.get(element.list)!.segments.length + 1',
         replace: 'true',
       },
     ],
@@ -23,9 +34,9 @@ export default [
     name: 'a measured tuple position can be omitted independently of the count',
     edits: [
       {
-        file: '../src/prove/witness.ts',
-        find: 'absent.delete(key)',
-        replace: 'absent.has(key)',
+        file: '../src/prove/shape.ts',
+        find: "absentWrite === 'omit'",
+        replace: 'false',
       },
     ],
     tests,

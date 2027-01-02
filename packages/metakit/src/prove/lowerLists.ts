@@ -65,7 +65,7 @@ export const boundCounts = (ctx: LowerCtx): void => {
     if (info.positions === undefined) continue
     const count = countOf(ctx, info)
     const within = z3.And(count.ge(info.positions.min), count.le(info.positions.max))
-    const pos = info.positions.positionFlags.map(([index, flag]) =>
+    const pos = Array.from(info.positions.positionFlags, ([index, flag]) =>
       flagVar(flag).eq(count.le(index)),
     )
     const all = pos.length === 0 ? within : z3.And(within, ...pos)

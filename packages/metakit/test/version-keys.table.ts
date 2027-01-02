@@ -2803,6 +2803,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Literal option positions and storage guides are used by JavaScript emission. Neither symbolic obligations nor evaluator replay use those emitted helpers.',
       },
+      {
+        version: '+prove@39 1',
+        hash: 'd1b8681e983431a8cf447c37738e99ee0a472fff375ded88e567403c7af211a3',
+      },
     ],
   },
   {

@@ -8,7 +8,7 @@
  */
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Arr, Eq, Expr, Opt, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Arr, Bool, Eq, Expr, Opt, Path, Transition, Verdict } from '@doeixd/metakit'
 import * as Prove from '@doeixd/metakit/prove'
 import { wholeCheck } from '../src/wholeCheck.js'
 import { refusedInvalid } from './support/refusedInvalid.js'
@@ -143,6 +143,11 @@ it.each([
     length: 3,
   },
   {
+    name: 'an optional nonzero literal',
+    xs: Schema.Tuple([Schema.Int, Schema.optionalKey(Schema.Literal(3))]),
+    length: 2,
+  },
+  {
     name: 'an optional integer after another integer',
     xs: Schema.Tuple([Schema.Int, Schema.optionalKey(Schema.Int)]),
     length: 2,
@@ -165,6 +170,29 @@ it.each([
   const witness = Option.getOrThrow(result.witness)
   if (!Schema.is(state)(witness)) throw Error('the tuple witness does not fit its state')
   expect(witness.xs).toHaveLength(length)
+  expect(Expr.eval(goal, witness)).toBe(false)
+})
+
+it('only the count can leave an optional literal position out', async () => {
+  const xs = Schema.Tuple([Schema.Int, Schema.optionalKey(Schema.Literal(3))])
+  const state = Schema.Struct({ xs })
+  const list = Path.forSchema(state).xs
+  const goal = Bool.or(Eq.isNot(Arr.count(list), 2), Opt.isSome(list[1]))
+  const result = await run(Prove.invariant(state, goal))
+  if (!Verdict.isTrue(result)) throw Error('expected a present literal at length two')
+  expect(Option.getOrThrow(result.evidence).vacuous).toBeUndefined()
+})
+
+it('a counted position can still hold an explicit undefined', async () => {
+  const xs = Schema.Tuple([Schema.Int, Schema.optional(Schema.Literal(3))])
+  const state = Schema.Struct({ xs })
+  const list = Path.forSchema(state).xs
+  const goal = Bool.or(Eq.isNot(Arr.count(list), 2), Opt.isSome(list[1]))
+  const result = await run(Prove.invariant(state, goal))
+  if (!Verdict.isFalse(result)) throw Error('expected a counted undefined')
+  const witness = Option.getOrThrow(result.witness)
+  if (!Schema.is(state)(witness)) throw Error('the tuple witness does not fit its state')
+  expect(witness.xs[1]).toBeUndefined()
   expect(Expr.eval(goal, witness)).toBe(false)
 })
 

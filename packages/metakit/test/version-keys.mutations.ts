@@ -75,8 +75,8 @@ export default [
     edits: [
       {
         file: '../src/prove/evidence.ts',
-        find: '  version: `${PACKAGE_VERSION}+prove@38`,',
-        replace: '  version: `${PACKAGE_VERSION}+prove@39`,',
+        find: '  version: `${PACKAGE_VERSION}+prove@39`,',
+        replace: '  version: `${PACKAGE_VERSION}+prove@40`,',
       },
     ],
     tests,

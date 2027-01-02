@@ -84,6 +84,16 @@ describe('a fold over a list whose Schema bounds its length', () => {
     30_000,
   )
 
+  it('admits an empty list even when no integer can be an element', async () => {
+    const impossible = Schema.Int.check(Schema.isGreaterThan(6), Schema.isLessThan(3))
+    const state = Schema.Struct({ xs: Schema.Array(impossible).check(Schema.isMaxLength(2)) })
+    const goal = Eq.isNot(Arr.count(Path.forSchema(state).xs), 0)
+    const verdict = await run(Prove.invariant(state, goal))
+    const xs = witnessList(verdict, state, 'xs')
+    expect(xs).toStrictEqual([])
+    expect(Expr.eval(goal, { xs })).toBe(false)
+  })
+
   it('refutes a total past 20 with a list of at most three elements whose total is', async () => {
     const xs = witnessList(
       await run(

@@ -7,6 +7,18 @@ const mutation = (name: string, file: string, find: string, replace: string) => 
 
 export default [
   mutation(
+    'a scalar set constrains elements past its count',
+    '../src/prove/shape.ts',
+    'const posFlag = bounds.value.positionFlags.get(index)',
+    'const posFlag = setReading.setElement === undefined ? bounds.value.positionFlags.get(index) : undefined',
+  ),
+  mutation(
+    'membership treats a position past the count as a nullable element',
+    '../src/prove/lowerOpsSets.ts',
+    'Number(positions.positionFlags.has(index))',
+    '0',
+  ),
+  mutation(
     'a list with no greatest length is read at an assumed length',
     '../src/passes/shapeSchema.ts',
     'max: list.rest.length === 0 ? list.elements.length : Infinity',
