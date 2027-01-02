@@ -62,8 +62,8 @@ const PUBLISHED: Readonly<Record<string, ReadonlyArray<string>>> = {
   'interpreterBackend.ts': ['makeMemoryBackend'],
   'interpreterLayers.ts': ['withAllowlist', 'withForeign'],
   // Kept builders stamp a fresh row term around a Schema root and a node.
-  // Both extraction callers bind the Rows binder and the checked table.
-  'journalVisibleCore.ts': ['make'],
+  // A new table rebinds the held expression on any Visible operation.
+  'journalVisibleCore.ts': ['drop', 'enqueue', 'make', 'rebase'],
   'keptMake.ts': ['distinct', 'filter', 'group', 'map', 'sort'],
   'keptMakeFolds.ts': [
     'any',

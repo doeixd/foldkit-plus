@@ -78,6 +78,7 @@ export interface VisibleModel<
 
 interface VisibleInternal<M extends AnyMachine, Specs extends SpecsOf<M>> {
   readonly specs: Specs
+  readonly foreign: Authentic<ForeignImplementations> | undefined
   readonly plansByArm: ReadonlyMap<string, Readonly<Record<string, Plan<any>>>>
   readonly keptBindings: Readonly<Record<string, KeptBinding | undefined>>
   readonly baseDerived: DerivedValues<Specs>
@@ -187,9 +188,8 @@ const advanceDerived = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   supplied: unknown,
   wrote: Option.Option<ReadonlyArray<ObservedWrite>>,
   prevDerived: DerivedValues<Specs>,
-  prevKept: KeptMap,
-  foreign?: Authentic<ForeignImplementations>,
 ) => {
+  const { currentKept: prevKept, foreign } = int
   const keys = Object.keys(int.specs)
   if (keys.length === 0) return { derived: prevDerived, kept: prevKept }
 
@@ -272,8 +272,7 @@ const foldIntents = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   base: StateOf<M>,
   baseRevision: number,
   intents: ReadonlyArray<PendingIntent<M>>,
-  baseInt: Omit<VisibleInternal<M, Specs>, 'currentKept'>,
-  foreign?: Authentic<ForeignImplementations>,
+  baseInt: VisibleInternal<M, Specs>,
 ) => {
   let state = base
   let derived = baseInt.baseDerived
@@ -282,7 +281,7 @@ const foldIntents = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   const rejected: Array<RejectedIntent<M>> = []
 
   for (const intent of intents) {
-    const res = stepOne(machine, mode, state, intent, foreign, true)
+    const res = stepOne(machine, mode, state, intent, baseInt.foreign, true)
     if (res._tag === 'Refused') {
       rejected.push({ id: intent.id, command: intent.command, why: res.why })
       continue
@@ -296,8 +295,6 @@ const foldIntents = <M extends AnyMachine, Specs extends SpecsOf<M>>(
       intent.command.supplied,
       res.writes,
       derived,
-      kept,
-      foreign,
     )
     state = res.nextState
     derived = next.derived
@@ -334,6 +331,49 @@ const keptOver = (
   return kept
 }
 
+// A kept row term captures its implementation table at extraction. Reuse
+// the binding only while that table and the expressions stay the same.
+const bindBase = <M extends AnyMachine, Specs extends SpecsOf<M>>(
+  specs: Specs,
+  plansByArm: VisibleInternal<M, Specs>['plansByArm'],
+  base: StateOf<M>,
+  foreign: Authentic<ForeignImplementations> | undefined,
+  previous?: VisibleInternal<M, Specs>,
+): VisibleInternal<M, Specs> => {
+  let keptBindings: VisibleInternal<M, Specs>['keptBindings']
+  if (previous === undefined || previous.foreign !== foreign) {
+    const fresh = nullDict<KeptBinding | undefined>()
+    for (const k of Object.keys(specs)) fresh[k] = resolveKept(specs[k]!, plansByArm, k, foreign)
+    keptBindings = fresh
+  } else keptBindings = previous.keptBindings
+  const reads = reading()
+  const baseKept = keptOver(keptBindings, base, reads)
+  const baseDerived = evalDerivedAll(specs, base, baseKept, reads, foreign)
+  return {
+    foreign,
+    specs,
+    plansByArm,
+    keptBindings,
+    baseDerived,
+    baseKept,
+    currentKept: baseKept,
+  }
+}
+
+const underTable = <M extends AnyMachine, Specs extends SpecsOf<M>>(
+  visible: VisibleModel<M, Specs>,
+  foreign: Authentic<ForeignImplementations> | undefined,
+) => {
+  const prior = readInternal(visible)
+  if (prior.foreign === foreign) return { int: prior, derived: visible.derived }
+  const int = bindBase<M, Specs>(prior.specs, prior.plansByArm, visible.base, foreign)
+  if (visible.state === visible.base) return { int, derived: int.baseDerived }
+  const reads = reading()
+  const currentKept = keptOver(int.keptBindings, visible.state, reads)
+  const derived = evalDerivedAll(int.specs, visible.state, currentKept, reads, foreign)
+  return { int: { ...int, currentKept }, derived }
+}
+
 /** Construct a `VisibleModel` from a confirmed `base` state. */
 export const make = <M extends AnyMachine, const Specs extends SpecsOf<M> = Record<never, never>>(
   machine: M,
@@ -352,20 +392,7 @@ export const make = <M extends AnyMachine, const Specs extends SpecsOf<M> = Reco
   const mode = partOf(options, 'mode') ?? 'host'
   const baseRevision = partOf(options, 'baseRevision') ?? 0
   const plansByArm = buildPlansByArm(machine, specs, partOf(options, 'plans'))
-  const keptBindings = nullDict<KeptBinding | undefined>()
-  for (const k of Object.keys(specs))
-    keptBindings[k] = resolveKept(specs[k]!, plansByArm, k, foreign)
-  const reads = reading()
-  const baseKept = keptOver(keptBindings, base, reads)
-  const baseDerived = evalDerivedAll(specs, base, baseKept, reads, foreign)
-  const int: VisibleInternal<M, Specs> = {
-    specs,
-    plansByArm,
-    keptBindings,
-    baseDerived,
-    baseKept,
-    currentKept: baseKept,
-  }
+  const int = bindBase<M, Specs>(specs, plansByArm, base, foreign)
   return wrap(
     {
       machine,
@@ -374,7 +401,7 @@ export const make = <M extends AnyMachine, const Specs extends SpecsOf<M> = Reco
       base,
       pending: EMPTY,
       state: base,
-      derived: baseDerived,
+      derived: int.baseDerived,
       rejected: EMPTY,
     },
     int,
@@ -396,13 +423,14 @@ export const enqueue = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   if (visible.pending.some(p => p.id === intent.id)) {
     return Result.fail(new DuplicateIntentError({ id: intent.id }))
   }
-  const int = readInternal(visible)
+  const { int, derived: previous } = underTable(visible, foreign)
   const res = stepOne(visible.machine, visible.mode, visible.state, intent, foreign, whole)
   if (res._tag === 'Refused') {
     return Result.succeed(
       wrap(
         {
           ...visible,
+          derived: previous,
           rejected: Object.freeze([{ id: intent.id, command: intent.command, why: res.why }]),
         },
         int,
@@ -417,9 +445,7 @@ export const enqueue = <M extends AnyMachine, Specs extends SpecsOf<M>>(
     intent.command.input,
     intent.command.supplied,
     res.writes,
-    visible.derived,
-    int.currentKept,
-    foreign,
+    previous,
   )
   return Result.succeed(
     wrap(
@@ -442,19 +468,21 @@ export const drop = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   options?: { readonly foreign?: ForeignImplementations },
 ): VisibleModel<M, Specs> => {
   const { foreign } = readerOptions(options)
-  const int = readInternal(visible)
   const remaining = visible.pending.filter(p => p.id !== intentId)
   if (remaining.length === visible.pending.length) {
-    return wrap({ ...visible, rejected: EMPTY }, int)
+    const { int, derived } = underTable(visible, foreign)
+    return wrap({ ...visible, derived, rejected: EMPTY }, int)
   }
+  const int = readInternal(visible)
   return foldIntents(
     visible.machine,
     visible.mode,
     visible.base,
     visible.baseRevision,
     remaining,
-    int,
-    foreign,
+    int.foreign === foreign
+      ? int
+      : bindBase<M, Specs>(int.specs, int.plansByArm, visible.base, foreign),
   )
 }
 
@@ -474,22 +502,6 @@ export const rebase = <M extends AnyMachine, Specs extends SpecsOf<M>>(
   const remaining =
     confirmed === undefined ? visible.pending : visible.pending.filter(p => !confirmed.has(p.id))
 
-  const reads = reading()
-  const nextBaseKept = keptOver(int.keptBindings, nextBase, reads)
-  const nextBaseDerived = evalDerivedAll(int.specs, nextBase, nextBaseKept, reads, foreign)
-  return foldIntents(
-    visible.machine,
-    visible.mode,
-    nextBase,
-    nextBaseRevision,
-    remaining,
-    {
-      specs: int.specs,
-      plansByArm: int.plansByArm,
-      keptBindings: int.keptBindings,
-      baseDerived: nextBaseDerived,
-      baseKept: nextBaseKept,
-    },
-    foreign,
-  )
+  const next = bindBase(int.specs, int.plansByArm, nextBase, foreign, int)
+  return foldIntents(visible.machine, visible.mode, nextBase, nextBaseRevision, remaining, next)
 }

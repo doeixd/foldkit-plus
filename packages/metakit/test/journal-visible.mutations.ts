@@ -32,8 +32,8 @@ export default [
     edits: [
       {
         file: '../src/journalVisibleCore.ts',
-        find: 'const nextBaseKept = keptOver(int.keptBindings, nextBase, reads)',
-        replace: 'const nextBaseKept = (void keptOver, int.baseKept)',
+        find: 'const next = bindBase(int.specs, int.plansByArm, nextBase, foreign, int)',
+        replace: 'const next = int',
       },
     ],
     tests,
@@ -55,10 +55,12 @@ export default [
       {
         file: '../src/journalVisibleCore.ts',
         find: `  if (remaining.length === visible.pending.length) {
-    return wrap({ ...visible, rejected: EMPTY }, int)
+    const { int, derived } = underTable(visible, foreign)
+    return wrap({ ...visible, derived, rejected: EMPTY }, int)
   }`,
         replace: `  if (true || remaining.length === visible.pending.length) {
-    return wrap({ ...visible, rejected: EMPTY }, int)
+    const { int, derived } = underTable(visible, foreign)
+    return wrap({ ...visible, derived, rejected: EMPTY }, int)
   }`,
       },
     ],
