@@ -14,8 +14,7 @@ import type { HeldRead } from './nodeTree.js'
 import { openRead } from './loweredScreen.js'
 import { Refusal, isRefusal } from './loweredRefusal.js'
 import { isEffectRedacted } from './effectValue.js'
-import { effectOption, stepsIntoOption } from './loweredOption.js'
-import { UNDECLARED_OPTION } from './portable.js'
+import { effectOption } from './loweredOption.js'
 import { holds, listPlaces } from './loweredRules.js'
 import {
   buildTable,
@@ -62,7 +61,16 @@ import {
   Stop,
 } from './stateCopy.js'
 import type { PortableCheck } from './valueCheck.js'
-import { comparisonOf, copyRead, leafStop, listRead, onTheWay, type Place } from './readOnce.js'
+import {
+  comparisonOf,
+  copyRead,
+  leafStop,
+  listRead,
+  onTheWay,
+  stepStop,
+  throwingStop,
+  type Place,
+} from './readOnce.js'
 
 type Checks = ArrayLike<PortableCheck>
 
@@ -70,11 +78,10 @@ const NONE: Checks = []
 
 type StructCheck = Extract<PortableCheck, { readonly _tag: 'Struct' }>
 
-/** What a check says checks a value's parts: a struct's fields, a plain `Option`'s value, a list's places, a set's element, a union's members. */
+/** What a check says checks a value's parts: a struct's fields, a plain `Option`'s value, a set's element, a union's members. */
 interface Parts {
   readonly struct?: StructCheck
   readonly option?: PortableCheck
-  readonly list?: ListCheck
   readonly element?: PortableCheck
   readonly members?: ReadonlyArray<PortableCheck>
 }
@@ -85,12 +92,11 @@ const partsOf = (check: PortableCheck): Parts => {
       return { struct: check }
     case 'Option':
       return { option: check.value }
-    case 'List':
-      return { list: check }
     case 'Set':
       return { element: check.element }
     case 'Union':
       return { members: check.members }
+    case 'List':
     case 'Anything':
     case 'Literals':
     case 'Number':
@@ -113,24 +119,11 @@ export const flat = (checks: ArrayLike<PortableCheck | undefined>): Checks => {
   return out
 }
 
-const structs = (checks: Checks): ArrayLike<StructCheck> => {
-  const out = scratch<StructCheck>()
-  for (let at = 0; at < checks.length; at++) {
-    const { struct } = partsOf(checks[at]!)
-    if (struct !== undefined) add(out, struct)
-  }
-  return out
-}
-
-/** The plain lists (not keyed) among `checks`, or the keyed ones. */
-const lists = (checks: Checks, keyed: boolean): ArrayLike<ListCheck> => {
-  const out = scratch<ListCheck>()
-  for (let at = 0; at < checks.length; at++) {
-    const { list } = partsOf(checks[at]!)
-    if (list !== undefined && (list.keyed !== undefined) === keyed) add(out, list)
-  }
-  return out
-}
+const lists = (checks: Checks, keyed: boolean): ArrayLike<ListCheck> =>
+  filter(
+    checks,
+    (check): check is ListCheck => check._tag === 'List' && (check.keyed !== undefined) === keyed,
+  )
 
 const field = (name: string | symbol): Segment => ({ _tag: 'Field', name })
 
@@ -219,7 +212,7 @@ const pageGuide: Guide<Checks, Segment> = {
     return { guide: flat(parts), segment }
   },
   inherited: (checks, copy) => {
-    const all = structs(checks)
+    const all = filter(checks, check => check._tag === 'Struct')
     for (let at = 0; at < all.length; at++) {
       const unowned = find(
         all[at]!.fields,
@@ -389,8 +382,7 @@ export interface EnvReads {
 export const reads = (env: unknown): EnvReads => {
   const state = reading()
   const whole = (value: unknown): unknown => {
-    const copy = copyRead(value, state)
-    if (isStop<Place>(copy)) throw unreadable(copy)
+    const copy = readValue(copyRead(value, state))
     const stop = leafStop(copy, state)
     if (stop !== undefined) throw unreadable(stop)
     return copy
@@ -400,11 +392,7 @@ export const reads = (env: unknown): EnvReads => {
     if (isStop<Place>(read)) throw unreadable(read)
     return read === undefined ? undefined : read.value
   }
-  const walked = (value: unknown): unknown => {
-    const held = onTheWay(value, state)
-    if (isStop<Place>(held)) throw unreadable(held)
-    return held
-  }
+  const walked = (value: unknown): unknown => readValue(onTheWay(value, state))
   return {
     root: env,
     shape: state.reads?.shape,
@@ -412,32 +400,29 @@ export const reads = (env: unknown): EnvReads => {
       const held = walked(from)
       if (!isObject(held)) return null
       if (isTable(held)) return at(held, key)
-      if (stepsIntoOption(held, state.reads?.shape))
-        throw new Refusal('unsupported', 'path', UNDECLARED_OPTION)
+      const stop = stepStop(held, state)
+      if (stop !== undefined) throw unreadable(stop)
       const value = field(held, key)
       return value === undefined ? null : walked(value)
     },
     end: whole,
-    compare: value => {
-      const copy = comparisonOf(value, state)
-      if (isStop<Place>(copy)) throw unreadable(copy)
-      return copy
-    },
+    compare: value => readValue(comparisonOf(value, state)),
     term: (value, sets) => readTerm(value, sets, state.reads?.shape),
     open: (value, form) => {
       try {
         return openRead(value, form, state.reads?.shape)
       } catch (error) {
         if (isRefusal(error)) throw error
-        throw new Refusal('unsupported', 'path', 'a value whose reading throws')
+        throw unreadable(throwingStop())
       }
     },
-    list: value => {
-      const read = listRead(value, state)
-      if (isStop<Place>(read)) throw unreadable(read)
-      return read
-    },
+    list: value => readValue(listRead(value, state)),
   }
+}
+
+const readValue = (value: unknown): unknown => {
+  if (isStop<Place>(value)) throw unreadable(value)
+  return value
 }
 
 const unreadable = (stop: Stop<Place>): Refusal =>

@@ -14,7 +14,7 @@ import { isUndeclared } from '../logicalGuide.js'
 import { positionalList } from '../listElement.js'
 import { elementOf } from '../readWhole.js'
 import { fitsLiteral } from '../unheld.js'
-import { copyRead, listRead } from '../readOnce.js'
+import { copyRead, listRead, onTheWay } from '../readOnce.js'
 import { type Copying, isStop } from '../copyWalk.js'
 import { applyCallOp, evaluateWith, normalizeRead, passesRefusal, readsRows } from './eval.js'
 import { argumentOf } from './foreignArgument.js'
@@ -28,7 +28,6 @@ import {
   readsMade,
   ownAt,
   safeHeldAt,
-  safeOnTheWay,
   safeRootOf,
   undeclaredStep,
   unreadable,
@@ -58,7 +57,7 @@ export const lookupPartial = (
     const segment = segments[at]!
     // Reading once (`reads`): a part no copy reads (an accessor, cycle, throw) refuses as evaluation does.
     if (reads !== undefined) {
-      const held = safeOnTheWay(current, reads)
+      const held = onTheWay(current, reads)
       if (isStop<unknown>(held)) return Option.some(unreadable(held))
       current = held
     }

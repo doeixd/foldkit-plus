@@ -15,13 +15,11 @@ import { suppliedRefusal } from './made.js'
 import * as Node from './node.js'
 import { readValue } from './nodeText.js'
 import { rowAtSegment } from './pathStore.js'
-import { stepsIntoOption } from './loweredOption.js'
 import { descriptorOf, hasOwn } from './platform.js'
-import { UNDECLARED_OPTION } from './portable.js'
 import { elementBy, enterAtEnd } from './enterPlace.js'
 import { elementOf, type Position, readAtEnd, readElement } from './readWhole.js'
 import { readDeclared } from './readDeclared.js'
-import { copyRead, leafStop, listRead, onTheWay } from './readOnce.js'
+import { copyRead, leafStop, listRead, onTheWay, stepStop, throwingStop } from './readOnce.js'
 
 /** Reading a list the environment holds in part as the list: its size, order and indices are not the list's. Every evaluation of a list reads it through a path, so this is the one place that refuses it. */
 const partialList = (): Node.Refusal =>
@@ -35,34 +33,9 @@ export const unreadable = (stop: Stop<unknown>): Node.Refusal =>
     detail: stop.kind ?? 'an accessor or a property no decoded value holds, which no reader runs',
   })
 
-/** The refusal of a step from `owner`, where `owner` is an Option no Schema declares (`stepsIntoOption`). */
 export const undeclaredStep = (owner: object, reads?: Copying): Node.Refusal | undefined => {
-  try {
-    return stepsIntoOption(owner, reads?.reads?.shape)
-      ? new Node.Refusal({ reason: 'unsupported', at: 'path', detail: UNDECLARED_OPTION })
-      : undefined
-  } catch {
-    return unreadable(throwingStop())
-  }
-}
-
-const throwingStop = (): Stop<unknown> => new Stop([], 'a value whose reading throws')
-
-/** `onTheWay` guarded against throwing `getPrototypeOf` traps and revoked proxies. */
-export const safeOnTheWay = (value: unknown, reads: Copying): unknown => {
-  try {
-    return onTheWay(value, reads)
-  } catch {
-    return throwingStop()
-  }
-}
-
-const safeListRead = (value: unknown, reads: Copying): unknown => {
-  try {
-    return listRead(value, reads)
-  } catch {
-    return throwingStop()
-  }
+  const stop = stepStop(owner, reads)
+  return stop === undefined ? undefined : unreadable(stop)
 }
 
 /** `heldAt` guarded against throwing descriptor/prototype traps and revoked proxies. */
@@ -94,14 +67,14 @@ export const checkLeafReadable = (value: unknown, reads: Copying): Node.Refusal 
  * its positions, its rows left to the fold.
  */
 export const whole = (value: unknown, reads: Copying, rows = false): unknown => {
-  const copy = rows ? safeListRead(value, reads) : copyRead(value, reads)
+  const copy = rows ? listRead(value, reads) : copyRead(value, reads)
   if (isStop<unknown>(copy)) return unreadable(copy)
   return checkLeafReadable(copy, reads) ?? copy
 }
 
 /** A value on a path as `reads` walks it (`onTheWay`), or the refusal of one no copy reads. */
 const settled = (value: unknown, reads: Copying): unknown => {
-  const held = safeOnTheWay(value, reads)
+  const held = onTheWay(value, reads)
   return isStop<unknown>(held) ? unreadable(held) : held
 }
 

@@ -977,6 +977,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         version: '85',
         hash: '6f2ca9035bf412519fd5ae171f6a72237b14ae180f129766db5f80ead8f700bf',
       },
+      {
+        version: '85',
+        hash: '274e73df475fb7f710955cc6f6edcd902c27b7357a7c207e9b82e7c68b8ca283',
+        unchanged:
+          'The host catches the same prototype and list read failures inside the shared walk. Only compiled paths acquire a new refusal.',
+      },
     ],
   },
   {
@@ -2663,6 +2669,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only the time of the lowered environment read changed in this group. No solver encoding or proof check changed. Evaluation 84 retires the stored proofs.',
       },
+      {
+        version: '+prove@37 1',
+        hash: 'e81729949a340afe64694440891976ce397501d6e951809f764938aec14776fa',
+        unchanged:
+          'The path guard moved inside the shared walk. The proof encoding and checker do not change.',
+      },
     ],
   },
   {
@@ -3722,6 +3734,10 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
       {
         version: '2,17,2,13,2 metakit/lowered@47 metakit/lowered-structured@7 11',
         hash: 'a3cc606390109555b0814048bc540d3985d44b9873a3bc4037bb817653559edd',
+      },
+      {
+        version: '2,17,2,13,2 metakit/lowered@48 metakit/lowered-structured@7 11',
+        hash: '77a1aafa9cdb0c7db64b632dffdf564ac3b44229aae834e5eefc6b043230a27c',
       },
     ],
   },
@@ -4907,6 +4923,11 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: '614c1bd6b9cdce2835412ba76aea17d5cb553f2126981dc4808a1ee2b2751afa',
         unchanged:
           'Evaluation 82 separates stored target identities. The SQL passes still read the same nodes and produce the same SQL.',
+      },
+      {
+        version: '2,2 2 29',
+        hash: '1bc534822224b4b706668aab66f6af403f42590b0320a8fb9e19ad14ca46bc63',
+        unchanged: 'Only runtime path reads changed. SQL generation and its inputs are unchanged.',
       },
     ],
   },
@@ -6435,6 +6456,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         hash: 'b5b05ff6871625d4e24582f59b9b1648fbad4d206d9fb69706b0aefbbda79e82',
         unchanged:
           'Evaluation 82 covers the shared row position guide. The write-check pass still issues the same checks on declared writes.',
+      },
+      {
+        version: '3',
+        hash: 'b18ba690f20ce44b467bf4eaf8be38ae8f4efc42b981645877adf804c7f6d64c',
+        unchanged:
+          'The path guard moved inside the shared walk. The write checks and their output are unchanged.',
       },
     ],
   },

@@ -430,14 +430,6 @@ const invalidRootRefusal = (): PublicRefusal => ({
   labels: [],
 })
 
-const rootReadable = (partial: object, walk: Copying): boolean => {
-  try {
-    return !isStop(onTheWay(partial, walk))
-  } catch {
-    return false
-  }
-}
-
 /** `Transition.refusal` (`transitionExplain.ts`), of a transition already asked for. */
 export const refusalGuard = <State, Input, Emit, Supplied>(
   transition: Authentic<Transition<State, Input, Emit, Supplied>>,
@@ -448,7 +440,7 @@ export const refusalGuard = <State, Input, Emit, Supplied>(
   if (!opts.ok) return emptyRefusal('unknown')
   const walk = reading(true)
   if (partial !== null && typeof partial === 'object') {
-    if (!rootReadable(partial, walk)) return emptyRefusal('refused')
+    if (isStop(onTheWay(partial, walk))) return emptyRefusal('refused')
     const inputRead = fieldOnce<unknown>(partial, 'input', walk)
     if (isStop(inputRead)) return invalidRootRefusal()
     if (inputRead !== undefined && inputRead.value !== undefined) {

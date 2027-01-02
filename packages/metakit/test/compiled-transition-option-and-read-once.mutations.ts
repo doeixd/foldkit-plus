@@ -16,7 +16,7 @@ export default [
     edits: [
       {
         file: '../src/pathRead.ts',
-        find: '  const copy = rows ? safeListRead(value, reads) : copyRead(value, reads)',
+        find: '  const copy = rows ? listRead(value, reads) : copyRead(value, reads)',
         replace: '  const copy = copyRead(value, reads)',
       },
     ],
@@ -210,8 +210,8 @@ export default [
     edits: [
       {
         file: '../src/pathRead.ts',
-        find: '  const copy = rows ? safeListRead(value, reads) : copyRead(value, reads)',
-        replace: '  const copy = safeListRead(value, reads)',
+        find: '  const copy = rows ? listRead(value, reads) : copyRead(value, reads)',
+        replace: '  const copy = listRead(value, reads)',
       },
     ],
     tests: ['packages/metakit/test/k13-eval-outcomes.test.ts'],

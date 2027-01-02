@@ -55,12 +55,7 @@ export default [
     '  const refused = undeclaredStep(value, reads)',
     '  const refused = undefined',
   ),
-  one(
-    'a page steps into it',
-    'loweredCopy.ts',
-    'stepsIntoOption(held, state.reads?.shape)',
-    'false',
-  ),
+  one('a page steps into it', 'loweredCopy.ts', 'stepStop(held, state)', 'undefined'),
   one(
     'the judge takes a record nothing describes for one partly known, equal to itself',
     'ops/heldWhole.ts',

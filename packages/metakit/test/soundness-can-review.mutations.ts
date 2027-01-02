@@ -116,16 +116,16 @@ export default [
 
   // Confirming M2: throwing prototype traps, revoked proxies, and class instance own accessors
   edit(
-    'Confirm-M2-onTheWay: safeOnTheWay does not catch throwing prototype traps',
-    'pathRead.ts',
-    `export const safeOnTheWay = (value: unknown, reads: Copying): unknown => {
-  try {
-    return onTheWay(value, reads)
-  } catch {
-    return throwingStop()
-  }
-}`,
-    `export const safeOnTheWay = (value: unknown, reads: Copying): unknown => onTheWay(value, reads)`,
+    'Confirm-M2-onTheWay: path traversal lets prototype traps escape',
+    'readOnce.ts',
+    ': copyRead(value, state)\n  } catch {\n    return throwingStop()',
+    ': copyRead(value, state)\n  } catch (error) {\n    throw error',
+  ),
+  edit(
+    'a second prototype trap escapes the Option check',
+    'readOnce.ts',
+    'new Stop([], UNDECLARED_OPTION) : undefined\n  } catch {\n    return throwingStop()',
+    'new Stop([], UNDECLARED_OPTION) : undefined\n  } catch (error) {\n    throw error',
   ),
   edit(
     'Confirm-M2-listRead: listRead checks the prototype outside its guard',
@@ -164,9 +164,9 @@ export default [
     '      const failed = Option.flatMap(Option.some(inputRead.value), view =>',
   ),
   edit(
-    'Confirm-M3-refusal-root: refusalGuard skips rootReadable guard on hostile partial root',
+    'Confirm-M3-refusal-root: refusalGuard skips the readability check on hostile partial root',
     'guardExplain.ts',
-    "    if (!rootReadable(partial, walk)) return emptyRefusal('refused')",
+    "    if (isStop(onTheWay(partial, walk))) return emptyRefusal('refused')",
     '',
   ),
 

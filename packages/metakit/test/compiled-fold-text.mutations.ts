@@ -22,8 +22,8 @@ export default [
   change(
     'let a throwing list trap escape',
     'readOnce.ts',
-    "return new Stop<Place>([], 'a value whose reading throws')",
-    "throw new Error('unreadable')",
+    'return read\n  } catch {\n    return throwingStop()',
+    'return read\n  } catch (error) {\n    throw error',
   ),
   change(
     'read surviving storage as a new term',

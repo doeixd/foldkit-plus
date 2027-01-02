@@ -12,6 +12,7 @@
  *   never fabricating `null` for `state.<field>`, while `{ state: null }` and bound `null`
  *   elements continue to resolve to `null`.
  */
+import * as Compile from '../src/compile.js'
 import { describedPath } from '../src/build.js'
 import {
   Arr,
@@ -951,6 +952,35 @@ describe('Confirming review M2: throwing prototype traps, revoked proxies, and h
     input: Schema.Struct({}),
     when: ({ state }) => Arr.any(state.xs, x => Eq.is(x, 1)),
     apply: () => [],
+  })
+
+  it('refuses an unreadable path root or intermediate record in compiled code', () => {
+    const schema = Schema.Struct({ a: Schema.Int })
+    const root = Compile.expr(Path.forSchema(schema).a)
+    const nested = Compile.expr(Path.forSchema(Schema.Struct({ box: schema })).box.a)
+    const revoked = Proxy.revocable({ a: 1 }, {})
+    revoked.revoke()
+    const throwing = (at: number) => {
+      let calls = 0
+      return new Proxy(
+        { a: 1 },
+        {
+          getPrototypeOf(target) {
+            if (++calls === at) throw new Error('prototype boom')
+            return Reflect.getPrototypeOf(target)
+          },
+        },
+      )
+    }
+    const refused = {
+      ok: false,
+      refusal: { reason: 'unsupported', at: 'path', detail: 'a value whose reading throws' },
+    }
+    for (const sample of [() => throwing(1), () => throwing(2), () => revoked.proxy]) {
+      expect(root(sample())).toMatchObject(refused)
+      expect(nested({ box: sample() })).toMatchObject(refused)
+    }
+    expect(root({ a: 1 })).toMatchObject({ ok: true, value: 1 })
   })
 
   it('refuses throwing getPrototypeOf traps and revoked proxies without throwing across readers', () => {

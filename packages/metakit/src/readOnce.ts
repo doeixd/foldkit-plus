@@ -37,7 +37,8 @@ import type { CoreOpId } from './nodeOps.js'
 import { directShape } from './plainOption.js'
 import { arrayProto, facts, hasOwn, isArray, objectProto, protoOf } from './platform.js'
 import { isTable, isPart, PARTIAL_LIST } from './loweredTable.js'
-import { effectOption } from './loweredOption.js'
+import { UNDECLARED_OPTION } from './portable.js'
+import { effectOption, stepsIntoOption } from './loweredOption.js'
 
 /** The walk of a reader that reads every object neither plain nor an `Option` in place. */
 const readWalk = /* @__PURE__ */ walkWith((_side, _guide, value) => value)
@@ -122,7 +123,7 @@ export const listRead = (value: unknown, state: Copying): unknown => {
     state.reads?.lists.set(value, read)
     return read
   } catch {
-    return new Stop<Place>([], 'a value whose reading throws')
+    return throwingStop()
   }
 }
 
@@ -131,11 +132,27 @@ export const listRead = (value: unknown, state: Copying): unknown => {
  * record or array as it is, read a property at a time (`fieldOnce`); any
  * other object walked once (`copyRead`), or the `Stop` that refuses it.
  */
-export const onTheWay = (value: unknown, state: Copying): unknown =>
-  !isObject(value) ||
-  (suppliedRefusal(value) === undefined && (isPlainRecord(value) || isPlainArray(value)))
-    ? value
-    : copyRead(value, state)
+export const onTheWay = (value: unknown, state: Copying): unknown => {
+  try {
+    return !isObject(value) ||
+      (suppliedRefusal(value) === undefined && (isPlainRecord(value) || isPlainArray(value)))
+      ? value
+      : copyRead(value, state)
+  } catch {
+    return throwingStop()
+  }
+}
+
+export const throwingStop = (): Stop<Place> => new Stop([], 'a value whose reading throws')
+
+/** Even an owner that passed the plain record check can throw on the next prototype read. */
+export const stepStop = (owner: object, reads?: Copying): Stop<Place> | undefined => {
+  try {
+    return stepsIntoOption(owner, reads?.reads?.shape) ? new Stop([], UNDECLARED_OPTION) : undefined
+  } catch {
+    return throwingStop()
+  }
+}
 
 /** Refuse own accessors or throwing traps on non-plain leaf objects (class instances, hostile proxies). */
 export const leafStop = (value: unknown, reads: Copying): Stop<Place> | undefined => {
@@ -156,6 +173,6 @@ export const leafStop = (value: unknown, reads: Copying): Stop<Place> | undefine
     }
     return undefined
   } catch {
-    return new Stop([], 'a value whose reading throws')
+    return throwingStop()
   }
 }
