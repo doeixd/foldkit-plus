@@ -80,7 +80,9 @@ What happened:
 - `append` decodes the payload against `Operation`, checks idempotency on `opId`, runs `reduce`, and persists the operation and new snapshot in one transaction.
 - `load` returns the current snapshot (`{ todos: ['Milk'] }`) and `cursor` (`1`), while `read` returns every committed operation after cursor `0`.
 
-Sending `{ opId: 'tab-1:1', title: 'Milk' }` again returns the recorded commit without appending a duplicate; sending different data under `'tab-1:1'` fails with `IdentityConflictError`. Invalid sender payloads fail with `InvalidOperationError`, while stored rows that fail the current schema raise `JournalError`.
+Sending `{ opId: 'tab-1:1', title: 'Milk' }` again returns the recorded commit without appending a duplicate; sending different data under `'tab-1:1'` fails with `IdentityConflictError`. Invalid sender payloads fail with `InvalidOperationError`, while stored rows that fail the current schema raise `JournalError`. From `read`, its message names the entry's sequence and operation id; the reason is on its `cause`, and may quote the stored data, so do not send the cause to a client.
+
+What is stored is text, so an operation or a snapshot must encode to JSON. `append` refuses with `InvalidOperationError`, before anything is written, a value JSON would keep as another one: a `Set`, `Map`, `Date`, `bigint`, `NaN` or any object with its own `toJSON`. Give such a Schema its JSON encoding, `Schema.toCodecJson(schema)`.
 
 ## Pairing with `foldkit-sync`
 
@@ -221,7 +223,9 @@ const capped: Pick<JournalOptions<Operation, Snapshot, Principal>, 'judge'> = {
 
 `judge` checks `after` strictly regardless of `before`, so a document already breaking a newly added law accepts only operations that repair it. A throwing `judge` or `reduce` produces `InvalidOperationError`. Sync contracts pass `laws` here via `journalContract()`.
 
-**Replica binding.** When `replicaId` is provided (supplied by `journalContract()`), the first commit from a replica binds that replica id to its actor for that document, and later commits from other actors using that replica id are refused before `validate`. Use unguessable or server-assigned replica ids. If migrating an older compacted database created before schema 6, supply `legacyReplicaId` so existing ids can be recovered.
+**Ids.** A document key, operation id, actor id, effect key or cursor name can be any text without a NUL character. `ActorId.make('alice\0x')` throws: Node 22's SQLite driver reads that id back as `alice`, and one actor would be taken for the other. Take an actor's id from your sign-in, not from the client, and refuse a sign-in whose id has one.
+
+**Replica binding.** When `replicaId` is provided (supplied by `journalContract()`), the first commit from a replica binds that replica id to its actor for that document, and later commits from other actors using that replica id are refused before `validate`. An operation your rules refuse binds nothing. Use unguessable or server-assigned replica ids. If migrating an older compacted database created before schema 6, supply `legacyReplicaId` so existing ids can be recovered.
 
 ## Reading history
 
@@ -242,7 +246,7 @@ const history = Effect.gen(function* () {
 
 **Compaction and checkpoints.** `compact(key, through)` removes committed payloads up to `through`, advancing `floor(key)`. Reading from below `floor` fails with `CompactedCursorError`, signaling the server to send a `load` checkpoint instead. Identity rows remain so old retries are still recognized.
 
-**Reset and epoch.** `epoch(key)` identifies one linear history and changes after `reset(key)` or on a new database file. Return the epoch with every server reply; when a client presents an old epoch, answer from cursor `0`. `reset` clears the snapshot and operations while keeping replica bindings and effect records.
+**Reset and epoch.** `epoch(key)` identifies one linear history and changes after `reset(key)` or on a new database file. Return the epoch with every server reply; when a client presents an old epoch, answer from cursor `0`. `reset` clears the snapshot and operations while keeping replica bindings and effect records. Bindings stay because the operations everyone has read name their replicas: freed, a replica id could be taken by any of those readers before its owner reconnects.
 
 **Change notification.** `journal.subscribe` is a sliding `Stream` of document keys changed by commits—use it as a wake-up signal and catch up with `read`. Slow subscribers drop intermediate notifications without slowing or failing commits.
 
@@ -259,6 +263,8 @@ The journal's **effect ledger** records a stable intent identity and its outcome
 | none | No run was recorded; a committed operation may still need work | Derive the intent from the operation and start it |
 | `pending` or `failed` | The provider's outcome is unknown | Retry only with provider idempotency; else resolve manually |
 | `succeeded` | The result is known | `runEffect` reuses it without contacting the provider |
+
+The result is recorded as JSON. One that JSON would keep as another value (a `Set`, `Map`, `Date` or `bigint`) fails the run with `EffectFailedError`: the effect has run, so it is recorded as `succeeded` and not run again, and every later call on the key fails the same way until `clearEffect`. Return a JSON value.
 
 Derive each effect key from the document, operation id, and semantic action before calling the provider, and pass that same key as the provider's idempotency key:
 
@@ -368,11 +374,11 @@ const served = Effect.gen(function* () {
 
 Separate `Journal.define` calls create distinct services (`Journal.layer(options)` uses the default key).
 
-**Codecs.** `operation` and `snapshot` accept any Effect `Schema.Codec` (or `{ encode, decode, compared? }`, see `Codec.fromSchema`) producing JSON-compatible payloads without Effect services.
+**Codecs.** `operation` and `snapshot` accept any Effect `Schema.Codec` (or `{ encode, decode, compared? }`, see `Codec.fromSchema`) producing JSON-compatible payloads without Effect services. A Schema with a `Schema.Redacted` field at any depth is refused, by field name, when the journal is built: a plain encode writes `"<redacted>"`, so the value would be lost on replay. Journal a reference to the secret instead.
 
-**Ids.** Construct branded identifiers with `DocumentId.make`, `OpId.make`, `ActorId.make`, `Sequence.make`, and `Cursor.make`.
+**Ids.** Construct branded identifiers with `DocumentId.make`, `OpId.make`, `ActorId.make`, `Sequence.make`, and `Cursor.make`. A `Sequence` and a `Cursor` are whole numbers from 0 to `Number.MAX_SAFE_INTEGER`; anything else is refused where you make one.
 
-**Errors.** Tagged errors work with `Effect.catchTag`: `JournalError`, `UnsupportedJournalVersionError`, `InvalidOperationError`, `OperationRejectedError`, `IdentityConflictError`, `InvalidCursorError`, `CompactedCursorError`, `InvalidCompactionError`, and `EffectFailedError`.
+**Errors.** Tagged errors work with `Effect.catchTag`: `JournalError`, `UnsupportedJournalVersionError`, `InvalidOperationError`, `OperationRejectedError`, `IdentityConflictError`, `JournalFullError`, `InvalidCursorError`, `CompactedCursorError`, `InvalidCompactionError`, and `EffectFailedError`. An append fails with `JournalFullError`, and writes nothing, when the document already holds the operation at `Number.MAX_SAFE_INTEGER`; it still answers a retry of what it holds.
 
 **Metrics.** `Journal.metrics` records appends, compactions, owner effect runs, and coalesced effect runs.
 
@@ -422,13 +428,14 @@ How D1 mode behaves:
 
 - Schema versions live in a `durable_meta` table instead of `PRAGMA user_version` using idempotent migrations.
 - Concurrent appends retry on uniqueness conflicts, re-reading the cursor and re-running `validate`, `authorize`, `reduce`, and `judge` over the latest committed snapshot so appends stay gap-free.
+- A commit is one D1 batch: the operation, its replica's binding and the document land together or not at all. `reset` and `compact` are one batch each. An append that was being judged while a `reset` landed is judged again, over the new history.
 - `appendAll` commits each operation sequentially rather than in a single multi-statement transaction.
-- Snapshot reads replay only up to their target cursor and reject inconsistent mid-compaction reads.
+- What `append`, `load`, `read` and `compact` decide by is read in one D1 batch, so a `reset` or a `compact` landing beside them never shows half of itself: an answer, a refusal among them, is over what the document held at one moment.
 - `vacuum` succeeds as a no-op since D1 manages compaction and storage automatically.
 - Route appends through a single Durable Object writer for exact read-your-commit consistency.
-- `journal.store` says `serializable` per statement here (`isolates: 'statement'`): D1 runs one statement or batch at a time, but `validate` and `authorize` read in one round trip and the append lands in another, and nothing holds the snapshot still between them, so a rule judged from that read is not held. Over SQLite it says `serializable` per transaction (appends commit as if one at a time). Its fields are those of `StoreCapabilities` in `metakit/store` (`name`, `isolation`, `isolates`, `parentRowLock`).
+- `journal.store` says `serializable` per statement here (`isolates: 'statement'`): D1 runs one statement or batch at a time, but `validate` and `authorize` read in one round trip and the append lands in another, and nothing holds the snapshot still between them, so a rule judged from that read is not held. Over SQLite it says `serializable` per transaction (appends commit as if one at a time). Its fields are those of `StoreCapabilities` in `@doeixd/metakit/store` (`name`, `isolation`, `isolates`, `parentRowLock`).
 
-`Journal.make` (the Node file entrypoint) refuses `d1: true`; use `foldkit-durable/core` with `D1Client` instead.
+`d1: true` needs the client of `@effect/sql-d1`, any version from 4.0. Its batch is what makes a commit whole, so over any other `SqlClient` the journal refuses to open with a `JournalError`. `Journal.make` (the Node file entrypoint) refuses `d1: true` too; use `foldkit-durable/core` with `D1Client`.
 
 ## Limits
 

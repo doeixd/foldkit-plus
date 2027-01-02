@@ -1,3 +1,4 @@
+import { readFlags, takeArguments } from './flags.mjs'
 /**
  * #474: how long a new search takes, in two running copies of the domains
  * app. Each page is loaded once; then, interleaving the two, a word never
@@ -15,17 +16,13 @@
  */
 import { chromium } from 'playwright'
 
-const option = (name, fallback) => {
-  const index = process.argv.indexOf(`--${name}`)
-  return index === -1 ? fallback : process.argv[index + 1]
-}
-const reps = Number(option('reps', '20'))
-const throttle = Number(option('throttle', '1'))
-const apps = process.argv
-  .slice(2)
-  .filter(arg => arg.includes('='))
-  .map(arg => [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)])
-if (apps.length < 2) throw new Error('usage: search-compare.mjs a=<url> b=<url> [--reps n] [--throttle n]')
+const { flags, names } = takeArguments('search-compare', args =>
+  readFlags(args, { reps: 'value', throttle: 'value' }, { least: 2 }),
+)
+const reps = Number(flags.reps ?? '20')
+const throttle = Number(flags.throttle ?? '1')
+const apps = names.map(arg => [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)])
+if (names.some(name => !name.includes('='))) throw new Error('usage: search-compare.mjs a=<url> b=<url> [--reps n] [--throttle n]')
 
 const PRICED = 10
 const TIMEOUT = 10_000

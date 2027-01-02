@@ -77,7 +77,7 @@ export default [
     name: 'a listed member may be a checkbox',
     edits: [
       {
-        file: '../../data-grid/src/crud.ts',
+        file: '../../data-grid/src/crudCore.ts',
         find: "    ? { readonly edit: 'A listed member shows as text, so it cannot be a checkbox' }",
         replace: '    ? unknown',
       },

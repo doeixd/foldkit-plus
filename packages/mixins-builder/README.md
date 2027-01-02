@@ -17,7 +17,7 @@ Try the editor live in the [live CMS demo](https://foldkit-cms-demo.pages.dev/).
 ## Install
 
 ```sh
-pnpm add effect foldkit foldkit-bundle foldkit-builder foldkit-composition foldkit-form foldkit-mixins foldkit-mixins-builder
+pnpm add effect foldkit foldkit-bundle foldkit-builder foldkit-composition foldkit-form foldkit-mixins foldkit-mixins-builder @doeixd/metakit
 ```
 
 ## A first styled page editor

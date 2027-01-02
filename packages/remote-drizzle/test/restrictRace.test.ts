@@ -3,10 +3,10 @@
  * What a restriction needs of Postgres is true of a real server: a delete of a
  * topic and notes linked to it, sent at once, never leave a note pointing at a
  * topic that is gone. At read committed the table's foreign key holds the
- * link (the writer declares it `constraint`); with no foreign key the server
- * runs serializable, where the link's insert reads the topic the delete
- * removes, so one of them fails. Either way a write may fail as a database
- * error rather than a refusal, and no orphan is left. It needs a server with
+ * link (the writer declares it `constraint`); with no foreign key the writer
+ * runs serializable over a server left at its default, where the link's insert reads the topic the delete
+ * removes, so Postgres undoes one of them. Either way the write undone runs again and is
+ * answered, none as a failure of the server, and no orphan is left. It needs a server with
  * many connections, which PGlite (one) cannot be, and runs when
  * `FOLDKIT_LOCALE_PG` names one, as CI does. SQLite and D1 race in
  * `restrict.test.ts`.
@@ -15,12 +15,13 @@ import { postgres } from '../src/pg.js'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { foreignKey, pgTable, text } from 'drizzle-orm/pg-core'
-import { Effect, Schema } from 'effect'
+import { Clock, Effect, Schema } from 'effect'
 import { Entity, Relation, Write } from 'foldkit-entity'
-import { Mutation } from 'foldkit-remote'
+import { Diagnostics, Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, writer, type DrizzleDatabase } from '../src/index.js'
+import { sleepingBy } from './support/sleepingBy.js'
 
 postgres()
 
@@ -59,21 +60,9 @@ const ROUNDS = 30
 const pg = process.env.FOLDKIT_LOCALE_PG
 const ids = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ id: Schema.String })))
 
-/** `pg`, each connection running its transactions serializable. */
-const serializable = (url: string) => {
-  const at = new URL(url)
-  at.searchParams.set('options', '-c default_transaction_isolation=serializable')
-  return at.toString()
-}
-
-const racing = (
-  name: string,
-  url: () => string,
-  keyed: boolean,
-  options: { readonly isolation?: 'serializable' },
-) =>
+const racing = (name: string, keyed: boolean, options: { readonly isolation?: 'serializable' }) =>
   describe.skipIf(pg === undefined)(name, () => {
-    const database = drizzle(pg === undefined ? 'postgres://unnamed' : url())
+    const database = drizzle(pg ?? 'postgres://unnamed')
     const rows = async (query: string) => ids((await database.execute(sql.raw(query))).rows)
     beforeAll(async () => {
       await database.execute(
@@ -95,7 +84,7 @@ const racing = (
       await database.$client.end()
     })
 
-    it('never leaves a note pointing at a topic that is gone', async () => {
+    const serving = () => {
       const Db = bind(
         { Topic, Note },
         {
@@ -117,15 +106,18 @@ const racing = (
         'ada',
       )
       let requests = 0
-      const send = (mutation: string, input: unknown) =>
-        Effect.runPromise(
-          handlers
-            .FoldkitRemoteMutate({ requestId: `race${++requests}`, mutation, input })
-            .pipe(Effect.result, Effect.provide(databaseLayer(database))),
-        )
+      return (mutation: string, input: unknown) =>
+        handlers
+          .FoldkitRemoteMutate({ requestId: `race${++requests}`, mutation, input })
+          .pipe(Effect.result, Effect.provide(databaseLayer(database)))
+    }
+
+    it('never leaves a note pointing at a topic that is gone', async () => {
+      const request = serving()
+      const send = (mutation: string, input: unknown) => Effect.runPromise(request(mutation, input))
       for (let round = 0; round < ROUNDS; round++) {
         await database.execute(sql`insert into restrict_race_topics values (${`r${round}`})`)
-        await Promise.all([
+        const answers = await Promise.all([
           send('AddNote', { id: `r${round}a`, topic: `r${round}` }),
           send('DeleteTopic', { id: `r${round}` }),
           send('AddNote', { id: `r${round}b`, topic: `r${round}` }),
@@ -136,19 +128,94 @@ const racing = (
           ),
           `round ${round}`,
         ).toEqual([])
+        expect(JSON.stringify(answers), `round ${round}`).not.toContain('Internal error')
       }
     }, 120_000)
+
+    // Give each control its own commit window. A busy runner can consume the
+    // entire delay between the last rollback and the test receiving its answer.
+    it.skipIf(keyed)(
+      'outlasts one that is committing',
+      async () => {
+        const request = serving()
+        const neighbour = await database.$client.connect()
+        try {
+          for (const flushing of ['fsync', 'synchronous_commit'])
+            expect((await neighbour.query(`show ${flushing}`)).rows).toEqual([{ [flushing]: 'on' }])
+          await neighbour.query('set commit_delay = 100000; set commit_siblings = 0')
+          const { rows: own } = await neighbour.query('select pg_backend_pid() as pid')
+          const active = sql`select 1 from pg_stat_activity
+          where pid = ${own[0].pid} and state = 'active' and query = 'commit'`
+          const overlaps = async (pausing: boolean, id: string) => {
+            await database.execute(sql`insert into restrict_race_topics values (${id})`)
+            await neighbour.query('begin isolation level serializable')
+            await neighbour.query('select id from restrict_race_topics where id = $1', [id])
+            await neighbour.query('insert into restrict_race_notes values ($1, $1)', [id])
+            let committed = false
+            const committing = neighbour.query('commit').finally(() => {
+              committed = true
+            })
+            let pauses = 0
+            const { report, reported } = Diagnostics.collect()
+            const deleting = async () => {
+              while (!committed && (await database.execute(active)).rows.length === 0);
+              return Effect.runPromise(
+                Effect.flatMap(Clock.Clock, clock =>
+                  request('DeleteTopic', { id }).pipe(
+                    Effect.provideService(Diagnostics.Reporter, report),
+                    sleepingBy(delay => {
+                      pauses++
+                      return pausing ? clock.sleep(delay) : Effect.void
+                    }),
+                  ),
+                ),
+              )
+            }
+            const [answer] = await Promise.all([deleting(), committing])
+            expect(
+              (await database.execute(sql`select id from restrict_race_topics where id = ${id}`))
+                .rows,
+            ).toHaveLength(1)
+            if (!pausing && reported.some(event => event._tag === 'WriteUndone')) {
+              expect(reported).toContainEqual(
+                expect.objectContaining({ _tag: 'WriteUndone', attempts: 9 }),
+              )
+              expect(pauses).toBe(8)
+              expect(JSON.stringify(answer)).toContain('Internal error')
+              return true
+            }
+            expect(answer).toMatchObject({
+              _tag: 'Failure',
+              failure: { refusal: { _tag: 'Referenced', entity: 'Note', relation: 'topic' } },
+            })
+            return pausing && pauses > 0
+          }
+
+          // Repeat only a correct restriction that missed the overlap we need.
+          for (const pausing of [false, true]) {
+            let observed = false
+            for (let trial = 0; trial < 5 && !observed; trial++)
+              observed = await overlaps(pausing, `held-${pausing}-${trial}`)
+            expect(
+              observed,
+              pausing ? 'retry during commit' : 'nine rollbacks without pauses',
+            ).toBe(true)
+          }
+        } finally {
+          neighbour.release(true)
+        }
+      },
+      30_000,
+    )
   })
 
 racing(
   'A restricted delete racing links on read-committed Postgres, held by the foreign key',
-  () => pg!,
   true,
   {},
 )
 racing(
-  'A restricted delete racing links on serializable Postgres, with no foreign key',
-  () => serializable(pg!),
+  'A restricted delete racing links on read-committed Postgres, held by a serializable writer with no foreign key',
   false,
   { isolation: 'serializable' },
 )

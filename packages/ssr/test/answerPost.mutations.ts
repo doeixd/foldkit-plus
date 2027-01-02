@@ -2,7 +2,7 @@
  * `SSR.entry`'s `answerPost: 'redirect'` (#390), broken in turn: `pnpm mutate
  * packages/ssr/test/answerPost.mutations.ts` checks that a test fails for each.
  */
-const index = '../src/index.ts'
+const index = '../src/ssr.ts'
 const tests = ['packages/ssr/test/fallback.test.ts']
 
 export default [

@@ -58,6 +58,7 @@ describe('A transition invariant', () => {
       _tag: 'Undecided',
       fields: ['total'],
       operators: [],
+      elsewhere: [],
     })
   })
 

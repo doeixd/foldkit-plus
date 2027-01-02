@@ -2,7 +2,7 @@
  * A guard set's rules on Sync's cell edits, broken in turn:
  * `pnpm mutate packages/guard/test/sync.mutations.ts`.
  */
-const file = '../src/sync.ts'
+const file = '../src/syncMembers.ts'
 const tests = ['packages/guard/test/sync.test.ts']
 
 export default [

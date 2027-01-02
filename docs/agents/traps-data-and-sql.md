@@ -75,5 +75,7 @@ Read before touching Remote, Entity, Guard, Sync, Form, a live read, or the Driz
   `total_changes()` counts the calling connection only; `PRAGMA data_version` sees other connections' commits but an `UPDATE` writing the values a row already holds moves neither. A mutation adding such a write survives: say so in the spec.
 - **sql.js leaves foreign keys off; `node:sqlite` turns them on.**
   Chirp's `likes.post_id ... on delete cascade` held in every Node test while the sql.js demo would have left a deleted chirp's likes. A server relying on a reference sets `pragma foreign_keys = on` itself and tests on the demo's database too (`examples/chirp/test/wasm.browser.test.ts`).
+- **`node:sqlite` on Node 22 cuts text at a NUL when it reads it.**
+  A test comparing SQL with evaluation on text holding `\u0000` sees a shorter string from the driver and blames the lowering (found by the SQL stress suite, `packages/metakit/test/support/sqlStress.ts`). Read SQLite text as bytes (`CAST(x AS BLOB)`, then decode) in such a harness, or compare on Node 26.
 - **Drizzle's SQLite transaction is synchronous.**
   `db.transaction(async tx => …)` over `node-sqlite` commits before the awaits run, so a failure after one rolls nothing back. Write the callback synchronously with `.run()`/`.all()`; Postgres takes an async one, and D1 only `batch`.

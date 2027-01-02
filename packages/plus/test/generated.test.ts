@@ -5,11 +5,13 @@
  * Each fails until `pnpm --filter foldkit-plus generate` runs after a package
  * or an entry point is added, moved or removed.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
+  METAKIT,
+  METAKIT_RANGE,
   fileOf,
   generatedFields,
   included,
@@ -48,6 +50,31 @@ describe('foldkit-plus, against the workspace', () => {
       'devDependencies',
     ] as const)
       expect(manifest[field], field).toEqual(expected[field])
+  })
+
+  it('peers on MetaKit in every package that uses it, so an application holds one copy', () => {
+    const root = join(here, '..')
+    const manifests = readdirSync(root)
+      .filter(dir => existsSync(join(root, dir, 'package.json')))
+      .map(dir => JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8')))
+      .filter(manifest => manifest.private !== true)
+    expect(
+      manifests.filter(each => METAKIT in (each.dependencies ?? {})).map(each => each.name),
+    ).toEqual([])
+    const peering = new Set(
+      manifests.filter(each => each.peerDependencies?.[METAKIT]).map(each => each.name),
+    )
+    // npm puts a peer of a dependency beside that dependency, not at the root,
+    // and refuses the application's own install of it later.
+    expect(
+      manifests
+        .filter(each => Object.keys(each.dependencies ?? {}).some(name => peering.has(name)))
+        .filter(each => !peering.has(each.name))
+        .map(each => each.name),
+    ).toEqual([])
+    const ranges = manifests.flatMap(each => each.peerDependencies?.[METAKIT] ?? [])
+    expect(ranges.length).toBeGreaterThan(1)
+    expect(new Set(ranges)).toEqual(new Set([METAKIT_RANGE]))
   })
 
   it('installs the Foldkit and the Effect tested here', () => {

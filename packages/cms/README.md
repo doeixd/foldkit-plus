@@ -17,7 +17,7 @@ See the editor, in-app preview, and server rules running in the
 ## Install
 
 ```sh
-pnpm add effect foldkit foldkit-entity foldkit-form foldkit-crud foldkit-remote foldkit-cms
+pnpm add effect foldkit foldkit-entity foldkit-form foldkit-crud foldkit-remote foldkit-cms @doeixd/metakit
 ```
 
 ## A first content type
@@ -86,7 +86,8 @@ Because a live row exists alongside an unscheduled draft, `state` is
 | Who may make a transition | your `allow` rule, checked on the server |
 | The draft being typed | `foldkit-form`, inside the editor's Model slice |
 | Save progress and conflicts | `Cms.editor`, in that slice |
-| Draft `updatedAt` and entry `revision` | Remote's store, read directly |
+| The entry's `version` on the server | Remote's store |
+| The `version` what is on screen was taken from | `Cms.editor`, in that slice |
 
 Persistence and visitor filtering live in the
 [server adapter](../cms-drizzle/README.md).
@@ -232,8 +233,12 @@ PostEditor.storedEntry(model) // Option: the entry the server knows, none until 
   which: `Model` (shown with nothing in flight: a check that was running when it
   was saved will never answer), `Values`, `Published`, `Blank`, or `Lost`, which is worth
   telling the author. Bump `version` when you change the form incompatibly.
-- **A second author's save is a `Conflict`**, with the text still in the form.
-  `ReloadAsked` shows the server's copy; `OverwriteAsked` saves over it, based on
+- **Anything asked of an entry somebody has changed since is a `Conflict`**, with
+  the text still in the form: a save, and as well a publish, a schedule or an
+  archive, so nobody publishes a draft they were not shown.
+  `PostEditor.conflict(model)` says what the change was, who made it and when
+  (`{ change: 'publish', by: 'bo', at }`), and `PostEditor.error(model)` says it in
+  a sentence. `ReloadAsked` shows the server's copy; `OverwriteAsked` saves over
   it. Merging is not attempted.
 - **A taken address lands on the address.** A publish refused with
   `Cms.refusal.field(slugKey, reason)` marks the slug's own field invalid,
@@ -248,10 +253,13 @@ PostEditor.storedEntry(model) // Option: the entry the server knows, none until 
   decodes is shown. It is lifted when the editor closes, reloads or discards. No
   `preview`, no preview: `PostEditor.canPreview` says which.
 - **Discarding** shows what is published again; something never published has
-  nothing left, and the editor closes.
-- What the server holds is read from Remote and never copied: a save is based on
-  the draft's `updatedAt` in the store, a publish on the entry's `revision`. The
-  server answers each operation with patches, so nothing is refetched to know them.
+  nothing left, and the editor closes once the server has answered.
+- **Opening an entry always asks the server.** The entry is read first, and its
+  `version` kept; then its draft and its row. An operation names that version, not
+  the newest one Remote has heard of, which may be of work this author has not
+  seen. Each operation that lands answers with the version it left, and the next
+  one names that, so they are sent one at a time: what is asked while one is on
+  its way goes after it.
 - `create` takes the id so that `update` stays pure: make it in a Command or an
   event handler.
 
@@ -388,10 +396,18 @@ with Remote beside your own, and list them with `Crud.list`; an entry's
 
 `Cms.Operations` is what an author may ask, as Remote mutations: `SaveDraft`,
 `DiscardDraft`, `Publish`, `Unpublish`, `Schedule`, `Unschedule`, `Archive`,
-`Unarchive`, `Restore`. They are the same for every content type. `SaveDraft`
-and `Publish` each carry what they were based on, so a second author's save or
-publish is a conflict and not an overwrite. `Cms.operations` is the list, for
-`Remote.make({ mutations })`.
+`Unarchive`, `Restore`. They are the same for every content type.
+`Cms.operations` is the list, for `Remote.make({ mutations })`.
+
+Each names the `version` of the entry its author was shown, a random text the
+server makes anew with every operation, whatever it changes. Compare it; it has
+no order. Each answers with the one it left, which
+`Data.output(model, requestId, mutation)` reads: `null` from a discard that left
+no entry. Where the entry is at another by
+now, nothing is written and the refusal is a `Conflict` that says what changed it:
+`{ change, by, at }`. A first save names `null`, and makes the entry.
+`Cms.rules` says of each transition which states offer it, what draft it needs and
+what it writes; `Cms.offers`, the server and the words of a conflict all read it.
 
 An entry's id is `EntryId`, branded, so an entry is not opened with a post's id.
 The client names something new (`Cms.newEntryId()`), and the first save of an id
@@ -412,10 +428,11 @@ nobody has makes the entry, so an editor need not wait to learn what it edits.
 | `Cms.displayRenderers()` | Renderers for `Cms.Display`, to spread beside your own. |
 | `Cms.state(facts, now)` | Derives an entry's state and schedule from facts and a clock. |
 | `Cms.offers(facts, now, content)` | Lists the transitions currently offered for an entry. |
+| `Cms.rules` | Each transition: the states that offer it, the draft it needs, and what it writes. |
 | `Cms.Entities`, `Cms.Operations`, `Cms.operations` | Built-in Entities and Remote mutations for CMS operations. |
 | `Cms.Entries` | Worklist query: one content type's entries, by label or archived state. |
 | `Cms.bySlug(content)` | Query `<name>BySlug` returning one or none at a slug (needs `slug` role). |
-| `Cms.refusal` | Server refusal constructors (`field(key, reason)`, `conflict`). |
+| `Cms.refusal` | Server refusal constructors (`field(key, reason)`, `conflict({ change, by, at })`). |
 
 `Cms.bySlug(content)` accepts any `ContentReader` (`{ name, entity, roles }`,
 which every `Content` satisfies), so a public site can query by slug without

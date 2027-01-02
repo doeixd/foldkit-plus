@@ -2,7 +2,7 @@
  * `RemotePersistence.hydrate`'s answer as an `Option`, broken in turn:
  * `pnpm mutate packages/remote/test/hydrateOption.mutations.ts`.
  */
-const file = '../src/persistence.ts'
+const file = '../src/persistenceCore.ts'
 const tests = [
   'packages/remote/test/persistence.test.ts',
   'packages/remote/test/unavailable.test.ts',

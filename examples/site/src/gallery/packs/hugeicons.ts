@@ -1,5 +1,5 @@
 // Written by `pnpm icons` from icons.json. Do not edit.
-// Huge Icons (MIT, Hugeicons): @iconify-json/hugeicons 1.2.35
+// Huge Icons (MIT, Hugeicons): @iconify-json/hugeicons 1.2.36
 import type { IconData } from 'foldkit-media'
 
 export type IconName =
@@ -205,7 +205,7 @@ export const icons: { readonly [Name in IconName]: IconData } = {
           'stroke-linecap': 'round',
           'stroke-linejoin': 'round',
           'stroke-width': '1.5',
-          d: 'M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12s4.477 10 10 10s10-4.477 10-10m-7 3L9 9m0 6l6-6',
+          d: 'M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12s4.477 10 10 10s10-4.477 10-10m-7 3l-3-3m0 0L9 9m3 3l-3 3m3-3l3-3',
         },
         children: [],
       },
@@ -274,7 +274,7 @@ export const icons: { readonly [Name in IconName]: IconData } = {
           'stroke-linecap': 'round',
           'stroke-linejoin': 'round',
           'stroke-width': '1.5',
-          d: 'M18 6L6 18m12 0L6 6',
+          d: 'M19 19L5 5.001M19 5L5 18.999',
         },
         children: [],
       },

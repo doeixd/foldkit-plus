@@ -2,12 +2,19 @@
  * A guard set's read rules as remote-server's seams, broken in turn:
  * `pnpm mutate packages/guard/test/server.mutations.ts`.
  */
-const file = '../src/server.ts'
+const file = '../src/serverMembers.ts'
 const may = '../src/may.ts'
 const poll = '../../remote-drizzle/src/poll.ts'
 const tests = ['packages/guard/test/server.test.ts']
 
+const dependencies = '../../entity/src/expr/dependencies.ts'
+
 export default [
+  {
+    name: 'a relation listed in the order of a ruled member is served',
+    edits: [{ file: '../src/serverMembers.ts', find: '          ...listProblems,\n', replace: '' }],
+    tests: ['packages/guard/test/server.test.ts'],
+  },
   {
     name: 'a rule from a provided Policy is not its origin’s',
     edits: [
@@ -28,7 +35,7 @@ export default [
     name: 'provide hands the bodies nothing',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/policyMembers.ts',
         find: 'Effect.provide(effect, context)',
         replace: 'Effect.provide(effect, Context.empty() as Context.Context<Provided>)',
       },
@@ -62,7 +69,7 @@ export default [
     edits: [
       {
         file,
-        find: 'Condition.holds(condition, record.values, input, () => false, policy.operators)',
+        find: 'Condition.holds(condition, stored, input, () => false, policy.operators)',
         replace: 'true',
       },
     ],
@@ -236,8 +243,8 @@ export default [
     edits: [
       {
         file,
-        find: '            onSome: plan => [...new Set([...fields, ...plan.fields])],',
-        replace: '            onSome: () => fields,',
+        find: 'Option.match(may, { onNone: () => [], onSome: ({ judged }) => judged })',
+        replace: '[]',
       },
     ],
     tests,
@@ -247,8 +254,8 @@ export default [
     edits: [
       {
         file,
-        find: "        fields: [...new Set(['id', ...[...dependencies.values()].flat()])],",
-        replace: '        fields: [...new Set([...dependencies.values()].flat())],',
+        find: "onSome: () => [...new Set(['id', ...fields])],",
+        replace: 'onSome: () => fields,',
       },
     ],
     tests: ['packages/guard/test/drizzle.test.ts'],
@@ -294,7 +301,11 @@ export default [
   {
     name: 'a shared field with a Read rule of its own is allowed',
     edits: [
-      { file, find: 'const own = readRuled(attachment, member)', replace: 'const own = false' },
+      {
+        file,
+        find: 'const own = valueRuled(attachment, names, member)',
+        replace: 'const own = false',
+      },
     ],
     tests,
   },
@@ -381,17 +392,6 @@ export default [
     tests,
   },
   {
-    name: 'a member the read left out is sent as changed',
-    edits: [
-      {
-        file: poll,
-        find: 'const changed = heldOf(values, own).filter(',
-        replace: 'const changed = own.filter(',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'a row no longer readable stays in a window read whole',
     edits: [
       {
@@ -424,7 +424,7 @@ export default [
     edits: [
       {
         file,
-        find: '...hiddenOf(attachment, predicate).map(',
+        find: "...own('Filter').map(",
         replace: '...hiddenOf(attachment, []).map(',
       },
     ],
@@ -435,7 +435,7 @@ export default [
     edits: [
       {
         file,
-        find: '...hiddenOf(attachment, order).map(',
+        find: "...own('Order').map(",
         replace: '...hiddenOf(attachment, []).map(',
       },
     ],
@@ -443,7 +443,7 @@ export default [
   },
   {
     name: 'every member a body reads is refused',
-    edits: [{ file, find: '.filter(key => readRuled(attachment, key))', replace: '' }],
+    edits: [{ file, find: '.filter(key => valueRuled(attachment, names, key))', replace: '' }],
     tests,
   },
   {
@@ -451,8 +451,8 @@ export default [
     edits: [
       {
         file,
-        find: 'if (body === undefined || body.entity.name !== name) return []',
-        replace: 'if (body === undefined) return []',
+        find: 'if (!(body === undefined ? lists(Result, name) : body.entity.name === name)) return []',
+        replace: 'if (body === undefined && !lists(Result, name)) return []',
       },
     ],
     tests,
@@ -472,7 +472,7 @@ export default [
     name: 'a second provide drops what the first gave',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/policyMembers.ts',
         find: 'provide: more => provided(next, more),',
         replace: 'provide: more => provided(policy as never, more),',
       },
@@ -483,7 +483,7 @@ export default [
     name: 'a provided Policy decides without what it was given',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/policyMembers.ts',
         find: 'decide: (guard, request) => run(policy.decide(guard, request)),',
         replace: 'decide: (guard, request) => policy.decide(guard, request) as never,',
       },
@@ -494,7 +494,7 @@ export default [
     name: 'a provided Policy rules writes without what it was given',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/policyMembers.ts',
         find: 'run(policy.writable(entity, principal, interaction)),',
         replace: 'policy.writable(entity, principal, interaction) as never,',
       },
@@ -505,7 +505,7 @@ export default [
     name: 'a provided Policy rules written members without what it was given',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/policyMembers.ts',
         find: 'run(policy.writeMembers(entity, principal, members, interaction)),',
         replace: 'policy.writeMembers(entity, principal, members, interaction) as never,',
       },
@@ -514,16 +514,16 @@ export default [
   },
   {
     name: 'a body may reach what a Read rule hides through a path',
-    edits: [{ file, find: '                ...reached,', replace: '' }],
+    edits: [{ file, find: 'each.reached && hidesFromReach(each)', replace: 'false' }],
     tests,
   },
   {
     name: 'a path from the viewer reads nothing but its relations',
     edits: [
       {
-        file,
-        find: 'ViewerPath: ({ field }) => [...via, { entity: field.owner.name, key: field.key }],',
-        replace: 'ViewerPath: () => via,',
+        file: dependencies,
+        find: 'ViewerPath: ({ via, field }) => [...via, field],',
+        replace: 'ViewerPath: ({ via }) => via,',
       },
     ],
     tests,
@@ -532,9 +532,9 @@ export default [
     name: "an exists' filter reads nothing",
     edits: [
       {
-        file,
-        find: 'return [...via, { entity: relation.owner.name, key: relation.key }, ...filter]',
-        replace: 'return [...via, { entity: relation.owner.name, key: relation.key }]',
+        file: dependencies,
+        find: 'return [...read.fields, ...read.reaches.flatMap(readsOf)]',
+        replace: 'return []',
       },
     ],
     tests,
@@ -543,9 +543,9 @@ export default [
     name: 'a path reads only the field it ends at',
     edits: [
       {
-        file,
-        find: 'const via = reached.via.map(relation => ({ entity: relation.owner.name, key: relation.key }))',
-        replace: 'const via: Array<ReachedMember> = []',
+        file: dependencies,
+        find: '    Path: ({ via, field }) => [...via, field],',
+        replace: '    Path: ({ field }) => [field],',
       },
     ],
     tests,

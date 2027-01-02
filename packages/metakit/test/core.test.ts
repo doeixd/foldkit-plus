@@ -1,7 +1,8 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Eq, Expr, Null, Num, Ord, Path, Transition, Verdict } from 'metakit'
-import { Text } from 'metakit/domain'
+import { Eq, Expr, Opt, Num, Ord, Path, Transition, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { Text } from '@doeixd/metakit/domain'
 
 // Ids are text holding no NUL, so comparing them is never refused and partial evaluation may drop it.
 const Account = Schema.Struct({
@@ -62,8 +63,9 @@ describe('Path', () => {
     const model = { account: acct }
 
     expect(Path.get(composed, model)).toEqual(Option.some(100))
-    expect(Path.isPrefix(['account'], composed.segments)).toBe(true)
-    expect(Path.isPrefix(['other'], composed.segments)).toBe(false)
+    const segments = Path.segmentsOf(composed)
+    expect(Path.isPrefix(['account'], segments)).toBe(true)
+    expect(Path.isPrefix(['other'], segments)).toBe(false)
 
     const same = Path.set(composed, model, 100)
     expect(same).toBe(model)
@@ -136,7 +138,7 @@ describe('Expr evaluation, derived ops, and opaque terms', () => {
         Ord.between(Num.clamp(model.balance, 0, 50), 0, 50),
         Eq.is(Num.abs(Num.neg(model.reserved)), model.reserved),
         Eq.is(Num.min(model.balance, model.reserved), model.reserved),
-        Null.isNotNull(model.id),
+        Opt.isSome(model.id),
       ),
     )
     expect(Expr.eval(Derived, { model: acct })).toBe(true)
@@ -203,7 +205,7 @@ describe('Partial evaluation (residualize & judge)', () => {
       ownerId: Schema.NullOr(Schema.String),
       label: Schema.NullOr(Schema.String),
     })
-    const HasNoOwner = Expr.in({ row: NullableRow }, ({ row }) => Null.isNull(row.ownerId))
+    const HasNoOwner = Expr.in({ row: NullableRow }, ({ row }) => Opt.isNone(row.ownerId))
     const OwnerIsNull = Expr.in({ row: NullableRow }, ({ row }) => Eq.is(row.ownerId, null))
 
     // Known null is NOT Unknown: both fold to True
@@ -230,22 +232,27 @@ describe('Partial evaluation (residualize & judge)', () => {
       }),
     )
     const pruned = Expr.residualize(View, { model: { featureFlag: false } })
-    expect(pruned.node._tag).toBe('Lit')
+    expect(Path.nodeOf(pruned)._tag).toBe('Lit')
     expect(Expr.reads(pruned)).toEqual(Option.some([]))
   })
 
   it('applies declarative op.laws generically in residualize', () => {
     const $ = Path.forSchema(Account)
     // Null minus null, and null times zero, are null: neither folds to 0.
-    expect(Expr.residualize(Num.sub($.balance, $.balance), {}).node._tag).toBe('Call')
-    expect(Expr.residualize(Num.mul(0, $.balance), {}).node._tag).toBe('Call')
-    expect(Expr.residualize(Num.add($.balance, 0), {}).node).toEqual($.balance.node)
-    expect(Expr.residualize(Num.neg(Num.neg($.balance)), {}).node).toEqual($.balance.node)
-    expect(Expr.residualize(Expr.not(Expr.not(Eq.is($.status, 'open'))), {}).node).toEqual(
-      Eq.is($.status, 'open').node,
+    expect(Path.nodeOf(Expr.residualize(Num.sub($.balance, $.balance), {}))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Num.mul(0, $.balance), {}))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Num.add($.balance, 0), {}))).toEqual(Path.nodeOf($.balance))
+    expect(Path.nodeOf(Expr.residualize(Num.neg(Num.neg($.balance)), {}))).toEqual(
+      Path.nodeOf($.balance),
     )
-    expect(Expr.residualize(Eq.in($.status, []), {}).node).toEqual({ _tag: 'Lit', value: false })
-    const singleton = Expr.residualize(Eq.in($.status, ['open']), {}).node
+    expect(Path.nodeOf(Expr.residualize(Expr.not(Expr.not(Eq.is($.status, 'open'))), {}))).toEqual(
+      Path.nodeOf(Eq.is($.status, 'open')),
+    )
+    expect(Path.nodeOf(Expr.residualize(Eq.in($.status, []), {}))).toEqual({
+      _tag: 'Lit',
+      value: false,
+    })
+    const singleton = Path.nodeOf(Expr.residualize(Eq.in($.status, ['open']), {}))
     expect(singleton._tag).toBe('Call')
     if (singleton._tag === 'Call') expect(singleton.op.id).toBe('eq.is')
   })
@@ -276,7 +283,10 @@ describe('Transition', () => {
 
     // Refused when guard fails
     const refused = Transition.run(Withdraw, open, { amount: 90 })
-    expect(Result.isFailure(refused)).toBe(true)
+    // The guard refuses it, before the state's own check would.
+    expect(Result.getFailure(refused).pipe(Option.map(failure => failure.why._tag))).toEqual(
+      Option.some('Guard'),
+    )
   })
 
   it('lifts child transitions into a parent model with propagated footprints', () => {
@@ -287,13 +297,14 @@ describe('Transition', () => {
     const AppWithdraw = Transition.lift(Path.of<AppModel>().account, Withdraw)
 
     const fp = Transition.footprint(AppWithdraw)
-    expect(fp.writes).toEqual([['account', 'balance']])
-    expect(Option.isSome(fp.reads)).toBe(true)
-    if (Option.isSome(fp.reads)) {
-      expect(fp.reads.value).toContainEqual(['state', 'account', 'balance'])
-      expect(fp.reads.value).toContainEqual(['state', 'account', 'reserved'])
-      expect(fp.reads.value).toContainEqual(['state', 'account', 'status'])
-    }
+    expect(fp.writes.must).toEqual([['state', 'account', 'balance']])
+    expect(fp.reads.must).toEqual(
+      expect.arrayContaining([
+        ['state', 'account', 'balance'],
+        ['state', 'account', 'reserved'],
+        ['state', 'account', 'status'],
+      ]),
+    )
 
     const app: AppModel = {
       account: { id: 'u1', balance: 100, reserved: 20, status: 'open' },
@@ -356,8 +367,8 @@ describe('Tier 3 synchronous Abstract checker (Interval + Zone)', () => {
     expect(Verdict.isTrue(Abstract.checkInvariant(Disj, Ord.gte(Path.forSchema(Disj).x, 5)))).toBe(
       true,
     )
-    // Non-nullable Schema field proves Null.isNotNull synchronously
-    expect(Verdict.isTrue(Abstract.checkInvariant(Account, Null.isNotNull($.id)))).toBe(true)
+    // Non-nullable Schema field proves Opt.isSome synchronously
+    expect(Verdict.isTrue(Abstract.checkInvariant(Account, Opt.isSome($.id)))).toBe(true)
     // Contradictory disjunction (x >= 0 AND (x < 0 || x < -1)) is vacuously True
     const Unsat = Schema.Struct({ x: Schema.Int }).pipe(
       Expr.refine(s => Expr.all(Ord.gte(s.x, 0), Expr.any(Ord.lt(s.x, 0), Ord.lt(s.x, -1)))),

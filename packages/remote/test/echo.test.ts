@@ -160,9 +160,29 @@ describe('a live patch from before a write, arriving after its answer (#485)', (
     expect(nameOf(Data.reduce(both, patched({ name: 'Ada' }, 1)))).toBe('Grace')
   })
 
-  it('ends with a live delete, and with forget', () => {
-    const gone = Data.reduce(answered(), deleted(1))
-    expect(gone.remote.echoes).toEqual({})
+  it('keeps the row at a delete that may be from before the write, and asks for it again', () => {
+    const late = Data.reduce(answered(), deleted(1))
+    expect(user.read(late)).toEqual({
+      _tag: 'Refreshing',
+      value: { name: 'Grace', email: 'ada@example.com' },
+    })
+    expect(Data.plan(late, user)).toEqual([{ entity: 'User', id: 'u1', fields: ['name', 'email'] }])
+    const gone = Data.reduce(late, {
+      _tag: 'ReadReceived',
+      requests: [request],
+      result: { entities: [], settled: [] },
+      now: 20,
+    })
+    expect(nameOf(gone)).toBe('NotFound')
+  })
+
+  it('ends with a delete of a stream that sent the answer back, and with forget', () => {
+    const caught = stepped(answered(), patched({ name: 'Grace' }, 1), deleted(2))
+    expect(nameOf(caught)).toBe('NotFound')
+    expect(caught.remote.echoes).toEqual({})
+    // Another stream's word is not this one's.
+    const other = stepped(answered(), patched({ name: 'Grace' }, 1, 'other'), deleted(1))
+    expect(nameOf(other)).toBe('Grace')
     expect(Data.forget(answered()).remote.echoes).toEqual({})
   })
 

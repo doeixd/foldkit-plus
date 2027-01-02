@@ -52,6 +52,9 @@ export const between = (lo: number, hi: number): Interval => {
   return Number.isNaN(l) || Number.isNaN(h) || l > h ? bottom : { lo: l, hi: h }
 }
 
+/** The integers a double holds exactly, which arithmetic must stay within or be refused. */
+export const SAFE: Interval = between(-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)
+
 export const constant = (value: number): Interval => {
   const v = norm(value)
   return Number.isNaN(v) ? top : { lo: v, hi: v }
@@ -154,18 +157,27 @@ export const mul = (a: Interval, b: Interval): Interval => {
       const factors = [a.lo, a.hi, b.lo, b.hi]
       if ([...factors, lo, hi].every(Number.isSafeInteger)) return between(lo, hi)
       // A zero end beside a zero factor is that factor's exact product, not an underflow.
-      const slack = (end: number): number => (end === 0 && factors.includes(0) ? 0 : ulp(end))
+      // An infinite end has no neighbour to widen to: `ulp(±Infinity)` is Infinity, and
+      // `-Infinity + Infinity` is NaN, which `between` reads as empty.
+      const slack = (end: number): number =>
+        !Number.isFinite(end) || (end === 0 && factors.includes(0)) ? 0 : ulp(end)
       return between(lo - slack(lo), hi + slack(hi))
     },
   })
 }
+
+const overlap = (): Verdict.Verdict<never> =>
+  Verdict.Unknown(
+    'intervals overlap',
+    Option.some({ kind: 'imprecise', detail: 'intervals overlap' }),
+  )
 
 /** Sound Kleene $K_3$ verdict for `a < b`. */
 export const lt = (a: Interval, b: Interval): Verdict.Verdict<never> => {
   if (isBottom(a) || isBottom(b)) return Verdict.True(Option.some(Verdict.Proved('interval')))
   if (a.hi < b.lo) return Verdict.True(Option.some(Verdict.Proved('interval')))
   if (a.lo >= b.hi) return Verdict.False()
-  return Verdict.Unknown('intervals overlap')
+  return overlap()
 }
 
 /** Sound Kleene $K_3$ verdict for `a <= b`. */
@@ -173,7 +185,7 @@ export const lte = (a: Interval, b: Interval): Verdict.Verdict<never> => {
   if (isBottom(a) || isBottom(b)) return Verdict.True(Option.some(Verdict.Proved('interval')))
   if (a.hi <= b.lo) return Verdict.True(Option.some(Verdict.Proved('interval')))
   if (a.lo > b.hi) return Verdict.False()
-  return Verdict.Unknown('intervals overlap')
+  return overlap()
 }
 
 /** Sound Kleene $K_3$ verdict for `a == b`. */
@@ -183,5 +195,5 @@ export const is = (a: Interval, b: Interval): Verdict.Verdict<never> => {
     return Verdict.True(Option.some(Verdict.Proved('interval')))
   }
   if (a.hi < b.lo || b.hi < a.lo) return Verdict.False()
-  return Verdict.Unknown('intervals overlap')
+  return overlap()
 }

@@ -117,6 +117,10 @@ const heardBack = (
   }
 }
 
+/** Whether `stream` has sent any of the answer back, and so is past the write. */
+const heardOn = (echo: AwaitedEcho, stream: string): boolean =>
+  echo.heard.some(mark => mark === stream || mark.startsWith(`${stream}\u0000`))
+
 export interface EntityApplied {
   readonly state: LiveState
   readonly store: EntityStore
@@ -125,7 +129,10 @@ export interface EntityApplied {
   readonly written: Readonly<Record<string, unknown>>
   readonly echoes: Readonly<Record<EntityKey, AwaitedEcho>>
   readonly kept: Kept
-  /** Fields the patch set to other than an answer its stream has not sent back: to read again. */
+  /**
+   * Fields to read again: those the patch set to other than an answer its stream has not
+   * sent back, and every field of a row it says is gone before it has.
+   */
   readonly contradicted: ReadonlyArray<string>
 }
 
@@ -155,6 +162,24 @@ export const applyEntityEvent = (
   const awaited = echoes[key]
   const next = advance(state, event.cursor)
   if (event._tag === 'EntityDeleted') {
+    const held = store[key]
+    if (
+      awaited !== undefined &&
+      held !== undefined &&
+      !held.tombstone &&
+      !heardOn(awaited, context.stream ?? '')
+    )
+      // The row may not have been there yet: a stream that opened before the write that
+      // made it says so. Only a read can tell that from a row gone since.
+      return {
+        state: next,
+        store,
+        outcome,
+        written: {},
+        echoes,
+        kept,
+        contradicted: [...held.present],
+      }
     const { [key]: _deleted, ...rest } = echoes
     return {
       state: next,

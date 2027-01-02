@@ -19,7 +19,7 @@ export default [
     edits: [
       {
         file: '../../cms-drizzle/src/index.ts',
-        find: "requestId: `publish:${entry.id}:${held ?? 'new'}`,",
+        find: 'requestId: `publish:${entry.version}`,',
         replace: "requestId: 'publish',",
       },
     ],

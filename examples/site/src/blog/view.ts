@@ -64,7 +64,6 @@ export const PostView = SlotView.forMessages<never>()
     return h.div(slots.page.attrs(), [
       h.article(slots.article.attrs(), [
         h.header(slots.header.attrs(), [
-          h.p(slots.crumb.attrs(), [h.a([h.Href('/blog')], ['Blog'])]),
           h.h1(slots.title.attrs(), [post.title]),
           h.p(slots.standfirst.attrs(), [post.description]),
           h.p(slots.meta.attrs(), [

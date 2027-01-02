@@ -43,7 +43,8 @@
  */
 import { relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { programsFor, projectsIn } from './programs.mjs'
+import { namedProjects, programsFor, projectsIn } from './programs.mjs'
+import { takeArguments } from './flags.mjs'
 // The compiler API, which TypeScript 7 no longer ships: 6 is installed beside it.
 import ts from 'typescript-6'
 
@@ -426,7 +427,8 @@ export const check = (program, files, found = findings) => {
 
 const main = () => {
   // `node scripts/tags-check.mjs packages/remote` reads only the projects named.
-  for (const { options, files } of programsFor(projectsIn(root, process.argv.slice(2)))) {
+  const named = takeArguments('tags-check', namedProjects(root)).names
+  for (const { options, files } of programsFor(projectsIn(root, named))) {
     const program = ts.createProgram({ rootNames: files, options })
     check(program, files)
   }

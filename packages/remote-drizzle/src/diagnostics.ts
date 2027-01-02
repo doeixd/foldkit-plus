@@ -31,8 +31,20 @@ export interface ServerOnlyRules extends Diagnostic {
   readonly rules: ReadonlyArray<string>
 }
 
+/**
+ * Postgres undid every run of a write for another one beside it, and the writer gave it up: nothing
+ * of it is stored. Beside the `StatementFailed` of its last run.
+ */
+export interface WriteUndone extends Diagnostic {
+  readonly _tag: 'WriteUndone'
+  /** How many times it ran. */
+  readonly attempts: number
+  /** From the start of the first run to the end of the last, its pauses among it. */
+  readonly millis: number
+}
+
 /** Every diagnostic `foldkit-remote-drizzle` reports. */
-export type RemoteDrizzleDiagnostic = StatementFailed | ServerOnlyRules
+export type RemoteDrizzleDiagnostic = StatementFailed | WriteUndone | ServerOnlyRules
 
 export const statementFailed = (failed: string, error: unknown): StatementFailed => ({
   _tag: 'StatementFailed',
@@ -41,6 +53,15 @@ export const statementFailed = (failed: string, error: unknown): StatementFailed
   message: `${failed}, and the caller was told nothing more: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
   failed,
   error,
+})
+
+export const writeUndone = (attempts: number, millis: number): WriteUndone => ({
+  _tag: 'WriteUndone',
+  source,
+  level: 'error',
+  message: `Postgres undid a write ${attempts} times in ${millis} ms, each time for another beside it, and it was given up with nothing stored`,
+  attempts,
+  millis,
 })
 
 export const serverOnlyRules = (

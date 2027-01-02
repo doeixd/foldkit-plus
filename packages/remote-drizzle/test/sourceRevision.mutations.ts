@@ -33,7 +33,7 @@ export default [
   edit(
     'a polled patch drops the revision',
     '../src/poll.ts',
-    '                ...(record?.revision === undefined ? {} : { revision: record.revision }),\n',
-    '',
+    'cursor: next(),\n              ...(revision === undefined ? {} : { revision }),\n',
+    'cursor: next(),\n',
   ),
 ]

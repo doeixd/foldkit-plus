@@ -30,60 +30,83 @@ export interface Migrations<Type, Encoded> {
 }
 
 interface Step {
-  /** Checks an encoded Message of this version strictly, and returns it normalized. */
-  readonly normalize: (encoded: unknown) => unknown
+  /** The Schema of this version. */
+  readonly schema: Codec
   /** From the version before, encoded, to this one, encoded. Absent for version 1. */
   readonly up: ((previous: unknown) => unknown) | undefined
 }
 
-/** What Sync reads a history with. Kept off the public interface: a step is not an API. */
-export interface History {
-  readonly version: number
-  /** An encoded Message of `version` (from 1 to `version - 1`), upcast to the current version, encoded and unchecked. Throws when a step refuses it. */
+type Codec = Schema.Codec<unknown, unknown, never, never>
+
+/** A history read as one document stores it. */
+export interface StoredHistory {
+  /** An encoded Message of `version` (from 1 to the version before the current), upcast to the current version, encoded and unchecked. Throws when a step refuses it. */
   readonly upcast: (version: number, encoded: unknown) => unknown
   /** An encoded Message of `version`, checked and encoded again by that version's own Schema. Throws when it refuses it. */
   readonly normalize: (version: number, encoded: unknown) => unknown
 }
 
-const histories = new WeakMap<object, History>()
-
-const stepOf = (schema: Schema.Codec<unknown, unknown, never, never>): Step['normalize'] => {
-  const decode = Schema.decodeUnknownSync(schema, { onExcessProperty: 'error' })
-  const encode = Schema.encodeSync(schema)
-  return encoded => encode(decode(encoded))
+/** What Sync reads a history with. Kept off the public interface: a step is not an API. */
+export interface History {
+  readonly version: number
+  /** The history where each version is stored in the form `formOf` gives its Schema. */
+  readonly stored: (formOf: (version: number, schema: Codec) => Codec) => StoredHistory
 }
 
-const chain = <Type, Encoded>(
-  schemas: ReadonlyArray<Schema.Codec<unknown, unknown, never, never>>,
-  steps: ReadonlyArray<Step>,
-): Migrations<Type, Encoded> => {
+const histories = new WeakMap<object, History>()
+
+const same = (value: unknown) => value
+
+/** One version: a stored value checked, and crossed to and from the version's own encoding. */
+const readerOf = (schema: Codec, form: Codec) => {
+  const decode = Schema.decodeUnknownSync(form, { onExcessProperty: 'error' })
+  const encode = Schema.encodeSync(form)
+  const normalize = (stored: unknown) => encode(decode(stored))
+  if (form === schema) return { normalize, own: same, keep: same }
+  const decodeOwn = Schema.decodeUnknownSync(schema, { onExcessProperty: 'error' })
+  const encodeOwn = Schema.encodeSync(schema)
+  return {
+    normalize,
+    // The version's own encoding of a stored value, which `up` is written between.
+    own: (stored: unknown) => encodeOwn(decode(stored)),
+    keep: (own: unknown) => encode(decodeOwn(own)),
+  }
+}
+
+const chain = <Type, Encoded>(steps: ReadonlyArray<Step>): Migrations<Type, Encoded> => {
   const history: History = {
     version: steps.length,
-    upcast: (version, encoded) => {
-      let value = encoded
-      // Each step is given its version's value checked and normalized, the
-      // form the payload is compared by, so what is hashed and what is read
-      // cannot differ under one operation id.
-      for (let at = version; at < steps.length; at++)
-        value = steps[at]!.up!(steps[at - 1]!.normalize(value))
-      return value
+    stored: formOf => {
+      const readers = steps.map(({ schema }, at) => readerOf(schema, formOf(at + 1, schema)))
+      return {
+        upcast: (version, encoded) => {
+          let value = encoded
+          // Each step is given its version's value checked and normalized, the
+          // form the payload is compared by, so what is hashed and what is read
+          // cannot differ under one operation id.
+          for (let at = version; at < steps.length; at++) {
+            const from = readers[at - 1]!
+            value = readers[at]!.keep(steps[at]!.up!(from.own(from.normalize(value))))
+          }
+          return value
+        },
+        normalize: (version, encoded) => readers[version - 1]!.normalize(encoded),
+      }
     },
-    normalize: (version, encoded) => steps[version - 1]!.normalize(encoded),
   }
   const migrations: Migrations<Type, Encoded> = {
     version: steps.length,
-    current: schemas[schemas.length - 1] as Schema.Codec<Type, Encoded, never, never>,
+    current: steps[steps.length - 1]!.schema as unknown as Schema.Codec<
+      Type,
+      Encoded,
+      never,
+      never
+    >,
     next: (schema, up) =>
-      chain(
-        [...schemas, schema as Schema.Codec<unknown, unknown, never, never>],
-        [
-          ...steps,
-          {
-            normalize: stepOf(schema as Schema.Codec<unknown, unknown, never, never>),
-            up: up as (previous: unknown) => unknown,
-          },
-        ],
-      ),
+      chain([
+        ...steps,
+        { schema: schema as unknown as Codec, up: up as (previous: unknown) => unknown },
+      ]),
   }
   histories.set(migrations, history)
   return migrations
@@ -95,8 +118,7 @@ const chain = <Type, Encoded>(
  * `message`, or to `Sync.forApplication(App).make` as `migrations`.
  */
 export const migrations = <T, E>(first: Schema.Codec<T, E, never, never>): Migrations<T, E> => {
-  const schema = first as Schema.Codec<unknown, unknown, never, never>
-  return chain([schema], [{ normalize: stepOf(schema), up: undefined }])
+  return chain([{ schema: first as unknown as Codec, up: undefined }])
 }
 
 /** The history behind a `Migrations`; one made by hand has none, and is refused. */

@@ -7,7 +7,7 @@ A rich-text editor draws only its editable text box. Everything around it—form
 ## Install
 
 ```bash
-pnpm add foldkit-mixins-richtext foldkit-mixins foldkit-richtext foldkit-richtext-dom
+pnpm add foldkit-mixins-richtext foldkit-mixins foldkit-richtext foldkit-richtext-dom @doeixd/metakit
 ```
 
 ## A first mark toolbar

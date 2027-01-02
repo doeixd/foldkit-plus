@@ -397,8 +397,8 @@ test('each served page names itself in the head, and the running page keeps one'
 // its tab shows nothing else. The first tab shows its own edit while that is
 // pending, and goes to the list after the second edit is stored: the list's
 // read brings it the second. Its live stream is held unopened meanwhile (one
-// opened after the second edit would have nothing to send, but would ask for
-// the list once more, at a moment of its own), so that read is all the tab
+// opened after the second edit would open with the note as it stands, and ask
+// for the list once more, at a moment of its own), so that read is all the tab
 // hears. The late answer disagrees with what the read brought, so the tab
 // reads the note again, and from then shows the second and not the first.
 // Broken by hand: with the first tab's reads aborted, it stays on the first

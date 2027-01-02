@@ -75,8 +75,8 @@ export default [
     edits: [
       {
         file: liveState,
-        find: '    ...queries.map(query => stableStringify(query)),\n',
-        replace: '',
+        find: '      ({ input, ...rest }) => `${stableStringify(rest)}\\u0000${stableStringify(input)}`,',
+        replace: "      () => '',",
       },
     ],
     tests: clientTests,
@@ -225,8 +225,8 @@ export default [
     edits: [
       {
         file: poll,
-        find: 'if (wanted.size === 0 && watched.length === 0) return Stream.never',
-        replace: 'if (wanted.size === 0) return Stream.never',
+        find: 'if (ours.length === 0 && watched.length === 0) return Stream.never',
+        replace: 'if (ours.length === 0) return Stream.never',
       },
     ],
     tests: pollTests,
@@ -270,8 +270,8 @@ export default [
     edits: [
       {
         file: '../../remote-drizzle/src/index.ts',
-        find: 'entity: options.entity.name,',
-        replace: "entity: '',",
+        find: 'entity: options.entity.name,\n    asks,',
+        replace: "entity: '',\n    asks,",
       },
     ],
     tests: ['packages/remote-drizzle/test/query.test.ts'],

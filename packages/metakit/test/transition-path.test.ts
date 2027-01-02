@@ -3,7 +3,8 @@
  * and `Expr.match`.
  */
 import { Option, Result, Schema } from 'effect'
-import { Expr, Num, Ord, Path, Transition } from 'metakit'
+import { Arr, Eq, Expr, Num, Ord, Path, Transition } from '@doeixd/metakit'
+import * as Graph from '@doeixd/metakit/graph'
 import { describe, expect, it } from 'vitest'
 
 const Child = Schema.Struct({ count: Schema.Int })
@@ -27,6 +28,69 @@ describe('Transition', () => {
         },
       }),
     ).toThrow('overlapping write targets "a" and "a.b"')
+  })
+
+  it('refuses a path built from the state Schema instead of the paths it is given', () => {
+    const State = Schema.Struct({ count: Schema.Int, secret: Schema.String })
+    const outside = Path.from(State)
+    const input = Schema.Struct({})
+    // The types refuse each of these too; the check is for a caller they do not reach.
+    expect(() =>
+      Transition.make({
+        state: State,
+        input,
+        // @ts-expect-error a path over the state Schema, not over the step's environment
+        when: () => Eq.is(outside.secret, 'open'),
+        apply: () => [],
+      }),
+    ).toThrow('its guard reads "secret", outside "state", "input", "supplied"')
+    expect(() =>
+      Transition.make({
+        state: State,
+        input,
+        // @ts-expect-error a path over the state Schema, not over the step's environment
+        apply: ({ state }) => [Transition.set(state.count, outside.count)],
+      }),
+    ).toThrow('its write to "count" reads "count"')
+    expect(() =>
+      Transition.make({
+        state: State,
+        input,
+        apply: () => [],
+        // @ts-expect-error a path over the state Schema, not over the step's environment
+        emits: () => [Transition.emit('Seen', { secret: outside.secret })],
+      }),
+    ).toThrow('its emit of "Seen" reads "secret"')
+    expect(() =>
+      Transition.make({
+        state: State,
+        input,
+        apply: () => [],
+        // @ts-expect-error a path over the state Schema, not over the step's environment
+        ensures: () => Ord.gte(outside.count, 0),
+      }),
+    ).toThrow('its postcondition reads "count", outside "state", "input", "supplied", "next"')
+    const Listed = Schema.Struct({ items: Schema.Array(Child), secret: Schema.String })
+    const listedOutside = Path.from(Listed)
+    expect(() =>
+      Transition.make({
+        state: Listed,
+        input,
+        // @ts-expect-error a path over the state Schema inside a fold's body
+        when: ({ state }) => Arr.any(state.items, () => Eq.is(listedOutside.secret, 'open')),
+        apply: () => [],
+      }),
+    ).toThrow('its guard reads "secret"')
+    const Inside = Transition.make({
+      state: State,
+      input: Schema.Struct({}),
+      when: ({ state }) => Eq.is(state.secret, 'open'),
+      apply: ({ state }) => [Transition.set(state.count, Num.add(state.count, 1))],
+      ensures: ({ next }) => Ord.gte(next.count, 0),
+    })
+    expect(Transition.run(Inside, { count: 0, secret: 'open' }, {})).toEqual(
+      Result.succeed({ count: 1, secret: 'open' }),
+    )
   })
 
   it('still takes writes to two fields of one struct', () => {
@@ -92,14 +156,18 @@ describe('Transition', () => {
 
     it('gives the reads of the state from the state, as its writes are', () => {
       const footprint = Transition.footprint(Transition.lift(child, Bump))
-      expect(footprint.writes).toEqual([['child', 'count']])
-      expect(footprint.stateReads).toEqual(Option.some([['child'], ['child', 'count']]))
-      expect(footprint.reads).toEqual(
-        Option.some([
-          ['state', 'child'],
-          ['state', 'child', 'count'],
-        ]),
-      )
+      expect(Graph.ofState(footprint)).toEqual({
+        reads: {
+          root: Graph.Root.State,
+          must: [['child'], ['child', 'count']],
+          may: Option.some([]),
+        },
+        writes: { root: Graph.Root.State, must: [['child', 'count']], may: [] },
+      })
+      expect(footprint.reads.must).toEqual([
+        ['state', 'child'],
+        ['state', 'child', 'count'],
+      ])
     })
   })
 })
@@ -118,7 +186,7 @@ describe('Path', () => {
   it('reaches a field named as a member of Path by composing', () => {
     const Shadow = Schema.Struct({ segments: Schema.Int, node: Schema.Int })
     const $ = Path.from(Shadow)
-    expect($.segments).toEqual([])
+    expect(Path.segmentsOf($)).toEqual([])
     const field = Path.compose($, Path.field<typeof Shadow.Type, 'segments'>('segments'))
     expect(Expr.eval(Ord.gte(field, 1), { segments: 5, node: 0 })).toBe(true)
   })
@@ -138,7 +206,7 @@ describe('Expr.match', () => {
   })
 
   it('refuses to leave a value of the enumeration without a case', () => {
-    const narrow = Path.accessor<typeof Row.Type, 'open'>(['status'], status.ast)
+    const narrow = Path.accessor<typeof Row.Type, 'open'>(['status'], Path.astOf(status))
     expect(() => Expr.match(narrow, { open: 1 })).toThrow('no case for "frozen" of status')
     expect(Expr.eval(Expr.matchOrElse(narrow, { open: 1 }, 0), { status: 'frozen' })).toBe(0)
   })

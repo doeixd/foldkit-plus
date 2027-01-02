@@ -222,12 +222,12 @@ describe('a live stream that breaks', () => {
       { retryBase: '100 millis', maxRetryDelay: '1 second' },
     )['watched.live']
     const base = watching.modelToDependencies(initial)
-    const subscribedBy = (failures: number, wait: Duration.Input) =>
+    const subscribedBy = (failures: number, wait: Duration.Input, entry = slow) =>
       Effect.runPromise(
         Effect.gen(function* () {
           const { server, layer } = serverWith([])
           const dependencies = { ...base, restarts: failures, failures }
-          const fiber = yield* Stream.runDrain(slow.dependenciesToStream(dependencies)).pipe(
+          const fiber = yield* Stream.runDrain(entry.dependenciesToStream(dependencies)).pipe(
             Effect.provide(layer),
             Effect.forkChild,
           )
@@ -238,12 +238,22 @@ describe('a live stream that breaks', () => {
           return server.asked.length > 0
         }).pipe(Effect.provide(TestClock.layer())),
       )
-    // 100 ms ±20% after one break, 400 ms ±20% after three, and never past a second.
+    // The one-second cap applies before the same ±20% jitter.
     expect(await subscribedBy(1, '79 millis')).toBe(false)
     expect(await subscribedBy(1, '121 millis')).toBe(true)
+    expect(await subscribedBy(2, '159 millis')).toBe(false)
+    expect(await subscribedBy(2, '241 millis')).toBe(true)
     expect(await subscribedBy(3, '319 millis')).toBe(false)
     expect(await subscribedBy(3, '481 millis')).toBe(true)
+    expect(await subscribedBy(30, '799 millis')).toBe(false)
     expect(await subscribedBy(30, '1201 millis')).toBe(true)
+
+    // Even without a time cap, a live restart doubles at most 30 times.
+    const unbounded = Data.subscriptions(
+      { watched: Watched },
+      { retryBase: 1, maxRetryDelay: Duration.infinity },
+    )['watched.live']
+    expect(await subscribedBy(40, 2 ** 30 * 1.21, unbounded)).toBe(true)
   })
 
   it('is Idle for an entry that reads nothing live, and Live before anything broke', () => {

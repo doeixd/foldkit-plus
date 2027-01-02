@@ -3,7 +3,7 @@
  * An ES module rather than an object, so a page keeps only the members it
  * calls: one that reads keeps no transport or resume code (#396).
  */
-import { Clock, Effect, Layer, Match, Option, Record, Schema, Stream } from 'effect'
+import { Clock, Effect, Layer, Match, Option, Record, Result, Schema, Stream } from 'effect'
 import type { ExprContext, MemoryOperators } from 'foldkit-entity'
 import type { RpcClientError } from 'effect/rpc'
 import { mapMessage } from 'foldkit/command'
@@ -11,8 +11,15 @@ import { defineMessageUnion } from 'foldkit/message'
 import * as Subscription from 'foldkit/subscription'
 import type { EntryWithoutKeepAlive } from 'foldkit/subscription'
 import { Diagnostics, ModelRef, type Projection, type Surface } from 'foldkit-surface'
-import { RemoteClient, liveEventOf, mutateRemote, type RemoteRpcClient } from './client.js'
+import {
+  RemoteClient,
+  liveEventOf,
+  mutateRemote,
+  outputOf,
+  type RemoteRpcClient,
+} from './client.js'
 import { madeAsOf } from './queue.js'
+import type { ReplayOptions } from './replay.js'
 import {
   emptyConnection,
   hasNext,
@@ -83,6 +90,7 @@ import {
 } from './model.js'
 import {
   forgetFailure,
+  keepOutput,
   mutationStatus,
   type NormalizedPatch,
   type PendingDelete,
@@ -91,14 +99,20 @@ import type { MutationDescriptor } from './mutationDescriptor.js'
 import type { Can } from './can.js'
 import { plan as planRequirements, type PlanOptions } from './plan.js'
 import { RemotePolicy } from './policy.js'
-import { IDENTITY_SEPARATOR, queryIdentity, stableStringify } from './query.js'
+import {
+  IDENTITY_SEPARATOR,
+  parseCanonical,
+  queryIdentity,
+  stableStringify,
+} from './queryIdentity.js'
 import type { ConnectionSpec, QueryDescriptor, QueryRef } from './query.js'
+import { storedInput } from './storedInput.js'
 import { remoteDataSchema, type RemoteData, type RemoteError } from './remoteData.js'
 import { heldForHistory, type RetentionRoots } from './retain.js'
 import { combinePersist, marked, persistOf, withPersist, type Persist } from './persist.js'
 import { Selection, pageSchema, type Page } from './selection.js'
 import { sameData } from './data.js'
-import { recent } from './recent.js'
+import { recent, type Recent } from './recent.js'
 import { INITIAL, LOADING, failedWith, readRow } from './rowRead.js'
 import { entityKey, type EntityStore } from './store.js'
 import {
@@ -109,8 +123,10 @@ import {
   RemoteMutationError,
   RemoteQueryError,
   RemoteReadError,
+  RemoteRpc,
   RemoteUnreachable,
 } from './wire.js'
+import { ReportedDefect, type InternalFailure } from './serverDefect.js'
 import { coalescedLayer, type ClientOptions } from './coalesce.js'
 import {
   Requirement,
@@ -146,6 +162,7 @@ import {
   checkedHistoryWindow,
   retentionChanged,
   defineRemote,
+  withDefinition,
   bindRemote,
   planAsked,
   itemsOf,
@@ -165,13 +182,15 @@ import {
   type EntitySelection,
   type Registered,
   type RemoteDescriptor,
+  type RemoteDefinition,
   type BoundRemote,
+  type RemoteBinding,
   type ActiveEntry,
   type RemoteEntry,
   type SubscriptionEntries,
   type RemoteWiring,
   type SubscriptionsOptions,
-  type RemoteDomain,
+  type ClientDomain,
   type RemoteFold,
   type ModelOfDomain,
   type QueryRequirement,
@@ -193,6 +212,7 @@ import { answerGaps } from './answerGaps.js'
 import {
   PredictionPart,
   insertUnpredicted,
+  outputUnreadable,
   predictionMismatch,
   verification,
   withDiagnostics,
@@ -251,7 +271,7 @@ export const Message = /* @__PURE__ */ defineMessageUnion(remoteMessageCases)
  * )
  * ```
  */
-export const fold = <Domain extends RemoteDomain<any, any, any, any, any>, ParentMessage>(
+export const fold = <Domain extends ClientDomain<any, any, any, any, any>, ParentMessage>(
   domain: Domain,
   toParentMessage: (message: RemoteMessage) => ParentMessage,
 ): RemoteFold<ModelOfDomain<Domain>, ParentMessage, Domain> => {
@@ -267,19 +287,19 @@ export const fold = <Domain extends RemoteDomain<any, any, any, any, any>, Paren
   return Object.assign(fold, {
     mutate: (...args: Parameters<Domain['mutate']>) => {
       const started = domain.mutate(
-        ...(args as Parameters<RemoteDomain<AppModel, any, any, any, any>['mutate']>),
+        ...(args as Parameters<ClientDomain<AppModel, any, any, any, any>['mutate']>),
       )
       return { ...started, command: mapMessage(started.command, toParentMessage) }
     },
     retry: (...args: Parameters<Domain['retry']>) =>
       Option.map(
-        domain.retry(...(args as Parameters<RemoteDomain<AppModel, any, any, any, any>['retry']>)),
+        domain.retry(...(args as Parameters<ClientDomain<AppModel, any, any, any, any>['retry']>)),
         started => ({ ...started, command: mapMessage(started.command, toParentMessage) }),
       ),
     preload: (...args: Parameters<Domain['preload']>) =>
       mapMessage(
         domain.preload(
-          ...(args as Parameters<RemoteDomain<AppModel, any, any, any, any>['preload']>),
+          ...(args as Parameters<ClientDomain<AppModel, any, any, any, any>['preload']>),
         ),
         toParentMessage,
       ),
@@ -334,18 +354,13 @@ export const ref = <E extends EntityLike>(
 ): EntityRef<NameOf<E>, FieldsOf<E>> =>
   descriptorOf(entity).ref(id) as EntityRef<NameOf<E>, FieldsOf<E>>
 
-/**
- * Declares a Remote domain and binds it to its place in the application Model
- * in one step; the result carries the application-facing operations. The
- * descriptor alone is `Remote.define`, the binding alone `Remote.at`.
- */
-export const make = <
+interface DomainOptions<
   AppModel,
   Store extends RemoteModel,
-  const Entities extends readonly EntityLike[],
-  const Queries extends readonly QueryDescriptor<any, any, any>[] = readonly [],
-  const Mutations extends readonly MutationDescriptor<any, any, any>[] = readonly [],
->(config: {
+  Entities extends readonly EntityLike[],
+  Queries extends readonly QueryDescriptor<any, any, any>[],
+  Mutations extends readonly MutationDescriptor<any, any, any>[],
+> {
   readonly model: ModelRef<AppModel, Store>
   readonly entities: Entities
   readonly queries?: Queries
@@ -378,6 +393,15 @@ export const make = <
    */
   readonly operators?: MemoryOperators | undefined
   /**
+   * What replaying a pending custom-operation `combine` write over a newer
+   * server value needs: the page's implementations of the operation, and the
+   * policy under which its `commutative` and `associative` claims apply
+   * (`Expr.RewritePolicy.verified(evidence)`, or `trusted`). Without it, or
+   * without a policy, such a write is never replayed: its field is read
+   * again whenever another value moved it meanwhile.
+   */
+  readonly replay?: ReplayOptions | undefined
+  /**
    * Who reads, as a row (`Remote.ref(User, model.me)`), or none for a
    * visitor: whom a declared write predicts each `Derived.exists` for. The
    * store holds one viewer's values, as it holds one principal's: a change
@@ -402,14 +426,43 @@ export const make = <
    * navigation the reader started, it is refetched. 0 holds nothing.
    */
   readonly historyWindow?: number | undefined
-}): RemoteDomain<AppModel, Store, Entities, Queries, Mutations> =>
-  bindDomain(defineRemote(config), config.model, {
-    verifyPredictions: config.verifyPredictions,
-    operators: config.operators,
-    viewer: config.viewer,
-    budget: config.budget,
-    historyWindow: config.historyWindow,
-  })
+}
+
+const makeWithDefinition = <const Extensions extends object>(extensions: Extensions) => {
+  const define = withDefinition(extensions)
+  return <
+    AppModel,
+    Store extends RemoteModel,
+    const Entities extends readonly EntityLike[],
+    const Queries extends readonly QueryDescriptor<any, any, any>[] = readonly [],
+    const Mutations extends readonly MutationDescriptor<any, any, any>[] = readonly [],
+  >(
+    config: DomainOptions<AppModel, Store, Entities, Queries, Mutations>,
+  ) =>
+    bindDomain<AppModel, Store, Entities, Queries, Mutations, Extensions>(
+      define<Entities, Queries, Mutations>(config),
+      config.model,
+      {
+        verifyPredictions: config.verifyPredictions,
+        operators: config.operators,
+        replay: config.replay,
+        viewer: config.viewer,
+        budget: config.budget,
+        historyWindow: config.historyWindow,
+      },
+    )
+}
+
+/**
+ * Declares and binds a Remote domain, including its Effect RPC group.
+ * Use `Remote.define` and `Remote.at` to declare and bind it separately.
+ */
+export const make = /* @__PURE__ */ makeWithDefinition<Pick<RemoteDescriptor, 'rpc'>>({
+  rpc: RemoteRpc,
+})
+
+/** Declares and binds a domain without adding the Effect RPC group to its descriptor. */
+export const makeDomain = /* @__PURE__ */ makeWithDefinition({})
 
 /**
  * Declares a Remote domain without binding it: its entities, queries, and
@@ -423,7 +476,8 @@ export const define = defineRemote
  * registered entity names are carried on the returned value, so `Remote.select`
  * rejects a selection for an entity this domain never declared. `operators`
  * is the client's table, which a pending computed assignment is predicted by
- * (`Operators.kernel` when not given), as `Remote.make`'s is.
+ * (`Operators.kernel` when not given), and `replay` what replays a pending
+ * `combine`, as `Remote.make`'s are.
  */
 export const at = <
   AppModel,
@@ -434,9 +488,12 @@ export const at = <
 >(
   definition: RemoteDescriptor<Entities, Queries, Mutations>,
   store: ModelRef<AppModel, Store>,
-  options: { readonly operators?: MemoryOperators | undefined } = {},
+  options: {
+    readonly operators?: MemoryOperators | undefined
+    readonly replay?: ReplayOptions | undefined
+  } = {},
 ): BoundRemote<AppModel, Store, EntityName<Entities[number]>> =>
-  bindRemote(definition, store, Option.fromUndefinedOr(options.operators))
+  bindRemote(definition, store, Option.fromUndefinedOr(options.operators), options.replay)
 
 /**
  * The resume part for this domain, for `foldkit-ssr`'s `SSR.plan({ parts })`:
@@ -460,7 +517,7 @@ export const select = <
   Value,
   Name extends string,
 >(
-  bound: BoundRemote<AppModel, Store, Names>,
+  bound: RemoteBinding<AppModel, Store, Names>,
   given: EntitySelection<Value, Name> & Registered<Name, Names, 'Entity'>,
 ): ((id: string) => Projection<AppModel, RemoteData<Value>>) => {
   let byBound = selectReaders.get(bound)
@@ -486,7 +543,7 @@ export const select = <
  * previews do not date: showing only one reads `updatedAt: undefined`.
  */
 export const meta = <AppModel, Store extends RemoteModel, Value>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
   projection: Projection<AppModel, Value>,
 ): ReadMeta => metaOf(bound, bound.store.get(model), askedOf(projection))
@@ -497,7 +554,7 @@ export const meta = <AppModel, Store extends RemoteModel, Value>(
  * Surface's projection is `surface.projection(params)`.
  */
 export const plan = <AppModel, Store extends RemoteModel, Value>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
   projection: Projection<AppModel, Value>,
   options?: PlanOptions,
@@ -509,7 +566,7 @@ export const plan = <AppModel, Store extends RemoteModel, Value>(
  * Model does not hold, or holds stale (every one under `force`).
  */
 export const planQueries = <AppModel, Store extends RemoteModel, Value>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
   projection: Projection<AppModel, Value>,
   options?: PlanOptions,
@@ -531,7 +588,7 @@ export const prefetch = /* @__PURE__ */ Effect.fn('Remote.prefetch')(function* <
   Store extends RemoteModel,
   Value,
 >(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
   projection: Projection<AppModel, Value>,
   options: ObserveOptions<AppModel> = {},
@@ -584,7 +641,7 @@ export const prefetch = /* @__PURE__ */ Effect.fn('Remote.prefetch')(function* <
  * already being refreshed returns the same Model.
  */
 export const refresh = <AppModel, Store extends RemoteModel>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
   target: RefreshTarget<AppModel>,
   options: RefreshOptions = {},
@@ -689,7 +746,7 @@ export const refresh = <AppModel, Store extends RemoteModel>(
  * mutation in flight is treated as applied: its answer writes nothing here.
  */
 export const forget = <AppModel, Store extends RemoteModel>(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
 ): AppModel => bound.store.set(model, forgetRemote(bound.store.get(model)) as Store)
 
@@ -709,6 +766,16 @@ export const json = jsonClient
 export const http = httpClient
 
 export { rpcProtocolHttp }
+
+/** A failure the server reported while encoding its answer, as the call's own error; any other defect stays one. */
+const reportedAs =
+  <F>(fail: (said: InternalFailure) => F) =>
+  <A, E, R>(call: Effect.Effect<A, E, R>): Effect.Effect<A, E | F, R> =>
+    Effect.catchDefect(call, (defect): Effect.Effect<never, F> =>
+      defect instanceof ReportedDefect
+        ? Effect.fail(fail({ message: defect.message, incident: defect.incident }))
+        : Effect.die(defect),
+    )
 
 /**
  * Adapts an Effect RPC client for `RemoteRpc` to `RemoteClient`, so an
@@ -741,6 +808,7 @@ export const clientLayer = <R = never>(
                 'RpcClientError',
                 rpcFailure((_status, message) => new RemoteReadError({ message })),
               ),
+              reportedAs(said => new RemoteReadError(said)),
               Effect.provideContext(context),
             ),
           query: request =>
@@ -749,6 +817,7 @@ export const clientLayer = <R = never>(
                 'RpcClientError',
                 rpcFailure((_status, message) => new RemoteQueryError({ message })),
               ),
+              reportedAs(said => new RemoteQueryError(said)),
               Effect.provideContext(context),
             ),
           mutate: request =>
@@ -761,6 +830,7 @@ export const clientLayer = <R = never>(
                     : new RemoteMutationError({ message }),
                 ),
               ),
+              reportedAs(said => new RemoteMutationError(said)),
               Effect.provideContext(context),
             ),
           live: ({ requirements, queries, after, floors, revisions }) =>
@@ -776,6 +846,11 @@ export const clientLayer = <R = never>(
               .pipe(
                 Stream.catchTag(['RpcClientError', 'Unreachable'], error =>
                   Stream.fail(new RemoteLiveError({ message: error.message })),
+                ),
+                Stream.catchCause(cause =>
+                  Stream.fromEffect(
+                    reportedAs(said => new RemoteLiveError(said))(Effect.failCause(cause)),
+                  ),
                 ),
                 Stream.map(liveEventOf),
                 Stream.provideContext(context),
@@ -894,7 +969,7 @@ export const mutateInto = /* @__PURE__ */ Effect.fn('Remote.mutateInto')(functio
   AppModel,
   Store extends RemoteModel,
 >(
-  bound: BoundRemote<AppModel, Store>,
+  bound: RemoteBinding<AppModel, Store>,
   model: AppModel,
   mutation: MutationDescriptor<Name, Input, Output>,
   input: Input,
@@ -909,7 +984,7 @@ export const mutateInto = /* @__PURE__ */ Effect.fn('Remote.mutateInto')(functio
     ...(options.optimistic === undefined ? {} : { optimistic: options.optimistic }),
   })
   const outcome = yield* mutateRemote(mutation, input, requestId, { now: options.now })
-  const settled = reduceIn(capabilities, started, {
+  const reconciled = reduceIn(capabilities, started, {
     _tag: 'MutationSucceeded',
     requestId,
     entities: outcome.entities,
@@ -921,6 +996,13 @@ export const mutateInto = /* @__PURE__ */ Effect.fn('Remote.mutateInto')(functio
       : { principal: madeAsOf(outcome.principal), generation: started.refresh.floor }),
     now: yield* Clock.currentTimeMillis,
   })
+  const settled: RemoteModel = {
+    ...reconciled,
+    mutations: keepOutput(started.mutations, reconciled.mutations, requestId, {
+      mutation: mutation.name,
+      output: outcome.output,
+    }),
+  }
   return {
     output: outcome.output,
     model: bound.store.set(model, settled as Store),
@@ -944,7 +1026,7 @@ export const observe = <
   Params,
   Message = RemoteMessage,
 >(
-  bound: BoundRemote<AppModel, Store, Names>,
+  bound: RemoteBinding<AppModel, Store, Names>,
   surface: Surface<AppModel, Model, SurfaceMessage, Params>,
   params: Params,
   toMessage: (message: RemoteMessage) => Message = identityMessage as never,
@@ -975,6 +1057,43 @@ const messagesAs = <AppModel, ParentMessage>(
   }))
 
 type Answer = Extract<RemoteMessage, { readonly _tag: 'MutationSucceeded' }>
+
+/**
+ * `after` with what the mutation answered, read by its `Output`. One that does
+ * not read is recorded as `OutputUnreadable`: the write applied all the same.
+ * An answer to a write this Model never started is no mutation's it can name,
+ * and one without an `output` says nothing to read or to keep.
+ */
+const withAnswerOutput = (
+  before: RemoteModel,
+  after: RemoteModel,
+  answer: Answer,
+  mutationNamed: (name: string) => Option.Option<MutationDescriptor<string, any, any, any>>,
+): RemoteModel => {
+  const { requestId } = answer
+  if (answer.output === undefined) return after
+  const mutation = Option.flatMap(
+    Option.fromUndefinedOr(before.mutations.writes.get(requestId)),
+    write => mutationNamed(write.mutation),
+  )
+  if (Option.isNone(mutation) || before.mutations.applied.has(requestId)) return after
+  const { name } = mutation.value
+  return Result.match(outputOf(mutation.value, answer.output), {
+    onFailure: reason => ({
+      ...after,
+      diagnostics: withDiagnostics(after.diagnostics, [
+        outputUnreadable({ requestId, mutation: Option.some(name), reason }),
+      ]),
+    }),
+    onSuccess: output => {
+      const mutations = keepOutput(before.mutations, after.mutations, requestId, {
+        mutation: name,
+        output,
+      })
+      return mutations === after.mutations ? after : { ...after, mutations }
+    },
+  })
+}
 
 /**
  * An answer with what it read folded into its patches, one per row, so a list
@@ -1019,32 +1138,48 @@ const bindDomain = <
   Entities extends readonly EntityLike[],
   Queries extends readonly QueryDescriptor<any, any, any>[],
   Mutations extends readonly MutationDescriptor<any, any, any>[],
+  Extensions extends object,
 >(
-  definition: RemoteDescriptor<Entities, Queries, Mutations>,
+  definition: RemoteDefinition<Entities, Queries, Mutations> & Extensions,
   ref: ModelRef<AppModel, Store>,
   options: {
     readonly verifyPredictions?: boolean | VerifyPredictions | undefined
     readonly operators?: MemoryOperators | undefined
+    readonly replay?: ReplayOptions | undefined
     readonly viewer?:
       | ((model: AppModel) => Option.Option<{ readonly entity: string; readonly id: string }>)
       | undefined
     readonly budget?: number | undefined
     readonly historyWindow?: number | undefined
   } = {},
-): RemoteDomain<AppModel, Store, Entities, Queries, Mutations> => {
+) => {
   const operators = Option.fromUndefinedOr(options.operators)
   const budget = checkedBudget(options.budget)
   const historyWindow = checkedHistoryWindow(options.historyWindow)
-  const bound = bindRemote(definition, ref, operators)
+  const bound = bindRemote<AppModel, Store, Entities, Queries, Mutations, Extensions>(
+    definition,
+    ref,
+    operators,
+    options.replay,
+  )
   const capabilities = bound[Capability]
   const verify = verification(options.verifyPredictions, {
     mutations: new Set(definition.registry.mutations.keys()),
     queries: new Set(definition.registry.queries.keys()),
   })
   const store = bound.store
-  // Each list's last page, so a page whose rows are the objects they were is
-  // the object it was: its memo above is per store, and a write makes a store.
-  const pages = recent<string, RemoteData<Page<unknown>>>(PAGES_KEPT)
+  // Each list's last page, per Selection Schema, so a page whose rows are the
+  // objects they were is the object it was: its memo above is per store, and a
+  // write makes a store.
+  const pagesBySchema = new WeakMap<object, Recent<string, RemoteData<Page<unknown>>>>()
+  const pagesFor = (schema: object): Recent<string, RemoteData<Page<unknown>>> => {
+    let known = pagesBySchema.get(schema)
+    if (known === undefined) {
+      known = recent<string, RemoteData<Page<unknown>>>(PAGES_KEPT)
+      pagesBySchema.set(schema, known)
+    }
+    return known
+  }
   const viewerOf = options.viewer ?? (() => Option.none())
   // What a body's `Expr.viewer` reads here. The client has no reading of the
   // time a server judges a list at, so a body over `Expr.now` is the server's.
@@ -1105,6 +1240,8 @@ const bindDomain = <
   const persisting = new Map<ActiveEntry<AppModel>, Persist>()
   // The lists a call keeps by name, marked with what it says of saving them.
   const persistedLists: Array<RetentionRoots> = []
+  const mutationNamed = (name: string) =>
+    Option.fromUndefinedOr(definition.registry.mutations.get(name))
   // An application-union case has the runtime shape of the `RemoteMessage` it names.
   const reduce = (model: AppModel, message: RemoteMessage | RemoteMessageInput): AppModel => {
     const live = Match.value(message).pipe(
@@ -1149,8 +1286,9 @@ const bindDomain = <
               impactOf(reduced, withAnswerRead(answer), remote.entities, contextOf(model)),
               answer,
             )
+    const kept = answer === undefined ? next : withAnswerOutput(remote, next, answer, mutationNamed)
     const checked =
-      answer === undefined || !verify.on ? next : withAnswerChecked(model, remote, next, answer)
+      answer === undefined || !verify.on ? kept : withAnswerChecked(model, remote, kept, answer)
     return checked === remote ? model : store.set(model, checked as Store)
   }
 
@@ -1265,19 +1403,30 @@ const bindDomain = <
     })
   }
 
-  /** The registered query a connection identity names, and its encoded input. */
+  /** The registered query a connection identity names, and its input as its body compares it. */
   const queryOf = (
     identity: string,
   ): Option.Option<Pick<HeldConnection, 'descriptor' | 'encoded' | 'filtered'>> => {
     const separator = identity.indexOf(IDENTITY_SEPARATOR)
+    if (separator === -1) return Option.none()
     const descriptor = definition.registry.queries.get(identity.slice(0, separator))
     if (descriptor === undefined) return Option.none()
-    const encoded = JSON.parse(identity.slice(separator + 1)) as Record<string, unknown>
+    const parsed = parseCanonical(identity.slice(separator + 1))
+    if (Option.isNone(parsed)) return Option.none()
+    const encoded = storedInput(descriptor, parsed.value)
+    if (Option.isNone(encoded)) return Option.none()
     const over = descriptor.body?.entity.name
     const filtered = (over === undefined ? undefined : definition.registry.filtered.get(over)) ?? []
-    return Option.some({ descriptor, encoded, filtered })
+    return Option.some({ descriptor, encoded: encoded.value, filtered })
   }
-  const lists: Lists = { queryOf, operators }
+  const lists: Lists = {
+    queryOf,
+    operators,
+    // What installed the layers asked about it; before that no layer is shown.
+    get foreign() {
+      return Option.getOrUndefined(capabilities.replay)?.foreign
+    },
+  }
   /** The edges a loaded list shows, its pending edits and inserts placed. */
   const shownEdges = (
     remote: RemoteModel,
@@ -1466,106 +1615,103 @@ const bindDomain = <
    * `prefetch` and `satisfy`, each Message they reduce also kept in `heard`,
    * so `preload` can hand them to the Model as it is by the time they land.
    */
-  const prefetchInto = (
+  const prefetchInto = Effect.fnUntraced(function* (
     model: AppModel,
     projections: ReadonlyArray<Projection<AppModel, unknown>>,
     options: ObserveOptions<AppModel>,
     heard: Array<RemoteMessage>,
-  ) => {
+  ) {
     const hear = (current: AppModel, message: RemoteMessage): AppModel => {
       heard.push(message)
       return reduce(current, message)
     }
-    return Effect.gen(function* () {
-      const { now = wallClock } = options
-      const client = yield* RemoteClient
-      const planOptions = RemotePolicy.toPlan(policyAt(options.policy, model), now())
-      // Asked under the Model it started from: one that lands after a
-      // `forget` is the previous principal's, and writes nothing (#484).
-      const generation = store.get(model).refresh.generation
-      let current = model
-      // The pages first, so their items join the one entity read below. A
-      // page with a payload already writes its items' selected fields, so
-      // the read below is only for what the server left out.
-      for (const query of planAsked(bound, store.get(current), askedUnion(projections), planOptions)
-        .queries) {
-        const page = yield* queryRequestOf(query).pipe(
-          Effect.flatMap(request => client.query(request)),
-        )
-        current = hear(
-          current,
-          pageMessage(query.identity, page, true, query.window, query.select, now(), generation),
-        )
-      }
-      const { requirements, after } = readAfterIn(bound[Capability]).withTokens(
-        store.get(current).entities,
-        planAsked(bound, store.get(current), askedUnion(projections), planOptions).requirements,
+    const { now = wallClock } = options
+    const client = yield* RemoteClient
+    const planOptions = RemotePolicy.toPlan(policyAt(options.policy, model), now())
+    // Asked under the Model it started from: one that lands after a
+    // `forget` is the previous principal's, and writes nothing (#484).
+    const generation = store.get(model).refresh.generation
+    let current = model
+    // The pages first, so their items join the one entity read below. A
+    // page with a payload already writes its items' selected fields, so
+    // the read below is only for what the server left out.
+    for (const query of planAsked(bound, store.get(current), askedUnion(projections), planOptions)
+      .queries) {
+      const page = yield* queryRequestOf(query).pipe(
+        Effect.flatMap(request => client.query(request)),
       )
-      if (requirements.length === 0) return current
-      const at = now()
-      const result = yield* client.read({
-        version: REMOTE_PROTOCOL_VERSION,
-        requests: requirements,
-        ...(after.length === 0 ? {} : { after }),
-      })
-      return hear(current, {
-        _tag: 'ReadReceived',
-        requests: requirements,
-        result,
-        now: at,
-        ...(after.length === 0 ? {} : { after }),
-        generation,
-      })
+      current = hear(
+        current,
+        pageMessage(query.identity, page, true, query.window, query.select, now(), generation),
+      )
+    }
+    const { requirements, after } = readAfterIn(bound[Capability]).withTokens(
+      store.get(current).entities,
+      planAsked(bound, store.get(current), askedUnion(projections), planOptions).requirements,
+    )
+    if (requirements.length === 0) return current
+    const at = now()
+    const result = yield* client.read({
+      version: REMOTE_PROTOCOL_VERSION,
+      requests: requirements,
+      ...(after.length === 0 ? {} : { after }),
     })
-  }
-  const satisfyInto = (
+    return hear(current, {
+      _tag: 'ReadReceived',
+      requests: requirements,
+      result,
+      now: at,
+      ...(after.length === 0 ? {} : { after }),
+      generation,
+    })
+  })
+  const satisfyInto = Effect.fnUntraced(function* (
     model: AppModel,
     active: Readonly<Record<string, ActiveEntry<AppModel>>>,
     options: SatisfyOptions,
     heard: Array<RemoteMessage>,
-  ) =>
-    Effect.gen(function* () {
-      const { passes = 8, now = wallClock } = options
-      const entries = Object.values(active)
-      entries.forEach(assertOwned)
-      const planOptions = RemotePolicy.toPlan(RemotePolicy.cacheFirst, now())
-      const plans = (
-        current: AppModel,
-        projections: ReadonlyArray<Projection<AppModel, unknown>>,
-      ) => {
-        const planned = planAsked(bound, store.get(current), askedUnion(projections), planOptions)
-        return planned.queries.length > 0 || planned.requirements.length > 0
-      }
-      let current = model
-      for (let pass = 0; pass < passes; pass++) {
-        if (
-          !entries.some(entry =>
-            plans(
-              current,
-              resolvedOf(entry, current).map(({ projection }) => projection),
-            ),
-          )
+  ) {
+    const { passes = 8, now = wallClock } = options
+    const entries = Object.values(active)
+    entries.forEach(assertOwned)
+    const planOptions = RemotePolicy.toPlan(RemotePolicy.cacheFirst, now())
+    const plans = (
+      current: AppModel,
+      projections: ReadonlyArray<Projection<AppModel, unknown>>,
+    ) => {
+      const planned = planAsked(bound, store.get(current), askedUnion(projections), planOptions)
+      return planned.queries.length > 0 || planned.requirements.length > 0
+    }
+    let current = model
+    for (let pass = 0; pass < passes; pass++) {
+      if (
+        !entries.some(entry =>
+          plans(
+            current,
+            resolvedOf(entry, current).map(({ projection }) => projection),
+          ),
         )
-          return current
-        // Every Surface's reads for the pass go out as one read, planned over
-        // the Model the pass began with: what a Surface reveals is read in the
-        // next pass, a family's instances after its parent included.
-        current = yield* prefetchInto(
-          current,
-          entries.flatMap(entry => resolvedOf(entry, current).map(({ projection }) => projection)),
-          { now },
-          heard,
-        )
-      }
-      const reading = entries.flatMap(entry =>
-        resolvedOf(entry, current).filter(({ projection }) => plans(current, [projection])),
       )
-      if (reading.length === 0) return current
-      return yield* new RemoteUnsatisfied({
-        surfaces: reading.map(({ name }) => name),
-        passes,
-      })
+        return current
+      // Every Surface's reads for the pass go out as one read, planned over
+      // the Model the pass began with: what a Surface reveals is read in the
+      // next pass, a family's instances after its parent included.
+      current = yield* prefetchInto(
+        current,
+        entries.flatMap(entry => resolvedOf(entry, current).map(({ projection }) => projection)),
+        { now },
+        heard,
+      )
+    }
+    const reading = entries.flatMap(entry =>
+      resolvedOf(entry, current).filter(({ projection }) => plans(current, [projection])),
+    )
+    if (reading.length === 0) return current
+    return yield* new RemoteUnsatisfied({
+      surfaces: reading.map(({ name }) => name),
+      passes,
     })
+  })
   // The write capability a registered Mutation installed, or a stub that says there is none.
   const writes: WriteMethods<AppModel> = Option.match(capabilities.writes, {
     onNone: () => noWrites(bound.contract.name),
@@ -1638,7 +1784,7 @@ const bindDomain = <
     const contract = placeableReadContract(
       capabilities,
       readContract(query.ref(input), select, window),
-      query.body,
+      query,
       operators,
     )
     const { ref, relation } = contract
@@ -1686,6 +1832,7 @@ const bindDomain = <
     // and no row the window would show was deleted: a list that lost its rows
     // to a delete is a known list without them, not one waiting for its first
     // rows (#263).
+    const pages = pagesFor(select.schema)
     const readPage = (
       remote: RemoteModel,
       connection: Connection,
@@ -1694,8 +1841,9 @@ const bindDomain = <
       // Whether a history navigation holds it is no part of the connection.
       const held = heldForHistory(remote.history, remote.connections, ref.identity)
       const key = `${ref.identity}\u0000${relationKey}\u0000${String(sizeOf(remote))}\u0000${held}`
+      // Two domains can place the same connection in different orders.
       const read = memoRead<RemoteData<Page<Value>> | undefined>(
-        [visible, connection, remote.optimistic.overlays, remote.placed],
+        [visible, connection, lists, remote.optimistic.overlays, remote.placed, select.schema],
         key,
         () => {
           const made = pageOf(remote, connection, visible)
@@ -1864,7 +2012,10 @@ const bindDomain = <
     markAll(entries)
     return entries
   }
-  const domain: RemoteDomain<AppModel, Store, Entities, Queries, Mutations> = {
+  const domain: ClientDomain<AppModel, Store, Entities, Queries, Mutations> &
+    Extensions & {
+      readonly definition: RemoteDefinition<Entities, Queries, Mutations> & Extensions
+    } = {
     ...definition,
     ...bound,
     get: (selection, id) => select(bound, selection)(id),
@@ -1947,6 +2098,7 @@ const bindDomain = <
     },
     mutation: (model, requestId) => mutationStatus(store.get(model).mutations, requestId),
     refusal: (model, requestId, mutation) => {
+      assertRegistered(bound, 'Mutation', definition.registry.mutations, mutation.name)
       const status = mutationStatus(store.get(model).mutations, requestId)
       return Match.valueTags(status, {
         Failed: ({ error }) => refusalOf(error, mutation),
@@ -1954,6 +2106,16 @@ const bindDomain = <
         Pending: () => Option.none(),
         Applied: () => Option.none(),
       })
+    },
+    output: (model, requestId, mutation) => {
+      assertRegistered(bound, 'Mutation', definition.registry.mutations, mutation.name)
+      const { pending, outputs } = store.get(model).mutations
+      // The ledger keeps an output only of a request that applied, which may be sent again.
+      const answered = pending.has(requestId) ? undefined : outputs.get(requestId)
+      return answered?.mutation === mutation.name
+        ? // Read by the Output of the mutation it is kept under, which is this one.
+          Option.some(answered.output as never)
+        : Option.none()
     },
     failedWrites: (model: AppModel, mutation?: MutationDescriptor<any, any, any, any>) => {
       if (mutation !== undefined)

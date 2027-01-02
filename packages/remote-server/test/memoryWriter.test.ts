@@ -264,13 +264,22 @@ describe('RemoteServer.memoryWriter', () => {
     expect([stock('s1'), stock('s2')]).toEqual(before)
   })
 
-  it('answers a sum past the safe integer range as a server error, and writes nothing', async () => {
+  it('refuses a sum past the safe integer range by its field, and writes nothing', async () => {
     const { send, stock } = fresh()
     const before = stock('s1')
-    const answer = await send('Reserve', { id: 's1', revision: 1, quantity: 2 ** 53 })
-    // Not one of the mutation's own refusals, and nothing of the evaluator's message.
-    expect(answer).toMatchObject({ failure: { _tag: 'RemoteMutationError' } })
-    expect(answer).not.toHaveProperty('failure.refusal')
+    const answer = await send('Reserve', {
+      id: 's1',
+      revision: 1,
+      quantity: Number.MAX_SAFE_INTEGER,
+    })
+    expect(answer).toMatchObject(
+      refused({
+        _tag: 'Invalid',
+        message: 'Stock s1: reserved would hold a value its field does not accept',
+        path: ['reserved'],
+      }),
+    )
+    // Nothing of the evaluator's message.
     expect(JSON.stringify(answer)).not.toContain('safe')
     expect(stock('s1')).toEqual(before)
   })
@@ -485,15 +494,164 @@ describe('a memory writer over a relation declared onDelete', () => {
       )
   }
 
+  it('gives a row another id: it is gone from the old one, which another row may take', async () => {
+    const Tag = Entity.define('Tag', Schema.Struct({ id: Schema.String, name: Schema.String }))
+    const Renumber = Mutation.write(
+      'Renumber',
+      Write.update(
+        Entity.input(Tag, Schema.Struct({ id: Schema.String, to: Schema.String }), {
+          to: Tag.fields.id,
+        }),
+        { id: 'id' },
+      ),
+    )
+    const AddTag = Mutation.write(
+      'AddTag',
+      Write.insert(Entity.input(Tag, Tag.schema), { id: 'id' }),
+    )
+    let rows: () => ReadonlyArray<unknown> = () => []
+    const backend = RemoteServer.memory({
+      domain: Remote.define({ entities: [Tag], mutations: [Renumber, AddTag] }),
+      rows: { Tag: [{ id: 't1', name: 'one' }] },
+      mutations: (store: MemoryStore) => {
+        rows = () => store.rows('Tag')
+        return [Renumber, AddTag].map(mutation =>
+          RemoteServer.write(mutation, RemoteServer.memoryWriter(store, Tag)),
+        )
+      },
+    })
+    const handlers = RemoteServer.handlers(backend.server, undefined)
+    const send = (mutation: string, input: unknown) =>
+      Effect.runPromise(
+        handlers.FoldkitRemoteMutate({ requestId: 'r1', mutation, input }).pipe(Effect.result),
+      )
+    expect(await send('Renumber', { id: 't1', to: 't9' })).toMatchObject({
+      _tag: 'Success',
+      success: { entities: [{ id: 't9' }], deleted: [{ entity: 'Tag', id: 't1' }] },
+    })
+    expect(await send('AddTag', { id: 't1', name: 'two' })).toMatchObject({ _tag: 'Success' })
+    // An id another row has is not taken from it.
+    expect(await send('Renumber', { id: 't1', to: 't9' })).toMatchObject({ _tag: 'Failure' })
+    expect(rows()).toEqual([
+      { id: 't9', name: 'one' },
+      { id: 't1', name: 'two' },
+    ])
+  })
+
+  it.each(['its own row', 'its own row and another'])(
+    'writes nothing a rule of %s cannot be asked of',
+    async reads => {
+      const Board = Entity.define(
+        'Board',
+        Schema.Struct({ id: Schema.String, status: Schema.String }),
+      )
+      const { Card } = Entity.relate(
+        {
+          Board,
+          Card: Entity.define('Card', Schema.Struct({ id: Schema.String, data: Schema.Json })),
+        },
+        { Card: { board: Relation.one(Board) } },
+      )
+      const open = Expr.eq(Expr.path(Card.relations.board, Board.fields.status), 'open')
+      const Ruled = Card.pipe(
+        Entity.invariant(
+          'noData',
+          ({ after }) =>
+            reads === 'its own row'
+              ? Expr.isNull(after.data)
+              : Expr.and(open, Expr.isNull(after.data)),
+          { message: 'No data' },
+        ),
+      )
+      const Add = Mutation.write(
+        'Add',
+        Write.insert(
+          Entity.input(
+            Ruled,
+            Schema.Struct({ id: Schema.String, data: Schema.Json, board: Schema.String }),
+            { board: Relation.input(Card.relations.board) },
+          ),
+          { id: 'id' },
+        ),
+      )
+      const Edit = Mutation.write(
+        'Edit',
+        Write.update(Entity.input(Ruled, Schema.Struct({ id: Schema.String, data: Schema.Json })), {
+          id: 'id',
+        }),
+      )
+      let rows: () => ReadonlyArray<unknown> = () => []
+      const backend = RemoteServer.memory({
+        domain: Remote.define({ entities: [Board, Ruled], mutations: [Add, Edit] }),
+        rows: { Board: [{ id: 'b', status: 'open' }], Card: [] },
+        mutations: (store: MemoryStore) => {
+          rows = () => store.rows('Card')
+          return [Add, Edit].map(mutation =>
+            RemoteServer.write(mutation, RemoteServer.memoryWriter(store, Ruled)),
+          )
+        },
+      })
+      const handlers = RemoteServer.handlers(backend.server, undefined)
+      const send = (mutation: string, input: unknown) =>
+        Effect.runPromise(
+          handlers.FoldkitRemoteMutate({ requestId: 'r1', mutation, input }).pipe(Effect.result),
+        )
+      expect(await send('Add', { id: 'c', data: null, board: 'b' })).toMatchObject({
+        _tag: 'Success',
+      })
+      const kept = rows()
+      expect(kept).toHaveLength(1)
+      const failed = { _tag: 'Failure', failure: { _tag: 'RemoteMutationError' } }
+      expect(await send('Add', { id: 'd', data: { a: 1 }, board: 'b' })).toMatchObject(failed)
+      expect(await send('Edit', { id: 'c', data: { a: 1 } })).toMatchObject(failed)
+      expect(rows()).toEqual(kept)
+    },
+  )
+
   it('writes a link only to a row that is there', async () => {
     const send = sent()
     expect(await send('Shelve', { id: 'b2', shelf: 'f1' })).toMatchObject({ _tag: 'Success' })
     const gone = refused({ _tag: 'Invalid', path: ['shelf'] })
     expect(await send('Shelve', { id: 'b3', shelf: 'f9' })).toMatchObject(gone)
+    expect(await send('Shelve', { id: 'b3', shelf: 'b3' })).toMatchObject(gone)
     expect(await send('Move', { id: 'b1', shelf: 'f9' })).toMatchObject(gone)
     // A taken id is answered as taken, whatever its link points at.
     expect(await send('Shelve', { id: 'b1', shelf: 'f9' })).toMatchObject(
       refused({ _tag: 'Taken' }),
     )
+  })
+
+  it('writes a first row that points at itself, and no other row at one not there', async () => {
+    const FolderFields = Entity.define('Folder', Schema.Struct({ id: Schema.String }))
+    const { Folder } = Entity.relate(
+      { Folder: FolderFields },
+      { Folder: { parent: Relation.one(FolderFields, { onDelete: 'restrict' }) } },
+    )
+    const Add = Mutation.write(
+      'Add',
+      Write.insert(
+        Entity.input(Folder, Schema.Struct({ id: Schema.String, parent: Schema.String }), {
+          parent: Relation.input(Folder.relations.parent),
+        }),
+        { id: 'id' },
+      ),
+    )
+    const backend = RemoteServer.memory({
+      domain: Remote.define({ entities: [Folder], mutations: [Add] }),
+      rows: { Folder: [] },
+      mutations: (store: MemoryStore) => [
+        RemoteServer.write(Add, RemoteServer.memoryWriter(store, Folder)),
+      ],
+    })
+    const handlers = RemoteServer.handlers(backend.server, undefined)
+    const add = (id: string, parent: string) =>
+      Effect.runPromise(
+        handlers
+          .FoldkitRemoteMutate({ requestId: 'r1', mutation: 'Add', input: { id, parent } })
+          .pipe(Effect.result),
+      )
+    expect(await add('a', 'root')).toMatchObject(refused({ _tag: 'Invalid', path: ['parent'] }))
+    expect(await add('root', 'root')).toMatchObject({ _tag: 'Success' })
+    expect(await add('a', 'root')).toMatchObject({ _tag: 'Success' })
   })
 })

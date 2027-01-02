@@ -51,6 +51,17 @@ export default [
     tests,
   },
   {
+    name: 'a sandbox of other tables is taken',
+    edits: [
+      {
+        file: host,
+        find: 'return shapeOf(database) === shapeOf(made) ? Option.some(database) : Option.none()',
+        replace: 'return Option.some(database)',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'a sandbox of another edition is taken',
     edits: [
       { file: '../src/server/store.ts', find: '  record.edition === EDITION &&\n', replace: '' },

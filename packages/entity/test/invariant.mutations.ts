@@ -18,19 +18,19 @@ const edit = (name: string, find: string, replace: string, at = file) => ({
 export default [
   edit(
     'a null passes',
-    'truthOver(held.predicate, before ?? {}, {}, after, operators) !== true',
-    'truthOver(held.predicate, before ?? {}, {}, after, operators) === false',
+    'if (truth !== true) failures.push(held)',
+    'if (truth === false) failures.push(held)',
   ),
   edit(
     'the row after is read as the row before',
-    'truthOver(held.predicate, before ?? {}, {}, after, operators) !== true',
-    'truthOver(held.predicate, before ?? {}, {}, before ?? {}, operators) !== true',
+    'truthOfChange(held.predicate, { before, after, among }, operators)',
+    'truthOfChange(held.predicate, { before, after: before, among }, operators)',
   ),
-  edit('a missing field is judged', 'if (absent.length > 0) absent', 'if (false) absent'),
-  edit('undecided reads as valid', 'if (missing.size > 0 || unrun.size > 0) {', 'if (false) {'),
+  edit('a missing field is judged', 'if (absent.length > 0) {', 'if (false) {'),
+  edit('undecided reads as valid', 'if (open) {', 'if (false) {'),
   edit(
     'a create judges a transition invariant',
-    'if (readsBefore(held) && before === undefined) continue',
+    'if (readsBefore(held) && change.before === undefined) continue',
     '',
   ),
   edit(
@@ -40,7 +40,7 @@ export default [
   ),
   edit(
     'an invariant may read only the row before',
-    'if (dependencies.next.length === 0) {',
+    'if (dependencies.next.length + dependencies.reaches.length === 0) {',
     'if (false) {',
   ),
   edit('an invariant may read an input', 'if (dependencies.inputs.length > 0) {', 'if (false) {'),

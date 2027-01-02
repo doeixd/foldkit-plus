@@ -24,8 +24,8 @@ export default [
     edits: [
       {
         file: cursor,
-        find: 'keyNames(terms, base).map(([name]) => row[name])',
-        replace: 'terms.map(() => row.key0)',
+        find: 'keyNames(terms, base).map(([name], index) =>',
+        replace: "terms.map((_term, index, _all, name = 'key0') =>",
       },
     ],
     tests,

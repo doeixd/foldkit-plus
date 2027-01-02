@@ -12,6 +12,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
+import { holdBudget } from '../../../scripts/perf-report.mjs'
 
 const dir = resolve(import.meta.dirname, '..')
 const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs')
@@ -69,7 +70,22 @@ const script = resolve(import.meta.dirname, '../../../scripts/bundle-report.mjs'
 // shell +6,000 and gallery +9,000 on 2026-11-26 (CI read 193,460 and 466,464): site shell and
 // gallery carry the updated blog/guide index metadata (including the new metakit posts) and
 // foldkit-ssr/surface/bundle updates. Ceilings: CI's reading plus ~500.
-const CEILINGS = { shell: 194_000, gallery: 467_000 }
+// Shell +177 bytes over its last ceiling: MetaKit's W1 correctness fixes (2026-11-28).
+// Shell 194,346 bytes after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
+// Shell 194,824 bytes after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
+// Gallery 467,773 bytes after the same MetaKit work (checked after the shell, so it showed second).
+// Shell 194,973 bytes after MetaKit W3 B3 (c)-(e) (2026-11-29: no hidden module state in the kernel).
+// Shell 195,567 bytes in CI at a4d12d0c7 (+594 over its last ceiling): 2026-12-01's MetaKit fixes in modules the shell runs (697c7dff3, f2d138224: `variantWrite`, `transitionRun`; `path`). Ceiling: CI's reading plus ~430, rounded up.
+// Gallery 468,715 bytes in CI at 877078997 (+915 over its last ceiling): the days of MetaKit work since
+// 2026-11-29 in modules the gallery's previews evaluate (union variant writes, phases, partial reads); not
+// measured module by module. Ceiling: CI's reading plus ~400.
+// 2026-12-04: shell 196,000 to 196,600 (196,507 measured) and gallery 469,100 to 469,500 (469,454 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+// 2026-12-04: shell 196,600 to 198,300 (197,835 measured, CI 197,907) and gallery 469,500 to 471,400
+// (470,980 measured): W12 item 41 (i) (61da4af6a), a transition records what its step reads, and the
+// shell builds its transitions; checkOf and the other modules design-system's ceiling names are in
+// the shell's chunk. Against the packages' dist at 759c65044 the readings were 196,507 and 469,454.
+// Ceilings: the readings plus ~450, rounded up.
+const CEILINGS = { shell: 198_300, gallery: 471_400 }
 
 /** Strings only the previews' state writes: the ids its widgets are initialised with. */
 const PREVIEWS = ['preview-heading', 'preview-trip']
@@ -146,8 +162,12 @@ test('a guide loads no preview code, and each kind of page loads what it shows w
       expect(route.split, `${route.name} is split off the entry`).toBe(true)
       const ceiling = CEILINGS[route.name as keyof typeof CEILINGS]
       const message = `${route.name} first load: ${route.firstLoadBrotli} brotli bytes against ${ceiling}`
-      expect(route.firstLoadBrotli, message).toBeLessThanOrEqual(ceiling)
-      expect(route.firstLoadBrotli, message).toBeGreaterThan(ceiling * 0.9)
+      holdBudget({
+        name: `site ${route.name} first load`,
+        reading: route.firstLoadBrotli,
+        ceiling,
+        report: message,
+      })
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true })

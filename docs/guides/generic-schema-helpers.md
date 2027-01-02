@@ -21,11 +21,11 @@ Effect splits schema construction and synchronous decoding into two different vi
 
 ## Use `SchemaOf` when a helper both composes and decodes
 
-`metakit` exports `SchemaOf` as the intersection `Schema.Top & Schema.ConstraintDecoder<unknown>`. Constrain your generic parameter to `SchemaOf` and you can compose the wrapper Schema, attach `Expr.refine`, and decode synchronously with no `any` and no cast:
+`@doeixd/metakit` exports `SchemaOf` as the intersection `Schema.Top & Schema.ConstraintDecoder<unknown>`. Constrain your generic parameter to `SchemaOf` and you can compose the wrapper Schema, attach `Expr.refine`, and decode synchronously with no `any` and no cast:
 
 ```ts
 import { Schema } from 'effect'
-import { Arr, Expr, Num, type SchemaOf } from 'metakit'
+import { Arr, Expr, Num, type SchemaOf } from '@doeixd/metakit'
 
 export function table<S extends SchemaOf>(row: S) {
   const Table = Schema.Struct({
@@ -49,3 +49,21 @@ const parsed = tasks.decode({ rows: [{ id: '1', done: false }] })
 You only need `SchemaOf` when the helper calls a synchronous decoder or encoder (`Schema.decodeUnknownSync`, `Schema.decodeSync`). If your helper only constructs schemas, attaches `Expr.refine`, reads rules (`Expr.rulesOf`), or inspects fields (`Inspect.fieldSpecs`, `Inspect.toJsonSchema`), `S extends Schema.Top` is enough.
 
 If you already have a `Schema.Top` helper and do not want to widen its constraint, you can also accept a caller-provided decoder function `(input: unknown) => S['Type']` instead of calling `Schema.decodeUnknownSync` inside the helper.
+
+## When the parameter is a field of a struct you build
+
+A helper that puts its parameter straight into a struct and then reads the struct's fields (for example with `Path.from`) loses those fields while the parameter is a type parameter, whichever of `Schema.Top`, `SchemaOf` (defined above: `Schema.Top & Schema.ConstraintDecoder<unknown>`) or `Schema.Codec<number>` you constrain it to:
+
+```ts
+import { Schema } from 'effect'
+import { Path, type SchemaOf } from '@doeixd/metakit'
+
+export const holds = <S extends SchemaOf>(payload: S) => {
+  const $ = Path.from(Schema.Struct({ value: payload, count: Schema.Number }))
+  // This line is the error: Property 'count' does not exist on type 'PathAccessor<View<{ readonly value: S; ... }>>'
+  // @ts-expect-error
+  return $.count
+}
+```
+
+Effect's `Struct` type decides each field's optionality and mutability with a conditional on that field's Schema (`S extends { readonly "~type.optionality": "optional" } ? "value" : never`), and TypeScript defers a conditional on a type parameter, so the struct's own keys cannot be named. Two ways keep the fields: take the parameter as `Schema.Codec<A>` (generic in the decoded type), or hold it inside a list, `Schema.Array(row)` with `row` the Schema parameter, as the `table` helper in the example above does with its `rows` field. [Make it generic](./write-a-language.md#make-it-generic) shows both in a factory.

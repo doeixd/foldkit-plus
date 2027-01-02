@@ -6,11 +6,12 @@
  * overlapping parent sets (such as opposite-direction transfers `a -> b` and
  * `b -> a`) acquire locks in the exact same order and never deadlock.
  */
-import { asc, inArray, is } from 'drizzle-orm'
+import { asc, is } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import { SQLiteTable } from 'drizzle-orm/sqlite-core'
 import { Effect } from 'effect'
 import { RemoteServerError } from 'foldkit-remote-server'
+import { among } from './among.js'
 import { DrizzleDatabase, type DrizzleWrites } from './database.js'
 
 /** A Drizzle transaction handle exposed inside `withParentLock` / `ParentLock.onWrite`. */
@@ -72,7 +73,7 @@ export const lockParents = async (
   const rows = await (tx as PgLockTransaction)
     .select({ id: idColumn })
     .from(table)
-    .where(inArray(idColumn, sorted))
+    .where(among(idColumn, sorted))
     .orderBy(asc(idColumn))
     .for('update')
   return rows.map(row => String(row.id))

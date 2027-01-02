@@ -7,6 +7,7 @@ export {
   placement,
   operators,
   dependencies,
+  reached,
   unsupported,
   show,
 } from './query.js'

@@ -109,13 +109,16 @@ takes is held to its own `Delete` rule for whoever deletes (Guard's
 `GuardServer.writer`, `children`), refusing the whole delete; `{ onDelete:
 'cascade', authorizedBy: 'parent' }` lets whoever may delete the post take
 the comments too, whoever wrote them. `{ onDelete: 'restrict' }` instead
-refuses deleting the post while a comment points at it (`Entity.restricting`):
+refuses deleting the post while a comment points at it (`Entity.restricting`;
+a row's link to itself refuses nothing):
 the Drizzle writer holds it in the delete statement and answers
 `Refusal.referenced` (its `entity` and `relation`), naming no row.
 `{ optional: true, onDelete: 'setNull' }` keeps the comment and clears its
 link (`Entity.clearing`), in the delete's transaction, held to the comment's
-own `Update` and `Unlink` rules (Guard's `children`) and to its invariants
-with the link null (one broken, the delete is `Refusal.referenced`); `bind`
+own `Update` and `Unlink` rules (Guard's `children`), the `Update` rule again
+once the link is null, and to its invariants with the link null (one broken,
+the delete is `Refusal.referenced`); `authorizedBy: 'parent'` beside it lets
+whoever may delete the post clear the link, whatever the comment's rules say; `bind`
 refuses a table foreign key that sets null where the relation does not
 declare `setNull`.
 
@@ -182,6 +185,19 @@ CreatePost.members.authorId.relation.target() // Blog.Author: what a picker choo
 CreatePost.members.notify // Entity.unmapped: about the operation, not the Post
 ```
 
+**Read an input's key yourself** with `Entity.given(input[key])`, when you write a reader of inputs beside
+`Write.bind`, `Entity.judgeInput` and a form, which all ask it. A key left out, `undefined` and
+`Option.none()` are `Nothing`; `Option.some(x)` is `Value` of `x`, and `null` or any other value is `Value`
+of it. Do not ask `Option.isOption`: decoded JSON can spell the key it looks for, and is then opened as an `Option`.
+
+```ts
+const titleSaid = (input: { readonly title?: unknown }) =>
+  Entity.Given.$match(Entity.given(input.title), {
+    Nothing: () => 'left as it is',
+    Value: ({ value }) => `set to ${String(value)}`,
+  })
+```
+
 **Read a long relation a page at a time.** `many` only; the value is
 `{ items, hasNext, hasPrevious }`, and the cursor is the interpreter's.
 
@@ -206,7 +222,8 @@ reuses the fields' schemas, and a mapping may name a member by key:
 a `one` relation key is pointed (bound to a ref in `links`), and an unmapped key is not written; a `many`
 or nested key is refused. `Write.writes(write)` is what it may change, `Write.reads(write)` what it
 reads from its row, and `Write.bind(write, value, keys?)` the row and its encoded new values, for an
-optimistic patch or a server to write. See "Declared writes and invariants" below for what a write may
+optimistic patch or a server to write: a `Result`, failing with the `key`, `field` and `message` where the
+Entity's field does not accept what a looser input schema did (a server answers it `Invalid`). See "Declared writes and invariants" below for what a write may
 ask of its row. Where every input key is a field named for itself, `foldkit-remote`'s
 `Mutation.update(name, Post, { set: { title: Schema.String } })` (and `insert`, `delete`) declares the
 input (`{ id, ...set }`), the write and the mutation in one call; the value is the long form's.
@@ -350,11 +367,15 @@ const Restock = Write.update(
   for each implementation (`Conformance.laws`/`lawsBy`, `withEvidence`).
   `Write.apply(row, bound, { operators })` is the row a write leaves (a null under an amount stays null),
   which guards judge, writers explain misses by, and clients predict; it computes with metakit and throws
-  a `QueryEvaluateError` for a value metakit refuses (a sum past the safe integer range), never writing it.
+  a `QueryEvaluateError` for a value metakit refuses, never writing it: an `OutOfRangeError` naming its `field`
+  for a sum past the safe integer range, which writers refuse as `Invalid`.
   `Computation.Call` carries no collation: text a collation compares arrives as a call of `text.lowerAscii`.
 - **`transitionOf(write)` (`foldkit-entity/transition`)** is a declared write as a metakit `Transition` over
   `{ present, row }`: a set, link or context value is `set`, an increment `add` (a decrement adds the amount
-  negated), an insert sets `present` to true and a delete to false, so the checker, `Transition.commutes` and
+  negated), an insert sets `present` to true and a delete to false (a column may be absent from `row`; one
+  left holding a value its field's stored Schema refuses refuses the step: `Entity.storedSchema(field)`,
+  the field's Schema's encoded side, and `Entity.refusedFields(entityOrBinding, row)`, the fields of `row`
+  it refuses, which both writers run too), so the checker, `commutes` (`@doeixd/metakit/pairs`) and
   the graph read it; `suppliedOf(write, by, read)` gives the `viewer` and `now` it is run with. Not in the
   main entry, so a page that binds writes does not carry it.
 - **An invariant's lifecycle is what it reads.** `after` only: a state invariant, judged on every create
@@ -370,6 +391,12 @@ const Restock = Write.update(
   onto the Entity `Entity.relate` returned. A judged row holds the relation as that id; the Drizzle
   writer reads its column, and `entityChecks(Follow, t, { relations: { follower: t.followerId, … } })`
   names the column a CHECK reads. A `many` holds no one value and is not there.
+- **Over other rows too.** `Expr.path(Card.relations.board, Board.fields.status)` or `Expr.exists` in an
+  invariant starts at the row after and reads the rows as the write leaves them. It is held at writes of its
+  own row only: shutting a board judges none of its cards. `invariant.elsewhere` lists what a write elsewhere
+  would change to break it (`{ entity: 'Board', key: 'status' }`). `Entity.judge` leaves it `Undecided`
+  (`elsewhere: ['Board.status']`); the server's writer decides it; it is no `CHECK`. A refusal says only that
+  the row would be invalid.
 - **Strictly true.** A null fails one, as SQL's unknown drops a row from a `WHERE`; write
   `Expr.or(Expr.isNull(after.x), …)` to allow it. Text compares only under a declared collation.
 - **Judged everywhere it can be.** `Entity.judge(entity, { after, before? })` is the pure reference
@@ -547,6 +574,14 @@ value on the right, typed from it (a comparison takes a field second as
 `Expr.field(Post.fields.x)`; in an invariant `before.x` and `after.x` are
 expressions already and go second as they are, `Expr.eq(after.authorId,
 before.authorId)`); a field compared to the wrong type is an error where it is written.
+A value counts as a member, an Entity or a query only if this copy of `foldkit-entity`
+made it: a copy (`{ ...Post.fields.title }`) and decoded JSON that looks like one both
+throw, so do not spread one. To compare with a decoded value that may be an object, pass
+`Expr.literal(value)`.
+Write a literal and give an input **encoded, as rows store it** (ISO text beside a
+`Schema.DateFromString` field, not a `Date`): a decoded literal is a type error, and
+`evaluate`, `evaluateEach`, `Judge` and the SQL compiler refuse a decoded input by name
+(`Schema.encodeSync(Input)(input)` encodes one; `foldkit-remote` does it for you).
 `Query.where` refuses, at compile time, a predicate over another Entity than the
 query's (its type names the Entities its fields belong to). It also refuses predicates that expand past `maxQueryNodes` (1,000) nodes,
 counting a shared node (`Expr.eq(n, n)`) on every path, since interpreters read
@@ -749,11 +784,10 @@ Expr.path(Feed.Post.relations.author,
   row's own fields and the input only. At most four relations; no ordering by
   a path.
 - `foldkit-remote-drizzle` compiles both to subqueries under each reached
-  table's `visible`, for Entities bound together with `bind`. A path meeting a
-  table twice, or a relation not stored on its owner's table, is refused at
-  registration. Query bodies and a guard's Read, Update and Delete rules take
-  paths ([guard.md](guard.md)); invariants, `when` and computed assignments
-  do not yet (an invariant reads its own row's `one` relations as ids).
+  table's `visible`, for Entities bound together with `bind`. A path may meet a
+  table twice; a relation not stored on its owner's table is refused at
+  registration. Query bodies, invariants and a guard's Read, Update and Delete rules take
+  paths ([guard.md](guard.md)); `when` and computed assignments do not yet.
 - A `one` relation is itself an operand, the id it points at:
   `Expr.eq(Like.relations.user, Expr.viewer(User))`, or a guard's
   `Expr.eq(Like.relations.user, p.id)`. So no field over the same column repeats
@@ -764,7 +798,7 @@ Expr.path(Feed.Post.relations.author,
   list orders by one.
 - `evaluate` (one plain row) refuses a path or an exists. `Judge.query(body,
   input, row)` reads a `HeldRow` (`Held.rows(tables)` over plain records) and
-  answers a metakit `Verdict` (read with `Verdict.match` from `metakit`): `True` or `False`
+  answers a metakit `Verdict` (read with `Verdict.match` from `@doeixd/metakit`): `True` or `False`
   (SQL's answer), or `Unknown` with why, when the
   answer rests on a field or row the holder lacks or may not see, or an operator
   only the server runs. SQL's null is `False`; `Judge.query`'s `False` carries no witness, where

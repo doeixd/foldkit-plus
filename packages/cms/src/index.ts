@@ -24,21 +24,33 @@ import {
   SchemaShape,
 } from 'foldkit-entity'
 import { Metadata } from 'foldkit-metadata'
+import { Mutation, Query, type MutationDescriptor, type OptimisticOperation } from 'foldkit-remote'
 import {
-  Mutation,
-  Query,
-  Refusal,
-  type MutationDescriptor,
-  type OptimisticOperation,
-} from 'foldkit-remote'
-import { Transitions, offers, state, type Facts, type State, type Transition } from './lifecycle.js'
+  Conflict,
+  Transitions,
+  offers,
+  rules,
+  state,
+  type Facts,
+  type State,
+  type Transition,
+} from './lifecycle.js'
 import { editorView, makeEditor } from './editor.js'
 import { historyCard, moreCard, revisionsOf, stateBadge, stateIs } from './views.js'
 import { addressFree } from './slug.js'
 import { Display } from 'foldkit-crud'
 import { Kinds, stateAttribute } from './kinds.js'
 
-export type { Facts, Schedule, State, StateTag, Transition } from './lifecycle.js'
+export type {
+  Change,
+  Conflict,
+  Facts,
+  Schedule,
+  State,
+  StateTag,
+  Transition,
+  TransitionRule,
+} from './lifecycle.js'
 
 /** The members of an Entity that play a part a CMS knows: by key. */
 export interface RoleKeys<E extends AnyEntity> {
@@ -108,8 +120,15 @@ const Entry = Entity.define(
     label: Schema.String.annotate({ title: 'Title' }),
     createdAt: Schema.String,
     archivedAt: Schema.NullOr(Schema.String),
-    /** The number of the latest published revision: what the next publish is based on. */
+    /** The number of the latest published revision. */
     revision: Schema.NullOr(Schema.Number),
+    /**
+     * Another with every operation done to the entry, its draft included: a random
+     * text the server makes, to be compared and never ordered (`changedAt` says
+     * when). It never comes back, also not for an entry made anew under an id that
+     * was discarded. An operation names the one its author was shown (`Cms.Operations`).
+     */
+    version: Schema.String,
   }),
 ).pipe(
   // Derived by the server, with its clock, so a list can show and filter by it;
@@ -130,6 +149,8 @@ const Entry = Entity.define(
       Collation.of(Collation.binary),
     ]),
     archivedAt: Display.of(Kinds.Display.Moment.of({})),
+    // For the operations, not something to read in a list.
+    version: Display.of(Display.hidden()),
   }),
 )
 
@@ -147,8 +168,6 @@ const Draft = Entity.define(
     form: Schema.String,
     updatedAt: Schema.String,
     updatedBy: Schema.NullOr(Schema.String),
-    /** The revision this draft was started from; publishing over a newer one is a conflict. */
-    baseRevision: Schema.NullOr(Schema.Number),
     scheduledFor: Schema.NullOr(Schema.String),
     scheduleError: Schema.NullOr(Schema.String),
   }),
@@ -176,78 +195,82 @@ const Entities = Entity.relate(
   },
 )
 
-const entryInput = { entry: EntryId }
+/**
+ * One key of the content's form, and why: a taken address, named by the content
+ * type's slug key, so the key is any string here.
+ */
+const RefusedField = Schema.TaggedStruct('Field', { key: Schema.String, reason: Schema.String })
+
+/** The values a server refuses an operation with, for `RemoteServer.refuse`. */
+const refusal = {
+  /** One key of the content's form, and why, as text a form shows beside it. */
+  field: (key: string, reason: string) => RefusedField.make({ key, reason }),
+  conflict: (since: Omit<Conflict, '_tag'>) => Conflict.make(since),
+}
+
+/**
+ * The entry, and the `version` of it the author was shown when they asked. The
+ * server does what was asked of that version or refuses it with a `Conflict`, so
+ * nobody publishes, archives or discards what they did not see.
+ */
+const shown = { entry: EntryId, version: Schema.String }
+/** The version an operation left the entry at: what this author's next one names. */
+const left = { version: Schema.String }
 
 /**
  * What an author may ask, as Remote mutations. They are the same for every
  * content type; the entry says which type it is. The server runs each after
- * asking the application's `allow`.
+ * asking the application's `allow`. Each answers with the version it left the
+ * entry at (`Data.output`), so an author's next operation names their own last.
  */
-/**
- * Why a save or a publish is refused, as data: one key of the content's form
- * (a taken address, named by the content type's slug key, so the key is any
- * string here), or a conflict with work saved or published since.
- */
-const RefusedField = Schema.TaggedStruct('Field', { key: Schema.String, reason: Schema.String })
-const Refused = Schema.Union([RefusedField, Refusal.conflict])
-
-/** The values a server refuses a save or a publish with, for `RemoteServer.refuse`. */
-const refusal = {
-  /** One key of the content's form, and why, as text a form shows beside it. */
-  field: (key: string, reason: string) => RefusedField.make({ key, reason }),
-  conflict: Refusal.conflict.make({}),
-}
-
 const Operations = {
   /**
    * Saves the working copy, valid or not. The first save of an id nobody has
    * makes the entry, so a client names something new itself (`Cms.newEntryId`) and
-   * need not wait to be told what it is called. `basedOn` is the `updatedAt` this
-   * save was made from: a newer one on the server is a conflict, not an overwrite.
+   * need not wait to be told what it is called: its `version` is `null`.
    */
   SaveDraft: Mutation.make('CmsSaveDraft', {
     Input: {
       entry: EntryId,
+      version: Schema.NullOr(Schema.String),
       type: Schema.String,
       label: Schema.String,
-      values: Schema.Unknown,
-      model: Schema.Unknown,
+      values: Schema.Json,
+      model: Schema.Json,
       form: Schema.String,
-      basedOn: Schema.NullOr(Schema.String),
     },
-    Output: { entry: EntryId, updatedAt: Schema.String },
-    Refusal: Refused,
+    Output: { entry: EntryId, ...left },
+    Refusal: Conflict,
   }),
-  DiscardDraft: Mutation.make('CmsDiscardDraft', { Input: entryInput, Output: {} }),
-  /**
-   * Publishes the saved draft through the content type's own mutation. `basedOn`
-   * is the revision the draft was started from.
-   */
+  /** Its version is `null` where nothing is left: an entry never published goes with its draft. */
+  DiscardDraft: Mutation.make('CmsDiscardDraft', {
+    Input: shown,
+    Output: { version: Schema.NullOr(Schema.String) },
+    Refusal: Conflict,
+  }),
+  /** Publishes the saved draft through the content type's own mutation. */
   Publish: Mutation.make('CmsPublish', {
-    Input: { entry: EntryId, basedOn: Schema.NullOr(Schema.Number) },
-    Output: { entry: EntryId, targetId: Schema.String, revision: Schema.Number },
-    Refusal: Refused,
+    Input: shown,
+    Output: { entry: EntryId, targetId: Schema.String, revision: Schema.Number, ...left },
+    Refusal: Schema.Union([RefusedField, Conflict]),
   }),
-  Unpublish: Mutation.make('CmsUnpublish', { Input: entryInput, Output: {} }),
+  Unpublish: Mutation.make('CmsUnpublish', { Input: shown, Output: left, Refusal: Conflict }),
   Schedule: Mutation.make('CmsSchedule', {
-    Input: { entry: EntryId, at: Schema.String },
-    Output: {},
+    Input: { ...shown, at: Schema.String },
+    Output: left,
+    Refusal: Conflict,
   }),
-  Unschedule: Mutation.make('CmsUnschedule', { Input: entryInput, Output: {} }),
-  Archive: Mutation.make('CmsArchive', { Input: entryInput, Output: {} }),
-  Unarchive: Mutation.make('CmsUnarchive', { Input: entryInput, Output: {} }),
+  Unschedule: Mutation.make('CmsUnschedule', { Input: shown, Output: left, Refusal: Conflict }),
+  Archive: Mutation.make('CmsArchive', { Input: shown, Output: left, Refusal: Conflict }),
+  Unarchive: Mutation.make('CmsUnarchive', { Input: shown, Output: left, Refusal: Conflict }),
   /** Makes a revision's value the working copy. It publishes nothing. */
   Restore: Mutation.make('CmsRestore', {
-    Input: { entry: EntryId, revision: Schema.Number },
-    Output: { updatedAt: Schema.String },
+    Input: { ...shown, revision: Schema.Number },
+    Output: left,
+    Refusal: Conflict,
   }),
 }
 
-/**
- * What an author works on: the entries of one content type, searched by what
- * they are called. `archived` chooses the put-away ones or the rest. It lists
- * entries, not content rows, so something never published is here too.
- */
 /**
  * The worklist: a content type's entries, archived or not, narrowed by a
  * search. Declared by what it means, so the server compiles it rather than
@@ -434,11 +457,14 @@ export const Cms = {
   Operations,
   operations: Object.values(Operations),
   /**
-   * What a server refuses `SaveDraft` and `Publish` with: `refusal.field(key,
-   * reason)` for one key of the content's form, `refusal.conflict` for work
-   * saved or published since. An editor reads them with `Data.refusal`.
+   * What a server refuses an operation with: `refusal.conflict({ change, by, at })`
+   * for an entry changed since the version it names, and of a publish
+   * `refusal.field(key, reason)` for one key of the content's form. An editor
+   * reads them with `Data.refusal`.
    */
   refusal,
+  /** What each transition needs of an entry, what it changes, and how it is said done. */
+  rules,
   /** The worklist query, to register with Remote's `queries` and list with `Crud.list`. */
   Entries,
   /**
@@ -530,6 +556,7 @@ export type {
   EditorModel,
   EditorOut,
   EditorStatus,
+  EntryOperation,
   Resumed,
 } from './editor.js'
 export type { DisplayContext, StateWords } from './kinds.js'

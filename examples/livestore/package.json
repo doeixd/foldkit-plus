@@ -7,12 +7,13 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@doeixd/metakit": "workspace:*",
     "@livestore/livestore": "0.5.0",
     "foldkit-entity": "workspace:*",
     "foldkit-remote-server": "workspace:*"
   },
   "devDependencies": {
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "typescript": "7.0.2"
   }
 }

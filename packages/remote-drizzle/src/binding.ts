@@ -12,12 +12,19 @@
  */
 import { createSelectSchema } from 'drizzle-orm/effect-schema'
 import type { BuildSchema } from 'drizzle-orm/effect-schema'
-import { getTableColumns, type AnyColumn, type SQL, type Table as DrizzleTable } from 'drizzle-orm'
+import {
+  getTableColumns,
+  getTableName,
+  type AnyColumn,
+  type SQL,
+  type Table as DrizzleTable,
+} from 'drizzle-orm'
 import { Entity, type EntityDescriptor, type EntityRef } from 'foldkit-remote'
 import { Effect, type Option, Schema } from 'effect'
-import type { AuthorizedBy, EntityIdentity, Invariant } from 'foldkit-entity'
+import type { AnyQuery, AuthorizedBy, EntityIdentity, Invariant } from 'foldkit-entity'
 import type { RemoteServerError } from 'foldkit-remote-server'
 import type { OrderTerm } from './cursor.js'
+import { holdsLinkPair } from './linkPair.js'
 import { operatorsFrom, type BindingOperators } from './operators.js'
 
 /** The Effect select schema Drizzle derives for a table. */
@@ -136,6 +143,13 @@ export interface EntityBinding<
 > extends EntityDescriptor<Name, F> {
   readonly table: Table
   readonly columns: Readonly<Record<string, AnyColumn>>
+  /**
+   * The Schemas the author gave (`fields`, or the bound Entity's own), by
+   * field: what a write's Entity must agree with, the same Schema and no copy.
+   * None where `fields` was read from the table's columns, which is a reading
+   * of each column and no rule of its field.
+   */
+  readonly given: Readonly<Record<string, Schema.Top>>
   readonly relations: Relations
   readonly computed: Readonly<Record<string, ComputedConfig>>
   /**
@@ -152,12 +166,6 @@ export interface EntityBinding<
    */
   readonly invariants: ReadonlyArray<Invariant>
   /**
-   * The fields the bound Entity sets from the write's clock (`Entity.sets`
-   * with `Expr.now`): a retry stamps them anew, so a writer telling a retry
-   * from another write leaves them out. None for a binding made from a table.
-   */
-  readonly clocked?: ReadonlyArray<string> | undefined
-  /**
    * How its expressions' primitive operators run: in SQL (queries, `when`,
    * invariants, Read rules) and in memory (a predicate decided from the input
    * alone, a write's miss explained, an insert judged). Both kernels unless
@@ -171,6 +179,12 @@ export interface EntityBinding<
    */
   readonly reach?: ((owner: EntityIdentity<string>) => Option.Option<AnyEntityBinding>) | undefined
   /**
+   * Every Entity bound to a table, this one among them: whose rules its rows are
+   * read under, and whose members its columns are. `bind` sets it; a binding made
+   * with `entity` knows only itself and its relations' targets.
+   */
+  readonly boundTo?: ((table: DrizzleTable) => ReadonlyArray<AnyEntityBinding>) | undefined
+  /**
    * The relations of Entities bound beside this one that a delete of its row
    * cascades through (`Relation.one(…, { onDelete: 'cascade' })`): what the
    * writer removes with the row. `bind` sets it; a binding made with `entity`
@@ -179,8 +193,8 @@ export interface EntityBinding<
   readonly cascades?: ReadonlyArray<CascadeEdge> | undefined
   /**
    * The relations of Entities bound beside this one that refuse a delete of a
-   * row they point at (`Relation.one(…, { onDelete: 'restrict' })`). `bind`
-   * sets it; a binding made with `entity` restricts nothing.
+   * row they point at (`Relation.one(…, { onDelete: 'restrict' })`), but for a
+   * row's link to itself. `bind` sets it; a binding made with `entity` restricts nothing.
    */
   readonly restricts?: ReadonlyArray<PointerEdge> | undefined
   /**
@@ -209,6 +223,8 @@ export interface PointerEdge {
   readonly relation: string
   readonly owner: AnyEntityBinding
   readonly column: AnyColumn
+  /** Whose rule lets a delete clear the link: the row's own, or the row's it points at. None where it restricts. */
+  readonly authorizedBy: Option.Option<AuthorizedBy>
 }
 
 /** One relation a delete cascades through: the pointing binding, and the column its link is on. */
@@ -226,10 +242,30 @@ export interface CascadeEdge {
  * columns, or an Effect of one for a rule that must ask something first. It
  * is given its own binding, so a rule built before `bind` can name columns.
  */
-export type Visible = (
-  principal: unknown,
-  self: AnyEntityBinding,
-) => SQL | undefined | Effect.Effect<SQL | undefined, RemoteServerError>
+export interface Visible {
+  (
+    principal: unknown,
+    self: AnyEntityBinding,
+  ): SQL | undefined | Effect.Effect<SQL | undefined, RemoteServerError>
+  /**
+   * The bodies the rule compiles over `self` once it knows who asks, each by the
+   * name it is refused by and with the binding whose rows it is asked of (`self`, or
+   * the one an inherited Read is of). `source` and `query` ask whether each compiles,
+   * so one that does not is refused where a server starts, not by a request.
+   */
+  readonly rules?: (self: AnyEntityBinding) => ReadonlyArray<{
+    readonly name: string
+    readonly body: AnyQuery
+    readonly over: AnyEntityBinding
+  }>
+  /**
+   * The rows whose `members`, of this Entity, a principal may read: their own
+   * rules, not the row's. A list, a count or an exists found by a link says what
+   * the link holds, so it shows only rows this admits (`source`). A rule that
+   * leaves it out has none for a member.
+   */
+  readonly members?: (members: ReadonlyArray<string>) => Visible
+}
 
 /**
  * A binding with its derived field map erased. The field map is invariant
@@ -289,16 +325,32 @@ export const manyToMany = <Target extends AnyEntityBinding>(
     readonly foreignColumn: AnyColumn
     readonly orderBy?: readonly OrderTerm[] | undefined
     readonly where?: SQL | undefined
+    /**
+     * No two rows of `through` link the same pair, though the table declares no
+     * primary key and no unique index over the two columns: vouch for it.
+     */
+    readonly assumeUnique?: true | undefined
   },
-): ManyToManyRelation<Target> => ({
-  kind: 'manyToMany',
-  entity,
-  through: options.through,
-  localColumn: options.localColumn,
-  foreignColumn: options.foreignColumn,
-  ...(options.orderBy === undefined ? {} : { orderBy: options.orderBy }),
-  ...(options.where === undefined ? {} : { where: options.where }),
-})
+): ManyToManyRelation<Target> => {
+  holdsLinkPair(`a relation to "${entity.name}"`, options)
+  return {
+    kind: 'manyToMany',
+    entity,
+    through: options.through,
+    localColumn: options.localColumn,
+    foreignColumn: options.foreignColumn,
+    ...(options.orderBy === undefined ? {} : { orderBy: options.orderBy }),
+    ...(options.where === undefined ? {} : { where: options.where }),
+  }
+}
+
+/** Refuses a table named as this package names one it opens in a subquery (`opened`), which would hide it there. */
+export const checkTableName = (table: DrizzleTable): void => {
+  if (/^foldkit_\d+$/i.test(getTableName(table)))
+    throw new Error(
+      `[foldkit-remote-drizzle] a table may not be named "${getTableName(table)}": the SQL written here names its own tables foldkit_1, foldkit_2 and on; rename yours in the database and where it is declared`,
+    )
+}
 
 export const entity = <
   const Name extends string,
@@ -324,6 +376,7 @@ export const entity = <
   F & RelationFields<Relations> & ComputedFields<Computed>,
   Relations
 > => {
+  checkTableName(table)
   // Field names arrive from the client, so the lookup maps have no prototype:
   // a plain object would resolve `__proto__`/`constructor` to inherited members
   // and misread them as a column or relation.
@@ -398,6 +451,7 @@ export const entity = <
     columns,
     relations,
     computed,
+    given: { ...options?.fields },
     invariants: [],
     operators: operatorsFrom(options?.operators),
     ...(options?.visible === undefined ? {} : { visible: options.visible }),

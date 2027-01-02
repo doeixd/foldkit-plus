@@ -20,13 +20,13 @@ export default [
   edit(
     'the server gives a query no viewer',
     server,
-    '        viewer: viewerOf(server, caller),\n        ...(select === undefined ? {} : { select }),',
-    '        ...(select === undefined ? {} : { select }),',
+    'viewer: viewerOf(server, caller),\n              ...(select',
+    '...(select',
   ),
   edit(
     'a run outside a server reads a visitor',
     server,
-    "if (viewer === undefined && Query.dependencies(body).operations.includes('viewer')) {",
+    'if (viewer === undefined && readsViewer(body)) {',
     'if (false) {',
   ),
   edit(

@@ -19,14 +19,13 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { basename, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const app = fileURLToPath(new URL('../examples/foldkit/domains-plus/', import.meta.url))
-const option = (name, fallback) => {
-  const index = process.argv.indexOf(`--${name}`)
-  return index === -1 ? fallback : process.argv[index + 1]
-}
-const runs = Number(option('runs', '20'))
-const path = option('path', '/?q=')
+const { runs: asked = '20', path = '/?q=' } = takeArguments('workerd-cpu', args =>
+  readFlags(args, { runs: 'value', path: 'value' }, { most: 0 }),
+).flags
+const runs = Number(asked)
 if (process.platform !== 'linux') throw new Error('workerd-cpu reads /proc: Linux only.')
 
 const wranglerFile = createRequire(join(app, 'package.json')).resolve('wrangler')

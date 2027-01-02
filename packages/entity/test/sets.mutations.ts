@@ -77,7 +77,7 @@ export default [
   edit(
     'a member the context sets is not among what a write writes',
     write,
-    '    ...write.context.map(set => set.member),\n',
+    '  ...write.context.map(set => set.member),\n',
     '',
   ),
   edit(
@@ -95,7 +95,7 @@ export default [
   edit(
     'a missing time is not named',
     write,
-    '        if (Option.isNone(comes)) {\n          unfilled.push(member.key)',
-    '        if (Option.isNone(comes)) {\n          void 0',
+    '      if (Option.isNone(comes)) {\n        unfilled.push(member.key)',
+    '      if (Option.isNone(comes)) {\n        void 0',
   ),
 ]

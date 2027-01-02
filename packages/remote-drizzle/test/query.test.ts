@@ -11,8 +11,13 @@ import {
   type DrizzleDatabaseService,
   type DrizzleStatement,
 } from '../src/index.js'
+import { idCursor } from '../src/cursor.js'
 
 postgres()
+
+/** Ids as their uuid column holds them: a cursor naming any other text is refused unasked. */
+const held = '00000000-0000-4000-8000-000000000002'
+const gone = '00000000-0000-4000-8000-00000000dead'
 
 const projects = pgTable('projects', {
   id: uuid('id').primaryKey(),
@@ -130,17 +135,17 @@ describe('RemoteDrizzle.query', () => {
 
   it('re-reads the cursor tuple and applies the keyset predicate', async () => {
     const { database, calls } = fakeDatabase([
-      [{ key0: 't2', key1: 'p2' }],
+      [{ key0: 't2', key1: held }],
       [
         { id: 'p3', created_at: 't3' },
         { id: 'p4', created_at: 't4' },
       ],
     ])
 
-    const page = await run(database, { first: 2, after: 'p2' })
+    const page = await run(database, { first: 2, after: idCursor(held) })
 
     expect(page.edges.map(edge => edge.id)).toEqual(['p3', 'p4'])
-    expect(page.start).toEqual({ _tag: 'Cursor', cursor: 'p2' })
+    expect(page.start).toEqual({ _tag: 'Cursor', cursor: idCursor(held) })
     expect(page.end).toEqual({ _tag: 'Terminal' })
     expect(calls).toHaveLength(2)
     expect(Object.keys(calls[0]!.selection)).toEqual(['key0', 'key1'])
@@ -198,7 +203,7 @@ describe('RemoteDrizzle.query', () => {
   it('fails when a requested cursor row no longer exists', async () => {
     const { database } = fakeDatabase([[]])
 
-    const result = await runResult(database, { first: 2, after: 'gone' })
+    const result = await runResult(database, { first: 2, after: idCursor(gone) })
 
     expect(result._tag).toBe('Failure')
     if (result._tag === 'Failure')

@@ -57,7 +57,7 @@ before fetch: Initial
 after fetch (Drizzle SQLite): Ready Apollo
 nested selection (one read): owner Ada
 mutation (remote-1): MutationSucceeded -> Ready Apollo II
-live (published by the mutation): EntityPatched id,name,status=Apollo II
+live (published by the mutation): EntityPatched name=Apollo II
 query page: p2, p1
 optimistic insert: p3, p2, p1
 confirmed insert: p3, p2, p1

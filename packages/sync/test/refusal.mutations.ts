@@ -80,7 +80,7 @@ export default [
     edits: [
       {
         file: replica,
-        find: 'yield* Diagnostics.report(\n                unknownRefusal(',
+        find: 'yield* Diagnostics.report(\n              unknownRefusal(',
         replace: 'yield* Effect.succeed(\n                unknownRefusal(',
       },
     ],

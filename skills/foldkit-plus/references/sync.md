@@ -39,6 +39,13 @@ to `onPersistenceFailure` as a `ReplayError` naming the fields it reads
 needs only the Model (an id from a local counter), return `Sync.fact(message)`:
 the mount applies it in the intent's own transition, before any later Message.
 
+The durable Message and the shared state are stored and sent as JSON, read back
+by their own Schemas (`Set`, `Map`, `Date`, bytes and `bigint` included). A
+durable or server-only variant with no JSON form, such as one holding
+`Schema.Unknown`, is refused by name where the document is defined; use
+`Schema.Json` for a value of any shape. A local-only variant needs none
+(`Sync.define` cannot tell which are local, so there all of them do).
+
 ## Minimal contract
 
 ```ts
@@ -306,7 +313,7 @@ state and the variant constructor, such as `CounterMessage.Incremented`, for
 its input. A counter that stops at 10:
 
 ```ts
-import { Num, Path, Transition } from 'metakit'
+import { Num, Path, Transition } from '@doeixd/metakit'
 import { SyncDeclared } from 'foldkit-sync/metakit'
 
 const Counter = Schema.Struct({ count: Schema.Number })
@@ -368,14 +375,17 @@ Message whose guard is false is refused, so `replica.submit` fails with
 `ReplayError`; do not submit a durable Message the application's own guard
 refuses.
 
-To see what the server's order can change, `convergence(machine, tags)` from
-`foldkit-sync/metakit` reads the declared transitions: per pair of durable
-Messages where one writes a path the other reads or writes, `rebase: 'never'` (`Transition.commutes` true) or
+To see what the server's order can change, `convergence(machine, arms)` from
+`foldkit-sync/metakit` reads the declared transitions, the durable Messages named by
+the machine's arms (`[machine.transitions.Titled, machine.transitions.Tagged]`; an arm
+of another machine throws, and the result is keyed by tag): per pair of durable
+Messages where one writes a path the other reads or writes, `rebase: 'never'` (`commutes` from `@doeixd/metakit/pairs` true) or
 `'possible'`; per Message, `copy: 'harmless'` (an immediate back-to-back copy is
-idempotent, by `Transition.idempotent`; interleaved copies still rely on id deduplication) or `'removed by id'`.
-`settleConvergence(machine, tags, { owner, walkPair, walkRedelivery })` files
-each `possible` pair and each copy as a `metakit/temporal` obligation and
-discharges it with the two-replica walks you pass. A `possible` pair closes when its walk is `Held`, answering "the order matters" if `orderMatters` is true; a `Broken` walk (the replicas ended on different documents) leaves it open even where `orderMatters`, and a `never` pair whose orders differ is refuted. Development and test only.
+idempotent, by `idempotent` from the same entry; interleaved copies still rely on id deduplication) or `'removed by id'`.
+A `combine` is read from its operation's claims only under `convergence(machine, arms, { foreign, rewritePolicy })` (`Expr.RewritePolicy.verified(checkOperation(op, table).evidence)`, or `trusted`); `SettleOptions` takes the same two fields.
+`await settleConvergence(machine, arms, { owner, walkPair, walkRedelivery })` returns
+`Temporal.Evidence` (`@doeixd/metakit/temporal`): each `possible` pair and each copy
+is an obligation, discharged with the two-replica walks you pass; read it with `Temporal.report(evidence)`. A `possible` pair closes when its walk is `Held`, answering "the order matters" if `orderMatters` is true; a `Broken` walk (the replicas ended on different documents) leaves it open even where `orderMatters`, and a `never` pair whose orders differ is refuted. Development and test only.
 
 The journal judges every operation after `reduce` (`journalContract()` carries
 `judge`), `appendAsServer` and reactions included; a broken law is
@@ -469,7 +479,8 @@ const server = Effect.gen(function* () {
   returns `Committed`, or `AlreadyCommitted` if the payload was compacted. A
   resent `opId` is never applied twice. The same `opId` with a different
   payload fails with `IdentityConflictError`, and a refusal with
-  `OperationRejectedError`.
+  `OperationRejectedError`. A document at sequence `Number.MAX_SAFE_INTEGER`
+  takes no more: `JournalFullError`.
 - `snapshotEvery: n` writes the snapshot every `n` commits rather than each (the
   journal keeps it in memory; `load` replays the few since).
 - `read(key, cursor, { limit })` pages history; set the exchange's `more: true`

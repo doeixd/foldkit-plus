@@ -52,12 +52,17 @@ export default [
     'viewerIdOf({ name: viewing.entity }, { viewer }),',
     'Option.map(viewer, ref => ref.id),',
   ),
-  edit('every reader reads the same', '../src/index.ts', 'eq(viewing.column, reader.value),', ''),
+  edit(
+    'every reader reads the same',
+    '../src/index.ts',
+    'pointsAt(viewing.column, reader.value),',
+    '',
+  ),
   edit(
     'hidden rows are found',
     '../src/index.ts',
-    'eq(viewing.column, reader.value),\n                    countPolicy,',
-    'eq(viewing.column, reader.value),',
+    'pointsAt(viewing.column, reader.value),\n                    ...shown,',
+    'pointsAt(viewing.column, reader.value),',
   ),
   edit(
     'the greatest id is read',
@@ -68,7 +73,7 @@ export default [
   edit(
     'one like is found across every post the reader liked',
     '../src/index.ts',
-    '                  innerJoin: side.join,\n                  groupBy: [side.parent],\n                },',
+    '                  innerJoin: side.join,\n                  groupBy: [letters(side.parent)],\n                },',
     '                  innerJoin: side.join,\n                },',
   ),
   edit(

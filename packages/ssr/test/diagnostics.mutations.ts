@@ -3,7 +3,7 @@
  * `pnpm mutate packages/ssr/test/diagnostics.mutations.ts`.
  */
 const client = '../src/client.ts'
-const server = '../src/index.ts'
+const server = '../src/ssr.ts'
 const shared = '../src/shared.ts'
 const diagnostics = '../src/diagnostics.ts'
 
@@ -130,11 +130,22 @@ export default [
     edits: [
       {
         file: server,
-        find: 'diagnostics === undefined ? undefined : diagnostic => diagnostics(diagnostic, request),',
+        find: 'diagnostics === undefined ? undefined : diagnostic => diagnostics(diagnostic, given),',
         replace: 'undefined,',
       },
     ],
     tests: [...entry, ...unnamed],
+  },
+  {
+    name: 'a kept page that differs is reported past the entry’s reporter',
+    edits: [
+      {
+        file: server,
+        find: 'diagnostics === undefined ? undefined : diagnostic => diagnostics(diagnostic, request),',
+        replace: 'undefined,',
+      },
+    ],
+    tests: ['packages/ssr/test/pageCache.test.ts'],
   },
   {
     name: "a posted form's Commands report past the entry's reporter",

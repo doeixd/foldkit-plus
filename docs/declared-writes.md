@@ -109,6 +109,7 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Schema } from 'effect'
 import { Entity, Expr, Write } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { Mutation } from 'foldkit-remote'
 import { bind, writer } from 'foldkit-remote-drizzle'
 const User = Schema.Struct({ id: Schema.String })
@@ -134,7 +135,7 @@ const Shop = Guards.declare(
 const Product = ProductFields.pipe(
   Guards.attach(Shop, { row: { Read: [Shop.isOwner], Update: [Shop.isOwner] } }),
 )
-const Policy = Shop.implement({})
+const Policy = GuardPolicy.implement(Shop, {})
 const products = sqliteTable('products', {
   id: text('id').primaryKey(),
   ownerId: text('owner_id').notNull(),
@@ -157,7 +158,7 @@ const guarded = GuardServer.writer(Product, Policy, writer(Db.Product), { revisi
 
 The `visible` clause filters rows by read permissions before guards evaluate. If the row changes between the guard check and the SQL update, `GuardServer.writer` re-evaluates up to three times before failing with `"changed while it was written"`. `GuardServer.validate` reports unpinned guarded writes as `UnpinnedWrites`.
 
-Guard rules that cross to another row (such as team membership) are forwarded to the writer as `requires` clauses inside the SQL `WHERE` so they evaluate atomically on commit; see [Rules that read another row](../packages/guard/README.md#rules-that-read-another-row).
+Guard rules that cross to another row (such as team membership) are forwarded to the writer as `requires`. It judges them inside the SQL `WHERE`, and an `Update` rule again over the rows the update left, which it undoes where the rule fails; see [Rules that read another row](../packages/guard/README.md#rules-that-read-another-row).
 
 Refusals evaluate in strict security order so callers learn nothing about rows they cannot access:
 
@@ -230,6 +231,8 @@ const Rebrand = Mutation.write(
 ```
 
 Register operator implementations in both your server binding and `Remote.make({ operators })` (see [An operator the application implements](../packages/remote-drizzle/README.md#an-operator-the-application-implements)). Unpinned `compute` writes without `expect` require a ledger plus either a revision-pinned guard or a verified commutative operator.
+
+A computed field tells its readers something of the fields it is computed from. A server refuses to compute a field it serves from one it does not. If a write is meant to, say so where you serve it: `RemoteServer.write` takes `{ discloses: [Product.fields.cost] }`. See [Remote's server](../packages/remote-server/README.md) for a field only some callers may read.
 
 ## What every row holds: an invariant
 
@@ -438,7 +441,7 @@ Client previews and local refusals (`Invalid` from held invariants or `Forbidden
 `Data.can` evaluates held `may` flags, `when` preconditions, and invariants in memory—matching the server's check order—to guide button states:
 
 ```ts
-import { Verdict } from 'metakit'
+import { Verdict } from '@doeixd/metakit'
 
 const answer = Data.can(model, Publish, { id: 'p1', status: 'published' })
 const label = Verdict.match(answer, {
@@ -448,7 +451,7 @@ const label = Verdict.match(answer, {
 })
 ```
 
-`Data.can` answers a `Verdict` from `metakit`, read with `Verdict.match`:
+`Data.can` answers a `Verdict` from `@doeixd/metakit`, read with `Verdict.match`:
 
 - **`True`:** Held data passes all checks.
 - **`False`:** Its `witness` is the `Forbidden`, `Unmet`, or `Invalid` refusal the server returns, as a `CanRefusal`.
@@ -503,6 +506,7 @@ Enable `Remote.make({ verifyPredictions: true })` in development to log `Predict
 | Feature | SQLite | Postgres | D1 |
 | --- | --- | --- | --- |
 | Revision, `when`, increment, invariant | Single statement | Single statement | Single statement |
+| Invariant that reads another row | One transaction | One transaction, rows read locked | One `batch` |
 | `checkConstraints`, `entityChecks` | In `CREATE TABLE` | `ALTER TABLE ... ADD` | In `CREATE TABLE` |
 | Ledger atomicity | Sync transaction | Async tx + advisory lock | Read + single `batch` + PK |
 | `revisionTrigger` | Supported | Supported | Supported (SQLite) |
@@ -512,7 +516,7 @@ Single-statement checks are atomic on every backend. On D1, the ledger relies on
 ## Limits
 
 - Declared writes modify a single row by ID; multi-row or bulk writes use handlers.
-- Invariants inspect one row at a time; cross-row uniqueness and foreign keys belong in SQL constraints.
+- An invariant is held at writes of its own row. One that reads another row (`Expr.path`, `Expr.exists`) is not judged when that other row changes; see [An invariant that reads another row](../packages/entity/README.md#an-invariant-that-reads-another-row). Uniqueness and foreign keys belong in SQL constraints.
 - Computed assignments read pre-write fields and input only.
 - External permission calls outside the database cannot be pinned atomically with the SQL write.
 - Without `revisionTrigger`, revision pinning depends on every writer incrementing `revision`.

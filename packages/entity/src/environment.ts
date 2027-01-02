@@ -4,14 +4,14 @@
  * and how is it typed?"). Only what the nodes read is built. A value the
  * holder lacks or may not see is left out, which metakit's `Expr.judge` reads
  * as not known; a null link is `null`; the rows pointing at a row are
- * `{ rows, whole }` under `<Entity.relation`, `whole` when the holder has
- * every one.
+ * `{ rows, whole }` under the relation's own symbol, `whole` when the holder
+ * has every one.
  */
 import { Option } from 'effect'
-import { Node } from 'metakit'
+import { Node } from '@doeixd/metakit'
 import type { ExprContext } from './context.js'
 import { relationsOf } from './descriptor.js'
-import { ASKER, type OneRelation } from './expr/operand.js'
+import { ASKER, relationRef, type OneRelation } from './expr/operand.js'
 import { Held, type HeldRow, type HeldRows, type Pinned } from './held.js'
 import type { EntityIdentity } from './index.js'
 import { conjuncts, pinsOf as pinsOfFilter } from './pins.js'
@@ -34,12 +34,12 @@ const grow = (tree: Need, segments: ReadonlyArray<string>): Need => {
   return at
 }
 
-/** Every segment list `node` reads into `resolve`; inside a `Rows` body, the element's under its slot. */
-const visit = (node: Node.Node, resolve: (segments: ReadonlyArray<string>) => Need): void =>
+/** Every read of `node` into `resolve`; inside a `Rows` body, a read of the element under its slot. */
+const visit = (node: Node.Node, resolve: (path: Node.PathNode) => Need): void =>
   Node.$match(node, {
     Lit: () => undefined,
-    Path: ({ segments }) => {
-      resolve(segments)
+    Path: path => {
+      resolve(path)
     },
     Call: ({ args }) => args.forEach(arg => visit(arg, resolve)),
     If: ({ cond, then, otherwise }) =>
@@ -59,10 +59,10 @@ const visit = (node: Node.Node, resolve: (segments: ReadonlyArray<string>) => Ne
           if (!Node.$is('Path')(of)) {
             throw new Error('[foldkit-entity] envOf: related rows are asked of a path')
           }
-          const element = grow(resolve(of.segments), [Node.relatedSegment(relation)])
+          const element = grow(resolve(of), [Node.relatedSegment(relation.name)])
           Node.rowsBody(rows).forEach(body =>
-            visit(body, segments =>
-              Node.readsEach(segments) ? grow(element, segments.slice(1)) : resolve(segments),
+            visit(body, path =>
+              path.bound === rows.binder ? grow(element, path.segments) : resolve(path),
             ),
           )
         },
@@ -103,7 +103,7 @@ const oneRelation = (owner: EntityIdentity<string>, key: string): OneRelation =>
 export const envOf = (reading: Reading, source: EnvSource): Readonly<Record<string, unknown>> => {
   const need: Need = new Map()
   for (const node of [...reading.nodes, ...reading.keys]) {
-    visit(node, segments => grow(need, segments))
+    visit(node, path => grow(need, path.segments))
   }
   const input = source.input ?? {}
   const pinsOf = ({ filters }: RelatedSlot): Pinned => {
@@ -120,7 +120,7 @@ export const envOf = (reading: Reading, source: EnvSource): Readonly<Record<stri
     wanted: Need,
     at: ReadonlyArray<string>,
   ) => {
-    const record: Record<string, unknown> = {}
+    let record: Record<string, unknown> = {}
     for (const [segment, child] of wanted) {
       const here = [...at, segment]
       if (segment.startsWith('@')) {
@@ -148,10 +148,12 @@ export const envOf = (reading: Reading, source: EnvSource): Readonly<Record<stri
         }
         const { rows, missing } = row.pointing(slot.relation, pinsOf(slot))
         Option.map(missing, left(here))
-        put(record, segment, {
-          rows: rows.map(each => fill(each, slot.relation.owner, child, [...here, '*'])),
-          whole: Option.isNone(missing),
-        })
+        record = Node.withRelated(
+          record,
+          relationRef(slot.relation),
+          rows.map(each => fill(each, slot.relation.owner, child, [...here, '*'])),
+          Option.isNone(missing),
+        )
       } else {
         Held.match(row.field(segment), {
           onUnheld: left(here),

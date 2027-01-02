@@ -1,4 +1,5 @@
 import { Option } from 'effect'
+import * as Graph from '@doeixd/metakit/graph'
 import { UrlRequest } from 'foldkit/navigation'
 import { fromString } from 'foldkit/url'
 import { describe, expect, it } from 'vitest'
@@ -37,27 +38,23 @@ describe('domains-plus declared transitions (Phase 3, Bouts 3.4 & 3.5)', () => {
   it('declares 31 of 39 own transitions with exact write footprints', () => {
     const tags = Object.keys(domainsMachine.transitions)
     expect(tags).toHaveLength(31)
-    expect(domainsMachine.footprints.ClickedAddDomain.writes).toEqual([['cart']])
-    expect(domainsMachine.footprints.UpdatedTldSearch.writes).toEqual([['tldSearchQuery']])
-    expect(domainsMachine.footprints.ClickedRemoveDomain.writes).toEqual([['cart']])
-    expect(domainsMachine.footprints.ClickedRemoveCartDomain.writes).toEqual([['cart']])
-    expect(domainsMachine.footprints.SubmittedSearch.writes).toEqual([['settledLabel']])
-    expect(domainsMachine.footprints.ClickedFilters.writes).toEqual([['filtersSheet']])
-    expect(domainsMachine.footprints.ClickedMobileAvailabilityOption.writes).toEqual([
+    const footprints = Graph.footprints(domainsMachine)
+    const writes = (footprint: Graph.Footprint) => Graph.writePaths(Graph.ofState(footprint).writes)
+    expect(writes(footprints.ClickedAddDomain)).toEqual([['cart']])
+    expect(writes(footprints.UpdatedTldSearch)).toEqual([['tldSearchQuery']])
+    expect(writes(footprints.ClickedRemoveDomain)).toEqual([['cart']])
+    expect(writes(footprints.ClickedRemoveCartDomain)).toEqual([['cart']])
+    expect(writes(footprints.SubmittedSearch)).toEqual([['settledLabel']])
+    expect(writes(footprints.ClickedFilters)).toEqual([['filtersSheet']])
+    expect(writes(footprints.ClickedMobileAvailabilityOption)).toEqual([
       ['availabilityFilter'],
       ['filtersSheet'],
     ])
-    expect(domainsMachine.footprints.ClickedTldFilter.writes).toEqual([
-      ['tldSearchQuery'],
-      ['tldSheet'],
-    ])
-    expect(domainsMachine.footprints.GotResultsListMessage.writes).toEqual([
-      ['resultsList'],
-      ['from'],
-    ])
-    expect(domainsMachine.footprints.CompletedFocusCartButton.writes).toEqual([])
-    expect(domainsMachine.footprints.FocusedResultsList.writes).toEqual([])
-    expect(domainsMachine.footprints.ClickedLink.writes).toEqual([])
+    expect(writes(footprints.ClickedTldFilter)).toEqual([['tldSearchQuery'], ['tldSheet']])
+    expect(writes(footprints.GotResultsListMessage)).toEqual([['resultsList'], ['from']])
+    expect(writes(footprints.CompletedFocusCartButton)).toEqual([])
+    expect(writes(footprints.FocusedResultsList)).toEqual([])
+    expect(writes(footprints.ClickedLink)).toEqual([])
   })
 
   it('replays all 19 declared Messages and preserves Model identity on no-ops', () => {

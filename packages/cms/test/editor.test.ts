@@ -48,6 +48,9 @@ const Posts = Cms.content('posts', {
 })
 const Editor = Cms.editor('PostEditor', { content: Posts, rest: 0 })
 
+/** What the overlay entry reads of a domain and writes to it: no layer is shown, and nothing is replayed. */
+const noLayers = () => ({ domain: 'stub', layers: Option.none(), replay: Option.none() })
+
 type Root = { readonly editor: ReturnType<typeof Editor.bundle.init>['model'] }
 
 /**
@@ -61,7 +64,14 @@ const world = (
 ) => {
   const ready = (value: unknown) => ({ _tag: 'Ready' as const, value })
   const held: Readonly<Record<string, unknown>> = {
-    CmsEntry: { id: 'e1', type: 'posts', targetId: 'p1', revision: 1, archivedAt: null },
+    CmsEntry: {
+      id: 'e1',
+      type: 'posts',
+      targetId: 'p1',
+      revision: 1,
+      version: 'v3',
+      archivedAt: null,
+    },
     CmsDraft: undefined,
     Post: { id: 'p1', title: 'Live', slug: 'live' },
   }
@@ -90,8 +100,8 @@ const world = (
       throw new Error('nothing here starts a mutation')
     },
     refresh: (model: Root) => model,
-    // What the overlay entry reads: no layer is shown here.
-    [Capability]: { domain: 'stub', layers: Option.none() },
+    plan: () => [],
+    [Capability]: noLayers(),
     store: { get: () => Remote.initial },
     reduce: (model: Root) => model,
     active: (name: string, projectionOf: unknown) => ({
@@ -174,9 +184,12 @@ describe('a server’s word about one key', () => {
   })
 
   it('leaves the form alone for a refusal that is about something else, and says what it is', () => {
-    const { placed, root } = world(Option.some({ _tag: 'Conflict' }))
+    const { placed, root } = world(
+      Option.some({ _tag: 'Conflict', change: 'publish', by: 'bo', at: null }),
+    )
     expect(PostForm.field(root.editor.form, 'slug')._tag).not.toBe('Invalid')
     expect(placed.status(root)).toBe('Conflict')
+    expect(placed.conflict(root)).toMatchObject(Option.some({ change: 'publish', by: 'bo' }))
   })
 
   it('leaves a refusal of another key to the status: only the address is the editor’s to mark', () => {
@@ -485,8 +498,8 @@ describe('a saved draft', () => {
         return { model, requestId: 'r1', command: { name: 'save', args: {}, effect: Effect.never } }
       },
       refresh: (model: SavingRoot) => model,
-      // What the overlay entry reads: no layer is shown here.
-      [Capability]: { domain: 'stub', layers: Option.none() },
+      plan: () => [],
+      [Capability]: noLayers(),
       store: { get: () => Remote.initial },
       reduce: (model: SavingRoot) => model,
       active: (name: string, projectionOf: unknown) => ({
@@ -524,45 +537,51 @@ describe('a saved draft', () => {
   })
 })
 
-describe('a save or publish after a refresh failed', () => {
-  const failed = (previous: unknown) => ({
-    _tag: 'Failed' as const,
-    error: { _tag: 'RemoteMutationError', message: 'offline' },
-    previous,
-  })
-  const kept = {
-    entry: { id: 'e1', type: 'posts', targetId: 'p1', revision: 7, archivedAt: null },
-    draft: { updatedAt: '2026-01-01T00:00:00.000Z', values: {}, model: {}, form: 'PostForm' },
-  }
-
-  /** What each Operation was sent, given the entry's and the draft's reads. */
-  const sentWith = (reads: { readonly entry: unknown; readonly draft: unknown }) => {
-    const sent: Array<{ readonly name: string; readonly input: Record<string, unknown> }> = []
+describe('the version an operation names', () => {
+  const change = (value: string) => PostForm.Message.Changed({ key: 'title', value })
+  /** A server holding `e1` at a version, whose answers the test gives; each Operation as it was sent. */
+  const world = (entry: Record<string, unknown> = {}) => {
+    let held: Record<string, unknown> | undefined = {
+      ...{ id: 'e1', type: 'posts', targetId: 'p1', revision: 7, version: 'v5', archivedAt: null },
+      ...entry,
+    }
+    const sent: Array<{ readonly name: string; readonly version: unknown }> = []
+    const answers = new Map<string, MutationStatus>()
+    const outputs = new Map<string, unknown>()
+    const refreshed: Array<string> = []
     const data = {
       get: (selection: {
         readonly entity: { readonly name: string }
         readonly members: Readonly<Record<string, unknown>>
-      }) => ({
-        read: () =>
+      }) => {
+        const value =
           'state' in selection.members
-            ? { _tag: 'Ready' as const, value: { state: 'Draft', may: [] } }
+            ? { state: 'Draft', may: [] }
             : selection.entity.name === 'CmsEntry'
-              ? reads.entry
-              : selection.entity.name === 'CmsDraft'
-                ? reads.draft
-                : { _tag: 'NotFound' as const },
-      }),
-      mutation: (): MutationStatus => ({ _tag: 'Unknown' }),
-      mutate: (
-        model: Root,
-        mutation: { readonly name: string },
-        input: Record<string, unknown>,
-      ) => {
-        sent.push({ name: mutation.name, input })
-        return { model, requestId: 'r1', command: { name: 'send', args: {}, effect: Effect.never } }
+              ? held
+              : selection.entity.name === 'Post'
+                ? { id: 'p1', title: 'Live', slug: 'live' }
+                : undefined
+        return {
+          name: selection.entity.name,
+          read: () => (value === undefined ? { _tag: 'NotFound' } : { _tag: 'Ready', value }),
+        }
       },
-      refresh: (model: Root) => model,
-      [Capability]: { domain: 'stub', layers: Option.none() },
+      mutation: (_: Root, id: string): MutationStatus => answers.get(id) ?? { _tag: 'Unknown' },
+      refusal: () => Option.none(),
+      output: (_: Root, id: string) => Option.fromUndefinedOr(outputs.get(id)),
+      mutate: (model: Root, mutation: { readonly name: string }, input: { version: unknown }) => {
+        sent.push({ name: mutation.name, version: input.version })
+        const requestId = `r${sent.length}`
+        answers.set(requestId, { _tag: 'Pending' })
+        return { model, requestId, command: { name: 'send', args: {}, effect: Effect.never } }
+      },
+      refresh: (model: Root, projection: { readonly name: string }) => {
+        refreshed.push(projection.name)
+        return model
+      },
+      plan: () => [],
+      [Capability]: noLayers(),
       store: { get: () => Remote.initial },
       reduce: (model: Root) => model,
       active: (name: string, projectionOf: unknown) => ({
@@ -581,36 +600,116 @@ describe('a save or publish after a refresh failed', () => {
       ['editor'],
     )
     const placed = Editor.at<Root>({ data: data as never, model: slice })
-    const opened = placed.sync({
+    let root = placed.sync({
       editor: { ...Editor.bundle.init(undefined).model, mode: 'edit' as const, entry: 'e1' },
     }).model
-    return { placed, opened, sent }
+    return {
+      sent,
+      refreshed,
+      status: () => placed.status(root),
+      ask: (out: Parameters<typeof placed.onOut>[0]) => {
+        root = placed.onOut(out)(root).model
+      },
+      type: (value: string) => {
+        root = {
+          editor: Editor.bundle.update(root.editor, change(value), undefined).model,
+        }
+      },
+      /** Somebody else's change of the entry, as Remote hears of it. */
+      hears: (next: Record<string, unknown> | undefined) => {
+        held = next === undefined ? undefined : { ...held, ...next }
+        root = placed.sync(root).model
+      },
+      /** An operation answered, with the version it says it left the entry at. */
+      answer: (id: string, status: MutationStatus, left?: string | null) => {
+        answers.set(id, status)
+        if (left !== undefined) outputs.set(id, { version: left })
+        root = placed.sync(root).model
+      },
+    }
+  }
+  const applied: MutationStatus = { _tag: 'Applied' }
+  const refused: MutationStatus = {
+    _tag: 'Failed',
+    error: { _tag: 'RemoteMutationError', message: 'refused' },
   }
 
-  it.each([
-    { held: 'kept by a failed refresh', draft: failed(kept.draft), based: kept.draft.updatedAt },
-    { held: 'there', draft: { _tag: 'Ready', value: kept.draft }, based: kept.draft.updatedAt },
-    { held: 'known absent', draft: { _tag: 'NotFound' }, based: null },
-  ])('bases a save on the draft $held', ({ draft, based }) => {
-    const { placed, opened, sent } = sentWith({
-      entry: { _tag: 'Ready', value: kept.entry },
-      draft,
-    })
-    placed.onOut({ _tag: 'Save' })(opened)
-    expect(sent.map(s => s.name)).toEqual(['CmsSaveDraft'])
-    expect(sent[0]?.input.basedOn).toBe(based)
+  it('is the one the form was filled from, though Remote has heard of a newer one', () => {
+    const { ask, hears, sent, type } = world()
+    hears({ version: 'v9' })
+    type('Mine')
+    ask({ _tag: 'Save' })
+    expect(sent).toEqual([{ name: 'CmsSaveDraft', version: 'v5' }])
   })
 
-  it.each([
-    { held: 'kept by a failed refresh', entry: failed(kept.entry), based: 7 },
-    { held: 'there', entry: { _tag: 'Ready', value: kept.entry }, based: 7 },
-    { held: 'known absent', entry: { _tag: 'NotFound' }, based: null },
-  ])('bases a publish on the entry $held', ({ entry, based }) => {
-    const { placed, opened, sent } = sentWith({ entry, draft: failed(kept.draft) })
-    // The open draft is the saved one, so the publish goes out without a save first.
-    const saved = { editor: { ...opened.editor, resumed: 'Model' as const, filled: true } }
-    placed.onOut({ _tag: 'Publish' })(saved)
-    expect(sent.map(s => s.name)).toEqual(['CmsPublish'])
-    expect(sent[0]?.input.basedOn).toBe(based)
+  it('is taken before the draft and the row are asked for, so neither is older than it', () => {
+    expect(world().refreshed).toEqual(['CmsEntry', 'CmsEntry', 'CmsDraft', 'Post'])
+  })
+
+  it('is the one each operation that lands says it left, and stays with one that is refused', () => {
+    const { answer, ask, sent } = world()
+    ask({ _tag: 'Unpublish' })
+    answer('r1', applied, 'v6')
+    ask({ _tag: 'Archive' })
+    answer('r2', refused)
+    ask({ _tag: 'Archive' })
+    expect(sent.map(({ version }) => version)).toEqual(['v5', 'v6', 'v6'])
+  })
+
+  it('is the answer’s, though Remote holds a later one of somebody else’s', () => {
+    const { answer, ask, hears, sent } = world()
+    ask({ _tag: 'Unpublish' })
+    hears({ version: 'v7' })
+    answer('r1', applied, 'v6')
+    ask({ _tag: 'Archive' })
+    expect(sent.map(({ version }) => version)).toEqual(['v5', 'v6'])
+  })
+
+  it('stays where the answer is gone, so the next operation is a conflict and not a guess', () => {
+    const { answer, ask, hears, sent, status } = world()
+    ask({ _tag: 'Unpublish' })
+    hears({ version: 'v7' })
+    answer('r1', applied)
+    expect(status()).not.toBe('Closed')
+    ask({ _tag: 'Archive' })
+    expect(sent.map(({ version }) => version)).toEqual(['v5', 'v5'])
+  })
+
+  it('is waited for: an operation asked while another is on its way goes after it', () => {
+    const { answer, ask, sent, type } = world()
+    type('Mine')
+    ask({ _tag: 'Save' })
+    ask({ _tag: 'Archive' })
+    expect(sent).toHaveLength(1)
+    answer('r1', applied, 'v6')
+    expect(sent).toEqual([
+      { name: 'CmsSaveDraft', version: 'v5' },
+      { name: 'CmsArchive', version: 'v6' },
+    ])
+  })
+
+  it('is, saving over somebody’s work, theirs; and none where the entry is gone', () => {
+    for (const [theirs, version] of [
+      [{ version: 'v9' }, 'v9'],
+      [undefined, null],
+    ] as const) {
+      const { ask, hears, sent, type } = world()
+      type('Mine')
+      hears(theirs)
+      ask({ _tag: 'Overwrite' })
+      expect(sent).toEqual([{ name: 'CmsSaveDraft', version }])
+    }
+  })
+
+  it('stays open to say so where a discard of something never published is refused', () => {
+    const { answer, ask, status } = world({ targetId: null })
+    ask({ _tag: 'Discard' })
+    expect(status()).toBe('Loading')
+    answer('r1', refused)
+    expect(status()).not.toBe('Closed')
+    const other = world({ targetId: null })
+    other.ask({ _tag: 'Discard' })
+    other.answer('r1', applied, null)
+    expect(other.status()).toBe('Closed')
   })
 })

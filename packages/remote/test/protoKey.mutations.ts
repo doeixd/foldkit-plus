@@ -214,8 +214,8 @@ export default [
     edits: [
       {
         file: '../src/selection.ts',
-        find: 'put(\n        spec,',
-        replace: 'Reflect.set(\n        spec,',
+        find: 'put(\n      spec,',
+        replace: 'Reflect.set(\n      spec,',
       },
     ],
     tests: tests,
@@ -324,18 +324,18 @@ export default [
     edits: [
       {
         file: '../src/entity.ts',
-        find: `      put(
-        fields,
-        key,
-        Match.value(member).pipe(
-          Match.tag('Relation', relationField),
-          Match.orElse(other => other.schema as AnySchema),
-        ),
-      )`,
-        replace: `      fields[key] = Match.value(member).pipe(
+        find: `    put(
+      fields,
+      key,
+      Match.value(member).pipe(
         Match.tag('Relation', relationField),
         Match.orElse(other => other.schema as AnySchema),
-      )`,
+      ),
+    )`,
+        replace: `    fields[key] = Match.value(member).pipe(
+      Match.tag('Relation', relationField),
+      Match.orElse(other => other.schema as AnySchema),
+    )`,
       },
     ],
     tests,

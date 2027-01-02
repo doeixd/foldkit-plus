@@ -14,6 +14,8 @@ This example defines a `Note` table, declares an admin check and an author check
 import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
+import { StoredRow } from 'foldkit-remote-server'
 
 const User = Schema.Struct({ id: Schema.String, role: Schema.Literals(['admin', 'member']) })
 const NoteFields = Entity.define(
@@ -31,7 +33,7 @@ const G = Guards.declare(
   { key: user => user.id, unguarded: 'deny' },
 )
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 
@@ -39,7 +41,7 @@ Effect.runSync(
   Policy.decide(G.isAuthor, {
     principal: Option.some({ id: 'ada', role: 'member' }),
     interaction: 'Read',
-    row: { id: 'n1', authorId: 'ada', title: 'Draft' },
+    row: StoredRow.of({ id: 'n1', authorId: 'ada', title: 'Draft' }),
   }),
 ) // true
 ```
@@ -50,17 +52,18 @@ Here is what each part does:
 
 - **`Entity.define`** creates a typed table definition; `NoteFields.fields` exposes typed references to its columns.
 - **`Guards.declare`** registers a named guard set (`'Notes'`). `key` extracts a stable user ID for cache scoping, and `unguarded: 'deny'` closes any action you omit (use `'allow'` for open-by-default).
-- **`guard.principal()`** declares a server-only check by name. Its function lives in `G.implement`, so your role logic stays out of browser bundles.
+- **`guard.principal()`** declares a server-only check by name. Its function lives in `GuardPolicy.implement`, so your role logic stays out of browser bundles.
 - **`guard.row(NoteFields, user => ...)`** builds a frozen expression tree (`Expr`) instead of a runtime callback. At declaration time `user.id` is an input placeholder (not a real user), so both SQL compilers and in-memory evaluators can inspect `Expr.eq(...)`.
-- **`Policy`** is the executable server half. `G.implement` requires a body for every principal guard (receiving `Option<User>`, none for visitors) and rejects missing or extra keys in TypeScript.
+- **`Policy`** is the executable server half. `GuardPolicy.implement(G, bodies)` (from `foldkit-guard/policy`) requires a body for every principal guard (receiving `Option<User>`, none for visitors) and rejects missing or extra keys in TypeScript.
 - **`Policy.decide`** tests one guard against a principal, an action name (`'Read'`, `'Create'`, `'Update'`, `'Delete'`, or a custom name), and an optional row.
+- **`StoredRow.of`** says that you hold the row as your database does. A rule is judged over that and never over what a user is shown, where a link to a row they may not see is `null`.
 
 ## How a request is decided in two steps
 
 When a request arrives, your server resolves the signed-in user once and hands that principal to `Policy`. `Policy` resolves every permission in two steps:
 
 1. **Decide principal guards once.** The server runs each `guard.principal()` body for that user and replaces it with `Always` (allowed) or `Never` (denied).
-2. **Simplify what remains into a `Condition`.** A `Condition` is a tagged boolean tree (`_tag: 'Always' | 'Never' | 'Row' | 'And' | 'Or'`). Inside an array of guards (logical OR), any `Always` collapses the whole rule to `Always`, and any `Never` drops out.
+2. **Simplify what remains into a `Condition`.** A `Condition` is a tagged boolean tree (`_tag: 'Always' | 'Never' | 'Row' | 'And' | 'Or'`). Inside an array of guards (logical OR), any `Always` collapses the whole rule to `Always`, and any `Never` drops out. A row guard that has no answer for a row (a sum too large to add exactly, say) counts as not holding: it allows nothing, and takes nothing from the guards beside it.
 
 Attach rules to an Entity with `Guards.attach` and ask `Policy.readable` what remains for an admin versus a member:
 
@@ -109,6 +112,8 @@ Guard blocks those side channels. `GuardServer.validate` refuses queries that fi
 ### Unsafe cascading deletes
 
 When deleting a parent row cascades to child rows, `GuardServer.writer` checks every child row against its own `Delete` rule in the same SQL statement before removing anything. If even one child fails, the whole delete returns `Forbidden` naming only the child Entity, never a row ID. Pass guarded children in `{ children: [...] }`, or declare `authorizedBy: 'parent'` on a relation when parent permission is enough.
+
+A delete that clears a link instead (`onDelete: 'setNull'`) is judged as an update of each child it unlinks. The child's `Update` rule must hold before the delete and after it, when the child points nowhere, and `authorizedBy: 'parent'` lifts that too.
 
 ### Guessing when client data is incomplete
 
@@ -230,7 +235,7 @@ Every other Foldkit Plus package enforces the same attached rules through its ow
 | AI agents | `foldkit-guard/agent` | Gates tool visibility and dispatch on `may` (`GuardAgent.available`, `authorize`). |
 | File uploads | `foldkit-guard/media` | Checks principal guards on upload routes (`GuardMedia.uploadPolicy`). |
 
-`may` is always a client hint. The browser never receives `G.implement`, and the server ignores client `may` values and re-checks every write when it commits.
+`may` is always a client hint. The browser never receives `GuardPolicy.implement`, and the server ignores client `may` values and re-checks every write when it commits.
 
 ## How Guard, Expressions, and Laws act like a constraint solver
 

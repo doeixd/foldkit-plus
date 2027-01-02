@@ -23,8 +23,6 @@ import { FocusRecovery, SwipeActions } from 'foldkit-primitives/interaction'
 import { control, focus, muted, panel, t } from '../style.js'
 import { ACTION_SHARE, Message, Row, actionsOn, type Action, type Model } from './app.js'
 
-const { Keys } = Behaviors
-
 export const SwipeSlots = Slots.define({
   root: Slot.make({ capability: Capability.Container, events: [Event.KeyDown] }),
   startActions: Slot.make({ capability: Capability.Container }),
@@ -103,7 +101,7 @@ export const Leaves = Behavior.forSlots(SwipeSlots)<Model, Message>(
   { name: 'Leaves' },
 )
 
-export const SwipeKeys = Keys.behavior(Swiper)({
+export const SwipeKeys = Behaviors.Keys.behavior(Swiper)({
   slot: 'root',
   name: 'SwipeKeys',
   routes: [

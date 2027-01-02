@@ -15,20 +15,20 @@ export default [
   edit(
     'an operation the server committed stays pending, and is shown twice',
     '../src/sync.ts',
-    '                    !ids.has(operation.opId) &&\n',
+    '                !ids.has(operation.opId) &&\n',
     '',
   ),
   edit(
     'the cursor does not move past a committed operation',
     '../src/sync.ts',
-    '              cursor = operation.serverSequence\n              applied += 1\n',
-    '              applied += 1\n',
+    '          cursor = operation.serverSequence\n          applied += 1\n',
+    '          applied += 1\n',
   ),
   edit(
     'a server that started another history is not rebuilt from',
     '../src/sync.ts',
-    '            const restarted =\n              response.epoch !== undefined &&',
-    '            const restarted =\n              false &&\n              response.epoch !== undefined &&',
+    '        const restarted =\n          response.epoch !== undefined &&',
+    '        const restarted =\n          false &&\n          response.epoch !== undefined &&',
   ),
   // Two tabs settling
   edit(

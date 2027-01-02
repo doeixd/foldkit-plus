@@ -1,5 +1,5 @@
 import { Effect, Exit, Scope } from 'effect'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ReplicaId, Sync } from '../src/index.js'
 import { Message, Todos } from './fixtures/todos-contract.js'
 import { memoryStorage } from './memoryStorage.js'
@@ -140,5 +140,32 @@ describe('Sync.tabStorage', () => {
     await openTab('b', { sessionStorage, locks: undefined, indexedDB: factory })
 
     expect(names[0]!.slice('a/'.length)).not.toBe(names[1]!.slice('b/'.length))
+  })
+})
+
+describe('on a page where crypto.randomUUID is absent (plain HTTP)', () => {
+  const insecure = () => {
+    const real = globalThis.crypto
+    vi.stubGlobal('crypto', { getRandomValues: real.getRandomValues.bind(real) })
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('mints a replica id', async () => {
+    insecure()
+    const replica = await Effect.runPromise(Todos.openReplica(memoryStorage()))
+    expect(replica.replicaId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    )
+  })
+
+  it('mints a tab key', async () => {
+    insecure()
+    const sessionStorage = tabSession()
+    await openTab('todos', {
+      sessionStorage,
+      locks: browserLocks(),
+      indexedDB: openedDatabases().factory,
+    })
+    expect(sessionStorage.getItem('todos')).toMatch(/^[0-9a-f-]{36}$/)
   })
 })

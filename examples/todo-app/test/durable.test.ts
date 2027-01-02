@@ -6,9 +6,10 @@
  */
 import { Effect, Option } from 'effect'
 import { Graph } from 'foldkit-surface'
-import { modelPath } from 'metakit/graph'
+import { Path } from '@doeixd/metakit'
+import { footprints as footprintsOf, modelPath } from '@doeixd/metakit/graph'
 import { afterEach, describe, expect, it } from 'vitest'
-import { initialModel, Message } from '../src/app.js'
+import { initialModel, Message, Model } from '../src/app.js'
 import { TodoModule } from '../src/module.js'
 import { declared, todoMachine } from '../src/surface.js'
 import { contract, footprints, liveModel } from '../src/sync.js'
@@ -20,7 +21,7 @@ describe('the durable transitions', () => {
   it('declare a footprint for every durable Message, from the machine', () => {
     const present = Option.getOrThrow(Option.fromUndefinedOr(footprints))
     expect(Object.keys(present).sort()).toEqual([...contract.messages].sort())
-    const machine = new Map(Object.entries(todoMachine.footprints))
+    const machine = new Map(Object.entries(footprintsOf(todoMachine)))
     for (const [tag, footprint] of Object.entries(present))
       expect(footprint?.writes, tag).toEqual(machine.get(tag)?.writes)
   })
@@ -62,7 +63,7 @@ describe('the durable transitions', () => {
 
   it('lists a Message that sends a durable one among the writers of what that one writes', () => {
     const graph = Graph.of(TodoModule, { machine: todoMachine, sends: declared.messageEdges })
-    const writers = graph.dependencies.writersOf(modelPath(['todos']))
+    const writers = graph.dependencies.writersOf(modelPath(Path.forSchema(Model).todos))
     // DeleteRequested's Command sends DeletedTodo, which removes the todo.
     expect(writers).toContain('message:DeletedTodo')
     expect(writers).toContain('message:DeleteRequested')

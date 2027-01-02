@@ -1,7 +1,7 @@
 /**
  * The stack's child rule and the center's width, broken: `pnpm mutate packages/mixins/test/layout.mutations.ts`.
  */
-const file = '../src/layout.ts'
+const file = '../src/layoutMembers.ts'
 const tests = ['packages/mixins/test/layout.browser.test.ts']
 
 export default [

@@ -95,12 +95,6 @@ export default [
     edits: [
       {
         file: '../src/domain.ts',
-        find: '          ...(refreshes.length > 0 || refreshing.length > 0',
-        replace:
-          '          ...(RemotePolicy.refreshes(policy) && (requirements.length > 0 || refreshing.length > 0)',
-      },
-      {
-        file: '../src/domain.ts',
         find: '            ? [toMessage(refreshStarted(refreshes, refreshing))]',
         replace: '            ? [toMessage(refreshStarted(requirements, refreshing))]',
       },

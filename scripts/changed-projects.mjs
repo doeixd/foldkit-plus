@@ -41,6 +41,32 @@ export const changedFiles = ({ since } = {}) => {
   return [...paths].sort().map(path => ({ path, exists: existsSync(join(root, path)) }))
 }
 
+/**
+ * Repo-relative paths the index differs from HEAD in: what a commit made now
+ * would take. In a pre-commit hook of `git commit -- <paths>` the index is the
+ * temporary one Git builds, so these are exactly those paths. Same shape as
+ * `changedFiles`.
+ */
+export const stagedFiles = () => {
+  const paths = new Set()
+  const fields = git(['diff', '--cached', '--name-status', '-z', '--no-renames', 'HEAD']).split(
+    '\0',
+  )
+  // -z --name-status: a status field, then its path.
+  for (let i = 0; i + 1 < fields.length; i += 2) if (fields[i + 1] !== '') paths.add(fields[i + 1])
+  return [...paths].sort().map(path => ({ path, exists: existsSync(join(root, path)) }))
+}
+
+/**
+ * `files` with `added` on each that HEAD does not hold: a new file, or the new
+ * name of a moved one, whose old name is a deleted file beside it.
+ */
+export const withAdded = files => {
+  if (files.length === 0) return files
+  const held = new Set(git(['ls-tree', '-r', '--name-only', '-z', 'HEAD']).split('\0'))
+  return files.map(file => ({ ...file, added: file.exists && !held.has(file.path) }))
+}
+
 /** The nearest project folder above `path` (repo-relative, posix), if any. */
 export const projectOf = path => {
   let dir = dirname(path)
@@ -63,7 +89,14 @@ const readConfig = path => {
 /** Project folder -> the project folders it references. */
 export const referenceGraph = () => {
   const graph = new Map()
-  const all = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', '*tsconfig.json'])
+  const all = git([
+    'ls-files',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '--',
+    '*tsconfig.json',
+  ])
     .split('\n')
     .filter(path => path.endsWith('/tsconfig.json') && existsSync(join(root, path)))
   for (const config of all) {
@@ -81,7 +114,7 @@ export const referenceGraph = () => {
 /** `projects` and every project that references one of them, however far. */
 export const withDependents = (projects, graph = referenceGraph()) => {
   const found = new Set(projects)
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false
     for (const [project, references] of graph) {
       if (!found.has(project) && references.some(reference => found.has(reference))) {
@@ -93,9 +126,12 @@ export const withDependents = (projects, graph = referenceGraph()) => {
   return [...found].sort()
 }
 
-/** The projects holding the changed files, `--dependents` widening them. */
-export const changedProjects = ({ since, dependents = false } = {}) => {
-  const files = changedFiles({ since })
+/** The changed files, or those `named` in place of them, and the projects holding them, `dependents` widening these. */
+export const changedProjects = ({ since, dependents = false, named = [] } = {}) => {
+  const files =
+    named.length > 0
+      ? [...new Set(named)].sort().map(path => ({ path, exists: true }))
+      : changedFiles({ since })
   const direct = [...new Set(files.flatMap(({ path }) => projectOf(path) ?? []))].sort()
   return { files, projects: dependents ? withDependents(direct) : direct }
 }

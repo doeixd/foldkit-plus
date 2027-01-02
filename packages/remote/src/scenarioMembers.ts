@@ -1,0 +1,22 @@
+/** The members of `Scenario`. */
+export {
+  decisionOf,
+  describeMismatch,
+  expectedDecision,
+  expectedRow,
+  fromReport,
+  mismatches,
+  pick,
+  remote,
+  run,
+  runMessages,
+  scenarioAccepted as accepted,
+  scenarioBreaks as breaks,
+  scenarioForbidden as forbidden,
+  scenarioMessages as messages,
+  scenarioReads as reads,
+  scenarioRefused as refused,
+  scenarioUnauthenticated as unauthenticated,
+  scenarioWrite as write,
+  target,
+} from './scenario.js'

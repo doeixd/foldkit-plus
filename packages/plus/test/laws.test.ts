@@ -6,27 +6,25 @@
  */
 import { Option } from 'effect'
 import { Laws } from 'foldkit-entity/laws'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import nodeModule from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { entryOf, lawsReport, tsxWithoutApi } from '../src/laws.js'
+import { entryOf, lawsReport, notAModule, tsxWithoutApi } from '../src/laws.js'
+import { report } from './laws/report.js'
 import writes from './laws/writes.js'
 
 const root = resolve(import.meta.dirname, '../../..')
 const fixture = (name: string) => join(import.meta.dirname, 'laws', name)
 
-/** What `Laws.show` printed of the writes example's report, kept in its LAWS.md by its own test. */
-const exampleText = () => {
-  const kept = readFileSync(join(root, 'examples/writes/LAWS.md'), 'utf8')
-  return /```text\n([\s\S]*?)\n```/.exec(kept)![1]!
-}
-
 describe('lawsReport', () => {
-  it("prints the example's report from its named export, and its findings do not fail the command", async () => {
-    expect(exampleText()).toContain('unreached')
-    expect(await lawsReport('examples/writes/src/laws.ts#report', root)).toEqual({
-      text: `${exampleText()}\n`,
+  // cli.test.ts checks the full writes example against LAWS.md.
+  it('prints a named report without treating its findings as a command failure', async () => {
+    const text = Laws.show(report)
+    expect(text).toContain('unreached')
+    expect(await lawsReport('laws/report.ts#report', import.meta.dirname)).toEqual({
+      text: `${text}\n`,
       isError: false,
     })
   })
@@ -35,6 +33,36 @@ describe('lawsReport', () => {
     const printed = await lawsReport(fixture('writes.ts'), root)
     expect(printed).toEqual({ text: `${Laws.show(Laws.check(writes))}\n`, isError: false })
     expect(printed.text).toContain('Recount')
+  })
+
+  it.each(['commonjs', 'untyped'])(
+    'loads a module beside a package.json that says no "type": "module", and what it imports: %s',
+    async folder => {
+      expect(await lawsReport(fixture(`${folder}/writes.ts`), root)).toEqual({
+        text: `${Laws.show(Laws.check(writes))}\n`,
+        isError: false,
+      })
+    },
+  )
+
+  it('leaves no hook behind it: Node resolves a CommonJS file as one again', async () => {
+    await lawsReport(fixture('commonjs/writes.ts'), root)
+    const formats: Array<unknown> = []
+    // Registered last, so it sees what every hook before it answers.
+    const hooks = nodeModule.registerHooks({
+      resolve: (specifier, context, next) => {
+        const found = next(specifier, context)
+        if (specifier.endsWith('plain.ts')) formats.push(found.format)
+        return found
+      },
+    })
+    try {
+      nodeModule.createRequire(import.meta.url)('./laws/commonjs/plain.ts')
+    } finally {
+      hooks.deregister()
+    }
+    expect(formats).toHaveLength(1)
+    expect(formats).not.toContain('module')
   })
 
   it('prints an obligations report as it formats itself, and an open obligation does not fail the command', async () => {
@@ -134,6 +162,27 @@ describe('lawsReport with an old tsx', () => {
     expect(result.isError).toBe(true)
     expect(result.text).toContain('has no esm/api')
     expect(result.text).not.toContain('Install tsx')
+  })
+})
+
+describe('notAModule', () => {
+  const failure = (code: string) => Object.assign(new Error('no'), { code })
+  const project = (manifest: object) => join(packageWith(manifest), 'laws.ts')
+
+  it.each(['ERR_PACKAGE_PATH_NOT_EXPORTED', 'MODULE_NOT_FOUND'])(
+    'says what to add to package.json where Node loaded it as CommonJS: %s',
+    code => {
+      expect(notAModule(project({ type: 'commonjs' }), failure(code))).toContain(
+        'Add "type": "module"',
+      )
+      expect(notAModule(project({}), failure(code))).toContain('Add "type": "module"')
+      expect(notAModule(project({ type: 'module' }), failure(code))).toBe('')
+    },
+  )
+
+  it('says nothing of a module that fails by itself', () => {
+    expect(notAModule(project({}), new Error('the module throws on load'))).toBe('')
+    expect(notAModule(project({}), 'thrown text')).toBe('')
   })
 })
 

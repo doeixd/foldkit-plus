@@ -4,7 +4,7 @@
  * fails for every one.
  */
 const tests = ['packages/surface/test/each.test.ts']
-const file = '../src/index.ts'
+const file = '../src/core.ts'
 
 export default [
   {
@@ -13,7 +13,7 @@ export default [
       {
         file,
         find: '      const parent = config.from.projectionOf(model)\n      if (Option.isNone(parent)) return []\n',
-        replace: '',
+        replace: '      const parent = Option.some({ read: (root: Root): any => root })\n',
       },
     ],
     tests,

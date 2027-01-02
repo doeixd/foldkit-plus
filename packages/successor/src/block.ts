@@ -1,6 +1,6 @@
 import { Data, Option, Result, Schema } from 'effect'
-import { Path, Transition } from 'metakit'
-import type { Machine } from 'metakit/machine'
+import { Path } from '@doeixd/metakit'
+import type { Machine, ObservedWrite } from '@doeixd/metakit/machine'
 
 type Transitions = Readonly<Record<string, unknown>>
 
@@ -10,7 +10,7 @@ export type Block<
   Arms extends Transitions,
 > = (abstract new () => object) & {
   readonly id: Name
-  readonly model: Schema.Codec<Model>
+  readonly model: Schema.Codec<Model, unknown, unknown, unknown>
   readonly machine: Machine<Model, Arms>
 }
 
@@ -49,7 +49,7 @@ export class StaleTarget extends Data.TaggedError('SuccessorStaleTarget')<{
 
 export interface Observed<State> {
   readonly state: State
-  readonly writes: ReadonlyArray<Transition.ObservedWrite>
+  readonly writes: ReadonlyArray<ObservedWrite>
 }
 
 export interface ChildStep<Row, Output> extends Observed<Row> {
@@ -59,7 +59,10 @@ export interface ChildStep<Row, Output> extends Observed<Row> {
 /** Use the canonical segment for a keyed occurrence, including keys such as "*". */
 export const keySegment = (key: string): string => JSON.stringify(key)
 
-type Child<Row> = { readonly id: string; readonly model: Schema.Codec<Row> }
+type Child<Row> = {
+  readonly id: string
+  readonly model: Schema.Codec<Row, unknown, unknown, unknown>
+}
 
 export interface Binding<Parent, Row, Contract extends Child<Row>> {
   readonly id: string
@@ -86,11 +89,12 @@ export const keyed = <Parent, Row, Contract extends Child<NoInfer<Row>>>(
   at: Path.Path<Parent, Children<Row>>,
   child: Contract,
 ): Binding<Parent, Row, Contract> => {
-  const owned = (key: string) =>
-    Path.make<Parent, Occurrence<Row>>([...at.segments, keySegment(key)])
+  const prefix = Path.segmentsOf(at)
+  const segments = (key: string) => [...prefix, keySegment(key)]
+  const owned = (key: string) => Path.make<Parent, Occurrence<Row>>(segments(key))
   const get = (parent: Parent, key: string) => Path.get(owned(key), parent)
   const path: Binding<Parent, Row, Contract>['path'] = (key, ...field) => [
-    ...owned(key).segments,
+    ...segments(key),
     'model',
     ...field,
   ]

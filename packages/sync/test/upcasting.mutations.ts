@@ -17,7 +17,7 @@ export default [
     edits: [
       {
         file: sync,
-        find: 'decoded = decodeMessage(history.upcast(version, operation.message))',
+        find: 'decoded = decodeMessage(stored.upcast(version, operation.message))',
         replace: 'decoded = decodeMessage(operation.message)',
       },
     ],
@@ -28,8 +28,8 @@ export default [
     edits: [
       {
         file: migrations,
-        find: '        value = steps[at]!.up!(steps[at - 1]!.normalize(value))',
-        replace: '        value = steps[at]!.up!(value)',
+        find: 'steps[at]!.up!(from.own(from.normalize(value)))',
+        replace: 'steps[at]!.up!(from.own(value))',
       },
     ],
     tests,
@@ -72,7 +72,7 @@ export default [
     edits: [
       {
         file: sync,
-        find: '      message: history.normalize(version, written.message),',
+        find: '      message: stored.normalize(version, written.message),',
         replace: '      message: encodeMessage(messageOf(written)),',
       },
     ],
@@ -128,8 +128,8 @@ export default [
     edits: [
       {
         file: sync,
-        find: '            yield* persist(next, current)\n            return [true, next] as const',
-        replace: '            return [true, next] as const',
+        find: '        yield* persist(next, current)\n        return [true, next] as const',
+        replace: '        return [true, next] as const',
       },
     ],
     tests,
@@ -139,8 +139,8 @@ export default [
     edits: [
       {
         file: sync,
-        find: '                    Unreadable: () => [opId],',
-        replace: '                    Unreadable: () => [],',
+        find: '                Unreadable: () => [opId],',
+        replace: '                Unreadable: () => [],',
       },
     ],
     tests,
@@ -150,8 +150,8 @@ export default [
     edits: [
       {
         file: sync,
-        find: '                  cause instanceof UnsupportedMessageVersionError\n                    ? cause\n                    : new',
-        replace: '                  false\n                    ? cause\n                    : new',
+        find: '              cause instanceof UnsupportedMessageVersionError\n                ? cause\n                : new',
+        replace: '              false\n                ? cause\n                : new',
       },
     ],
     tests,
@@ -218,8 +218,8 @@ export default [
     edits: [
       {
         file: journal,
-        find: '          ? Option.getOrElse(unreadableHistory(sync.documentId, error.cause), () => error)',
-        replace: '          ? error',
+        find: '        ? Option.getOrElse(unreadableHistory(sync.documentId, error.cause), () => error)',
+        replace: '        ? error',
       },
     ],
     tests,
@@ -240,8 +240,8 @@ export default [
     edits: [
       {
         file: migrations,
-        find: '        value = steps[at]!.up!(steps[at - 1]!.normalize(value))',
-        replace: '        value = steps[at]!.up!((steps[at - 1]!.normalize(value), value))',
+        find: 'steps[at]!.up!(from.own(from.normalize(value)))',
+        replace: 'steps[at]!.up!(from.own((from.normalize(value), value)))',
       },
     ],
     tests,
@@ -262,7 +262,7 @@ export default [
     edits: [
       {
         file: sync,
-        find: '            if (left.length === refused.length) return [false, current] as const\n',
+        find: '        if (left.length === refused.length) return [false, current] as const\n',
         replace: '',
       },
     ],

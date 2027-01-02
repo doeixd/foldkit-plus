@@ -45,7 +45,7 @@ export default [
     edits: [
       {
         file: '../../entity/src/expr/order.ts',
-        find: "const number = kindOf(expr.node) === 'number'",
+        find: "const number = kindOf(node) === 'number'",
         replace: 'const number = false',
       },
     ],
@@ -83,8 +83,8 @@ export default [
     name: 'a Read rule compiles by the binding, not the table it was checked against',
     edits: [
       {
-        file: '../../guard/src/drizzle.ts',
-        find: '                  operators: { memory: policy.operators, sql: sqlOperators },\n',
+        file: '../../guard/src/drizzleMembers.ts',
+        find: '                operators: { memory: policy.operators, sql: sqlOperators },\n',
         replace: '',
       },
     ],

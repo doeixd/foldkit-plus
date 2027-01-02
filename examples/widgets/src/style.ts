@@ -393,7 +393,6 @@ export const commandStyle = (slots: typeof CommandSlots) =>
   Style.forSlots(slots)(
     {
       root: Style.self({
-        position: 'relative',
         display: 'grid',
         gap: '0.5rem',
         maxWidth: '28rem',
@@ -404,12 +403,9 @@ export const commandStyle = (slots: typeof CommandSlots) =>
         Style.self({ cursor: 'text' }),
         focus,
       ),
+      // The list always stands, so it takes its own room: an overlay would cover
+      // whatever the page puts next.
       list: Style.self({
-        position: 'absolute',
-        top: 'calc(100% + 4px)',
-        insetInlineStart: '0',
-        insetInlineEnd: '0',
-        zIndex: '10',
         display: 'grid',
         border: `1px solid ${line}`,
         borderRadius: t.radius.lg,

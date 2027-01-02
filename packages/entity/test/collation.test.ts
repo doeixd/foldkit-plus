@@ -4,7 +4,7 @@
  * `Query.placement`.
  */
 import { Option, Schema } from 'effect'
-import { Node, Str } from 'metakit'
+import { Node, Path, Str } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import { Collation, Entity, Expr, Order, Query, evaluate } from '../src/index.js'
 
@@ -25,10 +25,10 @@ describe('a field expression passed on', () => {
   it('keeps the collation its field declared, as an invariant over `before` passes it', () => {
     const before = Expr.field(Named.fields.name)
     // The comparison folds both sides, which is how asciiFold reaches the node.
-    const lt = Expr.lt(before, 'b')
-    expect(Node.$is('Call')(lt.node) && lt.node.op.id).toBe('str.lt')
-    expect(Node.$is('Call')(lt.node) && lt.node.args.map(Node.key)).toEqual(
-      [before.node, Expr.literal('b').node].map(each =>
+    const lt = Path.nodeOf(Expr.lt(before, 'b'))
+    expect(Node.$is('Call')(lt) && lt.op.id).toBe('str.lt')
+    expect(Node.$is('Call')(lt) && lt.args.map(Node.key)).toEqual(
+      [Path.nodeOf(before), Path.nodeOf(Expr.literal('b'))].map(each =>
         Node.key(Node.Call({ op: Str.lowerAsciiOp, args: [each] })),
       ),
     )

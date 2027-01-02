@@ -7,6 +7,7 @@ const model = '../src/model.ts'
 const index = '../src/index.ts'
 const entry = '../src/liveEntry.ts'
 const reads = '../src/liveReads.ts'
+const backoff = '../src/backoff.ts'
 const live = '../src/live.ts'
 
 export default [
@@ -119,17 +120,27 @@ export default [
     name: 'the backoff does not grow',
     edits: [
       {
-        file: reads,
-        find: 'base * 2 ** Math.min(Math.max(failures, 1) - 1, 30)',
-        replace: 'base',
+        file: backoff,
+        find: 'Schedule.exponential(base)',
+        replace: 'Schedule.exponential(base, 1)',
       },
     ],
     tests,
   },
   {
     name: 'the backoff has no ceiling',
+    edits: [{ file: backoff, find: 'Duration.min(duration, limit)', replace: 'duration' }],
+    tests,
+  },
+  {
+    name: 'a restart doubles more than thirty times',
+    edits: [{ file: reads, find: 'Math.min(failures - 1, 30)', replace: 'failures - 1' }],
+    tests,
+  },
+  {
+    name: 'a restart counts the current wait as already made',
     edits: [
-      { file: reads, find: 'Math.min(max, base * 2 **', replace: 'Math.min(Infinity, base * 2 **' },
+      { file: backoff, find: 'Schedule.recurs(skipped - 1)', replace: 'Schedule.recurs(skipped)' },
     ],
     tests,
   },
@@ -138,7 +149,7 @@ export default [
     edits: [
       {
         file: reads,
-        find: 'Stream.fromEffect(Effect.flatMap(restartDelay(options, failures), Effect.sleep))',
+        find: 'Stream.fromEffect(Effect.flatten(wait))',
         replace: 'Stream.fromEffect(Effect.void)',
       },
     ],

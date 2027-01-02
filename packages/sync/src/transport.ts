@@ -1,4 +1,4 @@
-import { Clock, Context, Duration, Effect, Layer, PubSub, Schema, Stream } from 'effect'
+import { Clock, Context, Duration, Effect, Layer, PubSub, Schedule, Schema, Stream } from 'effect'
 import { sequence } from './ids.js'
 import type { TransportClient } from './sync.js'
 import { Diagnostics, type ReportDiagnostic } from 'foldkit-surface'
@@ -461,8 +461,17 @@ export const layerSocket = (
       // Closes since a connection last proved healthy. Past `maxRetries` the
       // transport is offline: nothing waits for a socket that may be minutes away.
       let failures = 0
+      // Cap first, then jitter, so a wait never passes 1.2 * `maxRetryDelay`.
+      const reconnectDelay = Schedule.exponential(retryBase).pipe(
+        Schedule.modifyDelay(({ duration }) =>
+          Effect.succeed(Duration.min(duration, Duration.millis(maxRetryDelay))),
+        ),
+        Schedule.jittered,
+      )
+      let backoff: ((input: undefined) => Effect.Effect<unknown, unknown>) | undefined
       const healthy = (): void => {
         failures = 0
+        backoff = undefined
       }
 
       const send = (entry: Entry): void => {
@@ -576,8 +585,9 @@ export const layerSocket = (
             if (disposed) return
             failures += 1
             if (failures > maxRetries) failAll('transport closed')
-            const backoff = Math.min(maxRetryDelay, retryBase * 2 ** Math.min(failures - 1, 30))
-            yield* Effect.sleep(backoff * (0.8 + Math.random() * 0.4))
+            // The attempt count lives in the step; a healthy connection drops it.
+            backoff ??= yield* Schedule.toStepWithSleep(reconnectDelay)
+            yield* Effect.orDie(backoff(undefined))
           }
         }),
       )

@@ -4,7 +4,7 @@
  * the same rule kept for one that reads the row before.
  */
 import { Schema } from 'effect'
-import { Node } from 'metakit'
+import { Node, Path } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import { Entity, Expr, Relation, type AfterRow, type BeforeRow } from '../src/index.js'
 
@@ -30,8 +30,10 @@ describe('An invariant in a state', () => {
       }),
     )
     const [rule] = Entity.invariants(Account)
-    expect(Node.key(rule!.predicate.node)).toBe(
-      Node.key(Expr.implies(Open.after, Expr.gte(Expr.next(Account.fields.balance), 0)).node),
+    expect(Node.key(Path.nodeOf(rule!.predicate))).toBe(
+      Node.key(
+        Path.nodeOf(Expr.implies(Open.after, Expr.gte(Expr.next(Account.fields.balance), 0))),
+      ),
     )
     expect(rule!.after).toEqual(['status', 'balance'])
     expect(rule!.path).toEqual(['status', 'balance'])
@@ -90,7 +92,8 @@ describe('A transition', () => {
     const stored = (rule: NonNullable<typeof transition>) => ({
       ...rule,
       id: 'same',
-      predicate: Node.key(rule.predicate.node),
+      predicate: Node.key(Path.nodeOf(rule.predicate)),
+      body: rule.body.where.map(each => Node.key(Path.nodeOf(each))),
     })
     expect(stored(transition!)).toEqual(stored(invariant!))
     expect(Entity.readsBefore(transition!)).toBe(true)

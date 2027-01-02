@@ -31,8 +31,8 @@ export default [
   edit(
     'a defined operator runs without its expansion',
     helper,
-    'if (Option.isSome(descriptor.definedAs)) {',
-    'if (false) {',
+    "if (Option.isSome(descriptor.definedAs)) {\n    if (Object.hasOwn(runners, 'expansion')) {",
+    "if (false) {\n    if (Object.hasOwn(runners, 'expansion')) {",
   ),
   edit(
     'text is run under binary alone',

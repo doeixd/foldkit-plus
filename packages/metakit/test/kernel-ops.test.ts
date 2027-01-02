@@ -6,8 +6,9 @@
  */
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Bool, Eq, Expr, Node, Null, Num, Ord, Path, Str, Verdict } from 'metakit'
-import * as Prove from 'metakit/prove'
+import { Bool, Eq, Expr, Node, Opt, Num, Ord, Path, Str, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import * as Prove from '@doeixd/metakit/prove'
 
 const Row = Schema.Struct({
   n: Schema.NullOr(Schema.Int),
@@ -82,18 +83,18 @@ describe('evaluation', () => {
     ['gt of the empty text', Str.gt($.s, $.t), { s: 'a', t: '' }, true],
     ['gte with null', Str.gte($.s, $.t), { s: 'a' }, null],
     ['gte with a NUL', Str.gte($.s, $.t), { s: 'a', t: '\u0000' }, 'refused: unportable'],
-    ['coalesce of a value', Null.coalesce($.n, $.m), { n: 1, m: 2 }, 1],
-    ['coalesce of null', Null.coalesce($.n, $.m), { m: 2 }, 2],
-    ['coalesce of two nulls', Null.coalesce($.n, $.m), {}, null],
+    ['coalesce of a value', Opt.getOrElse($.n, $.m), { n: 1, m: 2 }, 1],
+    ['coalesce of null', Opt.getOrElse($.n, $.m), { m: 2 }, 2],
+    ['coalesce of two nulls', Opt.getOrElse($.n, $.m), {}, null],
     [
       'coalesce looks past a fallback that is refused',
-      Null.coalesce($.n, Num.add($.m, Number.MAX_SAFE_INTEGER)),
+      Opt.getOrElse($.n, Num.add($.m, Number.MAX_SAFE_INTEGER)),
       { n: 1, m: 1 },
       1,
     ],
     [
       'coalesce gives a fallback that is refused',
-      Null.coalesce($.n, Num.add($.m, Number.MAX_SAFE_INTEGER)),
+      Opt.getOrElse($.n, Num.add($.m, Number.MAX_SAFE_INTEGER)),
       { m: 1 },
       'refused: unsafe-integer',
     ],
@@ -102,30 +103,52 @@ describe('evaluation', () => {
   })
 
   it('an absent key reads as null', () => {
-    expect(Expr.evaluate(Null.coalesce($.n, 7), {} as unknown as Row)).toBe(7)
+    expect(Expr.evaluate(Opt.getOrElse($.n, 7), {} as unknown as Row)).toBe(7)
   })
 })
 
 describe('partial evaluation', () => {
   it.each<readonly [string, Expr.Expr<Row, unknown>, Node.Node]>([
-    ['coalesce(x, null)', Null.coalesce($.s, null), $.s.node],
-    ['coalesce(x, x)', Null.coalesce($.s, $.s), $.s.node],
-    ['lowerAscii twice', Str.lowerAscii(Str.lowerAscii($.s)), Str.lowerAscii($.s).node],
-    ['trim twice', Str.trim(Str.trim($.s)), Str.trim($.s).node],
+    ['coalesce(x, null)', Opt.getOrElse($.s, null), Path.nodeOf($.s)],
+    ['coalesce(x, x)', Opt.getOrElse($.s, $.s), Path.nodeOf($.s)],
+    ['lowerAscii twice', Str.lowerAscii(Str.lowerAscii($.s)), Path.nodeOf(Str.lowerAscii($.s))],
+    ['trim twice', Str.trim(Str.trim($.s)), Path.nodeOf(Str.trim($.s))],
   ])('%s shrinks', (_, expr, residual) => {
-    expect(Expr.residualize(expr, {}).node).toEqual(residual)
+    expect(Path.nodeOf(Expr.residualize(expr, {}))).toEqual(residual)
+  })
+
+  it('a settled first argument decides coalesce, whatever the fallback holds or refuses', () => {
+    const mayRefuse = Num.div($.n, $.m, { rounding: 'floor' })
+    const lit = (value: unknown) => Node.Lit({ value })
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse(2, $.m), {}))).toEqual(lit(2))
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse(2, mayRefuse), {}))).toEqual(lit(2))
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse($.n, mayRefuse), { n: 5 }))).toEqual(lit(5))
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse($.n, $.m), { n: null }))).toEqual(
+      Path.nodeOf($.m),
+    )
+    // A null first argument leaves the fallback, refusal included.
+    const other = Num.div($.m, $.m, { rounding: 'floor' })
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse($.n, other), { n: null }))).toEqual(
+      Path.nodeOf(other),
+    )
+    // An unknown first argument decides nothing.
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse($.n, 2), {}))._tag).toBe('Call')
   })
 
   it('among one candidate is equals of it', () => {
-    expect(Expr.residualize(Eq.among($.n, [3]), {}).node).toEqual(Eq.equals($.n, 3).node)
+    expect(Path.nodeOf(Expr.residualize(Eq.among($.n, [3]), {}))).toEqual(
+      Path.nodeOf(Eq.equals($.n, 3)),
+    )
   })
 
   it('a known value is folded through every new operation', () => {
     const known = { s: ' Ab ', t: 'b', n: null, m: 2 }
-    expect(Expr.residualize(Str.lowerAscii(Str.trim($.s)), known).node).toEqual(
+    expect(Path.nodeOf(Expr.residualize(Str.lowerAscii(Str.trim($.s)), known))).toEqual(
       Node.Lit({ value: 'ab' }),
     )
-    expect(Expr.residualize(Null.coalesce($.n, $.m), known).node).toEqual(Node.Lit({ value: 2 }))
+    expect(Path.nodeOf(Expr.residualize(Opt.getOrElse($.n, $.m), known))).toEqual(
+      Node.Lit({ value: 2 }),
+    )
     expect(Expr.judge(Str.lt($.t, 'c'), known)._tag).toBe('True')
   })
 })
@@ -147,11 +170,11 @@ describe('the checker', () => {
   })
 
   it('takes coalesce of a nullable number and a value to have a value', () => {
-    const goal = Null.isNotNull(Null.coalesce($.n, 0))
+    const goal = Opt.isSome(Opt.getOrElse($.n, 0))
     expect(Verdict.isTrue(Abstract.checkInvariant(Row, goal))).toBe(true)
-    expect(
-      Verdict.isTrue(Abstract.checkInvariant(Row, Null.isNotNull(Null.coalesce($.n, $.m)))),
-    ).toBe(false)
+    expect(Verdict.isTrue(Abstract.checkInvariant(Row, Opt.isSome(Opt.getOrElse($.n, $.m))))).toBe(
+      false,
+    )
   })
 
   it('orders literal text, and text that holds no NUL at itself', () => {
@@ -171,8 +194,8 @@ describe('the solver', () => {
 
   it('proves through coalesce, equals, among and literal text', async () => {
     const goals = [
-      Ord.gte(Null.coalesce(c.n, 0), 0),
-      Expr.implies(Expr.all(Null.isNotNull(c.n), Eq.equals(c.n, 3)), Eq.among(c.n, [3, 4])),
+      Ord.gte(Opt.getOrElse(c.n, 0), 0),
+      Expr.implies(Expr.all(Opt.isSome(c.n), Eq.equals(c.n, 3)), Eq.among(c.n, [3, 4])),
       Expr.implies(Eq.is(c.k, 'A'), Eq.is(Str.lowerAscii(c.k), 'a')),
       Expr.implies(Eq.is(c.k, 'A'), Str.lt(c.k, 'a')),
     ]

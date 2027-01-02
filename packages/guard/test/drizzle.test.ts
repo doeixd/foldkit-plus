@@ -24,6 +24,7 @@ import { describe, expect, it } from 'vitest'
 import { RemoteServer, type ServerDefinition } from 'foldkit-remote-server'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({
@@ -84,7 +85,7 @@ const Todo = Related.Todo.pipe(
   Guards.may,
 )
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 
@@ -383,7 +384,7 @@ describe('GuardDrizzle.visible over a rule calling a primitive operator', () => 
     { key: user => user.id, unguarded: 'allow' },
   )
   const Plain = PlainFields.pipe(Guards.attach(P, { row: { Read: [P.isShort] } }))
-  const policy = P.implement({}, { operators: operators.memory })
+  const policy = GuardPolicy.implement(P, {}, { operators: operators.memory })
 
   it('is refused at startup when its SQL table does not run the operator', () => {
     expect(() => GuardDrizzle.visible(policy, [Plain])).toThrow(

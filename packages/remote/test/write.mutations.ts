@@ -21,9 +21,8 @@ export default [
     edits: [
       {
         file: '../src/mutation.ts',
-        find: '        const bound = contextBound(write, input, keys, context, store)\n        const patch',
-        replace:
-          '        const bound = contextBound(write, input, undefined, context, store)\n        const patch',
+        find: 'Update: () => keys,',
+        replace: 'Update: () => undefined,',
       },
     ],
     tests,

@@ -80,7 +80,7 @@ export default [
   ),
   expr(
     'is hands out the stored field',
-    'read(Object.freeze({ ...stored[key]!, schema }))',
+    'read(amended(stored[key]!, { schema }))',
     'read(stored[key]!)',
   ),
   expr(
@@ -127,6 +127,6 @@ export default [
   invariant(
     'a declared id may repeat a case’s',
     'if (invariantsOf(entity).some(held => held.id === id))',
-    'if (Invariants.get(entity.metadata).some(held => held.id === id))',
+    'if (invariantsOfIdentity(entity.identity).some(held => held.id === id))',
   ),
 ]

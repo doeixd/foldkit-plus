@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: cursor,
-        find: 'postgres && postgresEnum.has(column.columnType) ? sql`cast(${column} as text)` : sql`${column}`',
-        replace: 'sql`${column}`',
+        find: "kind === 'Enum' || kind === 'Unknown'",
+        replace: "kind === 'Unknown'",
       },
     ],
     tests,
@@ -22,8 +22,8 @@ export default [
     edits: [
       {
         file: cursor,
-        find: '!postgres || postgresText.has(column.columnType) || postgresEnum.has(column.columnType)',
-        replace: '!postgres || postgresText.has(column.columnType)',
+        find: "kind !== 'Value' && kind !== 'Spelled' && kind !== 'Json'",
+        replace: "kind !== 'Value' && kind !== 'Spelled' && kind !== 'Json' && kind !== 'Enum'",
       },
     ],
     tests,

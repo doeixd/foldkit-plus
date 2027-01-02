@@ -4,8 +4,8 @@ export default [
     edits: [
       {
         file: '../src/graph/readiness.ts',
-        find: ': options.prepare(residual)',
-        replace: ": lowerNode(residual.node, { dialect: 'postgres', rowPrefix })",
+        find: ': prepare(residual)',
+        replace: ": lowerPredicate(residual.node, { dialect: 'postgres', rowPrefix })",
       },
     ],
     tests: ['packages/metakit/test/graph.test.ts'],

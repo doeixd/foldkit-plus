@@ -8,7 +8,7 @@ const model = '../src/model.ts'
 const readAfter = '../src/readAfter.ts'
 const plan = '../src/plan.ts'
 const events = '../src/liveEvents.ts'
-const persistence = '../src/persistence.ts'
+const persistence = '../src/persistenceCore.ts'
 const edit = (name: string, file: string, find: string, replace: string) => ({
   name,
   edits: [{ file, find, replace }],
@@ -183,14 +183,14 @@ export default [
   edit(
     'a coalesced read drops its tokens',
     '../src/coalesce.ts',
-    '                    ...(after.length === 0 ? {} : { after }),\n',
+    '...(after.length === 0 ? {} : { after }),\n',
     '',
   ),
   edit(
     'a read at a token joins one without it',
     '../src/coalesce.ts',
-    'key: stableStringify([requirementKey(requirement), token ?? null]),',
-    'key: requirementKey(requirement),',
+    'key: stableStringify([requirementKey(requirement), token ?? null, asked]),',
+    'key: stableStringify([requirementKey(requirement), asked]),',
   ),
   edit(
     'a cut ignores how many tokens a read carries',
@@ -213,8 +213,8 @@ export default [
   edit(
     'a row at two tokens in one batch reads at the last',
     '../src/coalesce.ts',
-    '            if (held !== undefined && held !== token) {',
-    '            if (false) {',
+    'if (held !== undefined && held !== token) {',
+    'if (false) {',
   ),
   edit(
     'a tombstone forgets the revision it was gone at',
@@ -267,7 +267,7 @@ export default [
   edit(
     'prefetch and satisfy read without the token',
     '../src/remote.ts',
-    '      const { requirements, after } = readAfterIn(bound[Capability]).withTokens(',
-    '      const { requirements, after: _after } = readAfterIn(bound[Capability]).withTokens(',
+    'const { requirements, after } = readAfterIn(bound[Capability]).withTokens(',
+    'const after: ReadonlyArray<never> = []\n    const { requirements } = readAfterIn(bound[Capability]).withTokens(',
   ),
 ]

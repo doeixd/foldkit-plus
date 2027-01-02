@@ -17,11 +17,11 @@ it running in the live [Chirp demo](https://foldkit-chirp-demo.pages.dev/).
 ## Install
 
 ```bash
-pnpm add foldkit-remote foldkit-entity
+pnpm add foldkit-remote foldkit-entity @doeixd/metakit
 ```
 
-`foldkit` and `effect` are peer dependencies; `foldkit-surface` comes with the
-package, and [`foldkit-remote-server`](../remote-server) runs the server side.
+`foldkit`, `effect` and `@doeixd/metakit` are peer dependencies;
+`foldkit-surface` comes with the package, and [`foldkit-remote-server`](../remote-server) runs the server side.
 
 ## Example: render one server-owned project
 
@@ -1420,12 +1420,18 @@ reads in flight—so every active Surface's read and live entries restart and as
 again as whoever the client now is. A read or stream begun before is
 interrupted, and an answer it had already sent, still queued behind the
 `forget`, is dropped because each answer carries the generation it was asked
-under. A mutation in flight is treated as applied, so its answer writes nothing
-into the new store, and the mutation sequence is kept so request ids stay
-unique.
+under. A read or list asked again at once is sent again too: it never joins
+a call still in flight from before the `forget`. A mutation in flight is
+treated as applied, so its answer writes nothing into the new store, and the
+mutation sequence is kept so request ids stay unique.
 
 Who the client is belongs to the `RemoteClient` layer or the server's session,
-not to Remote. `forget` only says that what was known no longer is.
+not to Remote. `forget` only says that what was known no longer is. When the
+session changes without your `update` knowing (another tab signs in as
+someone else, a cookie expires), the first answer naming someone other than
+whom the page last heard forgets the same way on its own, and then lands as
+the new principal's, while the writes a durable outbox holds wait (see
+[A write that outlives the page](#a-write-that-outlives-the-page-outbox)).
 
 ## Queries and pagination
 
@@ -2061,7 +2067,8 @@ server refuses it as `Refusal.referenced`, and the row comes back. A row the
 store holds whose link the delete clears (`{ optional: true, onDelete:
 'setNull' }`) is shown pointing nowhere, and leaves the lists filtered on
 it; a held row whose `may` refuses that unlink refuses the delete where it is
-made, in the server's words.
+made, in the server's words, unless the relation says whoever may delete the
+folder decides (`authorizedBy: 'parent'`).
 
 <!-- docs-check standalone
 import { Schema } from 'effect'
@@ -2158,7 +2165,10 @@ the store the answer left:
   loaded is left out of it (and out of what showed it), for the next page. A
   row that was itself where a page met rows not loaded (the last before a
   cursor, the first after one) cannot be told to have moved past it, its old
-  values being gone, so it invalidates the list instead;
+  values being gone, so it invalidates the list instead. So does a row that
+  reads the same as that one in every field the order names, where the server
+  may hold more than was read (a decoded field such as a date, a number that is
+  not an `Int`): which side of the cursor it falls on is the server's to say;
 - anything else invalidates it, and its read entry fetches it again: a row the
   client cannot judge (it lacks a field the body reads), an order it cannot
   place (text with no declared collation, the server's own), or a row an
@@ -2203,6 +2213,16 @@ does not run is judged by the server, as any row the client cannot judge is:
 carries only the table it was given (`Data.operators`, an `Option`, none for
 the default): what judges a body on the client takes the kernel's for none,
 so a page that only reads keeps none of Entity's expression code.
+
+**A pending custom-operation write replays only where you give its implementation.**
+A write that combines a field with a custom operation (`combines` in a pending
+patch) is replayed over a newer value when its answer lands, instead of the field
+being read again, only if `Remote.make({ ..., replay: { foreign, rewritePolicy } })`
+holds the page's implementations of the operation and a policy that applies its
+`commutative` and `associative` claims (`Expr.RewritePolicy.verified(evidence)`
+or `trusted`). Without either, the field is read again. Give the table
+`Operation.implementations` made: `Remote.make` throws for one written by hand or
+copied, and names the option.
 
 **A placement can be checked against the server.** `Remote.make({ ...,
 verifyPredictions: true })` places as usual, and also fetches each list it placed
@@ -2428,6 +2448,45 @@ server sends the refusal encoded by this schema and `Data.refusal` decodes it
 by the same one; it is none while the mutation is pending or applied, or when
 it failed for another reason.
 
+**What a write answered.** Suppose your server gives each saved page a new
+version, and the next save has to name it. `Data.mutate` hands you the request's
+id; once the write has applied, `Data.output` reads what the server answered it,
+as the mutation's `Output`:
+
+<!-- docs-check standalone use bare-app
+import { Mutation } from 'foldkit-remote'
+
+const SavesPage = Mutation.make('SavePage', {
+  Input: { page: Schema.String, text: Schema.String },
+  Output: { version: Schema.String },
+})
+const Data = Remote.make({ model: App.model.remote, entities: [], mutations: [SavesPage] })
+declare const model: typeof Model.Type
+-->
+
+```ts
+const SavePage = Mutation.make('SavePage', {
+  Input: { page: Schema.String, text: Schema.String },
+  Output: { version: Schema.String },
+})
+
+const { requestId } = Data.mutate(model, SavePage, { page: 'p1', text: 'Hello' })
+// later, in update:
+Data.output(model, requestId, SavePage) // Option<{ readonly version: string }>
+```
+
+- It is none while the write is pending, when it failed (`Data.refusal` says why),
+  for a request of another mutation, and for one that answers nothing
+  (`Schema.Void`).
+- The first answer stands. A request sent again, by `Data.retry`, the outbox or
+  another tab, does not change it. For the second sending to be answered the same,
+  your server has to know the operation again (see
+  [A write sent again](../remote-server/README.md#a-write-sent-again-operation)).
+- An answer the `Output` does not read leaves the write applied and `Data.output`
+  none, and is recorded as an `OutputUnreadable` [diagnostic](#diagnostics).
+- It is kept for the last 1024 writes that applied, in memory only: an encoded
+  Model leaves it out, so a secret in it is not stored, and a reload forgets it.
+
 ### Declared writes: what the client predicts
 
 A mutation can be a declared write. `Mutation.update(name, Entity, { set })`
@@ -2575,7 +2634,7 @@ server to write; the input is still sent and validated whole.
 
 `Data.can(model, Mutation, input)` tells, before anything is sent, whether the
 server would refuse a declared write, from what the Model holds. It answers a
-metakit `Verdict` (read it with `Verdict.match` from `metakit`): `False`, whose
+metakit `Verdict` (read it with `Verdict.match` from `@doeixd/metakit`): `False`, whose
 witness is the refusal, `Forbidden` (a held `may`), `Unmet` (the `when`) or
 `Invalid` (an invariant), checked in the server's order; `Unknown` with its
 reasons where the row, a field it reads, a `may` member or an input key is
@@ -2624,6 +2683,26 @@ the very `Refusal.invalid` the server would send, so `Data.refusal`,
 `Data.failedWrites` and your `update` handle it as a server's. An invariant
 over a field the client lacks is undecided and refuses nothing: the server
 judges it. Passing `optimistic` yourself skips the check.
+
+### What an input or an output may hold
+
+A mutation's `Input`, `Output` and `Refusal`, and a query's `Input`, cross
+the wire as JSON, whatever carries them. Your code sees the values: a
+`Schema.Date` input is a `Date` in the browser and in the handler, and text
+between them. `Schema.BigInt`, `Schema.Void`, an `Option`, a `Schema.Class`, a
+Map and a Set cross too. A key that may be left out and holds `undefined` is
+left out, so "leave this field" does not arrive as `null`, "clear it".
+
+A Schema that JSON cannot carry is refused where you declare the mutation or
+the query, with the key it is under. The usual one is `Schema.Unknown`: write
+`Schema.Json`, or the Schema of what it holds. Another is a key that may be
+`undefined` or `null` and must be present, since JSON writes both alike: use
+`Schema.optionalKey`.
+
+An answer that is not the `Output` it was declared with fails no write. The
+write was made, so the server says it applied and leaves the output out:
+`Data.output` reads none, and the server reports an
+[`AnswerUnsent`](../remote-server/README.md#diagnostics).
 
 ### What an answer carries
 
@@ -3043,11 +3122,15 @@ How the durable lifecycle runs:
   A write to a server with no `viewer` names no one, and nor does one queued
   where the scope's queue has heard no one yet.
 - **Held when the cookie changes hands.** When an answer names someone other
-  than whom the queue's writes were made for, while the `scope` stays, the
-  outbox sends none of them, nor any after them: `outboxStatus` shows each as
-  `WaitingForSignIn` with a `PrincipalChanged` error, and each page that hears
-  it says so once with `OutboxHeld { requestIds, scope }`. An answer naming
-  them again sends them, in order.
+  than whom the page last heard, everything read for the one before is
+  forgotten as `Data.forget` forgets it, its reads in flight restarted, before
+  the answer lands; the first answer to name anyone forgets nothing. The
+  queue's writes stay, and when the answer names someone other than whom they
+  were made for, while the `scope` stays, the outbox sends none of them, nor
+  any after them: `outboxStatus` shows each as `WaitingForSignIn` with a
+  `PrincipalChanged` error, and each page that hears it says so once with
+  `OutboxHeld { requestIds, scope }`. An answer naming them again sends them,
+  in order.
 - **A visitor's writes go to whoever signs in first.** A write made with no
   one signed in (the last answer said a visitor, and no one owns the queue)
   is sent as a visitor's (`principal: null`), which the server runs only for
@@ -3212,9 +3295,15 @@ for `Ada` leaves `Grace` on screen while reading the field again (`Refreshing`),
 until the stream echoes `Grace` (or a read asked after the answer returns) and
 the wait ends.
 
+The same holds of a deletion. You add a task, and a stream over it opened just
+before the server had it, so it says the task is not there; that word can arrive
+after the answer. The task stays on screen and is read again, and the read says
+whether it is there. A deletion from a stream that has sent the answer back is
+taken at once.
+
 The wait is per stream and per row (`RemoteModel.echoes`), and covers only
 the fields the answer wrote: other fields of the same patch apply. A later
-answer to the row, a live delete and `forget` end it too. `Data.confirmed`
+answer to the row, a deletion that is taken and `forget` end it too. `Data.confirmed`
 keeps the answer as well, since the patch never reaches the store. A domain
 that reads nothing live waits for nothing.
 
@@ -3362,12 +3451,23 @@ and refetch; Sync recovery must preserve unsent client intent.**
 
 ## Persistence and hydration
 
+A snapshot saved by an earlier version of Remote, which wrote rows in another
+form, is discarded, and the rows are fetched again.
+
 A snapshot is the entity cache and the lists named to survive. The rows go; a
 connection goes only if named, and keeps its edges and its age alone — never a
 cursor, which may name server state that is gone. Each row and list carries
 when it expires (see [How long a saved read lasts](#how-long-a-saved-read-lasts)).
 Session machinery (live cursors, optimistic layers, mutation bookkeeping, gaps,
 retention roots) is never in one.
+
+A `Schema.Redacted` value cannot be stored: written as JSON it becomes
+`"<redacted>"` and the value is lost on restore. `dehydrate` throws an
+error naming the field of a row that holds one, and
+`Data.mutate(…, { durable: true })` throws the same at the call when the
+mutation's `Input` has a `Redacted` field at any depth. Keep a reference to the
+secret in the row or input instead, or make the write in memory (without
+`durable`).
 
 <!-- docs-check standalone
 import { Schema } from 'effect'
@@ -3637,14 +3737,45 @@ server packages together.
 
 ## Clients and transports
 
-Every client is a `Layer<RemoteClient>`, and Remote's semantics do not change
-with it: a read, a query, a write and a live stream mean the same over Effect
-RPC, JSON or a port. What differs is how each reports a request that did not
-get an answer.
+Every client is a `Layer<RemoteClient>`. Reads, queries and writes have the
+same meaning over Effect RPC, JSON and a port. Transports report unanswered
+requests differently and offer their own ways to stream live changes.
 
 `Remote.json(send)` is the JSON client over any way of sending the request
-text; `Remote.http(url, { headers, fetch })` is it over `fetch`. `headers` is
-read for each request, so a token that changes reaches the next call.
+text. `Remote.http(url, { headers, fetch })` sends it over `fetch`. Remote
+calls `headers(askedAs)` for each request, so a token that changes reaches
+the next call. When several users share a client, `askedAs` identifies
+[the session for this request](#the-transport-seam). A custom
+`send(request, signal, askedAs)` receives the same value.
+
+For a JSON client, create the domain with `Remote.makeDomain`. Pass the same
+`model`, `entities`, `queries` and `mutations` you would give `Remote.make`.
+Keep calling `Data.get`, `Data.query` and `Data.mutate` with the same inputs.
+This also works with `httpWithLive` from `foldkit-remote/live`. The client
+supplies the transport, so a JSON-only bundle can omit the Effect RPC group.
+Use `Remote.make` when callers use the bound `Data.rpc`, or `Remote.define`
+when they need an unbound definition with `.rpc`.
+
+**What a row may hold.** A row crosses with each field as its Schema stores it.
+Text, numbers, booleans and JSON are written as they are. What JSON cannot hold
+is written as an object with the key `~remote` and read back as it was:
+
+| A field stores | On the wire |
+| --- | --- |
+| a `Date` (`Schema.Date`) | `{ "~remote": "date", "v": 1767323045678 }`, in milliseconds |
+| a bigint | `{ "~remote": "bigint", "v": "9007199254740993" }` |
+| a `Uint8Array` | `{ "~remote": "bytes", "v": "AP8=" }`, in base64 |
+| `NaN` or an infinity | `{ "~remote": "number", "v": "NaN" }` |
+
+An `Option`, a Map, a Set and an `undefined` have a kind each. JSON of your own
+that has the key `~remote` is wrapped as `{ "~remote": "object", "v": … }` and
+arrives as you stored it. Only a reader that is not Remote's client needs to know this.
+An answer with a tag that cannot be read is no answer: the call fails.
+
+`Remote.make` refuses an Entity whose field stores an instance of another class
+(a `URL`), and names the field: give it a Schema that encodes to text, as
+`Schema.URLFromString` does. A `Schema.Redacted` field may be written, and is never
+sent back: a read that asks for it fails.
 
 **Who is asking.** A 401 fails every call kind, a read, a query, a mutation or
 a live stream, with `_tag: 'Unauthenticated'` (and `reason` when the server
@@ -3808,6 +3939,7 @@ first, the newest 256 kept:
 | `PredictionMismatch` | Under `verifyPredictions`, an answer disagreed (`Value`, `Placement`, or `Gap`) |
 | `InsertUnpredicted` | Reported on `Data.query` when a list selects members an insert cannot predict |
 | `WriteUnheard` | A write failed, and the wiring does not share `MutationFailed` |
+| `OutputUnreadable` | A write applied, and what it answered is not its mutation's `Output` |
 
 See [Checking an answer against what was shown](#checking-an-answer-against-what-was-shown)
 for details on `verifyPredictions` mismatches.
@@ -4418,6 +4550,43 @@ any more is interrupted ([Deadlines, aborts and limits](#clients-and-transports)
 `Remote.coalesced(layer, options)` adds the same behavior to a hand-written
 `RemoteClient` layer; `window` widens batching beyond work issued concurrently.
 
+**One client, several principals.** If you share a client across users,
+give each request a key that identifies the session it runs under.
+Provide that key through `AskedAs` in the request's Effect context.
+Remote batches compatible reads and joins identical in-flight reads or
+queries only when their keys agree. Requests without a key all share the
+default, `Option.none()`.
+
+For example, to send a session header, use the same key Remote uses to
+group requests.
+
+```ts standalone
+import { Effect, Option } from 'effect'
+import { AskedAs, Remote, RemoteClient, REMOTE_PROTOCOL_VERSION } from 'foldkit-remote'
+
+const http = Remote.http('/remote', {
+  headers: askedAs => Option.match(askedAs, {
+    onNone: () => ({}),
+    onSome: session => ({ 'x-session': session }),
+  }),
+})
+const read = RemoteClient.use(client => client.read({
+  version: REMOTE_PROTOCOL_VERSION,
+  requests: [{ entity: 'Note', id: 'n1', fields: ['body'] }],
+}))
+const readAs = (session: string) =>
+  read.pipe(Effect.provideService(AskedAs, Option.some(session)))
+
+const both = Effect.all([readAs('ada'), readAs('grace')], { concurrency: 'unbounded' })
+  .pipe(Effect.provide(Remote.clientLayer(http)))
+```
+
+When you run `both`, Ada and Grace ask for the same row through one client.
+Each request carries its own session header. With no key, this callback
+omits the header. If your transport reads the current user from a global,
+build a client per principal. A client that serves only one principal
+needs no `AskedAs`.
+
 ## Boundaries: what Remote manages vs. your app
 
 Remote manages:
@@ -4455,8 +4624,9 @@ transport and authentication belong to your RPC/HTTP layers.
   (`maxCollection` in `foldkit-remote-drizzle`).
 - The wire `LiveChange` union carries entity patches/deletes and connection
   insert/remove/invalidate changes; `RemoteServer.live` serves them as a stream.
-- Coalescing is scoped to one `RemoteClient` layer. Separate layers do not share
-  batches.
+- Separate `RemoteClient` layers never share batches. On a shared layer,
+  compatible reads from different users can share a batch unless you set
+  [`AskedAs` for each request](#the-transport-seam).
 - Retention keeps what active Surfaces (and explicit retain entries) reach, and
   what the Surfaces left reached while it fits the budget (`Remote.make({
   budget })`, entries of rows and lists). Past it, the Surface left longest ago

@@ -1,4 +1,4 @@
-import { Effect, Exit, Inspectable, Option, Ref, Result, Schema } from 'effect'
+import { Effect, Exit, Option, pipe, Ref, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Expr from '../src/expr.js'
 import * as Machine from '../src/machine.js'
@@ -120,16 +120,19 @@ describe('metakit Effect 4.1.4 native integration (Phase 1)', () => {
     expect(released).toBeGreaterThan(0)
   })
 
-  it('Path, Expr, Relation, and Policy are Pipeable and Inspectable', () => {
+  it('pipes paths and expressions as values and definitions through their methods', () => {
     const Account = Schema.Struct({ id: Schema.String, balance: Schema.Int })
     const Principal = Schema.Struct({ id: Schema.String })
     const acc = Path.from(Account)
 
-    expect(acc.balance.pipe(p => p.segments)).toEqual(['balance'])
-    expect(Num.add(acc.balance, 1).pipe(e => Expr.eval(e, { id: 'a', balance: 5 }))).toBe(6)
-    expect(Inspectable.toStringUnknown(acc.balance)).toContain('metakit/Path')
-    expect(String(acc.balance)).toBe('Path(balance)')
-    expect(Inspectable.toStringUnknown(Num.add(acc.balance, 1))).toContain('metakit/Expr')
+    expect(pipe(acc.balance, Path.segmentsOf)).toEqual(['balance'])
+    expect(
+      pipe(
+        acc.balance,
+        balance => Num.add(balance, 1),
+        e => Expr.eval(e, { id: 'a', balance: 5 }),
+      ),
+    ).toBe(6)
 
     const rel = Relation.make('Entry.accountId', Account)
     expect(rel.pipe(r => r.name)).toBe('Entry.accountId')
@@ -140,7 +143,9 @@ describe('metakit Effect 4.1.4 native integration (Phase 1)', () => {
       rules: ({ row }) => ({ read: Num.gte(row.balance, 0) }),
     })
     expect(
-      pol.pipe(p => p.allow('read', { row: { id: 'a', balance: 1 }, principal: { id: 'u' } })),
+      pol.pipe(p =>
+        Policy.allow(p, p.rules.read, { row: { id: 'a', balance: 1 }, principal: { id: 'u' } }),
+      ),
     ).toBe(true)
 
     const Tr = Transition.make({

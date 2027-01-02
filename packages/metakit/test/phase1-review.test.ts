@@ -7,15 +7,19 @@ import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import * as Operation from '../src/operation.js'
 import * as Abstract from '../src/abstract/check.js'
+import { fieldsOf } from '../src/abstract/fields.js'
+import { AbstractState } from '../src/abstract/state.js'
 import * as Expr from '../src/expr.js'
 import * as Node from '../src/node.js'
 import * as Eq from '../src/ops/eq.js'
-import * as Null from '../src/ops/null.js'
+import * as Opt from '../src/ops/opt.js'
 import * as Ord from '../src/ops/ord.js'
 import * as Str from '../src/ops/str.js'
 import { judgeNode } from '../src/ops/judge.js'
 import * as Path from '../src/path.js'
 import * as Prove from '../src/prove.js'
+import { writtenFits } from '../src/prove/fits.js'
+import { shapeOf } from '../src/prove/shape.js'
 import * as Transition from '../src/transition.js'
 import * as Verdict from '../src/verdict.js'
 
@@ -33,9 +37,9 @@ describe('Phase 1 adversarial soundness regressions', () => {
     expect(Verdict.isTrue(proved)).toBe(false)
   })
 
-  it('Z3 nulOf does not constrain untaken Null.coalesce / If branches in hypotheses', async () => {
+  it('Z3 nulOf does not constrain untaken Opt.getOrElse / If branches in hypotheses', async () => {
     const State = Schema.Struct({ a: Schema.String, b: Schema.String }).pipe(
-      Expr.refine($ => Eq.is(Null.coalesce($.a, $.b), 'ok')),
+      Expr.refine($ => Eq.is(Opt.getOrElse($.a, $.b), 'ok')),
     )
     const s = Path.forSchema(State)
     const goal = Eq.is(s.b, s.b)
@@ -45,7 +49,7 @@ describe('Phase 1 adversarial soundness regressions', () => {
     expect(Verdict.isTrue(proved)).toBe(false)
   })
 
-  it('Prove.transition does not prove non-nullable preservation for Null.coalesce of two nullables', async () => {
+  it('Prove.transition does not prove non-nullable preservation for Opt.getOrElse of two nullables', async () => {
     const State = Schema.Struct({ x: Schema.Int })
     const Input = Schema.Struct({
       a: Schema.NullOr(Schema.Int),
@@ -57,18 +61,30 @@ describe('Phase 1 adversarial soundness regressions', () => {
       apply: ({ state, input }) => [
         Transition.set(
           state.x,
-          Null.coalesce(input.a, input.b) as unknown as Expr.Expr<any, number>,
+          Opt.getOrElse(input.a, input.b) as unknown as Expr.Expr<any, number>,
         ),
       ],
     })
+    const shape = shapeOf([
+      [['state'], State],
+      [['input'], Input],
+    ])
+    const goals = writtenFits(shape.paths.get('state.x')!, Path.nodeOf(tr.writes[0]!.value), shape)
+    const fits = (input: typeof Input.Type) =>
+      goals.every(goal => Expr.evaluate(Expr.fromNode(goal), { input }) === true)
+    expect(fits({ a: null, b: null })).toBe(false)
+    expect(fits({ a: null, b: 1 })).toBe(true)
     const proved = await Effect.runPromise(Prove.transition(State, tr))
     expect(Verdict.isTrue(proved)).toBe(false)
   })
 
-  it('Abstract.checkInvariant does not take Null.coalesce of a nullable number to be finite', () => {
+  it('Abstract.checkInvariant does not take Opt.getOrElse of a nullable number to be finite', () => {
     const State = Schema.Struct({ x: Schema.NullOr(Schema.Number) })
     const s = Path.forSchema(State)
-    const goal = Expr.when(Ord.lte(Null.coalesce(s.x, 0), 5), { then: true, else: true })
+    const choice = Opt.getOrElse(s.x, 0)
+    const goal = Expr.when(Ord.lte(choice, 5), { then: true, else: true })
+    const facts = new AbstractState([Path.nodeOf(choice)], fieldsOf([[[], State]]))
+    expect(facts.hasValue(Path.nodeOf(choice))).toBe(false)
     // { x: NaN } makes the condition's operand NaN, which the comparison refuses.
     expect(() => Expr.evaluate(goal, { x: Number.NaN })).toThrow(/NaN/)
     expect(Verdict.isTrue(Abstract.checkInvariant(State, goal))).toBe(false)
@@ -99,6 +115,7 @@ describe('Phase 1 adversarial soundness regressions', () => {
     const State = Schema.Struct({ a: Schema.String, b: Schema.String })
     const s = Path.forSchema(State)
     const same = Eq.is(s.a, s.b)
+    expect(Node.textIdentity('\uD83D')).toBe(Node.textIdentity('\uFFFD'))
     expect(Expr.evaluate(same, { a: '\uD83D', b: '\uFFFD' })).toBe(true)
     expect(Expr.evaluate(Eq.in(s.a, ['\uFFFD']), { a: '\uD83D', b: '' })).toBe(true)
   })
@@ -109,6 +126,8 @@ describe('Phase 1 adversarial soundness regressions', () => {
     const goal = Ord.lte(s.x, s.x)
     expect(() => Expr.evaluate(goal, { x: Number.NaN })).toThrow(/NaN/)
     expect(Verdict.isTrue(Abstract.checkInvariant(State, goal))).toBe(false)
+    // Eq.is(x, NaN) must be visibly dropped rather than silently ignored as an empty zone constraint.
+    expect(Verdict.isUnknown(Abstract.checkInvariant(State, Expr.lit(false)))).toBe(true)
   })
 
   it('null.coalesce with a refused literal or nullable non-finite number is not falsely valued/fitted', () => {
@@ -119,25 +138,31 @@ describe('Phase 1 adversarial soundness regressions', () => {
     const tr = Transition.make({
       state: State,
       input: Schema.Struct({}),
-      apply: ({ state }) => [Transition.set(state.y, Null.coalesce(state.x, 0))],
+      apply: ({ state }) => [Transition.set(state.y, Opt.getOrElse(state.x, 0))],
     })
     // { x: NaN, y: null } produces NaN, which violates Schema.NullOr(Schema.Finite)
     expect(Verdict.isTrue(Abstract.checkTransition(State, tr))).toBe(false)
   })
 
   it('judgeNode reports unsupported (not missing-env) for a version-mismatched foreign op with unknown args', () => {
-    const op = Operation.define({
-      id: 'custom.check',
-      version: 2,
-      args: [Schema.String],
-      returns: Schema.Boolean,
-      nulls: 'strict',
-    }).descriptor
+    const check = (version: number) =>
+      Operation.define({
+        id: 'custom.check',
+        version,
+        args: [Schema.String],
+        returns: Schema.Boolean,
+        nulls: 'strict',
+      })
+    const op = check(2).descriptor
+    const first = Operation.implementations(
+      'first',
+      Operation.implement(check(1), () => true),
+    )
     const call = Node.Call({
       op,
       args: [Node.Path({ segments: ['x'], ast: Option.some(Schema.String.ast) })],
     })
-    const verdict = judgeNode(call, {}, { 'custom.check@1': { run: () => true } })
+    const verdict = judgeNode(call, {}, first)
     expect(Verdict.isUnknown(verdict)).toBe(true)
     if (Verdict.isUnknown(verdict)) {
       expect(Option.map(verdict.obligation, o => o.kind)).toEqual(Option.some('unsupported'))

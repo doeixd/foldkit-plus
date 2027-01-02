@@ -1,4 +1,5 @@
 import { defineConfig } from 'tsdown'
+import { effectByPath } from '../../scripts/effect-by-path.mjs'
 
 // One file per source module, so a page that reads `Num.lte` keeps the
 // operator modules it names and nothing of `sql`, `prove` or `conformance`;
@@ -12,5 +13,6 @@ export default defineConfig({
   dts: true,
   clean: true,
   target: 'es2022',
-  deps: { neverBundle: [/^\.\.?\//, 'effect', 'z3-solver', /^drizzle-orm(\/.*)?$/] },
+  plugins: [effectByPath()],
+  deps: { neverBundle: [/^\.\.?\//, 'effect', 'vitest', 'z3-solver'] },
 })

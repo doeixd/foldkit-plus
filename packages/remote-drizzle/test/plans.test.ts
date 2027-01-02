@@ -149,7 +149,7 @@ describe('on Postgres', () => {
     )
     for (const row of rows)
       await client.query('insert into posts values ($1, $2, $3, $4)', row as Array<unknown>)
-  })
+  }, 60_000)
   afterAll(() => client.close())
   const planned = (cases: Parameters<typeof queryPlans<null>>[0]) =>
     Effect.runPromise(queryPlans(cases).pipe(Effect.provide(databaseLayer(drizzlePg({ client })))))

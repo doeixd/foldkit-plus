@@ -3,7 +3,7 @@
  * packages/sync/test/entity.mutations.ts` checks that a test fails for every one.
  */
 const tests = ['packages/sync/test/entity.test.ts']
-const file = '../src/entity.ts'
+const file = '../src/editableEntity.ts'
 
 export default [
   {
@@ -48,6 +48,41 @@ export default [
   {
     name: 'absorbing nothing makes a new array',
     edits: [{ file, find: '        : edits,\n', replace: '        : [...edits],\n' }],
+    tests,
+  },
+  {
+    name: 'replaced indexes row ids by reference instead of structural equality',
+    edits: [
+      {
+        file,
+        find: `  const indexOf = (edits: ReadonlyArray<Edit>) => {
+    const index = MutableHashMap.empty<IdOf<E>, Map<M, Edit>>()
+    for (const edit of edits) {
+      const row = Option.getOrElse(MutableHashMap.get(index, edit.id), () => {
+        const created = new Map<M, Edit>()
+        MutableHashMap.set(index, edit.id, created)
+        return created
+      })
+      row.set(edit.member, edit)
+    }
+    return index
+  }`,
+        replace: `  const indexOf = (edits: ReadonlyArray<Edit>) => {
+    const index = new Map<IdOf<E>, Map<M, Edit>>()
+    for (const edit of edits) {
+      const row = index.get(edit.id) ?? new Map<M, Edit>()
+      row.set(edit.member, edit)
+      index.set(edit.id, row)
+    }
+    return index
+  }`,
+      },
+      {
+        file,
+        find: 'MutableHashMap.get(before, edit.id)',
+        replace: 'Option.fromUndefinedOr(before.get(edit.id))',
+      },
+    ],
     tests,
   },
 ]

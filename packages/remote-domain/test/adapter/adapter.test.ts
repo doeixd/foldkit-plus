@@ -7,6 +7,7 @@
 import { Effect, Fiber, Layer, Option, Optic, Ref, Schema, Stream } from 'effect'
 import { Entity, Write } from 'foldkit-entity'
 import {
+  Diagnostics,
   Mutation,
   Refusal,
   Remote,
@@ -227,6 +228,95 @@ describe('a write whose View is behind', () => {
       note: '',
       revision: 2,
     })
+  })
+})
+
+describe('a command that committed and whose answer does not encode', () => {
+  /** `ReserveStock` declared with an output its reply is not, and a written row that is no Product. */
+  const Strict = Mutation.make('ReserveStock', {
+    Input: { id: Schema.String, quantity: Schema.Int, revision: Schema.Number },
+    Output: { reserved: Schema.Number.check(Schema.isLessThan(0)) },
+  })
+  type Asked = typeof Strict.Input.Type
+  const reserving = {
+    target: (input: Asked) => input.id,
+    input: (input: Asked) => ({ quantity: input.quantity, revision: input.revision }),
+    refusals: {
+      Moved: () => DomainRemote.fail('moved'),
+      Invalid: () => DomainRemote.fail('invalid'),
+      NotOwner: () => DomainRemote.fail('not the owner'),
+      Missing: () => DomainRemote.fail('missing'),
+    },
+    written: () => ({ stock: 1, shelf: 'a field no Product has' }),
+  }
+  const Reserving = DomainRemote.command(Strict, ShopApi, 'ReserveStock', {
+    ...reserving,
+    entity: ProductEntity,
+  })
+
+  // The View has caught up, and holds a value the Entity does not declare.
+  it('names a row its View shows and no answer carries, so a read says why', async () => {
+    const Sold = Entity.define(
+      'Product',
+      Schema.Struct({
+        id: Schema.String,
+        stock: Schema.Number.check(Schema.isLessThan(0)),
+        revision: Schema.Number,
+      }),
+    )
+    const world = makeWorld({
+      bindings: {
+        views: [DomainRemote.view(Sold, ShopApi, 'ProductRow', { revision: 'revision' })],
+        commands: [
+          DomainRemote.command(Strict, ShopApi, 'ReserveStock', { ...reserving, entity: Sold }),
+        ],
+      },
+    })
+    const { report, reported } = Diagnostics.collect()
+    const answer = await Effect.runPromise(
+      Effect.gen(function* () {
+        const client = yield* ShopApi.Client
+        yield* client.Seed('p1', { ownerId: 'ada', stock: 10 })
+        yield* world.control.drain
+        yield* Effect.forkChild(Effect.andThen(Effect.sleep('10 millis'), world.control.drain))
+        return yield* reserve('op1', { quantity: 2, revision: 1 })
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(world.layer),
+        Effect.provideService(Diagnostics.Reporter, report),
+      ),
+    )
+    expect(answer.entities).toEqual([])
+    expect(reported.map(each => each._tag)).toEqual(['AnswerUnsent', 'AnswerUnsent'])
+    expect(answer.after).toEqual({ token, rows: [{ entity: 'Product', id: 'p1' }] })
+  })
+
+  it('is told as applied, without the part, which is reported', async () => {
+    const world = makeWorld({
+      bindings: {
+        views: [DomainRemote.view(ProductEntity, ShopApi, 'ProductRow', { revision: 'revision' })],
+        commands: [Reserving],
+      },
+    })
+    const { report, reported } = Diagnostics.collect()
+    const answer = await Effect.runPromise(
+      Effect.gen(function* () {
+        const client = yield* ShopApi.Client
+        yield* client.Seed('p1', { ownerId: 'ada', stock: 10 })
+        yield* world.control.drain
+        return yield* reserve('op1', { quantity: 2, revision: 1 })
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(world.layer),
+        Effect.provideService(Diagnostics.Reporter, report),
+      ),
+    )
+    expect(world.commandIds).toHaveLength(1)
+    expect('output' in answer).toBe(false)
+    expect(reported.map(each => each._tag)).toEqual(['AnswerUnsent', 'AnswerUnsent'])
+    expect(answer.entities).toEqual([])
+    // The row is read again, held to the command's receipt.
+    expect(answer.after).toEqual({ token, rows: [{ entity: 'Product', id: 'p1' }] })
   })
 })
 

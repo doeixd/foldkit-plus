@@ -15,10 +15,15 @@ const diagnostics = (name: string, find: string, replace: string, named = tests)
 const remote = (name: string, find: string, replace: string) =>
   edit(name, '../src/remote.ts', find, replace)
 const testing = (name: string, find: string, replace: string) =>
-  edit(name, '../src/testing.ts', find, replace)
+  edit(name, '../src/testingCore.ts', find, replace)
 
 export default [
-  diagnostics('a mismatch is a warning', "  level: 'error',", "  level: 'warning',", levels),
+  diagnostics(
+    'a mismatch is a warning',
+    "  level: 'error',\n  message: PredictionPart",
+    "  level: 'warning',\n  message: PredictionPart",
+    levels,
+  ),
   diagnostics(
     'an expected part may name what the domain lacks',
     'if (!registered[kind].has(name))',

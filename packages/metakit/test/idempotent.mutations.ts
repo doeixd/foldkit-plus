@@ -1,5 +1,5 @@
 /**
- * `Transition.idempotent`, rule by rule, and the `idempotent` row of each way
+ * `Pairs.idempotent`, rule by rule, and the `idempotent` row of each way
  * of writing with its generated check:
  *   `pnpm mutate packages/metakit/test/idempotent.mutations.ts`
  */
@@ -37,7 +37,7 @@ export default [
     transitionTests,
     'rule 3: a read of a path the transition writes decides nothing',
     commutes,
-    'const met = meetsAny(stateReads(x), x.writes.flatMap(writtenPaths))',
+    'const met = meetsAny(stateReads(x, writes), x.writes.flatMap(writtenPaths))',
     'const met = undefined',
   ),
   mutation(
@@ -79,7 +79,7 @@ export default [
     propertyTests,
     'the check compares twice against twice',
     checks,
-    'if (!same(outcome(state, write, write), once(state, write))) {',
-    'if (!same(outcome(state, write, write), outcome(state, write, write))) {',
+    'right: once(state, write),',
+    'right: outcome(state, write, write),',
   ),
 ]

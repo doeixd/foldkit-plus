@@ -122,8 +122,8 @@ export default [
     edits: [
       {
         file: '../src/remote.ts',
-        find: 'remote.optimistic.overlays, remote.placed]',
-        replace: 'remote.optimistic.overlays]',
+        find: 'remote.optimistic.overlays, remote.placed, select.schema]',
+        replace: 'remote.optimistic.overlays, select.schema]',
       },
     ],
     tests,

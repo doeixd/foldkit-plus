@@ -5,7 +5,7 @@
  * A binding whose Message the browser's Model would build differently is
  * refused, like a view that reads a field the plan does not send.
  */
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, Schema, SchemaTransformation } from 'effect'
 import type { Html, HtmlBuilder } from 'foldkit/html'
 import { Projection, Surface } from 'foldkit-surface'
 import { describe, expect, it } from 'vitest'
@@ -96,6 +96,46 @@ describe('the resumable builder on the server', () => {
       Effect.flip(SSR.render(config, schemaless, { buildId: 'b' })),
     )
     expect(refused).toMatchObject({ _tag: 'ResumeUnsafe', reason: 'UnencodableBinding' })
+  })
+})
+
+describe('a binding the page cannot keep as text', () => {
+  const lossy: ReadonlyArray<readonly [string, Schema.Codec<string, unknown>]> = [
+    [
+      'a Set',
+      Schema.ReadonlySet(Schema.String).pipe(
+        Schema.decodeTo(
+          Schema.String,
+          SchemaTransformation.transform({
+            decode: held => [...held].join(),
+            encode: text => new Set([text]),
+          }),
+        ),
+      ),
+    ],
+    [
+      'a number',
+      Schema.Number.pipe(
+        Schema.decodeTo(
+          Schema.String,
+          SchemaTransformation.transform({ decode: String, encode: () => Number.NaN }),
+        ),
+      ),
+    ],
+  ]
+
+  it.each(lossy)('is refused by name, encoding to %s', async (kind, id) => {
+    const writing = SSR.plan(
+      { initial, Message: Schema.TaggedStruct('Liked', { id }) },
+      { id: 'post', state: plan.state, surfaces: plan.surfaces },
+    )
+    const refused = await Effect.runPromise(
+      Effect.flip(SSR.render(config, writing, { buildId: 'b' })),
+    )
+    expect(refused).toMatchObject({ _tag: 'ResumeUnsafe', reason: 'UnencodableBinding' })
+    expect(refused.message).toContain(
+      `the click binding on button#like encodes to ${kind === 'a Set' ? 'a Set' : 'NaN'}, which JSON does not keep`,
+    )
   })
 })
 

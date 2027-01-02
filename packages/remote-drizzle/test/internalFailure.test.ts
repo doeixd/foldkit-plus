@@ -20,6 +20,7 @@ import { Diagnostics, Mutation, Query, REMOTE_PROTOCOL_VERSION } from 'foldkit-r
 import { RemoteServer, type ServerDefinition } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, query, source, writer, type DrizzleDatabase } from '../src/index.js'
+import { idCursor } from '../src/cursor.js'
 
 postgres()
 
@@ -196,7 +197,7 @@ describe.each(backends)('a database failure, on $name', backend => {
   it.each([
     {
       name: 'a cursor that names no row',
-      window: { first: 5, after: 'nobody' },
+      window: { first: 5, after: idCursor('nobody') },
       told: 'The query cursor no longer resolves to a row',
     },
     {

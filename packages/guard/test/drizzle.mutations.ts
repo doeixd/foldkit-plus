@@ -2,7 +2,7 @@
  * A guard set's read rules compiled to SQL, broken in turn:
  * `pnpm mutate packages/guard/test/drizzle.mutations.ts`.
  */
-const file = '../src/drizzle.ts'
+const file = '../src/drizzleMembers.ts'
 const tests = ['packages/guard/test/drizzle.test.ts']
 
 export default [
@@ -10,7 +10,7 @@ export default [
     name: 'a filtered record drops its revision',
     edits: [
       {
-        file: '../src/server.ts',
+        file: '../src/serverMembers.ts',
         find: 'return { ...record, values }',
         replace: 'return { id: record.id, values }',
       },
@@ -27,8 +27,8 @@ export default [
     edits: [
       {
         file,
-        find: 'const where = compile(target.name, target, conditions, input) ?? sql`1 = 1`',
-        replace: 'const where = sql`1 = 1`',
+        find: 'compile(target.name, target, conditions.get(target.name)!, conditions, input) ??',
+        replace: '',
       },
     ],
     tests,
@@ -97,8 +97,6 @@ export default [
     name: 'a row guard SQL here cannot run is let through',
     edits: [{ file, find: 'if (missing.length > 0) {', replace: 'if (false) {' }],
     tests,
-    survives:
-      'Every operation Expr has today is one this compiler runs, so no guard can reach the refusal; it is there for the next operation Expr gains.',
   },
   {
     name: 'a Drizzle source drops its filter',

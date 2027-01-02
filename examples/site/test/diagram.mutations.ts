@@ -3,8 +3,20 @@
  * `pnpm mutate examples/site/test/diagram.mutations.ts`.
  */
 const tests = ['examples/site/test/diagram.test.ts']
+const browser = ['examples/site/test/diagram.browser.test.ts']
 
 export default [
+  {
+    name: 'code scrollbars never hide',
+    edits: [
+      {
+        file: '../src/style.ts',
+        find: "scrollbarColor: 'transparent transparent',",
+        replace: 'scrollbarColor: `${t.outline.subtle} transparent`,',
+      },
+    ],
+    tests: browser,
+  },
   {
     name: 'a Mermaid fence drawn as code',
     edits: [

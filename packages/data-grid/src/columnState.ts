@@ -1,4 +1,5 @@
 import { Option, Schema } from 'effect'
+import * as ColumnStateMembers from './columnStateMembers.js'
 import { Columns, type ColumnSpec } from './columns.js'
 import { ColumnLayout } from './layout.js'
 
@@ -39,7 +40,7 @@ const without = <Id extends string>(ids: ReadonlyArray<Id>, id: Id): ReadonlyArr
  * returns the state it was given when it changes nothing, so a no-op draws
  * nothing.
  */
-const make = <Row, Specs extends Record<string, ColumnSpec<Row, unknown>>>(
+export const make = <Row, Specs extends Record<string, ColumnSpec<Row, unknown>>>(
   columns: Columns<Row, Specs>,
 ) => {
   type Id = keyof Specs & string
@@ -206,4 +207,4 @@ const make = <Row, Specs extends Record<string, ColumnSpec<Row, unknown>>>(
   return { Model, initial, widthOf, regionOf, resize, hide, show, move, dropAt, restore }
 }
 
-export const ColumnState = { make }
+export { ColumnStateMembers as ColumnState }

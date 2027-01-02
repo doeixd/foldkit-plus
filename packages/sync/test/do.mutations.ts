@@ -166,9 +166,9 @@ export default [
     edits: [
       {
         file,
-        find: '                  if (settle !== undefined) yield* settle(env, journal)',
+        find: '                if (settle !== undefined) yield* settle(env, journal)',
         replace:
-          '                  if (settle !== undefined) yield* settle({} as Env, undefined as never)',
+          '                if (settle !== undefined) yield* settle({} as Env, undefined as never)',
       },
     ],
     tests,

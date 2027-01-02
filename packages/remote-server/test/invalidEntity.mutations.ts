@@ -10,7 +10,7 @@ export default [
     edits: [
       {
         file: '../../remote/src/mutationDescriptor.ts',
-        find: '    Option.contains(refusal.entity, invariant.entity) &&\n',
+        find: '  Option.contains(refusal.entity, invariant.entity) &&\n',
         replace: '',
       },
     ],

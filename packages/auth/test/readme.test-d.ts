@@ -117,12 +117,13 @@ const whoPosted = AuthServer.resolver({
   principal: session => Effect.succeed({ id: session.subjectId }),
 })
 
-export const entry = SSR.entry(config, plan, {
+const entry = SSR.entry(config, plan, {
   buildId: 'b1',
   origins: [http.origin],
   resources: request =>
     Layer.effect(Principal, whoPosted(request)).pipe(Layer.provide(AppAuthLive), Layer.orDie),
 })
+void entry
 
 // ## SSR's page reads
 {

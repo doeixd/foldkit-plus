@@ -6,8 +6,12 @@
  * running in the page. There is no live stream over it.
  */
 import { Effect, Option, Schema, Stream } from 'effect'
-import type { RemoteJsonClient } from './client.js'
+import { AskedAs, type RemoteJsonClient } from './client.js'
+import { carriedJson } from './runtimeJson.js'
 import {
+  MutationResult,
+  QueryResult,
+  ReadBatchResult,
   RemoteForbidden,
   RemoteMutationError,
   RemotePrincipalChanged,
@@ -20,16 +24,16 @@ import {
 /** A request: which of Remote's calls, and its payload as the RPC protocol encodes it. */
 export const RemoteJsonRequest = Schema.Struct({
   operation: Schema.Literals(['read', 'query', 'mutate']),
-  payload: Schema.Unknown,
+  payload: carriedJson,
 })
 export type RemoteJsonRequest = typeof RemoteJsonRequest.Type
 
 /** An answer: the call's result, or why there is none. */
 export const RemoteJsonAnswer = Schema.Union([
-  Schema.Struct({ result: Schema.Unknown }),
+  Schema.Struct({ result: carriedJson }),
   Schema.Struct({
     error: Schema.String,
-    refusal: Schema.optional(Schema.Unknown),
+    refusal: Schema.optional(carriedJson),
     /** Who is asking was refused, with the application's reason when it gave one. */
     forbidden: Schema.optional(Schema.Struct({ reason: Schema.optional(Schema.String) })),
     /** Who is asking could not be told, with the reason when one was given; a 401. */
@@ -54,9 +58,14 @@ const decodeAnswer = Schema.decodeUnknownEffect(RemoteJsonAnswer)
  * `signal` aborts when the call is interrupted: nobody waits on its answer
  * any more, or its deadline passed; stop the request then. A
  * value that is not a `RemoteJsonAnswer` is no answer either: the call fails
- * `RemoteUnreachable` for both.
+ * `RemoteUnreachable` for both. `askedAs` is the request's `AskedAs` value,
+ * or `Option.none()` when the caller provided none.
  */
-export type RemoteJsonSend = (request: string, signal: AbortSignal) => Promise<unknown>
+export type RemoteJsonSend = (
+  request: string,
+  signal: AbortSignal,
+  askedAs: typeof AskedAs.Service,
+) => Promise<unknown>
 
 /** What no answer coming back is: the request was not sent, or what came back was no answer. */
 const unreached = (message: string) => new RemoteUnreachable({ message })
@@ -64,13 +73,16 @@ const unreached = (message: string) => new RemoteUnreachable({ message })
 const call = <A, E>(
   send: RemoteJsonSend,
   operation: RemoteJsonRequest['operation'],
+  Answer: Schema.Codec<A, unknown>,
   payload: unknown,
   fail: (answer: ErrorAnswer) => E,
 ): Effect.Effect<A, E | RemoteUnreachable> =>
-  Effect.tryPromise({
-    try: signal => send(JSON.stringify({ operation, payload }), signal),
-    catch: error => unreached(error instanceof Error ? error.message : String(error)),
-  }).pipe(
+  AskedAs.use(askedAs =>
+    Effect.tryPromise({
+      try: signal => send(JSON.stringify({ operation, payload }), signal, askedAs),
+      catch: error => unreached(error instanceof Error ? error.message : String(error)),
+    }),
+  ).pipe(
     Effect.flatMap(answer =>
       decodeAnswer(answer).pipe(
         // JSON that is not an answer came from something in front of Remote
@@ -80,11 +92,14 @@ const call = <A, E>(
         ),
       ),
     ),
-    Effect.flatMap(answer =>
+    Effect.flatMap((answer): Effect.Effect<A, E | RemoteUnreachable> =>
       'error' in answer
         ? Effect.fail(fail(answer))
-        : // The answer is to the request this call sent, so its result is this call's.
-          Effect.succeed(answer.result as A),
+        : Schema.decodeUnknownEffect(Answer)(answer.result).pipe(
+            Effect.mapError(() =>
+              unreached('The server answered with something that is not an answer to this call'),
+            ),
+          ),
     ),
   )
 
@@ -110,6 +125,7 @@ export const json = (send: RemoteJsonSend): RemoteJsonClient => ({
     call(
       send,
       'read',
+      ReadBatchResult,
       payload,
       failure(({ error, incident }) => new RemoteReadError({ message: error, incident })),
     ),
@@ -117,6 +133,7 @@ export const json = (send: RemoteJsonSend): RemoteJsonClient => ({
     call(
       send,
       'query',
+      QueryResult,
       payload,
       failure(({ error, incident }) => new RemoteQueryError({ message: error, incident })),
     ),
@@ -124,6 +141,7 @@ export const json = (send: RemoteJsonSend): RemoteJsonClient => ({
     call(
       send,
       'mutate',
+      MutationResult,
       payload,
       failure(({ error, refusal, forbidden, principalChanged, incident }) => {
         if (principalChanged !== undefined) return new RemotePrincipalChanged({ message: error })
@@ -187,22 +205,25 @@ const unanswered: ReadonlySet<number> = new Set([408, 429, 502, 503, 504])
  * call's own error (a mutation's `RemoteMutationError`, never resent),
  * whatever the body says: the server's own says why, and middleware or a
  * gateway in front of Remote may say anything.
- * `headers` is read per request, so a token that changes reaches the next
- * call. `fetch` defaults to the global one; pass it to route calls through
+ * `headers` receives the request's `AskedAs` value on every call, so a
+ * shared client can send each batch with its own session header.
+ * `fetch` defaults to the global one; pass it to route calls through
  * another implementation in tests.
  */
 export const http = (
   url: string,
   options: {
-    readonly headers?: (() => Readonly<Record<string, string>>) | undefined
+    readonly headers?:
+      | ((askedAs: typeof AskedAs.Service) => Readonly<Record<string, string>>)
+      | undefined
     readonly fetch?: typeof fetch | undefined
   } = {},
 ): RemoteJsonClient =>
-  json(async (request, signal) => {
+  json(async (request, signal, askedAs) => {
     const via = options.fetch ?? fetch
     const response = await via(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...options.headers?.() },
+      headers: { 'content-type': 'application/json', ...options.headers?.(askedAs) },
       body: request,
       signal,
     })

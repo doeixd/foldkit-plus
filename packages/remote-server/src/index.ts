@@ -12,10 +12,12 @@ import {
   Data,
   Duration,
   Effect,
+  Equal,
   Layer,
   Match,
   Option,
   Queue,
+  Result,
   Schema,
   Stream,
 } from 'effect'
@@ -27,7 +29,6 @@ import {
   SchemaShape,
   Write,
   assertSupported,
-  dependenciesOf,
   evaluate,
   Query,
   type AnyEntity,
@@ -35,13 +36,17 @@ import {
   type ExprContext,
   type MemoryOperators,
   type AnyWrite,
+  type Cardinality,
   type BoundWrite,
   type Computation,
+  type Computed,
+  type EntityField,
   type EntityMember,
   type EntityRef,
   type EntityRelation,
   type Invariant,
   type Row,
+  type Unwritable,
   type WriteAssignment,
 } from 'foldkit-entity'
 import {
@@ -83,10 +88,15 @@ import {
   type RemoteDescriptor,
   Requirement,
   type RemoteRpcClient,
+  AnswerList,
+  AnswerRead,
   MutationRequest,
+  MutationResult,
+  NormalizedEntity,
   QueryRequest,
   QueryResult,
   ReadBatch,
+  ReadBatchResult,
   RemoteJsonAnswer,
   RemoteJsonRequest,
   RELATION_ALIAS,
@@ -95,20 +105,51 @@ import {
 } from 'foldkit-remote'
 import {
   answerUnread,
+  answerUnsent,
   clockSkewed,
   internalFailure,
   publishFailed,
   type InternalFailure,
 } from './diagnostics.js'
+import { isEffectCause } from '@doeixd/metakit/build'
 import {
   gives,
   mount,
   type Judged,
   type Requirement as StoreRequirement,
   type StoreCapabilities,
-} from 'metakit/store'
+} from '@doeixd/metakit/store'
 import { unauthenticatedAnswer } from './refusal.js'
 import { memoryWriter } from './memoryWriter.js'
+import { unstorable } from './unstorable.js'
+import {
+  authorizedFields,
+  memberKey,
+  memberNames,
+  sharedMembers,
+  type SharedMemberRefs,
+  type SharedMembers,
+} from './sharedMembers.js'
+import { StoredRow } from './storedRow.js'
+import { queryAsks, relationAsks, type Asked, type QueryAsks } from './asks.js'
+
+export type { Asked, Disclosed, QueryAsks } from './asks.js'
+
+/**
+ * An answer as the wire holds it. One no wire can hold is a bug on this side, and not
+ * the caller's request, so it fails as `during` does. Over Effect RPC the group's
+ * `defect` Schema does the same.
+ */
+const asJson =
+  <A, F>(
+    Answer: Schema.Codec<A, unknown>,
+    during: (answer: A) => string,
+    fail: (said: Said) => F,
+  ) =>
+  (answer: A): Effect.Effect<unknown, F> =>
+    Effect.catchCause(Schema.encodeEffect(Answer)(answer), cause =>
+      failingAs(during(answer), fail).internal(cause),
+    )
 
 /** What a call `RemoteServer.answer` makes can fail with, before the answer says so. */
 type AnswerError =
@@ -204,8 +245,9 @@ export class RemoteTaken extends Schema.TaggedError<RemoteTaken>()('RemoteTaken'
 /**
  * A writer's word that the row a write would leave breaks one of its Entity's
  * invariants: `RemoteServer.write` answers it as the mutation's `Invalid`
- * refusal. `rule` and `path` are none and empty when saying them would tell
- * the caller what a member hidden from them holds.
+ * refusal. The row is always the one the write is declared on. `rule` or
+ * `path` says what the message rests on, and only where the caller may be told
+ * of that are the three sent (`RemoteServer.invalid`).
  */
 export class RemoteInvalid extends Schema.TaggedError<RemoteInvalid>()('RemoteInvalid', {
   message: Schema.String,
@@ -240,11 +282,24 @@ export interface EntityRecord {
    * client never lets a lower revision over a higher one it holds.
    */
   readonly revision?: number | undefined
+  /**
+   * The row as its store holds it, for the members the read was asked to judge
+   * by (`EntitySourceContext.judged`), read together with `values`. It is for a
+   * rule, and no part of an answer.
+   */
+  readonly stored?: StoredRow | undefined
 }
 
 export interface EntitySourceContext<P> {
   readonly ids: readonly string[]
   readonly fields: readonly string[]
+  /**
+   * The members a rule will be judged over, answered in `EntityRecord.stored`
+   * whatever `principal` may see of them: read in the statement that reads
+   * `fields`, or the row judged would be another than the row shown. One that is
+   * not among `fields` is not in `values`.
+   */
+  readonly judged?: readonly string[] | undefined
   /** A pagination window per requested relation field. */
   readonly windows?: Readonly<Record<string, QueryWindow>> | undefined
   readonly principal: P
@@ -257,10 +312,23 @@ export interface EntitySourceContext<P> {
   readonly viewer?: Option.Option<EntityRef> | undefined
 }
 
+/** A member of an Entity, by both names: what a check reads of one that `through` names. */
+export interface MemberRef {
+  readonly entity: string
+  readonly key: string
+}
+
 export interface EntitySource<P, R = never> {
   readonly entity: string
+  /**
+   * Whether `read` answers `EntityRecord.stored` where it is asked to judge by
+   * some members. A guard's rules are judged over nothing else, so it refuses to
+   * be set up over a source without it.
+   */
+  readonly judges?: true | undefined
   /** The fields the entity declares; a request for any other never reaches `read`. */
   readonly fields?: ReadonlySet<string> | undefined
+  /** The rows of `ids` it finds, in any order: the server answers them in the order asked. */
   readonly read: (
     context: EntitySourceContext<P>,
   ) => Effect.Effect<ReadonlyArray<EntityRecord>, RemoteServerError, R>
@@ -269,12 +337,40 @@ export interface EntitySource<P, R = never> {
   /**
    * Decides, per record, what a principal sees of the fields `authorize`
    * allowed: run once per read, before `read`. A member it drops from a
-   * record is settled unread, as one the source did not return.
+   * record is settled unread, as one the source did not return. It is given the
+   * source's `sharedMembers`: one that holds `code` back must hold back every
+   * other name of its value, asked for or not.
    */
   readonly filter?: (
     principal: P,
     fields: readonly string[],
+    shared: SharedMembers,
   ) => Effect.Effect<ReadPlan, RemoteServerError, R>
+  /**
+   * The members this source reads as one value: a field and the relation whose
+   * column it is, or two fields of one column. A rule about who reads one name is
+   * then asked of each. A source written by hand must say its own: left out, every
+   * member is taken for a value apart, and one hidden as `code` is sent as `label`.
+   */
+  readonly sharedMembers?: SharedMembers | undefined
+  /**
+   * The members of other Entities that a member of this one is answered from, by
+   * member: a list `notes`, or a count of them, from the link `Note.project`. A
+   * declared write that moves the link tells a live hub of each such member, and a
+   * check at startup, such as `GuardServer.validate`, says by it that a member tells
+   * what a rule hides under another name. A source written by hand says its own; what its Entity declares
+   * (`Derived.count`, `Derived.exists`) is known without it.
+   */
+  readonly through?: ReadonlyMap<string, ReadonlyArray<MemberRef>> | undefined
+  /**
+   * The Entities whose rows a member of this one tells of, by member: the target of a
+   * relation, what a derived member counts or looks for, and none (`[]`) for a value of
+   * the row itself. Where one of them is read under a rule about who asks, so is the
+   * member. `serveFetch` keeps no answer holding such a member, nor one holding a member
+   * that is not here, of which nothing is known. `RemoteServer.entity` reads them from the
+   * Entity and from `through`, which is how a member made with `Derived.make` gets one.
+   */
+  readonly tellsOf?: ReadonlyMap<string, ReadonlyArray<string>> | undefined
   /**
    * The rule that decides which rows this source returns, as it was given one
    * (a Drizzle binding's `visible`, `RemoteServer.memory`'s `readable`). The
@@ -287,7 +383,8 @@ export interface EntitySource<P, R = never> {
    * The fields every principal reads alike, of every row: no rule about who
    * is asking hides the row or the field, or changes its value. A promise the
    * server keeps by trusting it: the live hub sends a declared write's value
-   * of one to every subscriber as it is, with no read per principal.
+   * of one as it is, with no read per principal, to every subscriber
+   * `fields` and `authorize` let have it.
    */
   readonly shared?: ReadonlySet<string> | undefined
   /**
@@ -296,6 +393,13 @@ export interface EntitySource<P, R = never> {
    * without one.
    */
   readonly perViewer?: ReadonlyArray<string> | undefined
+  /**
+   * What a list of a relation tells beyond the rows it names, by relation: the
+   * members its order reads (`RemoteServer.relationAsks`). `make` refuses one no
+   * source serves, and a reader who may not read one is not shown the
+   * relation: it is settled unread, as a field `authorize` denies.
+   */
+  readonly asks?: ReadonlyMap<string, ReadonlyArray<Asked>> | undefined
   /**
    * How long a read of these rows stays fresh, from the Entity's declaration
    * (`EdgeCache.of`). It never makes a read public: `serveFetch` caches one
@@ -306,26 +410,144 @@ export interface EntitySource<P, R = never> {
 
 /** What `EntitySource.filter` decides for one read. */
 export interface ReadPlan {
-  /** The fields to read: those allowed, and any the decision itself needs. */
+  /** The fields to read, to be shown: those allowed. */
   readonly fields: readonly string[]
+  /** The members the decision itself is made by, which `apply` finds in `EntityRecord.stored`. */
+  readonly judged?: readonly string[] | undefined
   /** One record as the principal sees it: a member dropped, or its value replaced. */
   readonly apply: (record: EntityRecord) => EntityRecord
+  /**
+   * The fields asked for that `apply` may drop or replace on some row, for
+   * this principal: known before any row is read. A write that computes a
+   * member from one of them is refused, and an `Invalid` never names one.
+   */
+  readonly hides: ReadonlyArray<string>
 }
 
-/** `source.read` of `fields`, through the source's `filter` when it has one. */
+/**
+ * The fields of `fields` this principal is shown of every row as stored:
+ * those the source serves and its `authorize` allows, less those its `filter`
+ * may hide. Reads no row, so what is decided by it says nothing of one.
+ */
+const shownFields = <P, R>(
+  source: EntitySource<P, R>,
+  principal: P,
+  fields: ReadonlyArray<string>,
+): Effect.Effect<ReadonlyArray<string>, RemoteServerError, R> => {
+  const allowed = allowedFields(source, principal, fields)
+  return source.filter === undefined || allowed.length === 0
+    ? Effect.succeed(allowed)
+    : Effect.map(source.filter(principal, allowed, source.sharedMembers ?? []), ({ hides }) => {
+        const hidden = new Set(hides)
+        return allowed.filter(field => !hidden.has(field))
+      })
+}
+
+/**
+ * Whether `principal` may be told of each member `asked`: whether it is one
+ * they are shown of every row. Reads no row, so a refusal says nothing of one.
+ */
+const mayBeTold = <P, R>(
+  server: ServerDefinition<P, R>,
+  asked: ReadonlyArray<Asked>,
+  principal: P,
+): Effect.Effect<boolean, RemoteServerError, R> => {
+  const entities = [...new Set(asked.map(({ entity }) => entity))]
+  return Effect.map(
+    Effect.forEach(entities, entity => {
+      const from = server.entities.get(entity)
+      const keys = [...new Set(asked.filter(each => each.entity === entity).map(({ key }) => key))]
+      return from === undefined
+        ? Effect.succeed(false)
+        : Effect.map(shownFields(from, principal, keys), shown => shown.length === keys.length)
+    }),
+    each => each.every(Boolean),
+  )
+}
+
+/** Whether `principal` may be told what this request orders by, and compares with its input. */
+const mayAsk = <P, R>(
+  server: ServerDefinition<P, R>,
+  source: QuerySource<P, R>,
+  input: unknown,
+  principal: P,
+): Effect.Effect<boolean, RemoteServerError, R> =>
+  mayBeTold(server, source.asks?.of(input, principal) ?? [], principal)
+
+/** The relations of `entity` whose order would tell `principal` of a member they may not read. */
+const withheld = <P, R>(
+  server: ServerDefinition<P, R>,
+  entity: string,
+  principal: P,
+): Effect.Effect<ReadonlySet<string>, RemoteServerError, R> =>
+  Effect.map(
+    Effect.forEach(server.entities.get(entity)?.asks ?? [], ([relation, asked]) =>
+      Effect.map(mayBeTold(server, asked, principal), may => (may ? [] : [relation])),
+    ),
+    relations => new Set(relations.flat()),
+  )
+
+/**
+ * A live subscription's slice without the relations `withheld` from
+ * `principal`, at any depth, so nothing that serves it reads one.
+ */
+const withoutWithheld = <P, R, Slice extends RelationRequirement>(
+  server: ServerDefinition<P, R>,
+  slice: Slice,
+  principal: P,
+): Effect.Effect<Slice, RemoteServerError, R> =>
+  Effect.gen(function* () {
+    const hidden = yield* withheld(server, slice.entity, principal)
+    const kept = (name: string) => !hidden.has(aliasedField(name))
+    const relations = Object.entries(slice.relations ?? {}).filter(([name]) => kept(name))
+    const reached = yield* Effect.forEach(relations, ([name, relation]) =>
+      Effect.map(withoutWithheld(server, relation, principal), slice => [name, slice] as const),
+    )
+    return {
+      ...slice,
+      fields: slice.fields.filter(kept),
+      ...(slice.windows === undefined
+        ? {}
+        : {
+            windows: Object.fromEntries(
+              Object.entries(slice.windows).filter(([name]) => kept(name)),
+            ),
+          }),
+      ...(slice.relations === undefined ? {} : { relations: Object.fromEntries(reached) }),
+    }
+  })
+
+/** `records` in the order `ids` asks for them, each once, and none that was not asked for. */
+const inOrder = <Read extends { readonly id: string }>(
+  ids: ReadonlyArray<string>,
+  records: ReadonlyArray<Read>,
+): ReadonlyArray<Read> => {
+  const found = new Map(records.map(record => [record.id, record]))
+  return [...new Set(ids)].flatMap(id => Option.toArray(Option.fromUndefinedOr(found.get(id))))
+}
+
+/**
+ * `source.read` of `fields`, through the source's `filter` when it has one,
+ * answered in the order of `ids` whatever order the source keeps.
+ */
 const readFiltered = <P, R>(
   source: EntitySource<P, R>,
   principal: P,
+  ids: ReadonlyArray<string>,
   fields: readonly string[],
-  read: (
-    fields: readonly string[],
-  ) => Effect.Effect<ReadonlyArray<EntityRecord>, RemoteServerError, R>,
+  read: (asked: {
+    readonly fields: readonly string[]
+    readonly judged?: readonly string[] | undefined
+  }) => Effect.Effect<ReadonlyArray<EntityRecord>, RemoteServerError, R>,
 ): Effect.Effect<ReadonlyArray<EntityRecord>, RemoteServerError, R> =>
-  source.filter === undefined
-    ? read(fields)
-    : Effect.flatMap(source.filter(principal, fields), plan =>
-        Effect.map(read(plan.fields), records => records.map(plan.apply)),
+  (source.filter === undefined
+    ? read({ fields })
+    : Effect.flatMap(source.filter(principal, fields, source.sharedMembers ?? []), plan =>
+        Effect.map(read({ fields: plan.fields, judged: plan.judged }), records =>
+          records.map(plan.apply),
+        ),
       )
+  ).pipe(Effect.map(records => inOrder(ids, records)))
 
 /**
  * A read as the handlers make it for `context.principal`: the asked fields the
@@ -340,8 +562,8 @@ const readAs = <P, R>(
   const { ids, principal, viewer } = context
   const allowed = allowedFields(source, principal, context.fields)
   if (allowed.length === 0) return Effect.succeed(Option.none())
-  return readFiltered(source, principal, allowed, fields =>
-    source.read({ ids, fields, principal, viewer, ...windowsOf(context.windows, allowed) }),
+  return readFiltered(source, principal, ids, allowed, asked =>
+    source.read({ ids, ...asked, principal, viewer, ...windowsOf(context.windows, allowed) }),
   ).pipe(
     Effect.map(records =>
       Option.some(
@@ -393,6 +615,18 @@ export interface WriteRequirement {
 }
 
 /**
+ * What an update requires, each half where it has one: `before` of the row and
+ * all it reaches as they are when the statement writes, `after` of the same rows
+ * once it has written, whatever way the requirement comes back to the row
+ * written. A write whose row does not hold `after` is undone whole and
+ * answered as one refused `before` is.
+ */
+export interface UpdateRequirement {
+  readonly before: Option.Option<WriteRequirement>
+  readonly after: Option.Option<WriteRequirement>
+}
+
+/**
  * What each row of `entity` a cascading delete would take must hold (#348):
  * that Entity's `Delete` rule for the person deleting. A writer with
  * `cascades` refuses the whole delete as `Forbidden` when any such row does
@@ -402,6 +636,29 @@ export interface WriteRequirement {
 export interface CascadeRequirement {
   readonly entity: string
   readonly requires: WriteRequirement
+}
+
+/**
+ * What each row of `entity` whose link a delete clears must hold (#467), as an
+ * update that unlinks it must: `before` over the rows as they are when the
+ * delete is judged, `after` over those it leaves. A writer with `clears`
+ * refuses the whole delete as `Forbidden` when any such row does not, and
+ * changes nothing. Only links whose `authorizedBy` is `child` are held to it.
+ */
+export interface ClearRequirement {
+  readonly entity: string
+  readonly requires: UpdateRequirement
+  /**
+   * What the row must hold with every link of its the delete clears cleared but
+   * that of `relation`: the rule of a field stored with the link, which an
+   * update asks of the row it leaves with that field as it was. It is asked over
+   * the rows as they are when the delete is judged. Where the delete clears no
+   * other link of the row, that is the row as it is, which `requires.before`
+   * already asks.
+   */
+  readonly kept?:
+    | ReadonlyArray<{ readonly relation: string; readonly requires: WriteRequirement }>
+    | undefined
 }
 
 /** A row a delete removed with the row it was asked to delete (`onDelete: 'cascade'`). */
@@ -416,15 +673,20 @@ export interface CascadedRow {
  * What a writer's `delete` did. `Deleted`: the row is gone, with `cascaded`,
  * the rows declared to go with it (`Relation.one(…, { onDelete: 'cascade' })`)
  * that the principal may see, and `cleared`, those whose link to it was
- * cleared (`onDelete: 'setNull'`), which stay. `Absent`: no row, so nothing to delete (a
+ * cleared (`onDelete: 'setNull'`), which stay. `unseen` holds those of both that the
+ * principal may not see: a live hub is told of them, and the answer never is. `Absent`: no row, so nothing to delete (a
  * retry's case). `Moved`: the row is there at another revision, and stays.
- * `Referenced`: rows still point at it through `relation` (`Like.post`),
+ * `Referenced`: other rows still point at it through `relation` (`Like.post`),
  * declared `onDelete: 'restrict'`, so it stays; which rows is not said.
  */
 export type DeleteOutcome = Data.TaggedEnum<{
   Deleted: {
     readonly cascaded: ReadonlyArray<CascadedRow>
     readonly cleared: ReadonlyArray<EntityRef>
+    readonly unseen: {
+      readonly cascaded: ReadonlyArray<CascadedRow>
+      readonly cleared: ReadonlyArray<EntityRef>
+    }
   }
   Absent: {}
   Moved: {}
@@ -435,15 +697,54 @@ export const DeleteOutcome = Data.taggedEnum<DeleteOutcome>()
 /** A `one` relation: what a row links through, and what a delete may act through. */
 export type LinkRelation = EntityRelation<string, string, AnyEntity, 'one', boolean>
 
+/**
+ * The Entity a writer was handed, or a refusal naming the writer when it was
+ * handed none: a wrapper written in JavaScript, or through a cast, may drop it,
+ * and a write judged by no Entity would land whatever it holds. It is known by
+ * its name and not by reference, on purpose: a module loaded twice declares one
+ * Entity as two objects, and the write is judged by the one it is declared on.
+ */
+export const writtenEntity = (
+  context: { readonly entity: AnyEntity; readonly id: string },
+  writes: string,
+): Effect.Effect<AnyEntity, RemoteServerError> =>
+  Entity.is(context.entity) && context.entity.name === writes
+    ? Effect.succeed(context.entity)
+    : Effect.fail(
+        new RemoteServerError({
+          message: `${writes} ${context.id}: its writer was not handed the write's Entity (\`entity\`), so nothing says what its fields accept; a wrapping writer passes its context on whole`,
+        }),
+      )
+
 export interface EntityWriter<P, R = never> {
   readonly entity: string
   /**
-   * Whether `update` and `delete` hold the row to their `requires` in the
-   * statement that writes it, and refuse one that does not with
-   * `Forbidden`. A guard hands such a writer the rules it cannot judge over
-   * one row, and refuses to wrap a writer without it.
+   * Whether `update` and `delete` hold the row to their `requires`, and refuse
+   * one that does not with `Forbidden`: what is required before in the statement
+   * that writes, and what is required after an update by judging the rows it
+   * left and undoing it where they do not hold it. A guard hands such a writer
+   * the rules it cannot judge over one row, and refuses to wrap a writer without it.
    */
-  readonly requires?: true
+  readonly requires?: 'before-and-after'
+  /**
+   * Why this writer could not hold a row to a rule it would be handed in
+   * `requires`, each a sentence; none where it can. Asked where a server is made,
+   * so a rule the writer cannot judge is refused there and not by a write.
+   */
+  readonly refusesRule?: (rule: {
+    readonly name: string
+    readonly body: AnyQuery
+  }) => ReadonlyArray<string>
+  /**
+   * Why a rule this writer is handed in `requires`, which reads other rows, may be made false by
+   * another write before a write of this kind commits, each a sentence; none where the writer keeps
+   * it true until then, as one does that locks the rows the rule read. Such a rule needs nothing of
+   * `store`. Without it, `store` alone says which rules hold. A rule is a guard's, or an invariant.
+   */
+  readonly mayLapse?: (
+    rule: AnyQuery,
+    write: 'insert' | 'update' | 'delete',
+  ) => ReadonlyArray<string>
   /**
    * Whether `update` and `delete` honour `when`. `RemoteServer.write` refuses
    * a write with a precondition over a writer without it, which would write
@@ -493,6 +794,15 @@ export interface EntityWriter<P, R = never> {
    */
   readonly commutes?: (assignment: WriteAssignment) => boolean
   /**
+   * The members of `entity` its store keeps as one value (a link's column kept
+   * as a field too): of the Entity written, and of each whose links its deletes
+   * clear. Writing one writes them all, so a guard asks the rules of every name.
+   * A writer that leaves this out stores every member apart: one written by hand
+   * over a column with two names must say so, or the rules of the name a write
+   * does not use are not asked.
+   */
+  readonly sharedMembers?: ((entity: string) => SharedMembers) | undefined
+  /**
    * Whether `update` and `insert` record each write they land under its
    * `operation`, in the transaction that writes, and answer a retry of it from
    * that record rather than writing again. An increment that expects no
@@ -500,13 +810,17 @@ export interface EntityWriter<P, R = never> {
    */
   readonly ledger?: true
   /**
-   * Whether `update` and `insert` refuse a row, or a change, that would break
-   * one of its Entity's invariants (`Entity.invariant`), with `RemoteInvalid`,
-   * judged over the rows they write; an insert judges the state invariants
-   * alone. `RemoteServer.write` refuses a write the Entity holds to any through
-   * a writer without it.
+   * The invariants `update` and `insert` hold a write of `entity` to: each
+   * refuses, with `RemoteInvalid`, a row or a change that would break one,
+   * judged over the rows it writes; an insert judges the state invariants
+   * alone. Answer the list they read, never one worked out beside it.
+   * `RemoteServer.write` refuses a write whose Entity holds an invariant
+   * (`Entity.invariants`, compared by reference) that is not in it, so a writer
+   * that took its rules from another descriptor is caught where the write is
+   * served. It cannot catch a writer written by hand that names an invariant
+   * and does not judge it.
    */
-  readonly invariants?: true
+  readonly invariants?: (entity: AnyEntity) => ReadonlyArray<Invariant>
   /**
    * Whether `update` and `insert` refuse a row they would leave that breaks
    * the write's own postcondition (`ensures`, a `becomes` enumeration could
@@ -525,9 +839,10 @@ export interface EntityWriter<P, R = never> {
    */
   readonly cascades?: true
   /**
-   * Whether `delete` refuses, in the statement that deletes, a row that rows
-   * point at through a relation declared `onDelete: 'restrict'`
-   * (`Entity.restricting`), answering `Referenced`. `RemoteServer.write`
+   * Whether `delete` refuses, in the statement that deletes, a row that other
+   * rows point at through a relation declared `onDelete: 'restrict'`
+   * (`Entity.restricting`), answering `Referenced`. The row's own link to
+   * itself goes with it, and refuses nothing. `RemoteServer.write`
    * refuses a delete of an Entity something restricts through a writer
    * without it.
    */
@@ -537,7 +852,8 @@ export interface EntityWriter<P, R = never> {
    * of every row pointing at it through a relation declared `onDelete:
    * 'setNull'` (`Entity.clearing`), answers the rows the principal may see as
    * `cleared`, and holds them to the `clearing` requirements it is given,
-   * refusing the whole delete where one fails. `RemoteServer.write` refuses a
+   * before the clear and over the rows the delete leaves, refusing the whole
+   * delete, with nothing changed, where one fails. `RemoteServer.write` refuses a
    * delete of an Entity something clears through a writer without it.
    */
   readonly clears?: true
@@ -546,7 +862,8 @@ export interface EntityWriter<P, R = never> {
    * transaction that writes, a link through a relation declared `onDelete`
    * (`restrict`, `cascade` or `setNull`) to a row that is not there, answering
    * `Invalid` with the relation's key as its path: such a relation promises
-   * that no row points at a row that is gone. `RemoteServer.write` refuses a
+   * that no row points at a row that is gone. A row that points at itself is there
+   * once written, so its insert is not refused. `RemoteServer.write` refuses a
    * write setting one through a writer without it, unless the database's own
    * foreign key holds that link (`foreignKey`).
    */
@@ -555,7 +872,7 @@ export interface EntityWriter<P, R = never> {
    * Whether the database holds the links of `relation` by a foreign key it
    * enforces, which locks the row pointed at against its deleters at any
    * isolation. What a delete or a link through `relation` needs of `store` is
-   * then held by that constraint (`metakit/store`'s `constraint`).
+   * then held by that constraint (`@doeixd/metakit/store`'s `constraint`).
    */
   readonly foreignKey?: (relation: LinkRelation) => boolean
   /**
@@ -566,7 +883,7 @@ export interface EntityWriter<P, R = never> {
   readonly refuses?: (write: AnyWrite) => ReadonlyArray<string>
   /**
    * How the store this writer writes to runs concurrent writes
-   * (`metakit/store`'s vocabulary). Every writer says: `RemoteServer.write`
+   * (`@doeixd/metakit/store`'s vocabulary). Every writer says: `RemoteServer.write`
    * refuses a writer that names none. A rule that reads other rows (a `when`
    * or an invariant with a path or an exists) holds only where the writers of
    * those rows run one at a time, so it is refused through a store that
@@ -609,6 +926,11 @@ export interface EntityWriter<P, R = never> {
     readonly principal: P
   }) => Effect.Effect<Option.Option<Readonly<Record<string, unknown>>>, RemoteServerError, R>
   readonly update: (context: {
+    /**
+     * The Entity the write is declared on, itself: what says what each field
+     * accepts, however the write sets it. A wrapping writer passes it on.
+     */
+    readonly entity: AnyEntity
     readonly id: string
     /** The operation's identity across clients, when the client sent one: a ledger's key. */
     readonly operation: Option.Option<string>
@@ -633,8 +955,8 @@ export interface EntityWriter<P, R = never> {
     readonly links: Readonly<Record<string, Option.Option<EntityRef>>>
     readonly expect: Option.Option<{ readonly field: string; readonly revision: unknown }>
     readonly when: Option.Option<WriteWhen>
-    /** What the row must hold, judged where it is written; only a writer with `requires` is given one. */
-    readonly requires?: WriteRequirement | undefined
+    /** What must hold before and after the write; only a writer with `requires` is given one. */
+    readonly requires?: UpdateRequirement | undefined
     /**
      * The write's postcondition, judged over the row it leaves as an
      * invariant is; only a writer with `postconditions` is given one.
@@ -654,6 +976,11 @@ export interface EntityWriter<P, R = never> {
    * with the row as it now is.
    */
   readonly insert: (context: {
+    /**
+     * The Entity the write is declared on, itself: what says what each field
+     * accepts, however the write sets it. A wrapping writer passes it on.
+     */
+    readonly entity: AnyEntity
     readonly id: string
     /** The operation's identity across clients, when the client sent one: a ledger's key. */
     readonly operation: Option.Option<string>
@@ -694,9 +1021,10 @@ export interface EntityWriter<P, R = never> {
     readonly cascading?: ReadonlyArray<CascadeRequirement> | undefined
     /**
      * What each row whose link the delete clears must hold, by Entity: its
-     * `Update` rules over the link. Only a writer with `clears` is given them.
+     * `Update` rules over the link, before the delete and after it. Only a writer
+     * with `clears` is given them.
      */
-    readonly clearing?: ReadonlyArray<CascadeRequirement> | undefined
+    readonly clearing?: ReadonlyArray<ClearRequirement> | undefined
     readonly principal: P
   }) => Effect.Effect<
     DeleteOutcome,
@@ -712,13 +1040,19 @@ export interface EntityWriter<P, R = never> {
   readonly read?: (context: {
     readonly id: string
     readonly fields: ReadonlyArray<string>
+    /** The members a rule will be judged over: see `EntitySourceContext.judged`. */
+    readonly judged?: ReadonlyArray<string> | undefined
     readonly principal: P
-  }) => Effect.Effect<Option.Option<Readonly<Record<string, unknown>>>, RemoteServerError, R>
+  }) => Effect.Effect<Option.Option<EntityRecord>, RemoteServerError, R>
+  /** Whether `read` answers `EntityRecord.stored`: see `EntitySource.judges`. */
+  readonly judges?: true | undefined
   /**
    * Each of `relations`' links as stored, by ref key (`'Project:p1'`) or
-   * `null`, whatever a reader may see of the row it points at; none when there
-   * is no such row. A guard reads it to tell a write that unlinks a row hidden
-   * from its writer from one that changes nothing.
+   * `null`; none when there is no such row, whoever asks: a live hub is told by it of
+   * the rows a write moved, and no answer is. A writer without it has the links its
+   * `read` answers told instead, so one moved under a link its principal may not read
+   * reaches no subscriber. A writer with no `read`, and so no rule of who may see the
+   * row, has the rows its answer reads back named by it too.
    */
   readonly linked?: (context: {
     readonly id: string
@@ -740,23 +1074,25 @@ const connectionChange = (
     : { _tag: 'Insert', connection: connectionIdentity(connection), position, edge }
 }
 
+/** The requested fields the source declares, whoever asks. */
+const servedFields = <P, R>(
+  source: EntitySource<P, R>,
+  requested: ReadonlyArray<string>,
+): ReadonlyArray<string> =>
+  source.fields === undefined ? requested : requested.filter(field => source.fields!.has(field))
+
 /**
  * The requested fields, in request order, that the source declares and the
- * principal may read. Never a field the client did not request, even if a
- * permissive `authorize` returns more.
+ * principal may read, under every name its value has. Never a field the client did
+ * not request, even if a permissive `authorize` returns more.
  */
 const allowedFields = <P, R>(
   source: EntitySource<P, R>,
   principal: P,
   requested: ReadonlyArray<string>,
 ): ReadonlyArray<string> => {
-  const declared =
-    source.fields === undefined ? requested : requested.filter(field => source.fields!.has(field))
-  if (declared.length === 0) return []
-  const permitted = new Set(
-    source.authorize === undefined ? declared : source.authorize(principal, declared),
-  )
-  return declared.filter(field => permitted.has(field))
+  const declared = servedFields(source, requested)
+  return declared.length === 0 ? [] : authorizedFields(source, principal, declared)
 }
 
 /** The windows of the fields being read; only a field being read carries its window. */
@@ -785,6 +1121,37 @@ export interface MutationOutcome<Output> {
   readonly deleted?: ReadonlyArray<{ readonly entity: string; readonly id: string }>
 }
 
+/**
+ * A mutation declared by `Mutation.write`. Its `Refusal` is the one derived from
+ * the write's kind, and each refusal `RemoteServer.write` makes is one that kind
+ * declares. Left `any`, with its input, so a list of writes of every kind, each
+ * refused its own way, maps through it.
+ */
+type WriteDescriptor = MutationDescriptor<string, any, {}, any> & { readonly write: AnyWrite }
+
+/**
+ * A field of the Entity a write writes, told from another's by its owner: a
+ * `Mutation.write`'s own `fields` are `any` through the descriptor it extends.
+ */
+type FieldOf<W extends AnyWrite> = EntityField<
+  W['input']['entity']['name'],
+  string,
+  Schema.Constraint
+>
+
+/** A member a query's `discloses` names: a field, or a relation, of any Entity it reads. */
+export type Discloses =
+  | EntityField<string, string, Schema.Constraint>
+  | EntityRelation<string, string, AnyEntity, Cardinality, boolean>
+
+/** A computed member of a write, and the other fields its value is worked out from. */
+export interface ComputedFlow {
+  readonly field: string
+  /** Every member stored where `field` is, itself first: a read of any shows the value. */
+  readonly into: ReadonlyArray<string>
+  readonly from: ReadonlyArray<string>
+}
+
 export interface MutationSource<P, R = never> {
   readonly mutation: string
   /**
@@ -792,10 +1159,20 @@ export interface MutationSource<P, R = never> {
    * writer it lands through, as it was given one, and the write itself. The
    * server never reads it; a startup check such as `GuardServer.validate` does.
    */
-  readonly writes?: { readonly entity: string; readonly writer: unknown; readonly write: AnyWrite }
-  readonly Input: Schema.Codec<unknown>
-  readonly Output: Schema.Codec<unknown>
-  readonly Refusal: Schema.Codec<unknown, unknown>
+  readonly writes?: {
+    readonly entity: string
+    readonly writer: unknown
+    readonly write: AnyWrite
+    /**
+     * What it computes from fields its author did not say it `discloses`:
+     * `RemoteServer.make` refuses one into a member the server serves from a
+     * field it does not.
+     */
+    readonly undisclosed: ReadonlyArray<ComputedFlow>
+  }
+  readonly Input: Schema.Codec<unknown, Schema.Json>
+  readonly Output: Schema.Codec<unknown, Schema.Json>
+  readonly Refusal: Schema.Codec<unknown, Schema.Json>
   readonly run: (context: {
     readonly input: unknown
     readonly principal: P
@@ -831,8 +1208,24 @@ export interface MutationSource<P, R = never> {
       ref: EntityRef,
       fields: ReadonlyArray<string>,
     ) => Effect.Effect<Option.Option<Readonly<Record<string, unknown>>>, RemoteServerError>
+    /** The fields of `fields` the server serves of `entity` to anyone; none with no source of it. */
+    readonly serves: (entity: string, fields: ReadonlyArray<string>) => ReadonlyArray<string>
+    /**
+     * The fields of `fields` the asker is shown of every row of `entity` as
+     * stored, decided without reading one; none with no source of it. What a
+     * declared write may compute from, and name in a refusal.
+     */
+    readonly shows: (
+      entity: string,
+      fields: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyArray<string>, RemoteServerError>
     /** For a declared write: the input keys to write, when the client named only some. */
     readonly keys?: ReadonlyArray<string> | undefined
+    /**
+     * Where a live hub is told of the write: what the server's source of an Entity
+     * answers its members from (`EntitySource.through`). None with no hub to tell.
+     */
+    readonly telling?: Option.Option<(entity: string) => EntitySource<P, R>['through']> | undefined
   }) => Effect.Effect<
     {
       readonly output: unknown
@@ -845,10 +1238,22 @@ export interface MutationSource<P, R = never> {
        * shows of each, and sends no patch of its own for them.
        */
       readonly pointed?: ReadonlyArray<{ readonly entity: string; readonly id: string }>
+      /**
+       * What else the write changed, as stored, for a live hub alone: each subscriber
+       * reads it again under its own rules. The writer may not see a row of it, so no
+       * answer carries it.
+       */
+      readonly moved?: Moved | undefined
     },
     RemoteServerError | MutationRefused | RemoteForbidden | RemoteUnauthenticated,
     R
   >
+}
+
+/** The members a write changed on rows it did not write, and the rows gone with it. */
+interface Moved {
+  readonly changed: ReadonlyArray<EntityRef & { readonly fields: ReadonlyArray<string> }>
+  readonly deleted: ReadonlyArray<EntityRef>
 }
 
 export interface QueryPage {
@@ -865,7 +1270,7 @@ export interface QuerySource<P, R = never> {
   readonly query: string
   /** The entity whose rows it lists: a list read live selects rows of no other. */
   readonly entity: string
-  readonly Input: Schema.Codec<unknown>
+  readonly Input: Schema.Codec<unknown, Schema.Json>
   readonly run: (context: {
     readonly input: unknown
     readonly window: QueryWindow
@@ -882,6 +1287,20 @@ export interface QuerySource<P, R = never> {
   }) => Effect.Effect<QueryPage, RemoteServerError, R>
   /** The rule that decides which rows the query lists. See `EntitySource.visible`. */
   readonly visible?: unknown
+  /**
+   * What its order and filters tell of members no row of the answer need show
+   * (`RemoteServer.queryAsks`). `make` refuses one no source serves, and a
+   * request by someone who may not read one is `Forbidden` before any row is
+   * read. A source that gives none (a `RemoteServer.query` over a query with
+   * no body) is not checked.
+   */
+  readonly asks?: QueryAsks<P> | undefined
+  /**
+   * The Entities whose rows decide the answer besides the one it lists: those its filters
+   * and its order reach, disclosed or not. `serveFetch` keeps no answer where one of them
+   * is read under a rule about who asks, nor where this is not said.
+   */
+  readonly tellsOf?: ReadonlyArray<string> | undefined
   /** How long an answer stays fresh, from the Query's declaration. See `EntitySource.cache`. */
   readonly cache?: CachePolicy | undefined
 }
@@ -967,6 +1386,10 @@ const writeTime = (
     }),
   )
 
+/** Whether what `body` lists turns on who asks (`Expr.viewer`). */
+const readsViewer = (body: AnyQuery): boolean =>
+  Query.dependencies(body).operations.includes('viewer')
+
 /**
  * What a body's `Expr.viewer` and `Expr.now` read on this server: the viewer
  * the request was given, and the server's clock. A body that reads the viewer
@@ -978,7 +1401,7 @@ export const exprContext = (
   viewer: Option.Option<EntityRef> | undefined,
   now: number,
 ): ExprContext => {
-  if (viewer === undefined && Query.dependencies(body).operations.includes('viewer')) {
+  if (viewer === undefined && readsViewer(body)) {
     throw new Error(
       `[foldkit-remote-server] a query of ${body.entity.name} reads Expr.viewer, but was run outside a server, which gives the viewer`,
     )
@@ -1037,8 +1460,8 @@ const madeFor = <P, R>(
 
 /**
  * One row as `principal` may see it, through the server's own source for its
- * Entity: the fields its `authorize` allows, filtered as the source filters.
- * None for a row hidden or not there.
+ * Entity (`readAs`). None for a row hidden or not there, and where none of
+ * `fields` is theirs to read.
  */
 const rowAs =
   <P, R>(server: ServerDefinition<P, R>, principal: P) =>
@@ -1050,19 +1473,32 @@ const rowAs =
     if (source === undefined) {
       return Effect.fail(new RemoteServerError({ message: `No source serves ${ref.entity}` }))
     }
-    const allowed = source.authorize?.(principal, fields) ?? fields
     return Effect.map(
-      readFiltered(source, principal, allowed, read =>
-        source.read({
-          ids: [ref.id],
-          fields: read,
-          principal,
-          viewer: viewerOf(server, principal),
-        }),
-      ),
-      records => Option.map(Option.fromUndefinedOr(records[0]), record => record.values),
+      readAs(source, { ids: [ref.id], fields, principal, viewer: viewerOf(server, principal) }),
+      Option.flatMap(records => Option.fromUndefinedOr(records[0]?.values)),
     )
   }
+
+/** What `server` serves to anyone, and what it shows `principal` of every row, of an Entity by name. */
+const servedTo = <P, R>(
+  server: ServerDefinition<P, R>,
+  principal: P,
+  services: Context.Context<R>,
+) => ({
+  serves: (entity: string, fields: ReadonlyArray<string>): ReadonlyArray<string> => {
+    const source = server.entities.get(entity)
+    return source === undefined ? [] : servedFields(source, fields)
+  },
+  shows: (
+    entity: string,
+    fields: ReadonlyArray<string>,
+  ): Effect.Effect<ReadonlyArray<string>, RemoteServerError> => {
+    const source = server.entities.get(entity)
+    return source === undefined
+      ? Effect.succeed([])
+      : Effect.provideContext(shownFields(source, principal, fields), services)
+  },
+})
 
 /** `read` with the services the request already runs with, so its caller needs none. */
 const withServices =
@@ -1237,10 +1673,13 @@ interface LiveRef {
  * The server-side "these fields changed" signal. A hub tracks each live
  * subscriber's requirements (entity, id, fields) and principal; `changed`
  * re-reads the changed fields a subscriber selects through the entity's own
- * source, under that subscriber's principal, and streams the patch to it.
- * Subscribers that select none of the changed fields do no work. Cursors
- * continue from the cursor each subscriber resumed at, so the client's
- * duplicate and gap handling is unchanged.
+ * source, under that subscriber's principal, and streams what differs from what
+ * the subscriber was sent before. It is sent every row it asked for once, as it
+ * subscribes, since a row may have changed after the page read it. So one whose own
+ * answer is as it was is sent nothing, and cannot tell that something it may not see
+ * changed. Subscribers that select none of the changed fields do no work. Cursors
+ * continue from the cursor each subscriber resumed at, so the client's duplicate and
+ * gap handling is unchanged.
  */
 export interface LiveHub<P, R = never> {
   /**
@@ -1261,7 +1700,9 @@ export interface LiveHub<P, R = never> {
   readonly deleted: (ref: LiveRef) => Effect.Effect<void, RemoteServerError, R>
   /**
    * Registers a subscriber for the stream's lifetime; `handlers` calls this,
-   * with requirements it has admitted (see `LiveSource.subscribe`).
+   * with requirements it has admitted (see `LiveSource.subscribe`). It is sent each
+   * row it asked for as its own rules show it, or a deletion of one not there to it,
+   * and then what differs from that. A first read that fails fails the stream.
    */
   readonly subscribe: (context: {
     readonly requirements: ReadonlyArray<Requirement>
@@ -1269,7 +1710,7 @@ export interface LiveHub<P, R = never> {
     readonly principal: P
     /** As `EntitySourceContext.viewer`, for the re-reads it makes. */
     readonly viewer?: Option.Option<EntityRef> | undefined
-  }) => Stream.Stream<LiveChangeValue, RemoteServerError>
+  }) => Stream.Stream<LiveChangeValue, RemoteServerError, R>
   /** How many subscribers are registered now. */
   readonly size: Effect.Effect<number>
 }
@@ -1288,12 +1729,28 @@ interface ReadGroup<P> {
   readonly entries: Array<{ readonly subscriber: Subscriber<P>; readonly fields: string[] }>
 }
 
+/**
+ * What a subscriber was last sent of one row, and which read said so. Reads are
+ * numbered as they start. A read follows each change, so the one that started last has
+ * seen every change: what an earlier one answers after it is out of date, and dropped.
+ */
+interface HeldRow {
+  /** The read that last found the row not there to the subscriber; 0 before any. */
+  goneAt: number
+  /** Whether it was last told of the row as there, or as gone; none before either. */
+  there: Option.Option<boolean>
+  /** Each value by the name it is sent under. */
+  readonly values: Map<string, { readonly value: unknown; readonly at: number }>
+}
+
 interface Subscriber<P> {
   /** Per entity:id, the fields (and their windows) this subscriber selects. */
   readonly selected: ReadonlyMap<string, Selected>
   readonly principal: P
   readonly viewer: Option.Option<EntityRef> | undefined
   readonly queue: Queue.Queue<LiveChangeValue>
+  /** What it was last sent of each row, by `entity:id`; freed with the subscriber. */
+  readonly held: Map<string, HeldRow>
   cursor: number
 }
 
@@ -1303,8 +1760,191 @@ const viewerKeyOf = (viewer: Option.Option<EntityRef> | undefined): string =>
     ? 'unset'
     : Option.match(viewer, {
         onNone: () => 'visitor',
-        onSome: ref => `as ${ref.entity}:${ref.id}`,
+        onSome: ref => `as ${entityKey(ref.entity, ref.id)}`,
       })
+
+/** One read of a subscriber's: the fields it takes, their windows, and the alias each is sent under. */
+interface Wanted {
+  readonly windows: Readonly<Record<string, QueryWindow>>
+  readonly renames: Readonly<Record<string, string>>
+  readonly fields: string[]
+}
+
+/**
+ * The reads `fields` of a row take for a subscriber that selected `selected` of it. The
+ * `fields` are ones it may read: with none of them left there is no read, so a row whose
+ * fields it may not read is not told apart from a gone one.
+ */
+const wantedOf = (
+  selected: Selected,
+  fields: ReadonlyArray<string>,
+  /** Those sent as they were written, which only a page of them still reads. */
+  sent: ReadonlySet<string> = new Set(),
+): ReadonlyArray<Wanted> => {
+  const own = fields.filter(field => selected.fields.has(field) && !sent.has(field))
+  return [
+    ...(own.length === 0
+      ? []
+      : [
+          {
+            windows: Object.fromEntries(
+              own.flatMap(field => {
+                const window = selected.windows.get(field)
+                return window === undefined ? [] : [[field, window] as const]
+              }),
+            ),
+            renames: {},
+            fields: own,
+          },
+        ]),
+    // A page read under an alias changes when the relation it reads does, and
+    // is re-read on its own, with its window, so the whole list can be too.
+    ...[...selected.fields].flatMap(alias => {
+      const window = selected.windows.get(alias)
+      const field = aliasedField(alias)
+      return field === alias || window === undefined || !fields.includes(field)
+        ? []
+        : [{ windows: { [field]: window }, renames: { [field]: alias }, fields: [field] }]
+    }),
+  ]
+}
+const readKey = ({ windows, renames }: Wanted): string =>
+  `${stableStringify(windows)}\u0000${stableStringify(renames)}`
+
+/** What `record` answers of `wanted`, by the names it is sent under. */
+const sentUnder = (
+  record: EntityRecord,
+  wanted: ReadonlyArray<string>,
+  renames: Readonly<Record<string, string>>,
+): Record<string, unknown> => {
+  const values: Record<string, unknown> = Object.create(null)
+  for (const field of wanted) {
+    if (Object.hasOwn(record.values, field)) values[renamed(renames, field)] = record.values[field]
+  }
+  return values
+}
+
+/** What `requirements` select of each row, by `entity:id`: those of one row together. */
+const selectedOf = (
+  requirements: ReadonlyArray<Requirement>,
+): ReadonlyMap<string, Selected & { readonly ref: LiveRef }> => {
+  const selected = new Map<string, Selected & { readonly ref: LiveRef }>()
+  for (const { entity, id, fields, windows = {} } of requirements) {
+    const key = entityKey(entity, id)
+    const entry = selected.get(key) ?? {
+      ref: { entity, id },
+      fields: new Set<string>(),
+      windows: new Map<string, QueryWindow>(),
+    }
+    for (const field of fields) entry.fields.add(field)
+    for (const [field, window] of Object.entries(windows)) entry.windows.set(field, window)
+    selected.set(key, entry)
+  }
+  return selected
+}
+
+/**
+ * The rows of `source` that `requirements` ask for, by id, as a live stream sends
+ * them: each field and page read as `readAs` reads it, a page under the name it was
+ * asked by. None for a row that is not there to the principal; one the principal may
+ * read no asked field of is left out, so it is not told apart from a gone one. Rows
+ * whose pages have the same windows are read together.
+ */
+const readAsked = <P, R>(
+  source: EntitySource<P, R>,
+  {
+    requirements,
+    principal,
+    viewer,
+  }: {
+    readonly requirements: ReadonlyArray<Requirement>
+    readonly principal: P
+    readonly viewer?: Option.Option<EntityRef> | undefined
+  },
+): Effect.Effect<
+  ReadonlyMap<string, Option.Option<Pick<EntityRecord, 'values' | 'revision'>>>,
+  RemoteServerError,
+  R
+> =>
+  Effect.gen(function* () {
+    const groups = new Map<
+      string,
+      { readonly wanted: Wanted; readonly rows: Map<string, ReadonlyArray<string>> }
+    >()
+    for (const selected of selectedOf(requirements).values()) {
+      if (selected.ref.entity !== source.entity) continue
+      const fields = [...new Set([...selected.fields].map(aliasedField))]
+      for (const wanted of wantedOf(selected, allowedFields(source, principal, fields))) {
+        const key = readKey(wanted)
+        const group = groups.get(key) ?? { wanted, rows: new Map() }
+        groups.set(key, group)
+        group.rows.set(selected.ref.id, wanted.fields)
+      }
+    }
+    const read = new Map<string, Option.Option<Pick<EntityRecord, 'values' | 'revision'>>>()
+    for (const { wanted, rows } of groups.values()) {
+      const { windows, renames } = wanted
+      const records = yield* readAs(source, {
+        ids: [...rows.keys()],
+        fields: [...new Set([...rows.values()].flat())],
+        principal,
+        viewer,
+        windows,
+      })
+      const found = new Map(
+        Option.getOrElse(records, () => []).map(record => [record.id, record] as const),
+      )
+      for (const [id, fields] of rows) {
+        const record = Option.fromUndefinedOr(found.get(id))
+        // Gone at one of its reads is gone.
+        read.set(
+          id,
+          Option.flatMap(read.get(id) ?? Option.some({ values: {} }), before =>
+            Option.map(record, ({ values, revision }) => ({
+              ...(revision === undefined ? {} : { revision }),
+              values: { ...before.values, ...sentUnder({ id, values }, fields, renames) },
+            })),
+          ),
+        )
+      }
+    }
+    return read
+  })
+
+const heldRow = (held: Map<string, HeldRow>, key: string): HeldRow => {
+  const row = held.get(key) ?? { goneAt: 0, there: Option.none(), values: new Map() }
+  held.set(key, row)
+  return row
+}
+
+/** Those of the `values` read `at` that `row` does not hold, which it holds from now on. */
+const unheld = (
+  row: HeldRow,
+  values: Readonly<Record<string, unknown>>,
+  at: number,
+): Record<string, unknown> => {
+  const differing: Record<string, unknown> = Object.create(null)
+  if (at <= row.goneAt) return differing
+  row.there = Option.some(true)
+  for (const [field, value] of Object.entries(values)) {
+    const before = row.values.get(field)
+    if (before !== undefined && before.at > at) continue
+    // By what it holds: a read makes a new list of refs, or a date, every time.
+    if (before === undefined || !Equal.equals(before.value, value)) differing[field] = value
+    row.values.set(field, { value, at })
+  }
+  return differing
+}
+
+/** Whether a read `at` that found the row not there is news to its subscriber. */
+const goes = (row: HeldRow, at: number): boolean => {
+  if (at <= row.goneAt || [...row.values.values()].some(held => held.at > at)) return false
+  row.goneAt = at
+  row.values.clear()
+  const news = !Option.contains(row.there, false)
+  row.there = Option.some(false)
+  return news
+}
 
 const liveHub = <P, R>(
   entities: ReadonlyArray<EntitySource<P, R>>,
@@ -1324,6 +1964,7 @@ const liveHub = <P, R>(
     const keyOf = options.key ?? ((principal: P): unknown => principal)
     const sources = new Map(entities.map(source => [source.entity, source]))
     const subscribers = new Set<Subscriber<P>>()
+    let reads = 0
     const emit = (subscriber: Subscriber<P>, change: Uncursored<LiveChangeValue>) => {
       subscriber.cursor += 1
       return Queue.offer(subscriber.queue, {
@@ -1332,11 +1973,41 @@ const liveHub = <P, R>(
       } as LiveChangeValue)
     }
 
+    /** Sends a subscriber what a read `at` found of a row, where that is news to it. */
+    const tell = (
+      subscriber: Subscriber<P>,
+      { ref, at }: { readonly ref: LiveRef; readonly at: number },
+      found: Option.Option<Pick<EntityRecord, 'values' | 'revision'>>,
+    ) => {
+      const row = heldRow(subscriber.held, entityKey(ref.entity, ref.id))
+      return Option.match(found, {
+        // Deleted, or no longer there to this principal: either way, gone.
+        onNone: () =>
+          goes(row, at)
+            ? emit(subscriber, { _tag: 'EntityDeleted', entity: ref.entity, id: ref.id })
+            : Effect.void,
+        onSome: ({ values: read, revision }) => {
+          const values = unheld(row, read, at)
+          const changed = Object.keys(values)
+          return changed.length === 0
+            ? Effect.void
+            : emit(subscriber, {
+                _tag: 'EntityPatched',
+                entity: ref.entity,
+                id: ref.id,
+                values,
+                changed,
+                ...(revision === undefined ? {} : { revision }),
+              })
+        },
+      })
+    }
+
     /**
      * Re-reads row `ref` for each subscriber that selects it, of `which` of
-     * its fields (none: every field it selects), and sends what it now sees:
-     * a patch, or, where the row is no longer there to it, a deletion. One
-     * group's failed read fails the call after the others are sent.
+     * its fields (none: every field it selects), and sends what it now sees that
+     * it did not: a patch, or, where the row is no longer there to it, a deletion.
+     * One group's failed read fails the call after the others are sent.
      */
     const refresh = (
       ref: LiveRef,
@@ -1344,7 +2015,8 @@ const liveHub = <P, R>(
       values: Readonly<Record<string, unknown>> | undefined,
     ): Effect.Effect<void, RemoteServerError, R> =>
       Effect.gen(function* () {
-        const key = `${ref.entity}:${ref.id}`
+        const key = entityKey(ref.entity, ref.id)
+        const read = { ref, at: (reads += 1) }
         const source = sources.get(ref.entity)
         if (source === undefined) {
           // Nothing to ask: a deletion reaches every subscriber as it is.
@@ -1383,54 +2055,28 @@ const liveHub = <P, R>(
           }
           groups.set(principalKey, sharing)
           const { byWindows } = sharing
-          const join = (
-            windows: Readonly<Record<string, QueryWindow>>,
-            renames: Readonly<Record<string, string>>,
-            wanted: string[],
-          ): void => {
-            const groupKey = `${stableStringify(windows)}\u0000${stableStringify(renames)}\u0000${viewerKey}`
-            const group = byWindows.get(groupKey) ?? { windows, renames, entries: [] }
-            byWindows.set(groupKey, group)
-            group.entries.push({ subscriber, fields: wanted })
-          }
-          const selects = fields.filter(field => selected.fields.has(field))
+          const allowed = allowedFields(source, subscriber.principal, fields)
           // A paged field is read with its subscriber's window, so it is never sent as written.
-          const sent = selects.filter(field => given(field) && !selected.windows.has(field))
+          const sent = allowed.filter(
+            field => selected.fields.has(field) && given(field) && !selected.windows.has(field),
+          )
           if (sent.length > 0) {
-            const patch: Record<string, unknown> = Object.create(null)
-            for (const field of sent) patch[field] = values![field]
-            yield* emit(subscriber, {
-              _tag: 'EntityPatched',
-              entity: ref.entity,
-              id: ref.id,
-              values: patch,
-              changed: sent,
-            })
-          }
-          const sentSet = new Set(sent)
-          const wanted = selects.filter(field => !sentSet.has(field))
-          if (wanted.length > 0)
-            join(
-              Object.fromEntries(
-                wanted.flatMap(field => {
-                  const window = selected.windows.get(field)
-                  return window === undefined ? [] : [[field, window] as const]
-                }),
-              ),
-              {},
-              wanted,
+            yield* tell(
+              subscriber,
+              read,
+              Option.some({
+                values: Object.fromEntries(sent.map(field => [field, values![field]])),
+              }),
             )
-          // A page read under an alias changes when the relation it reads does, and
-          // is re-read on its own, with its window, so the whole list can be too.
-          for (const alias of selected.fields) {
-            const window = selected.windows.get(alias)
-            const field = aliasedField(alias)
-            if (field === alias || window === undefined || !fields.includes(field)) continue
-            join({ [field]: window }, { [field]: alias }, [field])
+          }
+          for (const wanted of wantedOf(selected, allowed, new Set(sent))) {
+            const groupKey = `${readKey(wanted)}\u0000${viewerKey}`
+            const group = byWindows.get(groupKey) ?? { ...wanted, entries: [] }
+            byWindows.set(groupKey, group)
+            group.entries.push({ subscriber, fields: wanted.fields })
           }
         }
-        const gone = new Set<Subscriber<P>>()
-        const read = (
+        const answer = (
           principal: P,
           { windows, renames, entries: group }: ReadGroup<P>,
         ): Effect.Effect<void, RemoteServerError, R> =>
@@ -1446,37 +2092,24 @@ const liveHub = <P, R>(
               windows,
             })
             if (Option.isNone(records)) return
-            const record = records.value.find(candidate => candidate.id === ref.id)
+            const record = Option.fromUndefinedOr(
+              records.value.find(candidate => candidate.id === ref.id),
+            )
             for (const { subscriber, fields: wanted } of group) {
-              if (gone.has(subscriber)) continue
-              if (record === undefined) {
-                // Deleted, or no longer there to this principal: either way, gone.
-                gone.add(subscriber)
-                yield* emit(subscriber, { _tag: 'EntityDeleted', entity: ref.entity, id: ref.id })
-                continue
-              }
-              const values: Record<string, unknown> = Object.create(null)
-              for (const field of wanted) {
-                if (Object.hasOwn(record.values, field)) {
-                  values[renamed(renames, field)] = record.values[field]
-                }
-              }
-              const changed = Object.keys(values)
-              if (changed.length === 0) continue
-              yield* emit(subscriber, {
-                _tag: 'EntityPatched',
-                entity: ref.entity,
-                id: ref.id,
-                values,
-                changed,
-                ...(record.revision === undefined ? {} : { revision: record.revision }),
-              })
+              yield* tell(
+                subscriber,
+                read,
+                Option.map(record, record => ({
+                  ...record,
+                  values: sentUnder(record, wanted, renames),
+                })),
+              )
             }
           })
         const failures: Array<RemoteServerError> = []
         for (const { principal, byWindows } of groups.values()) {
           for (const group of byWindows.values()) {
-            yield* read(principal, group).pipe(
+            yield* answer(principal, group).pipe(
               Effect.catch(error => Effect.sync(() => void failures.push(error))),
             )
           }
@@ -1484,30 +2117,43 @@ const liveHub = <P, R>(
         if (failures.length > 0) return yield* Effect.fail(failures[0]!)
       })
 
+    /**
+     * Sends `subscriber` each row it selected as it is there to it. The page read them
+     * before the stream opened, and nothing else tells it of a change between the two.
+     * Every row is sent, or its deletion, so what is sent says nothing of what changed.
+     */
+    const open = (subscriber: Subscriber<P>, requirements: ReadonlyArray<Requirement>) =>
+      Effect.gen(function* () {
+        const at = (reads += 1)
+        for (const entity of new Set(requirements.map(requirement => requirement.entity))) {
+          const source = sources.get(entity)
+          if (source === undefined) continue
+          const { principal, viewer } = subscriber
+          const read = yield* readAsked(source, { requirements, principal, viewer })
+          for (const [id, found] of read)
+            yield* tell(subscriber, { ref: { entity, id }, at }, found)
+        }
+      })
+
     return {
       subscribe: ({ requirements, after, principal, viewer }) =>
         Stream.unwrap(
           Effect.gen(function* () {
-            const selected = new Map<string, Selected>()
-            for (const requirement of requirements) {
-              const key = `${requirement.entity}:${requirement.id}`
-              const entry = selected.get(key) ?? { fields: new Set<string>(), windows: new Map() }
-              for (const field of requirement.fields) entry.fields.add(field)
-              for (const [field, window] of Object.entries(requirement.windows ?? {})) {
-                entry.windows.set(field, window)
-              }
-              selected.set(key, entry)
-            }
             const subscriber: Subscriber<P> = {
-              selected,
+              selected: selectedOf(requirements),
               principal,
               viewer,
               queue: yield* Queue.unbounded<LiveChangeValue>(),
+              held: new Map(),
               cursor: after,
             }
-            subscribers.add(subscriber)
-            return Stream.fromQueue(subscriber.queue).pipe(
-              Stream.ensuring(Effect.sync(() => void subscribers.delete(subscriber))),
+            // Registered before its rows are read: a change meanwhile is sent, and not missed.
+            yield* Effect.acquireRelease(
+              Effect.sync(() => void subscribers.add(subscriber)),
+              () => Effect.sync(() => void subscribers.delete(subscriber)),
+            )
+            return Stream.fromEffectDrain(open(subscriber, requirements)).pipe(
+              Stream.concat(Stream.fromQueue(subscriber.queue)),
             )
           }),
         ),
@@ -1651,7 +2297,52 @@ const groupByEntity = (requests: ReadonlyArray<Requirement>): EntityGroup[] => {
 interface EntityName {
   readonly name: string
   readonly fields?: Readonly<Record<string, unknown>> | undefined
-  readonly members?: Readonly<Record<string, unknown>> | undefined
+  readonly members?: Readonly<Record<string, EntityMember>> | undefined
+}
+
+/** The Entities a declared member tells of: not known of a supplied one. */
+const toldBy = (member: EntityMember): Option.Option<ReadonlyArray<string>> =>
+  Match.valueTags(member, {
+    Field: ({ schema }) => {
+      const link = relationShape(schema)
+      return Option.some(link === undefined ? [] : [link.entity])
+    },
+    Relation: ({ target }) => Option.some([target().name]),
+    Derived: ({ derives }) =>
+      Derivation.$match(derives, {
+        Supplied: () => Option.none(),
+        Count: ({ relation }) => Option.some([relation.owner.name]),
+        Exists: ({ relation }) => Option.some([relation.owner.name]),
+      }),
+  })
+
+/** `EntitySource.tellsOf` of a source of `entity`, which answers some members `through` others. */
+const tellsOf = (
+  { members = {} }: Pick<EntityName, 'members'>,
+  through: ReadonlyMap<string, ReadonlyArray<MemberRef>> = new Map(),
+): ReadonlyMap<string, ReadonlyArray<string>> =>
+  new Map(
+    Object.entries(members).flatMap(([key, member]) => {
+      const said = Option.map(Option.fromUndefinedOr(through.get(key)), from =>
+        from.map(({ entity }) => entity),
+      )
+      const told = [...Option.toArray(toldBy(member)), ...Option.toArray(said)]
+      return told.length === 0 ? [] : [[key, [...new Set(told.flat())]] as const]
+    }),
+  )
+
+/**
+ * The Entities a query reads besides the one it lists (`QuerySource.tellsOf`): what its body
+ * reaches and what `said` adds. None known with neither, nor of a body that reads the viewer,
+ * whose answer is each reader's own.
+ */
+const entitiesRead = (
+  body: AnyQuery | undefined,
+  said: ReadonlyArray<{ readonly name: string }> | undefined,
+): Option.Option<ReadonlyArray<string>> => {
+  if (body === undefined ? said === undefined : readsViewer(body)) return Option.none()
+  const reached = body === undefined ? [] : Query.reached(body)
+  return Option.some([...new Set([...reached, ...(said ?? [])].map(({ name }) => name))])
 }
 
 /** One entity's rows in their wire shape: a relation is its ref key, `'User:u1'`. */
@@ -1720,8 +2411,12 @@ export type MemoryConfig<P> = {
   /**
    * Which stored rows a principal may read, decided once per read. A row it
    * may not read is absent from a read by id and from every query, and a ref
-   * to one is dropped from a relation (a `one` ref reads as `null`). `row`
-   * looks another stored row up, for a decision that follows a relation.
+   * to one is dropped from a relation (a `one` ref reads as `null`). So is a ref
+   * to a row that points back here by a link they may not read, or that only rows
+   * they may not read join to this one. A `Derived.exists`, and a `Derived.count` over
+   * rows or a link not everyone may read, is worked out from the rows held, whatever
+   * value a row gives for it. `row` looks another stored row up, for a decision that
+   * follows a relation.
    */
   readonly readable?: (
     principal: P,
@@ -1736,8 +2431,20 @@ export type MemoryConfig<P> = {
 /** What a backend needs to give a `layer`: a principal to answer as, or one `undefined` can be. */
 export type MemoryAnswering<P> = undefined extends P ? unknown : { readonly principal: P }
 
-/** Whether a stored row of `entity` may be read, given its whole stored values. */
-export type MemoryReadable = (entity: string, row: Readonly<Record<string, unknown>>) => boolean
+/**
+ * Whether a stored row of `entity` may be read, given its whole stored values, and
+ * each of `members` of it where some are named: a list of the rows pointing here by
+ * a link says what the link holds.
+ */
+export interface MemoryReadable {
+  (entity: string, row: Readonly<Record<string, unknown>>, members?: ReadonlyArray<string>): boolean
+  /**
+   * Whether every row of `entity` may be read, and each of `members` of it, known
+   * without asking of each: a link shown as none is then none. Not said, it may be
+   * a hidden row's.
+   */
+  readonly everyRowOf?: ((entity: string, members?: ReadonlyArray<string>) => boolean) | undefined
+}
 
 /** Where a cursor falls among ordered items: before `index`, or at it when `exact`. */
 interface Position {
@@ -1896,7 +2603,10 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
   const store: MemoryStore = {
     rows: entity => [...table(entity).values()],
     write: (entity, id, values) => {
-      table(entity).set(id, { ...table(entity).get(id), id, ...values })
+      const row = { ...table(entity).get(id), id, ...values }
+      // A write may give the row another id, and it is kept under the one it has.
+      if (String(row.id) !== id) table(entity).delete(id)
+      table(entity).set(String(row.id), row)
     },
     remove: (entity, id) => {
       table(entity).delete(id)
@@ -1904,21 +2614,14 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
   }
 
   // A relation page is the refs in a window of the stored list. Its cursor is a
-  // ref key, or a bare id, as a real server accepts either.
+  // ref's key and no bare id, which could be the text of another ref's key.
   const valueFor = (value: unknown, window: QueryWindow | undefined): unknown => {
     if (window === undefined || !Array.isArray(value)) return value
     // A ref listed twice would make a cursor ambiguous, and paging cycle.
     const refs = [...new Set(value as ReadonlyArray<string>)]
-    const idOf = (ref: string) => ref.slice(ref.indexOf(':') + 1)
-    const named = (cursor: string | undefined) =>
-      cursor === undefined ? undefined : cursor.includes(':') ? idOf(cursor) : cursor
     let page: ReturnType<typeof pageOf<string>>
     try {
-      page = pageOf(
-        refs,
-        { ...window, after: named(window.after), before: named(window.before) },
-        idOf,
-      )
+      page = pageOf(refs, window, ref => ref)
     } catch {
       // A cursor that names nothing in the list answers this one field with an
       // empty page. Failing would fail the whole batch it rode in, every other
@@ -1945,17 +2648,144 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
       ),
     ]),
   )
-  const refsShown = (readable: MemoryReadable, entity: string, field: string, value: unknown) => {
+  /** The Entity each link of an Entity's leads to, by the link's key. */
+  const linkTargets = new Map(
+    [...config.domain.registry.entities].map(([name, descriptor]) => [
+      name,
+      new Map(
+        Object.entries(descriptor.fields as Readonly<Record<string, Schema.Top>>).flatMap(
+          ([field, schema]) => {
+            const shape = relationShape(schema)
+            return shape?.kind === 'one' ? [[field, shape.entity] as const] : []
+          },
+        ),
+      ),
+    ]),
+  )
+  /** The keys of `from`'s links that lead to `to`. */
+  const linksTo = (from: string, to: string): ReadonlyArray<string> =>
+    [...(linkTargets.get(from) ?? [])].flatMap(([key, target]) => (target === to ? [key] : []))
+  /**
+   * Whether `readable` admits what says that `target` is linked to the row `owner` (its ref
+   * key): each link by which it points back; where it has none, a row that joins the two.
+   * Memory keeps a list apart from the links it is of, so one no row says stands as given.
+   */
+  const linkShown = (readable: MemoryReadable, owner: string, target: string): boolean => {
+    const [of, listed] = [refParts(owner), refParts(target)]
+    const row = table(listed.entity).get(listed.id)
+    if (row === undefined) return false
+    const back = linksTo(listed.entity, of.entity).filter(key => row[key] === owner)
+    if (back.length > 0) return readable(listed.entity, row, back)
+    const joining = [...linkTargets.keys()].flatMap(between => {
+      const [here, there] = [linksTo(between, of.entity), linksTo(between, listed.entity)]
+      return here.length === 0 || there.length === 0
+        ? []
+        : [...table(between).values()].flatMap(held =>
+            here.flatMap(from =>
+              there
+                .filter(to => to !== from && held[from] === owner && held[to] === target)
+                .map(to => readable(between, held, [from, to])),
+            ),
+          )
+    })
+    return joining.length === 0 || joining.includes(true)
+  }
+  const refsShown = (
+    readable: MemoryReadable,
+    entity: string,
+    row: Row,
+    field: string,
+    value: unknown,
+  ) => {
     if (readable === everyRow || relationsOf.get(entity)?.has(field) !== true) return value
     const shown = (ref: unknown) => {
       if (typeof ref !== 'string') return true
       const { entity: target, id } = refParts(ref)
-      const row = table(target).get(id)
-      return row !== undefined && readable(target, row)
+      const linked = table(target).get(id)
+      return (
+        linked !== undefined &&
+        readable(target, linked) &&
+        linkShown(readable, entityKey(entity, String(row.id)), ref)
+      )
     }
     if (Array.isArray(value)) return value.filter(shown)
     return shown(value) ? value : null
   }
+  /**
+   * What `row` shows its reader under `field`. A count over rows or a link not everyone may
+   * read is worked out from the rows held, as the value given is one for all; so is an exists,
+   * which is each reader's own.
+   */
+  const memberShown = (
+    readable: MemoryReadable,
+    entity: string,
+    row: Row,
+    field: string,
+    viewer: Option.Option<EntityRef>,
+  ): unknown => {
+    const value = row[field]
+    const derived = config.domain.registry.declared.get(entity)?.derived
+    if (readable === everyRow || derived === undefined || !Object.hasOwn(derived, field))
+      return refsShown(readable, entity, row, field, value)
+    /** The rows held pointing here by `link`, of which the reader may read it and `besides`. */
+    const pointing = (
+      link: { readonly owner: { readonly name: string }; readonly key: string },
+      besides: ReadonlyArray<string> = [],
+    ) =>
+      [...table(link.owner.name).values()].filter(
+        held =>
+          held[link.key] === entityKey(entity, String(row.id)) &&
+          readable(link.owner.name, held, [link.key, ...besides]),
+      )
+    return Derivation.$match(derived[field]!.derives, {
+      Supplied: () => value,
+      Count: ({ relation }) =>
+        readable.everyRowOf?.(relation.owner.name, [relation.key]) === true
+          ? value
+          : pointing(relation).length,
+      Exists: ({ relation, viewer: by }) =>
+        Option.match(viewer, {
+          onNone: () => null,
+          onSome: ({ entity, id }) =>
+            pointing(relation, [by.key])
+              .filter(held => held[by.key] === entityKey(entity, id))
+              .map(held => String(held.id))
+              .sort()[0] ?? null,
+        }),
+    })
+  }
+  /** The links of `row` among `members` that are shown as none, and may lead to a hidden row. */
+  const unsureOf = (
+    readable: MemoryReadable,
+    entity: string,
+    row: Row,
+    members: ReadonlyArray<string>,
+  ) =>
+    readable === everyRow
+      ? []
+      : members.filter(member => {
+          const target = linkTargets.get(entity)?.get(member)
+          return (
+            target !== undefined &&
+            readable.everyRowOf?.(target) !== true &&
+            (refsShown(readable, entity, row, member, row[member]) ?? null) === null
+          )
+        })
+  /** `row` as its reader is shown it: a query's body reads the links a read answers. */
+  const rowShown = (
+    readable: MemoryReadable,
+    entity: string,
+    row: Row,
+    viewer: Option.Option<EntityRef>,
+  ): Row =>
+    readable === everyRow || !relationsOf.has(entity)
+      ? row
+      : Object.assign(
+          Object.create(null) as Row,
+          Object.fromEntries(
+            Object.keys(row).map(key => [key, memberShown(readable, entity, row, key, viewer)]),
+          ),
+        )
 
   // Every row this backend reads, it reads through `readable`.
   const visible = config.readable === undefined ? {} : { visible: config.readable }
@@ -1971,7 +2801,8 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
         ...(Object.hasOwn(authorize, name) ? { authorize: authorize[name]! } : {}),
         ...(Object.hasOwn(filter, name) ? { filter: filter[name]! } : {}),
         ...(Object.hasOwn(shared, name) ? { shared: shared[name]! } : {}),
-        read: ({ ids, fields, windows, principal }) =>
+        judges: true,
+        read: ({ ids, fields, judged, windows, principal, viewer = Option.none() }) =>
           Effect.flatMap(readableFor(principal), readable =>
             Effect.try({
               try: () =>
@@ -1985,7 +2816,7 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
                             [
                               field,
                               valueFor(
-                                refsShown(readable, name, field, row[field]),
+                                memberShown(readable, name, row, field, viewer),
                                 windows !== undefined && Object.hasOwn(windows, field)
                                   ? windows[field]
                                   : undefined,
@@ -1995,7 +2826,21 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
                         : [],
                     ),
                   )
-                  return [{ id, values }]
+                  return [
+                    {
+                      id,
+                      values,
+                      ...(judged === undefined
+                        ? {}
+                        : {
+                            stored: StoredRow.whole(
+                              row,
+                              judged,
+                              unsureOf(readable, name, row, judged),
+                            ),
+                          }),
+                    },
+                  ]
                 }),
               // What threw (a `readable`, a derived member) may say anything: it is reported, not sent.
               catch: cause =>
@@ -2004,6 +2849,7 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
           ),
       },
     ),
+    tellsOf: tellsOf(config.domain.registry.declared.get(name) ?? {}),
   }))
 
   const given = new Set((config.queries ?? []).map(source => source.query))
@@ -2029,14 +2875,14 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
                 try: () => {
                   const body = query.body!
                   const context = exprContext(body, viewer, now)
-                  const encoded = Schema.encodeSync(query.Input)(input) as Readonly<
-                    Record<string, unknown>
-                  >
+                  const encoded = Schema.encodeSync(query.StoredInput)(input)
                   const entity = body.entity.name
                   // The rows keep a link as its ref key; the body reads the id it points at.
                   const rows = (store.rows(entity) as ReadonlyArray<Row>)
                     .filter(row => readable(entity, row))
-                    .map(row => Held.fromRefs(body, row))
+                    .map(row =>
+                      Held.fromRefs(body, rowShown(readable, entity, row, viewer ?? Option.none())),
+                    )
                   const matched = evaluate(body, encoded, rows, { operators, context })
                   // A cursor row that no longer matches still has a place in the
                   // order, as a keyset has it: sort it among the matches with the
@@ -2048,7 +2894,7 @@ function memory<P = undefined>(config: MemoryConfig<P>): MemoryBackend<P> {
                       throw tell(`Cursor "${cursor}" names a row that no longer exists`)
                     }
                     const placed = evaluate(
-                      { ...body, where: [] } as typeof body,
+                      Query.from(body.entity).pipe(Query.orderBy(...body.orderBy)),
                       encoded,
                       [...matched, row],
                       { operators, context },
@@ -2101,13 +2947,14 @@ const pickKeys = <T>(
   Object.fromEntries(Object.entries(record).filter(([key]) => keys.has(key)))
 
 /**
- * What a mutation's answer may say of the rows its handler patched (#578): of
- * each, the keys the caller may read, with the handler's own values. A source
- * with no `authorize`, `filter` or `visible` declares no reader rule, so its
- * rows are answered as they are, with no read. Otherwise each such entity is read as
- * the caller reads it, once, and a row the read does not return, or no field of
- * it, is not answered. A read that fails answers none of that entity's rows:
- * the write has committed, and the client reads what it lacks.
+ * What a mutation's answer may say of the rows its handler patched (#578, #946):
+ * of each, the keys a read by the caller could show, with the handler's own
+ * values. With no source no read shows any, so the row is answered as its id and
+ * revision. A source with no `authorize`, `filter` or `visible` declares no
+ * reader rule, so `allowedFields` settles it with no read. Otherwise each such
+ * entity is read as the caller reads it, once, and a row the read does not
+ * return, or no field of it, is not answered. A read that fails answers none of
+ * that entity's rows: the write has committed, and the client reads what it lacks.
  */
 const readablePatches = <P, R>(
   server: ServerDefinition<P, R>,
@@ -2131,8 +2978,6 @@ const readablePatches = <P, R>(
       group.push(patch)
       ruled.set(patch.entity, group)
     }
-    if (ruled.size === 0) return patches
-
     const maxIds = Math.max(1, options.maxIdsPerEntity ?? DEFAULT_MAX_IDS_PER_ENTITY)
     // Per ruled entity, the keys the caller may read of each row it read; an entity
     // whose read failed has none, so none of its patches is sent.
@@ -2170,15 +3015,40 @@ const readablePatches = <P, R>(
       )
     }
 
-    return patches.flatMap(patch => {
+    // A list the handler sent whole is ordered too. Not known to be one they may be told: not sent.
+    const unsent = new Map<string, ReadonlySet<string>>()
+    for (const entity of new Set(patches.map(patch => patch.entity))) {
+      const relations = [...(server.entities.get(entity)?.asks?.keys() ?? [])]
+      unsent.set(
+        entity,
+        yield* withheld(server, entity, principal).pipe(
+          Effect.orElseSucceed(() => new Set(relations)),
+        ),
+      )
+    }
+
+    return patches.flatMap(whole => {
+      const hidden = unsent.get(whole.entity)
+      const patch =
+        hidden === undefined || hidden.size === 0
+          ? whole
+          : {
+              ...whole,
+              values: pickKeys(
+                whole.values,
+                new Set(Object.keys(whole.values).filter(key => !hidden.has(key))),
+              ),
+            }
       const rows = readable.get(patch.entity)
-      if (rows === undefined) return [patch]
+      if (rows === undefined) {
+        const source = server.entities.get(patch.entity)
+        const shown =
+          source === undefined ? [] : allowedFields(source, principal, Object.keys(patch.values))
+        return [{ ...patch, values: pickKeys(patch.values, new Set(shown)) }]
+      }
       const keys = rows.get(patch.id)
       if (keys === undefined) return []
-      const values: Record<string, unknown> = Object.create(null)
-      for (const key of Object.keys(patch.values)) {
-        if (keys.has(key)) values[key] = patch.values[key]
-      }
+      const values = pickKeys(patch.values, keys)
       return Object.keys(values).length === 0 ? [] : [{ ...patch, values }]
     })
   })
@@ -2226,7 +3096,7 @@ const answerRead = <P, R>(
       { readonly entity: string; readonly id: string; readonly answered: Set<string> }
     >()
     const name = (entity: string, id: string, answered: ReadonlyArray<string>): void => {
-      const key = `${entity}:${id}`
+      const key = entityKey(entity, id)
       const row = named.get(key) ?? { entity, id, answered: new Set<string>() }
       for (const field of answered) row.answered.add(field)
       named.set(key, row)
@@ -2237,7 +3107,7 @@ const answerRead = <P, R>(
     for (const change of outcome.connections)
       if (change._tag === 'Insert') name(change.edge.entity, change.edge.id, [])
     for (const row of outcome.pointed ?? []) name(row.entity, row.id, [])
-    for (const gone of outcome.deleted) named.delete(`${gone.entity}:${gone.id}`)
+    for (const gone of outcome.deleted) named.delete(entityKey(gone.entity, gone.id))
 
     const requests: Array<Requirement> = []
     for (const row of named.values()) {
@@ -2261,14 +3131,16 @@ const answerRead = <P, R>(
     // will not read for any id it was asked, so `settled` alone proves nothing, and
     // the asker never named these ids. What it settled of a named row it did not
     // reach goes unsent; a row reached through a ref the read returned is the asker's.
-    const reached = new Set(read.entities.map(row => `${row.entity}:${row.id}`))
-    const found = requests.filter(request => reached.has(`${request.entity}:${request.id}`))
+    const reached = new Set(read.entities.map(row => entityKey(row.entity, row.id)))
+    const found = requests.filter(request => reached.has(entityKey(request.entity, request.id)))
     const unreached = new Set(
-      requests.map(request => `${request.entity}:${request.id}`).filter(key => !reached.has(key)),
+      requests
+        .map(request => entityKey(request.entity, request.id))
+        .filter(key => !reached.has(key)),
     )
     const result = {
       entities: read.entities,
-      settled: read.settled.filter(row => !unreached.has(`${row.entity}:${row.id}`)),
+      settled: read.settled.filter(row => !unreached.has(entityKey(row.entity, row.id))),
     }
     return found.length === 0 ? Option.none() : Option.some({ requests: found, result })
   })
@@ -2308,20 +3180,23 @@ const answerQuery = <P, R>(
       }
     }
 
-    const page = yield* source
-      .run({
-        input,
-        window: payload.window,
-        principal: caller,
-        viewer: viewerOf(server, caller),
-        ...(select === undefined ? {} : { select }),
-      })
-      .pipe(
-        Effect.catchTag(
-          'RemoteServerError',
-          failingAs(`query ${payload.query}`, said => new RemoteQueryError(said)).source,
-        ),
-      )
+    const page = yield* mayAsk(server, source, input, caller).pipe(
+      Effect.flatMap(may =>
+        may
+          ? source.run({
+              input,
+              window: payload.window,
+              principal: caller,
+              viewer: viewerOf(server, caller),
+              ...(select === undefined ? {} : { select }),
+            })
+          : Effect.fail(tell('Forbidden')),
+      ),
+      Effect.catchTag(
+        'RemoteServerError',
+        failingAs(`query ${payload.query}`, said => new RemoteQueryError(said)).source,
+      ),
+    )
 
     if (select === undefined) return { edges: page.edges, start: page.start, end: page.end }
     // The page's items as requirements, so the selected fields ride back
@@ -2385,7 +3260,7 @@ const admitLists = <P, R>(
  * declare, is this side's bug: reported with the value, and answered without it.
  */
 const refusalError = (
-  Refusal: Schema.Codec<unknown, unknown>,
+  Refusal: Schema.Codec<unknown, Schema.Json>,
   mutation: string,
   refused: MutationRefused,
 ): Effect.Effect<never, RemoteMutationError> =>
@@ -2427,6 +3302,12 @@ export const RemoteServer = {
   ): ConnectionChange => connectionChange(connection, ref, 'remove'),
 
   /**
+   * `sharedMembers` for a writer of your own, from the members themselves:
+   * `RemoteServer.sharedMembers([[Task.fields.authorId, Task.relations.author]])`.
+   */
+  sharedMembers,
+
+  /**
    * An entity source. Given the Entity, every member it declares (fields,
    * relations, derived members) may be requested; given anything with a
    * `name` and `fields`, those fields. A request for anything else never
@@ -2440,6 +3321,26 @@ export const RemoteServer = {
       readonly filter?: EntitySource<P, R>['filter']
       /** See `EntitySource.shared`: each must be a member the source serves. */
       readonly shared?: ReadonlyArray<string> | undefined
+      /**
+       * Each value `read` gives under more than one name, by the members themselves:
+       * `[[Task.fields.authorId, Task.relations.author]]`. See `EntitySource.sharedMembers`.
+       */
+      readonly sharedMembers?: SharedMemberRefs | undefined
+      /**
+       * What each `member` is answered `from`, members of other Entities:
+       * `[{ member: Project.relations.notes, from: [Note.relations.project] }]`, and
+       * `from: []` for none. One entry for each member. See `EntitySource.through`.
+       */
+      readonly through?:
+        | ReadonlyArray<{
+            readonly member: EntityMember
+            readonly from: ReadonlyArray<EntityMember>
+          }>
+        | undefined
+      /** See `EntitySource.judges`: `read` answers the row as stored where it is asked to judge. */
+      readonly judges?: true | undefined
+      /** See `EntitySource.asks`: `RemoteServer.relationAsks` makes it. */
+      readonly asks?: EntitySource<P, R>['asks']
     },
   ): EntitySource<P, R> => {
     const declared = entity.members ?? entity.fields
@@ -2453,6 +3354,24 @@ export const RemoteServer = {
         `[foldkit-remote-server] ${entity.name}'s shared fields name no member: ${unserved.join(', ')}`,
       )
     }
+    const through = new Map<string, ReadonlyArray<MemberRef>>()
+    for (const { member, from } of options.through ?? []) {
+      const key = memberKey(member, entity.name, declared, 'through')
+      if (through.has(key))
+        throw new Error(
+          `[foldkit-remote-server] ${entity.name}'s through names ${key} twice: give all it is answered from in one entry`,
+        )
+      through.set(
+        key,
+        from.map((each: EntityMember | undefined) => {
+          if (each === undefined)
+            throw new Error(
+              `[foldkit-remote-server] ${entity.name}'s through says ${key} is answered from a member that does not exist`,
+            )
+          return { entity: each.owner.name, key: each.key }
+        }),
+      )
+    }
     return {
       entity: entity.name,
       ...(fields === undefined ? {} : { fields }),
@@ -2460,6 +3379,17 @@ export const RemoteServer = {
       ...(options.authorize === undefined ? {} : { authorize: options.authorize }),
       ...(options.filter === undefined ? {} : { filter: options.filter }),
       ...(options.shared === undefined ? {} : { shared: new Set(options.shared) }),
+      ...(options.sharedMembers === undefined
+        ? {}
+        : {
+            sharedMembers: options.sharedMembers.map(list =>
+              list.map(member => memberKey(member, entity.name, declared, 'sharedMembers')),
+            ),
+          }),
+      ...(options.through === undefined ? {} : { through }),
+      tellsOf: tellsOf(entity, through),
+      ...(options.judges === undefined ? {} : { judges: options.judges }),
+      ...(options.asks === undefined ? {} : { asks: options.asks }),
       ...(Option.isSome(cache) ? { cache: cache.value } : {}),
     }
   },
@@ -2538,7 +3468,7 @@ export const RemoteServer = {
    * told of it, the fixed words and that id, and nothing of `cause`.
    */
   report: (during: string, cause: unknown): Effect.Effect<InternalFailure> =>
-    internalFailure(during, Cause.isCause(cause) ? cause : Cause.fail(cause)),
+    internalFailure(during, isEffectCause(cause) ? cause : Cause.fail(cause)),
 
   /**
    * A writer's refusal of a row that does not hold the write's `when`: fail
@@ -2557,15 +3487,25 @@ export const RemoteServer = {
 
   /**
    * A writer's refusal of a row that would break an invariant: fail `update`
-   * or `insert` with it, naming the invariant's id and path when the caller
-   * may be told them, and `RemoteServer.write` answers the mutation's
-   * `Invalid` refusal.
+   * or `insert` with it, naming the invariant's id, or the fields the message
+   * rests on as the path. `RemoteServer.write` answers the mutation's
+   * `Invalid` refusal, in these words only where each field the rule reads, or
+   * the path names, was given in the input or is shown to the caller on every
+   * row. A rule the write is not judged by, one that reads another row, or
+   * neither rule nor path, is answered as `The row would be invalid`.
    */
   invalid: (
     message: string,
     rule: Option.Option<string> = Option.none(),
     path: ReadonlyArray<string> = [],
   ): RemoteInvalid => new RemoteInvalid({ message, rule, path }),
+
+  /**
+   * The `invalid` a writer answers a write with that would leave `field` of row
+   * `id` holding what the field does not accept, a sum out of range
+   * (`OutOfRangeError`) included: one answer for every writer.
+   */
+  unstorable,
 
   /**
    * A refusal of who is asking: fail a Source with it
@@ -2609,17 +3549,20 @@ export const RemoteServer = {
    * would leave outside its postcondition (`ensures`) is refused as
    * invalid, as one breaking an invariant is; a write with one needs a
    * writer that judges it (`postconditions`).
+   *
+   * A member computed from other fields tells whoever reads it something of
+   * them. Where the server serves the member and not such a field, `make`
+   * refuses the write; where it serves the field to some callers only, the
+   * write is forbidden to the others. `discloses` names the fields that is
+   * meant for (`{ discloses: [Part.fields.cost] }`), each one a computed
+   * member reads.
    */
-  write: <P = unknown, R = never, Name extends string = string, Input = unknown>(
-    // Its `Refusal` is the one `Mutation.write` derived from the write's kind; each
-    // refusal below is one that kind declares. Left `any`, so a list of writes of
-    // every kind, each refused its own way, maps through here.
-    mutation: MutationDescriptor<Name, Input, {}, any> & {
-      readonly write: AnyWrite
-    },
+  write: <P = unknown, R = never, M extends WriteDescriptor = WriteDescriptor>(
+    mutation: M,
     writer: EntityWriter<P, R>,
+    options: { readonly discloses?: ReadonlyArray<NoInfer<FieldOf<M['write']>>> } = {},
   ): MutationSource<P, R> => {
-    const { write } = mutation
+    const write: AnyWrite = mutation.write
     if (write.input.entity.name !== writer.entity) {
       throw new Error(
         `[foldkit-remote-server] write "${mutation.name}" writes ${write.input.entity.name}, but its writer is for ${writer.entity}`,
@@ -2672,6 +3615,20 @@ export const RemoteServer = {
         )
       }
     }
+    // An update moves its revision on itself: a value of the write's own beside that would be dropped.
+    const revised = Match.valueTags(write, {
+      Update: () =>
+        Write.writes(write).filter(
+          ({ key }) => key === writer.revision || key === write.expect?.field.key,
+        ),
+      Insert: () => [],
+      Delete: () => [],
+    })
+    if (revised.length > 0) {
+      throw new Error(
+        `[foldkit-remote-server] write "${mutation.name}" writes "${revised[0]!.key}", the revision an update of ${writer.entity} moves on by one itself; name its input key as \`expect\`, or leave it out`,
+      )
+    }
     const refused = writer.refuses?.(write) ?? []
     if (refused.length > 0) {
       throw new Error(
@@ -2689,9 +3646,11 @@ export const RemoteServer = {
     const declared = Entity.invariants(write.input.entity).filter(
       held => kind.hasBefore || !Entity.readsBefore(held),
     )
-    if (declared.length > 0 && writer.invariants !== true) {
+    const held = new Set(writer.invariants?.(write.input.entity))
+    const unjudged = declared.filter(invariant => !held.has(invariant))
+    if (unjudged.length > 0) {
       throw new Error(
-        `[foldkit-remote-server] write "${mutation.name}" writes ${writer.entity}, which has invariants, but its writer does not judge them (invariants)`,
+        `[foldkit-remote-server] write "${mutation.name}" writes ${writer.entity}, whose ${unjudged.map(({ id }) => `"${id}"`).join(', ')} its writer does not judge (invariants)`,
       )
     }
     if (Option.isSome(write.ensures) && writer.postconditions !== true) {
@@ -2700,10 +3659,9 @@ export const RemoteServer = {
       )
     }
     const judged = [...declared, ...Option.toArray(write.ensures)]
-    // Writers that judge in-statement do so in UPDATE/DELETE statements; Insert checks its
-    // invariants in memory before executing INSERT, so an Insert's rules are always read-first.
-    const judgedWhere =
-      !kind.inserts && writer.judgesInStatement === true ? 'in-statement' : 'read-first'
+    /** Those reading another row: what the asker is shown of it, no source is asked. */
+    const beyond = new Set(judged.filter(held => held.elsewhere.length > 0))
+    const judgedWhere = writer.judgesInStatement === true ? 'in-statement' : 'read-first'
     // Two writes can each read other rows that admit them and together break the rule.
     const clearedEntities = kind.deletes
       ? [
@@ -2712,25 +3670,44 @@ export const RemoteServer = {
           ).values(),
         ]
       : []
-    const reaching: ReadonlyArray<StoreRequirement<`${Name} ${string}`>> = [
+    const readsOthers = ['it reads other rows']
+    /** Why `rule` may stop holding before this write commits, where its writer says it can tell. */
+    const lapsing = (rule: AnyQuery) =>
+      writer.mayLapse?.(
+        rule,
+        Match.valueTags(write, {
+          Insert: () => 'insert' as const,
+          Update: () => 'update' as const,
+          Delete: () => 'delete' as const,
+        }),
+      ) ?? readsOthers
+    const reaching: ReadonlyArray<StoreRequirement<`${string} ${string}`>> = [
       ...Option.match(write.when, {
         onNone: () => [],
-        onSome: when => (Query.dependencies(when).reaches.length > 0 ? ['precondition'] : []),
+        onSome: when =>
+          Query.dependencies(when).reaches.length > 0
+            ? [{ rule: 'precondition', lapses: readsOthers }]
+            : [],
       }),
       ...judged
-        .filter(held => dependenciesOf(held.predicate).reaches.length > 0)
-        .map(held => `invariant "${held.id}"`),
+        .filter(held => beyond.has(held))
+        .map(held => ({ rule: `invariant "${held.id}"`, lapses: lapsing(held.body) })),
       ...clearedEntities.flatMap(owner =>
         Entity.invariants(owner)
-          .filter(held => dependenciesOf(held.predicate).reaches.length > 0)
-          .map(held => `clear invariant "${owner.name}.${held.id}"`),
+          .filter(held => held.elsewhere.length > 0)
+          .map(held => ({
+            rule: `clear invariant "${owner.name}.${held.id}"`,
+            lapses: lapsing(held.body),
+          })),
       ),
-    ].map(rule => ({
-      rule: `${mutation.name} ${rule}` as const,
-      needs: 'parent-serialized',
-      because: 'it reads other rows',
-      judged: judgedWhere,
-    }))
+    ].flatMap(({ rule, lapses }) =>
+      lapses.map(because => ({
+        rule: `${mutation.name} ${rule}` as const,
+        needs: 'parent-serialized' as const,
+        because,
+        judged: judgedWhere,
+      })),
+    )
     // A relation declared onDelete promises that no row points at a row that is gone. A
     // delete reads the rows pointing at its row, and a link reads the row it points at:
     // a link written while that row is deleted breaks the promise unless writers of the
@@ -2771,7 +3748,7 @@ export const RemoteServer = {
         return [{ does: 'cascade', relation }, ...actsThrough(owner, seen)]
       }),
     ]
-    const pointing: ReadonlyArray<StoreRequirement<`${Name} ${string}`>> = [
+    const pointing: ReadonlyArray<StoreRequirement<`${string} ${string}`>> = [
       ...links.map(relation => ({
         rule: `${mutation.name} link ${linkName(relation)}` as const,
         needs: 'parent-serialized' as const,
@@ -2820,8 +3797,39 @@ export const RemoteServer = {
         `[foldkit-remote-server] write "${mutation.name}" has a precondition, but its writer for ${writer.entity} does not check one (preconditions)`,
       )
     }
+    const stored = memberNames(writer.sharedMembers?.(writer.entity))
+    const flows: ReadonlyArray<ComputedFlow> = Write.computedFrom(write).map(({ field, from }) => {
+      const into = stored.all([field.key])
+      return {
+        field: field.key,
+        into,
+        from: from.map(({ key }) => key).filter(key => !into.includes(key)),
+      }
+    })
+    const discloses = options.discloses ?? []
+    const stale = discloses.filter(
+      ({ owner, key }: Computed['field']) =>
+        owner.token !== write.input.entity.identity.token ||
+        !flows.some(({ from }) => from.includes(key)),
+    )
+    if (stale.length > 0) {
+      throw new Error(
+        `[foldkit-remote-server] write "${mutation.name}" discloses ${stale.map(({ key }) => `"${key}"`).join(', ')}, which no member it computes is computed from; leave it out`,
+      )
+    }
+    const said = new Set(discloses.map(({ key }) => key))
+    const undisclosed = flows.flatMap(flow => {
+      const from = flow.from.filter(key => !said.has(key))
+      return from.length === 0 ? [] : [{ ...flow, from }]
+    })
     const encodeInput = Schema.encodeUnknownEffect(
       write.input.schema as unknown as Schema.Codec<unknown, Readonly<Record<string, unknown>>>,
+    )
+    // The text a ledger keeps of a request is the input's JSON, by the codec the
+    // declaration made for it. The Schema as it stands may encode to what JSON
+    // does not write (a Set is `{}`), and two inputs would be one request (#1017).
+    const encodeRequest = Schema.encodeUnknownEffect(
+      mutation.Input as unknown as Schema.Codec<unknown, unknown>,
     )
     // A row's derived members can change only with the rows pointing at it, so a
     // write that wrote names each row its row points at, before and after, whose
@@ -2831,24 +3839,52 @@ export const RemoteServer = {
     // every one. The links are read as the asker may see the row (`writer.read`),
     // so a write names no row its writer could not have reached by reading; only a
     // writer with no read rule to apply has its links read as stored.
-    const pointersOf = (entity: AnyEntity): ReadonlyArray<string> => {
+    const linksOf = (entity: AnyEntity) => {
       const relations: Readonly<Record<string, EntityMember>> = entity.relations
       return Object.values(relations).flatMap(relation => {
         if (relation._tag !== 'Relation' || relation.cardinality !== 'one') return []
         const isThis = (read: EntityMember) =>
           read.owner.token === relation.owner.token && read.key === relation.key
-        const changes = Object.values(relation.target().derived).some(
-          member =>
-            member._tag === 'Derived' &&
-            Derivation.$match(member.derives, {
-              Supplied: () => true,
-              Count: ({ relation: read }) => isThis(read),
-              Exists: ({ relation: read }) => isThis(read),
-            }),
-        )
-        return changes ? [relation.key] : []
+        const target = relation.target()
+        const derived = Object.values(target.derived)
+          .filter(
+            member =>
+              member._tag === 'Derived' &&
+              Derivation.$match(member.derives, {
+                Supplied: () => true,
+                Count: ({ relation: read }) => isThis(read),
+                Exists: ({ relation: read }) => isThis(read),
+              }),
+          )
+          .map(({ key }) => key)
+        return [{ key: relation.key, target: target.name, derived }]
       })
     }
+    const pointersOf = (entity: AnyEntity): ReadonlyArray<string> =>
+      linksOf(entity).flatMap(({ key, derived }) => (derived.length === 0 ? [] : [key]))
+    /**
+     * Each link of `entity` that a member of the row it points at is answered from, with
+     * those members: the derived ones, and what the target's source says it reads
+     * through the link (a list, the one row of a one-to-one).
+     */
+    const toldLinks = (
+      entity: AnyEntity,
+      through: (entity: string) => EntitySource<P, R>['through'],
+    ) =>
+      linksOf(entity).flatMap(({ key, target, derived }) => {
+        const listed = [...(through(target) ?? [])].flatMap(([member, from]) =>
+          from.some(read => read.entity === entity.name && read.key === key) ? [member] : [],
+        )
+        const fields = [...new Set([...derived, ...listed])]
+        return fields.length === 0 ? [] : [{ key, fields }]
+      })
+    /** The links a delete of the row clears, by the Entity whose rows hold them. */
+    const clearedKeys = (owner: string): ReadonlyArray<string> =>
+      Entity.clearing(write.input.entity).flatMap(cleared =>
+        cleared.owner.name === owner ? [cleared.relation.key] : [],
+      )
+    /** Every Entity a delete of the row removes rows of, by name. */
+    const removable = new Map<string, AnyEntity>()
     const pointers = pointersOf(write.input.entity)
     // Every Entity a delete of this one removes rows of, by name, and what each points at
     // whose derived members the removal moves: the answer re-reads them as it does the row's.
@@ -2879,6 +3915,7 @@ export const RemoteServer = {
             )
           }
           cascadePointers.set(owner.name, pointersOf(owner))
+          removable.set(owner.name, owner)
           reach(owner)
         }
       }
@@ -2913,7 +3950,10 @@ export const RemoteServer = {
       principal: P,
     ): Effect.Effect<Option.Option<Readonly<Record<string, unknown>>>, RemoteServerError, R> =>
       writer.read !== undefined
-        ? writer.read({ id, fields: pointers, principal })
+        ? Effect.map(
+            writer.read({ id, fields: pointers, principal }),
+            Option.map(({ values }) => values),
+          )
         : writer.linked !== undefined
           ? writer.linked({ id, relations: pointers })
           : Effect.succeed(Option.none())
@@ -2933,15 +3973,65 @@ export const RemoteServer = {
                 }),
             }),
           )
+    /** The members `id`'s links, as stored, change on the rows they point at. */
+    const storedMoves = (
+      id: string,
+      links: ReturnType<typeof toldLinks>,
+      principal: P,
+    ): Effect.Effect<Moved['changed'], RemoteServerError, R> => {
+      if (links.length === 0) return Effect.succeed([])
+      const keys = links.map(({ key }) => key)
+      const held: Effect.Effect<
+        Option.Option<Readonly<Record<string, unknown>>>,
+        RemoteServerError,
+        R
+      > = writer.linked !== undefined
+        ? writer.linked({ id, relations: keys })
+        : writer.read !== undefined
+          ? Effect.map(
+              writer.read({ id, fields: keys, principal }),
+              Option.map(({ values }) => values),
+            )
+          : Effect.succeed(Option.none())
+      return Effect.map(held, found =>
+        Option.toArray(found).flatMap(values =>
+          links.flatMap(({ key, fields }) => {
+            const ref = Object.hasOwn(values, key) ? values[key] : undefined
+            return typeof ref === 'string' ? [{ ...refParts(ref), fields }] : []
+          }),
+        ),
+      )
+    }
     const naming = <A extends object>(outcome: A, pointed: ReadonlyArray<EntityRef>) =>
       pointed.length === 0 ? outcome : { ...outcome, pointed }
     return {
       mutation: mutation.name,
-      writes: { entity: writer.entity, writer, write },
+      writes: { entity: writer.entity, writer, write, undisclosed },
       Input: mutation.Input,
       Output: mutation.Output,
       Refusal: mutation.Refusal,
-      run: ({ input, principal, viewer, keys, operation, now, read }) => {
+      run: ({
+        input,
+        principal,
+        viewer,
+        keys,
+        operation,
+        now,
+        read,
+        serves,
+        shows,
+        telling = Option.none(),
+      }) => {
+        const told = Option.match(telling, {
+          onNone: () => [],
+          onSome: through => toldLinks(write.input.entity, through),
+        })
+        const movesBefore = (id: string) => storedMoves(id, told, principal)
+        // The write has committed: its links unread leave a subscriber behind, and refuse no one.
+        const movesAfter = (id: string) =>
+          Effect.catchCause(storedMoves(id, told, principal), cause =>
+            Effect.as(Diagnostics.report(publishFailed(mutation.name, cause)), []),
+          )
         /** A path from the viewer, read through the server's sources: a row hidden or gone is null. */
         const context = Write.contextValues(write, { viewer, now: Option.some(now) }, (row, key) =>
           Effect.map(read(row, [key]), found =>
@@ -2960,7 +4050,28 @@ export const RemoteServer = {
           ? RemoteServer.unauthenticated()
           : RemoteServer.forbid()
         const given = input as never
-        const expect = Write.expected(write, given)
+        const refusedAs = (refused: {
+          readonly rule: Option.Option<string>
+          readonly message: string
+          readonly path: ReadonlyArray<string>
+        }) =>
+          RemoteServer.refuse(
+            mutation,
+            {
+              _tag: 'Invalid',
+              // A write is judged by its own Entity, whichever row it writes.
+              entity: Option.some(write.input.entity.name),
+              rule: refused.rule,
+              message: refused.message,
+              path: refused.path,
+            },
+            refused.message,
+          )
+        /** What the input binds to, refused where a field does not accept what its key was given. */
+        const fitting = <A>(bound: Result.Result<A, Unwritable>) =>
+          Effect.mapError(Effect.fromResult(bound), ({ field, message }) =>
+            refusedAs({ rule: Option.none(), message, path: [field] }),
+          )
         const conflict = (bound: { readonly entity: string; readonly id: string }) =>
           RemoteServer.refuse(
             mutation,
@@ -2978,40 +4089,91 @@ export const RemoteServer = {
               ),
             ),
         })
-        const unmet = <A>(
-          bound: { readonly entity: string; readonly id: string },
-          writing: Effect.Effect<
-            A,
-            | RemoteServerError
-            | RemoteForbidden
-            | RemoteUnauthenticated
-            | RemoteUnmet
-            | RemoteInvalid,
-            R
-          >,
-        ) =>
-          Effect.catchTag(
-            writing,
-            'RemoteUnmet',
-            (): Effect.Effect<never, RemoteServerError | MutationRefused> =>
-              Option.isNone(write.when)
-                ? // A writer unmet with no precondition to meet is wrong, and the
-                  // mutation declares no such refusal: the server's error, not one.
-                  Effect.fail(
-                    new RemoteServerError({
-                      message: `${writer.entity}'s writer refused ${mutation.name}, which has no precondition, as unmet`,
-                    }),
-                  )
-                : Effect.fail(
-                    RemoteServer.refuse(
-                      mutation,
-                      { _tag: 'Unmet' },
-                      `${bound.entity} ${bound.id} does not hold what ${mutation.name} asks of it`,
-                    ),
+        const unmet =
+          (bound: { readonly entity: string; readonly id: string }) =>
+          (): Effect.Effect<never, RemoteServerError | MutationRefused> =>
+            Option.isNone(write.when)
+              ? // A writer unmet with no precondition to meet is wrong, and the
+                // mutation declares no such refusal: the server's error, not one.
+                Effect.fail(
+                  new RemoteServerError({
+                    message: `${writer.entity}'s writer refused ${mutation.name}, which has no precondition, as unmet`,
+                  }),
+                )
+              : Effect.fail(
+                  RemoteServer.refuse(
+                    mutation,
+                    { _tag: 'Unmet' },
+                    `${bound.entity} ${bound.id} does not hold what ${mutation.name} asks of it`,
                   ),
+                )
+        const showsAll = (fields: ReadonlyArray<string>) =>
+          Effect.map(shows(writer.entity, fields), shown => {
+            const seen = new Set(shown)
+            return fields.every(field => seen.has(field))
+          })
+        /**
+         * What the client is told of a row its writer refused: the writer's words
+         * where each field they rest on was `given` in its input or is shown to it
+         * on every row. Otherwise only that the row would be invalid: a rule's
+         * name, its message or its path tells of the values it judged. What the
+         * words rest on must be known: a rule this write is not judged by, one that
+         * reads another row, or neither a rule nor a path, says nothing of it.
+         * Where they rest only on another name of a value given, one not shown to the
+         * client, it is told which member it gave, and not that name.
+         */
+        const toldOf = (
+          refused: RemoteInvalid,
+          given: Readonly<Record<string, unknown>>,
+        ): Effect.Effect<MutationRefused, RemoteServerError> => {
+          const own = new Set(Object.keys(given))
+          const unset = (keys: ReadonlyArray<string>) => keys.filter(key => !own.has(key))
+          const givenAs = ({
+            before,
+            after,
+          }: Record<'before' | 'after', ReadonlyArray<string>>): ReadonlyArray<string> => {
+            if (before.length > 0) return []
+            const names = after.map(key => stored.others(key).filter(name => own.has(name)))
+            return names.every(found => found.length > 0) ? [...new Set(names.flat())] : []
+          }
+          type Rests = Option.Option<Record<'before' | 'after', ReadonlyArray<string>>>
+          const restsOn: Rests = Option.match(refused.rule, {
+            onNone: () =>
+              refused.path.length === 0
+                ? Option.none()
+                : Option.some({ before: [], after: unset(refused.path) }),
+            onSome: rule => {
+              const broken = judged.filter(held => held.id === rule)
+              return broken.length === 0 || broken.some(held => beyond.has(held))
+                ? Option.none()
+                : Option.some({
+                    before: broken.flatMap(({ before }) => before),
+                    after: unset([
+                      ...broken.flatMap(({ after, path }) => [...after, ...path]),
+                      ...refused.path,
+                    ]),
+                  })
+            },
+          })
+          return Effect.map(
+            Option.match(restsOn, {
+              onNone: () => Effect.succeed(false),
+              onSome: ({ before, after }) => showsAll([...before, ...after]),
+            }),
+            may =>
+              refusedAs(
+                may
+                  ? refused
+                  : {
+                      rule: Option.none(),
+                      message: 'The row would be invalid',
+                      path: Option.match(restsOn, { onNone: () => [], onSome: givenAs }),
+                    },
+              ),
           )
-        // The writer judged the row it would leave; the client is told what the writer said.
+        }
         const invalid = <A>(
+          given: Readonly<Record<string, unknown>>,
           writing: Effect.Effect<
             A,
             | RemoteServerError
@@ -3023,20 +4185,7 @@ export const RemoteServer = {
           >,
         ) =>
           Effect.catchTag(writing, 'RemoteInvalid', refused =>
-            Effect.fail(
-              RemoteServer.refuse(
-                mutation,
-                {
-                  _tag: 'Invalid',
-                  // A writer judges the row it writes, so the invariant is that row's Entity's.
-                  entity: Option.some(write.input.entity.name),
-                  rule: refused.rule,
-                  message: refused.message,
-                  path: refused.path,
-                },
-                refused.message,
-              ),
-            ),
+            Effect.flatMap(toldOf(refused, given), Effect.fail),
           )
         // The revision an update left the row at, as its writer answered it (`EntityWriter.revision`).
         const revisionOf = (values: Readonly<Record<string, unknown>>): Option.Option<number> => {
@@ -3056,7 +4205,10 @@ export const RemoteServer = {
           const shown =
             read === undefined
               ? Effect.succeed(Option.some(values))
-              : read({ id: bound.id, fields: Object.keys(values), principal })
+              : Effect.map(
+                  read({ id: bound.id, fields: Object.keys(values), principal }),
+                  Option.map(record => record.values),
+                )
           return Effect.map(
             shown,
             Option.match({
@@ -3087,7 +4239,7 @@ export const RemoteServer = {
           )
         }
         // What a ledger tells a retry from another use of its operation id by.
-        const request = encodeInput(given).pipe(
+        const request = encodeRequest(given).pipe(
           Effect.map(encoded => JSON.stringify([mutation.name, keys ?? null, encoded])),
           Effect.mapError(
             () => new RemoteServerError({ message: `${mutation.name}'s input did not encode` }),
@@ -3097,7 +4249,16 @@ export const RemoteServer = {
           Match.tagsExhaustive({
             Update: () =>
               Effect.gen(function* () {
-                const named = Write.bind(write, given, keys)
+                const named = yield* fitting(Write.bind(write, given, keys))
+                const expect = yield* fitting(Write.expected(write, given))
+                // Decided by who asks alone, before any row is read: a refusal says nothing of one.
+                for (const { field, into, from } of undisclosed) {
+                  if (!Object.hasOwn(named.assignments, field)) continue
+                  if (serves(writer.entity, into).length === 0) continue
+                  if (!(yield* showsAll(from))) {
+                    return yield* Effect.fail(RemoteServer.forbid())
+                  }
+                }
                 // An update sets what its Entity sets `on: 'write'`, whichever keys it names.
                 const set = yield* context
                 if (set.unfilled.length > 0) return yield* Effect.fail(unfilled)
@@ -3107,6 +4268,7 @@ export const RemoteServer = {
                   links: { ...named.links, ...set.links },
                 }
                 const before = yield* pointedAt(bound.id, principal)
+                const from = yield* movesBefore(bound.id)
                 if (
                   write.increments.length + write.assignments.length > 0 &&
                   write.expect === undefined &&
@@ -3118,9 +4280,10 @@ export const RemoteServer = {
                   )
                 }
                 const written = yield* invalid(
-                  unmet(
-                    bound,
+                  { id: named.id, ...named.values, ...named.links },
+                  Effect.catchTag(
                     writer.update({
+                      entity: write.input.entity,
                       id: bound.id,
                       operation,
                       request: yield* request,
@@ -3133,13 +4296,26 @@ export const RemoteServer = {
                       ensures: Option.getOrUndefined(write.ensures),
                       principal,
                     }),
+                    'RemoteUnmet',
+                    unmet(bound),
                   ),
                 )
-                if (Option.isSome(written))
-                  return naming(yield* answered(bound, written.value, revisionOf(written.value)), [
+                if (Option.isSome(written)) {
+                  // The write may give its row another id: the row is there now, and gone from the old one.
+                  const given = written.value['id']
+                  const id = given === undefined ? bound.id : String(given)
+                  const answer = yield* answered(
+                    { ...bound, id },
+                    written.value,
+                    revisionOf(written.value),
+                  )
+                  const left = id === bound.id ? [] : [{ entity: bound.entity, id: bound.id }]
+                  const moved = { changed: [...from, ...(yield* movesAfter(id))], deleted: [] }
+                  return naming({ ...answer, deleted: [...left, ...answer.deleted], moved }, [
                     ...before,
-                    ...(yield* pointedAt(bound.id, principal)),
+                    ...(yield* pointedAt(id, principal)),
                   ])
+                }
                 return yield* Option.isSome(expect)
                   ? Effect.fail(conflict(bound))
                   : // The id is the caller's own, and a row hidden from its writer reads alike.
@@ -3148,13 +4324,15 @@ export const RemoteServer = {
             // Written whole: there is no row a client could have changed some keys of.
             Insert: () =>
               Effect.gen(function* () {
-                const bound = Write.bind(write, given)
+                const bound = yield* fitting(Write.bind(write, given))
                 const set = yield* context
                 // A visitor, a viewer of another Entity, or a path reaching no row.
                 if (set.unfilled.length > 0) return yield* Effect.fail(unfilled)
                 const row = yield* invalid(
+                  { id: bound.id, ...bound.values, ...bound.links },
                   writer
                     .insert({
+                      entity: write.input.entity,
                       id: bound.id,
                       values: { ...bound.values, ...set.values },
                       links: { ...bound.links, ...set.links },
@@ -3180,18 +4358,34 @@ export const RemoteServer = {
                       ),
                     ),
                 )
-                return naming(yield* answered(bound, row), yield* pointedAt(bound.id, principal))
+                const moved = { changed: yield* movesAfter(bound.id), deleted: [] }
+                return naming(
+                  { ...(yield* answered(bound, row)), moved },
+                  yield* pointedAt(bound.id, principal),
+                )
               }),
             Delete: () =>
               Effect.gen(function* () {
-                const bound = Write.bind(write, given)
+                const bound = yield* fitting(Write.bind(write, given))
+                const expect = yield* fitting(Write.expected(write, given))
                 const before = yield* pointedAt(bound.id, principal)
-                const outcome = yield* invalid(
-                  unmet(
-                    bound,
-                    writer.delete({ id: bound.id, expect, when: yield* when, principal }),
-                  ),
+                const from = yield* movesBefore(bound.id)
+                const outcome = yield* Effect.catchTag(
+                  writer.delete({ id: bound.id, expect, when: yield* when, principal }),
+                  'RemoteUnmet',
+                  unmet(bound),
                 )
+                /** What a row gone with it pointed at. */
+                const goneMoves = ({ entity, links }: CascadedRow): Moved['changed'] => {
+                  const removed = removable.get(entity)
+                  if (removed === undefined || Option.isNone(telling)) return []
+                  return toldLinks(removed, telling.value).flatMap(({ key, fields }) =>
+                    Option.match(Option.flatten(Option.fromUndefinedOr(links[key])), {
+                      onNone: () => [],
+                      onSome: ref => [{ ...ref, fields }],
+                    }),
+                  )
+                }
                 const gone = (cascaded: ReadonlyArray<CascadedRow>) => ({
                   output: {},
                   entities: [],
@@ -3217,14 +4411,26 @@ export const RemoteServer = {
                   // writer) names nothing more, so it answers alike either way.
                   Absent: () => Effect.succeed(gone([])),
                   // A row whose link was cleared is read again, so its answer shows the link gone.
-                  Deleted: ({ cascaded, cleared }) =>
-                    Effect.succeed(
-                      naming(gone(cascaded), [
+                  Deleted: ({ cascaded, cleared, unseen }) => {
+                    const moved = {
+                      changed: [
+                        ...from,
+                        ...[...cascaded, ...unseen.cascaded].flatMap(goneMoves),
+                        ...[...cleared, ...unseen.cleared].map(row => ({
+                          ...row,
+                          fields: clearedKeys(row.entity),
+                        })),
+                      ],
+                      deleted: unseen.cascaded.map(({ entity, id }) => ({ entity, id })),
+                    }
+                    return Effect.succeed(
+                      naming({ ...gone(cascaded), moved }, [
                         ...before,
                         ...cascaded.flatMap(pointedBy),
                         ...cleared,
                       ]),
-                    ),
+                    )
+                  },
                 })
               }),
           }),
@@ -3233,6 +4439,17 @@ export const RemoteServer = {
     }
   },
 
+  /**
+   * A query's source over `run`. A query declared with a body
+   * (`Query.define`) is held to what it orders by and compares with its
+   * input: `make` refuses it where a source does not serve such a member, and
+   * a request by someone who may not read one is `Forbidden`, since the order
+   * of the rows, or which are there, would tell them of it. `discloses` names
+   * the members that is meant for (`{ discloses: [Part.fields.cost] }`); `run`
+   * then keeps their values out of its cursors. `tellsOf` names the other Entities whose
+   * rows a `run` with no body reads (`[]` for none), without which `serveFetch` keeps no
+   * answer of it; a body says its own, and one that reads the viewer is never kept.
+   */
   query: <P = unknown, R = never, Input = unknown>(
     query: QueryDescriptor<string, Input, ConnectionSpec>,
     run: (context: {
@@ -3243,9 +4460,20 @@ export const RemoteServer = {
       readonly viewer?: Option.Option<EntityRef> | undefined
       readonly select?: RelationRequirement | undefined
     }) => Effect.Effect<QueryPage, RemoteServerError, R>,
+    options: {
+      readonly discloses?: ReadonlyArray<Discloses>
+      readonly tellsOf?: ReadonlyArray<{ readonly name: string }>
+    } = {},
   ): QuerySource<P, R> => ({
     query: query.name,
     entity: query.Result.entity,
+    ...(query.body === undefined && options.discloses === undefined
+      ? {}
+      : { asks: queryAsks<P>(query, options) }),
+    ...Option.match(entitiesRead(query.body, options.tellsOf), {
+      onNone: () => ({}),
+      onSome: tellsOf => ({ tellsOf }),
+    }),
     Input: query.Input,
     ...(query.cache === undefined ? {} : { cache: query.cache }),
     run: context =>
@@ -3258,6 +4486,15 @@ export const RemoteServer = {
       }),
   }),
 
+  /** Records in the order `ids` asks for them, as the server answers what a source reads. */
+  inOrder,
+
+  /** What a source of a query's own making says its answers tell of: its `asks`. */
+  queryAsks,
+
+  /** What an entity source says its relations' lists tell of: its `asks`. */
+  relationAsks,
+
   /**
    * Reads through `source` as the read handlers and the live hub do: only the
    * asked fields the source declares and its `authorize` allows, each record
@@ -3266,6 +4503,14 @@ export const RemoteServer = {
    * with, so it sends no more than a read would.
    */
   readAs,
+
+  /**
+   * Reads the rows of `source` a live subscriber's `requirements` ask for, by id:
+   * each through `readAs`, with the window of each page, answered under the name the
+   * page was asked by. None for a row not there to the principal; a row it may read
+   * no asked field of is left out. What a live source opens a stream with.
+   */
+  readAsked,
 
   /**
    * The fields of `fields` that `readAs` reads for `principal`: those the
@@ -3329,6 +4574,49 @@ export const RemoteServer = {
         )
       }
     }
+    for (const { mutation, writes } of config.mutations ?? []) {
+      const source = config.entities.find(({ entity }) => entity === writes?.entity)
+      if (writes === undefined || source === undefined) continue
+      for (const { into, from } of writes.undisclosed) {
+        const served = new Set(servedFields(source, from))
+        const unserved = from.filter(key => !served.has(key))
+        const read = servedFields(source, into)
+        if (read.length === 0 || unserved.length === 0) continue
+        const name = writes.entity
+        throw new Error(
+          `[foldkit-remote-server] write "${mutation}" computes "${read[0]}" from ${unserved.map(key => `"${key}"`).join(', ')}, which the source of ${name} does not serve, so whoever reads "${read[0]}" would learn of it; if that is meant, say so where the write is served: { discloses: [${unserved.map(key => `${name}.fields.${key}`).join(', ')}] }`,
+        )
+      }
+    }
+    const isServed = ({ entity, key }: Asked): boolean => {
+      const source = config.entities.find(each => each.entity === entity)
+      return source !== undefined && servedFields(source, [key]).length > 0
+    }
+    for (const { entity, asks } of config.entities) {
+      for (const [relation, asked] of asks ?? []) {
+        const unserved = asked.filter(each => !isServed(each))
+        if (unserved.length === 0) continue
+        throw new Error(
+          `[foldkit-remote-server] ${entity}'s "${relation}" is ordered by ${unserved.map(({ entity, key }) => `${entity}.${key}`).join(', ')}, which no source of this server serves, so whoever reads the list would learn of it; serve it, or, if that is meant, name it in the \`discloses\` of the source of ${entity}`,
+        )
+      }
+    }
+    for (const { query, asks } of config.queries ?? []) {
+      const unserved = (asks?.members ?? []).filter(
+        each => (each.by === 'Order' || each.chosen) && !isServed(each),
+      )
+      const said = (how: Asked['by'], verb: string): ReadonlyArray<string> => {
+        const names = new Set(
+          unserved.filter(({ by }) => by === how).map(({ entity, key }) => `${entity}.${key}`),
+        )
+        return names.size === 0 ? [] : [`${verb} ${[...names].join(', ')}`]
+      }
+      if (unserved.length > 0) {
+        throw new Error(
+          `[foldkit-remote-server] query "${query}" ${[...said('Order', 'orders by'), ...said('Filter', 'compares its input with')].join(' and ')}, which no source of this server serves, so whoever reads the list would learn of it; serve it, or, if that is meant, name it in the query's \`discloses\``,
+        )
+      }
+    }
     if (config.viewer === undefined) {
       const viewing = (config.mutations ?? []).find(source =>
         (source.writes?.write.context ?? []).some(({ value }) => value.term === 'viewer'),
@@ -3363,7 +4651,10 @@ export const RemoteServer = {
    * entity/query/mutation fails at startup rather than returning nothing at
    * call time.
    */
-  validate: (domain: RemoteDescriptor, server: ServerDefinition<any, any>): void => {
+  validate: (
+    domain: Pick<RemoteDescriptor, 'registry'>,
+    server: ServerDefinition<any, any>,
+  ): void => {
     const assertDeclared = (
       kind: string,
       declared: ReadonlyMap<string, unknown>,
@@ -3415,7 +4706,7 @@ export const RemoteServer = {
       const settled = new Map<string, { entity: string; id: string; fields: Set<string> }>()
       const settle = (entity: string, id: string, fields: ReadonlyArray<string>): void => {
         if (fields.length === 0) return
-        const key = `${entity}:${id}`
+        const key = entityKey(entity, id)
         const entry = settled.get(key) ?? { entity, id, fields: new Set<string>() }
         for (const field of fields) entry.fields.add(field)
         settled.set(key, entry)
@@ -3452,7 +4743,7 @@ export const RemoteServer = {
             if (!Object.hasOwn(values, field)) continue
             for (const ref of refsIn(values[field])) {
               if (ref.entity !== relation.entity) continue
-              const key = `${relation.entity}:${ref.id}`
+              const key = entityKey(relation.entity, ref.id)
               const read = fetched.get(key)
               const fields = relation.fields.filter(name => read?.has(name) !== true)
               if (fields.length > 0) {
@@ -3474,7 +4765,13 @@ export const RemoteServer = {
           const name = slice.entity
           const source = server.entities.get(name)
           if (source === undefined) continue
-          const allowed = allowedFields(source, principal, slice.fields)
+          const failed = failingAs(`read ${name}`, said => new RemoteReadError(said))
+          const hidden = yield* withheld(server, name, principal).pipe(
+            Effect.catchTag('RemoteServerError', failed.source),
+          )
+          const allowed = allowedFields(source, principal, slice.fields).filter(
+            field => !hidden.has(field),
+          )
           const allowedSet = new Set(allowed)
           const idList = [...ids.keys()]
           for (const [id, asked] of ids) {
@@ -3489,22 +4786,17 @@ export const RemoteServer = {
           if (allowed.length === 0) continue
 
           const windows = windowsOf(slice.windows, allowed)
-          const records = yield* readFiltered(source, principal, allowed, fields =>
+          const records = yield* readFiltered(source, principal, idList, allowed, asked =>
             Effect.map(
               Effect.forEach(
                 Array.from({ length: Math.ceil(idList.length / maxIds) }, (_, chunk) =>
                   idList.slice(chunk * maxIds, (chunk + 1) * maxIds),
                 ),
-                chunk => source.read({ ids: chunk, fields, principal, viewer, ...windows }),
+                chunk => source.read({ ids: chunk, ...asked, principal, viewer, ...windows }),
               ),
               chunks => chunks.flat(),
             ),
-          ).pipe(
-            Effect.catchTag(
-              'RemoteServerError',
-              failingAs(`read ${name}`, said => new RemoteReadError(said)).source,
-            ),
-          )
+          ).pipe(Effect.catchTag('RemoteServerError', failed.source))
 
           for (const record of records) {
             const values: Record<string, unknown> = Object.create(null)
@@ -3523,7 +4815,7 @@ export const RemoteServer = {
             })
             settle(name, record.id, omitted)
 
-            const key = `${name}:${record.id}`
+            const key = entityKey(name, record.id)
             const known = fetched.get(key) ?? new Set<string>()
             for (const field of allowed) known.add(renamed(renames, field))
             fetched.set(key, known)
@@ -3533,7 +4825,7 @@ export const RemoteServer = {
           }
         }
         pending = next.flatMap(request => {
-          const read = fetched.get(`${request.entity}:${request.id}`)
+          const read = fetched.get(entityKey(request.entity, request.id))
           const fields = request.fields.filter(field => read?.has(field) !== true)
           return fields.length === 0 ? [] : [{ ...request, fields }]
         })
@@ -3572,16 +4864,42 @@ export const RemoteServer = {
   > => {
     const asked = {
       read: (payload: unknown) =>
-        Effect.flatMap(Schema.decodeUnknownEffect(ReadBatch)(payload), handlers.FoldkitRemoteRead),
+        Schema.decodeUnknownEffect(ReadBatch)(payload).pipe(
+          Effect.flatMap(handlers.FoldkitRemoteRead),
+          Effect.flatMap(
+            asJson(
+              ReadBatchResult,
+              answer =>
+                `read ${[...new Set(answer.entities.map(({ entity }) => entity))].join(', ')}`,
+              said => new RemoteReadError(said),
+            ),
+          ),
+        ),
       query: (payload: unknown) =>
-        Effect.flatMap(
-          Schema.decodeUnknownEffect(QueryRequest)(payload),
-          handlers.FoldkitRemoteQuery,
+        Schema.decodeUnknownEffect(QueryRequest)(payload).pipe(
+          Effect.flatMap(request =>
+            Effect.flatMap(
+              handlers.FoldkitRemoteQuery(request),
+              asJson(
+                QueryResult,
+                () => `query ${request.query}`,
+                said => new RemoteQueryError(said),
+              ),
+            ),
+          ),
         ),
       mutate: (payload: unknown) =>
-        Effect.flatMap(
-          Schema.decodeUnknownEffect(MutationRequest)(payload),
-          handlers.FoldkitRemoteMutate,
+        Schema.decodeUnknownEffect(MutationRequest)(payload).pipe(
+          Effect.flatMap(request =>
+            Effect.flatMap(
+              handlers.FoldkitRemoteMutate(request),
+              asJson(
+                MutationResult,
+                () => `mutate ${request.mutation}`,
+                said => new RemoteMutationError(said),
+              ),
+            ),
+          ),
         ),
     }
     return Schema.decodeUnknownEffect(RemoteJsonRequest)(body).pipe(
@@ -3700,7 +5018,12 @@ export const RemoteServer = {
             operation: Option.fromUndefinedOr(payload.operation),
             now: yield* writeTime(server, payload.mutation, Option.fromUndefinedOr(payload.now)),
             read: withServices(rowAs(server, caller), yield* Effect.context<R>()),
+            ...servedTo(server, caller, yield* Effect.context<R>()),
             keys: payload.keys,
+            telling:
+              options.live === undefined
+                ? Option.none()
+                : Option.some((entity: string) => server.entities.get(entity)?.through),
           })
           .pipe(
             Effect.catchTag('RemoteServerError', failed.source),
@@ -3709,9 +5032,13 @@ export const RemoteServer = {
             ),
           )
 
-        // An output its own Schema refuses is this side's bug, and its error quotes the value.
+        // The write has committed: an output its own Schema refuses is this side's bug, and
+        // told as a failure it would have the client send the write again.
         const output = yield* Schema.encodeUnknownEffect(source.Output)(outcome.output).pipe(
-          Effect.catchTag('SchemaError', error => failed.internal(Cause.fail(error))),
+          Effect.map(Option.some),
+          Effect.catchCause(cause =>
+            Effect.as(Diagnostics.report(answerUnsent(payload.mutation, cause)), Option.none()),
+          ),
         )
 
         // The handler's values are the answer, but only of what the caller may read of
@@ -3755,38 +5082,83 @@ export const RemoteServer = {
         ).pipe(Effect.map(pages => pages.flat()))
 
         // What the mutation answers is what changed, so live subscribers hear it
-        // without the handler naming it again. The write has committed by now: a
-        // failed publish is logged, never the mutation's failure, which a client
-        // would retry.
+        // without the handler naming it again, and of what a declared write moved on
+        // the rows it points at. The write has committed by now: a failed publish is
+        // logged, never the mutation's failure, which a client would retry, and keeps
+        // no other from being sent.
         const hub = options.live
         if (hub !== undefined) {
           // A declared write's answer is the row as stored; a handler's is its own claim.
           const stored = source.writes !== undefined
-          yield* Effect.forEach(outcome.entities, patch =>
-            hub.changed(
-              { entity: patch.entity, id: patch.id },
-              Object.keys(patch.values),
-              stored ? patch.values : undefined,
-            ),
-          ).pipe(
-            Effect.andThen(Effect.forEach(outcome.deleted, gone => hub.deleted(gone))),
-            Effect.catchCause(cause => Diagnostics.report(publishFailed(payload.mutation, cause))),
+          const deleted = new Map(
+            [...outcome.deleted, ...(outcome.moved?.deleted ?? [])].map(row => [
+              entityKey(row.entity, row.id),
+              row,
+            ]),
+          )
+          const moved = new Map<string, { readonly row: EntityRef; readonly fields: Set<string> }>()
+          for (const { entity, id, fields } of outcome.moved?.changed ?? []) {
+            const key = entityKey(entity, id)
+            if (deleted.has(key)) continue
+            const held = moved.get(key) ?? { row: { entity, id }, fields: new Set<string>() }
+            for (const field of fields) held.fields.add(field)
+            moved.set(key, held)
+          }
+          yield* Effect.forEach(
+            [
+              ...outcome.entities.map(patch =>
+                hub.changed(
+                  { entity: patch.entity, id: patch.id },
+                  Object.keys(patch.values),
+                  stored ? patch.values : undefined,
+                ),
+              ),
+              ...[...deleted.values()].map(gone => hub.deleted(gone)),
+              ...[...moved.values()].map(({ row, fields }) => hub.changed(row, [...fields])),
+            ],
+            publishing =>
+              Effect.catchCause(publishing, cause =>
+                Diagnostics.report(publishFailed(payload.mutation, cause)),
+              ),
           )
         }
 
-        return {
-          output,
+        // As with the output: what the wire cannot hold is left out and reported.
+        const sendable = <A>(Part: Schema.Codec<A, unknown>, part: A) =>
+          Schema.encodeEffect(Part)(part).pipe(
+            Effect.as(Option.some(part)),
+            Effect.catchCause(cause =>
+              Effect.as(
+                Diagnostics.report(answerUnsent(payload.mutation, cause)),
+                Option.none<A>(),
+              ),
+            ),
+          )
+        const rows = yield* Effect.forEach(sent, patch =>
           // `sent` holds only rows the caller may read; a row's revision is no field, and goes with it.
-          entities: sent.map(patch => ({
-            entity: patch.entity,
-            id: patch.id,
-            values: patch.values,
-            ...(patch.revision === undefined ? {} : { revision: patch.revision }),
-          })),
+          Effect.map(
+            sendable(NormalizedEntity, {
+              entity: patch.entity,
+              id: patch.id,
+              values: patch.values,
+              ...(patch.revision === undefined ? {} : { revision: patch.revision }),
+            }),
+            // Named with nothing, the row is one the client knows the write reached.
+            Option.getOrElse(() => ({ entity: patch.entity, id: patch.id, values: {} })),
+          ),
+        )
+        const readBack = Option.isNone(read) ? read : yield* sendable(AnswerRead, read.value)
+        const pages = (yield* Effect.forEach(answered, list => sendable(AnswerList, list))).flatMap(
+          Option.toArray,
+        )
+
+        return {
+          ...Option.match(output, { onNone: () => ({}), onSome: value => ({ output: value }) }),
+          entities: rows,
           connections: outcome.connections,
           deleted: outcome.deleted.map(gone => ({ entity: gone.entity, id: gone.id })),
-          ...Option.match(read, { onNone: () => ({}), onSome: value => ({ read: value }) }),
-          ...(answered.length === 0 ? {} : { lists: answered }),
+          ...Option.match(readBack, { onNone: () => ({}), onSome: value => ({ read: value }) }),
+          ...(pages.length === 0 ? {} : { lists: pages }),
           ...answeredFor(server, caller),
         }
       }),
@@ -3824,7 +5196,21 @@ export const RemoteServer = {
             )
             const caller = yield* asking
             const viewer = viewerOf(server, caller)
-            const queries: ReadonlyArray<LiveQuery<R>> = admitted.map(
+            for (const { source, input } of admitted) {
+              const may = yield* mayAsk(server, source, input, caller).pipe(
+                Effect.catchTag('RemoteServerError', failed.source),
+              )
+              if (!may) return yield* new RemoteLiveRefused({ message: 'Forbidden' })
+            }
+            const cut = <Slice extends RelationRequirement>(slice: Slice) =>
+              withoutWithheld(server, slice, caller).pipe(
+                Effect.catchTag('RemoteServerError', failed.source),
+              )
+            const requirements = yield* Effect.forEach(payload.requirements, cut)
+            const listed = yield* Effect.forEach(admitted, each =>
+              Effect.map(cut(each.select), select => ({ ...each, select })),
+            )
+            const queries: ReadonlyArray<LiveQuery<R>> = listed.map(
               ({ request, select, source, input }) => ({
                 identity: queryIdentity(request.query, request.input),
                 select,
@@ -3846,7 +5232,7 @@ export const RemoteServer = {
                 if (source === undefined) return []
                 return [
                   source.subscribe({
-                    requirements: payload.requirements.filter(request => request.entity === entity),
+                    requirements: requirements.filter(request => request.entity === entity),
                     queries: queries.filter(query => query.select.entity === entity),
                     after: payload.after,
                     principal: caller,
@@ -3857,7 +5243,7 @@ export const RemoteServer = {
             if (options.live !== undefined) {
               streams.push(
                 options.live.subscribe({
-                  requirements: payload.requirements,
+                  requirements,
                   after: payload.after,
                   principal: caller,
                   viewer,
@@ -3913,11 +5299,21 @@ export const RemoteServer = {
 
 export * from './evaluate.js'
 export type { MemoryWriterOptions } from './memoryWriter.js'
-/** What an `EntityWriter`'s `store` declares; `metakit/store` says what each level gives. */
+/** What an `EntityWriter`'s `store` declares; `@doeixd/metakit/store` says what each level gives. */
 export type { StoreCapabilities }
-/** What a writer's own rules need of its store (`EntityWriter.needs`); `metakit/store`'s `Requirement`. */
+/** What a writer's own rules need of its store (`EntityWriter.needs`); `@doeixd/metakit/store`'s `Requirement`. */
 export type { StoreRequirement }
 export { bodyLimit } from './body.js'
+export {
+  authorizedFields,
+  memberNames,
+  underEachName,
+  type MemberHolds,
+  type MemberNames,
+  type SharedMembers,
+  type SharedMemberRefs,
+} from './sharedMembers.js'
+export { StoredRow } from './storedRow.js'
 
 /**
  * Verify that `store` can enforce a row-aggregate data rule (such as a parent
@@ -3953,6 +5349,7 @@ export const checkAggregateRule = (
 }
 export type {
   AnswerUnread,
+  AnswerUnsent,
   CachedReadDiffers,
   ClockSkewed,
   InternalFailure,

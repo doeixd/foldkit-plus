@@ -2,7 +2,7 @@
  * An agent's capability gated by `may`, broken in turn:
  * `pnpm mutate packages/guard/test/agent.mutations.ts`.
  */
-const file = '../src/agent.ts'
+const file = '../src/agentMembers.ts'
 const tests = ['packages/guard/test/agent.test.ts', 'packages/guard/test/mayUnanswered.test.ts']
 
 export default [
@@ -48,8 +48,8 @@ export default [
     edits: [
       {
         file,
-        find: 'decided(row(model), interaction) === true,',
-        replace: 'true,',
+        find: 'decided(row(model), interaction) === true',
+        replace: 'true',
       },
     ],
     tests,

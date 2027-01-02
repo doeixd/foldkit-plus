@@ -9,7 +9,7 @@
  * by every tab on the same key, and written as a merge so no tab's write
  * overwrites another's.
  */
-import { Context, Duration, Effect, Match, Option, Random, Schema, SchemaAST } from 'effect'
+import { Context, type Duration, Effect, Match, Option, Schema, SchemaAST } from 'effect'
 import { KeyValueStore } from 'effect/persistence'
 import { lowerAsciiName, Operators, type Computation } from 'foldkit-entity'
 import type { OptimisticOperation } from './optimistic.js'
@@ -23,6 +23,7 @@ import {
   type OutboxState,
   type ReadEntry,
 } from './queue.js'
+import { carriedJson, rowValues, runtimeJson } from './runtimeJson.js'
 import { QueryRequest, RelationRequest } from './wire.js'
 
 /**
@@ -43,7 +44,7 @@ const QueuedStateSchema = Schema.Union([
 
 const ComputationSchema: Schema.Codec<Computation> = Schema.Union([
   Schema.Struct({ _tag: Schema.Literal('Field'), key: Schema.String }),
-  Schema.Struct({ _tag: Schema.Literal('Value'), value: Schema.Unknown }),
+  Schema.Struct({ _tag: Schema.Literal('Value'), value: runtimeJson }),
   Schema.Struct({
     _tag: Schema.Literal('Call'),
     operator: Schema.String,
@@ -170,7 +171,7 @@ const OptimisticSchema: Schema.Codec<OptimisticOperation> = Schema.Union([
   Schema.Struct({
     entity: Schema.String,
     id: Schema.String,
-    values: Schema.Record(Schema.String, Schema.Unknown),
+    values: rowValues,
     adds: Schema.optionalKey(Schema.Record(Schema.String, Schema.Number)),
     computes: Schema.optionalKey(Schema.Record(Schema.String, ComputationSchema)),
     creates: Schema.optionalKey(Ref),
@@ -198,7 +199,7 @@ export const StoredWrite = Schema.Struct({
   /** Its operation id, which is also its request id. */
   operation: Schema.String,
   mutation: Schema.String,
-  input: Schema.Unknown,
+  input: carriedJson,
   keys: Schema.optionalKey(Schema.Array(Schema.String)),
   now: Schema.optionalKey(Schema.Number),
   /** The layer it shows until it settles. */
@@ -219,6 +220,8 @@ export const StoredWrite = Schema.Struct({
   state: QueuedStateSchema,
 })
 export type StoredWrite = typeof StoredWrite.Type
+/** A write as the store's text holds it: its layer's rows as JSON. */
+export const encodeWrite = Schema.encodeSync(StoredWrite)
 
 /** What makes a stored entry an operation at all: one without these is dropped. */
 const OperationKey = Schema.Struct({ operation: Schema.String, revision: Schema.Number })
@@ -252,11 +255,15 @@ export interface StoredOutbox {
 
 export const emptyStoredOutbox: StoredOutbox = { entries: [], done: [], owner: Option.none() }
 
-/** A change to a stored queue: these entries and settled operations, and no word on whom. */
+/** A change to a stored queue: these writes and settled operations, and no word on whom. */
 export const storedChange = (
-  entries: ReadonlyArray<unknown>,
+  writes: ReadonlyArray<StoredWrite>,
   done: ReadonlyArray<string>,
-): StoredOutbox => ({ entries, done, owner: Option.none() })
+): StoredOutbox => ({
+  entries: writes.map(write => encodeWrite(write)),
+  done,
+  owner: Option.none(),
+})
 
 const fromRecord = (record: typeof StoredOutboxSchema.Type): StoredOutbox => ({
   entries: record.entries,
@@ -290,39 +297,37 @@ export const mergeStored = (store: StoredOutbox, mine: StoredOutbox): StoredOutb
 }
 
 /** The record under `key` for `scope`: none when absent, of another scope or version, or not JSON. */
-export const readStored = (
+export const readStored = /* @__PURE__ */ Effect.fnUntraced(function* (
   key: string,
   scope: string,
-): Effect.Effect<StoredOutbox, KeyValueStore.KeyValueStoreError, KeyValueStore.KeyValueStore> =>
-  Effect.gen(function* () {
-    const kv = yield* KeyValueStore.KeyValueStore
-    const text = yield* kv.get(key)
-    if (text === undefined) return emptyStoredOutbox
-    const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(StoredOutboxSchema))(text)
-    return Option.match(parsed, {
-      onNone: () => emptyStoredOutbox,
-      onSome: record => (record.scope === scope ? fromRecord(record) : emptyStoredOutbox),
-    })
+): Effect.fn.Return<StoredOutbox, KeyValueStore.KeyValueStoreError, KeyValueStore.KeyValueStore> {
+  const kv = yield* KeyValueStore.KeyValueStore
+  const text = yield* kv.get(key)
+  if (text === undefined) return emptyStoredOutbox
+  const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(StoredOutboxSchema))(text)
+  return Option.match(parsed, {
+    onNone: () => emptyStoredOutbox,
+    onSome: record => (record.scope === scope ? fromRecord(record) : emptyStoredOutbox),
   })
+})
 
 /**
  * Whether the record under `key` holds writes waiting for another scope than
  * `scope`: a key that is not one per principal. Writing over it would lose
  * them, so it is not written.
  */
-export const othersWaiting = (
+export const othersWaiting = /* @__PURE__ */ Effect.fnUntraced(function* (
   key: string,
   scope: string,
-): Effect.Effect<boolean, KeyValueStore.KeyValueStoreError, KeyValueStore.KeyValueStore> =>
-  Effect.gen(function* () {
-    const text = yield* (yield* KeyValueStore.KeyValueStore).get(key)
-    return Option.exists(
-      Option.flatMap(Option.fromUndefinedOr(text), stored =>
-        Schema.decodeUnknownOption(Schema.fromJsonString(StoredOutboxSchema))(stored),
-      ),
-      record => record.scope !== scope && record.entries.length > 0,
-    )
-  })
+): Effect.fn.Return<boolean, KeyValueStore.KeyValueStoreError, KeyValueStore.KeyValueStore> {
+  const text = yield* (yield* KeyValueStore.KeyValueStore).get(key)
+  return Option.exists(
+    Option.flatMap(Option.fromUndefinedOr(text), stored =>
+      Schema.decodeUnknownOption(Schema.fromJsonString(StoredOutboxSchema))(stored),
+    ),
+    record => record.scope !== scope && record.entries.length > 0,
+  )
+})
 
 export const storedText = (outbox: StoredOutbox, scope: string): string =>
   JSON.stringify({
@@ -357,7 +362,7 @@ export const answeredIn = (outbox: StoredOutbox, operation: string): boolean =>
 /** The queue as the store keeps it. */
 export const storedOf = (outbox: OutboxState): StoredOutbox => ({
   entries: outbox.queue.map(
-    Queued.$match({ Readable: ({ write }) => write, Unreadable: ({ raw }) => raw }),
+    Queued.$match({ Readable: ({ write }) => encodeWrite(write), Unreadable: ({ raw }) => raw }),
   ),
   done: outbox.done,
   owner: outbox.owner,
@@ -475,17 +480,6 @@ export interface RetryOptions {
   readonly base?: Duration.Input | undefined
   /** The longest; 30 seconds unless given. */
   readonly max?: Duration.Input | undefined
-}
-
-/** `base` doubled per attempt, up to `max`, ±20% so tabs that failed together do not retry together. */
-export const backoff = (
-  attempt: number,
-  options: RetryOptions = {},
-): Effect.Effect<Duration.Duration> => {
-  const base = Duration.toMillis(Duration.fromInputUnsafe(options.base ?? '1 second'))
-  const max = Duration.toMillis(Duration.fromInputUnsafe(options.max ?? '30 seconds'))
-  const wait = Math.min(max, base * 2 ** Math.max(0, attempt - 1))
-  return Effect.map(Random.nextBetween(0.8, 1.2), jitter => Duration.millis(wait * jitter))
 }
 
 /**

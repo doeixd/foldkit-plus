@@ -4,11 +4,11 @@
  * time bound into them, and what reads no column decided by metakit's partial
  * evaluation (`render.ts` writes what is left).
  */
-import { Option } from 'effect'
+import { Option, Result } from 'effect'
 import { type AnyExpr } from 'foldkit-entity'
-import { ASKER, foreignOf, readingOf, type Reading } from 'foldkit-entity/lowering'
-import { Node } from 'metakit'
-import { residualizeNode } from 'metakit/build'
+import { ASKER, foreignOf, givenProblem, readingOf, type Reading } from 'foldkit-entity/lowering'
+import { Eq, Node, Opt, Path } from '@doeixd/metakit'
+import { EMPTY_FOREIGN, residualizeNode, withValues } from '@doeixd/metakit/build'
 import { walk, rewrite } from './nodes.js'
 import { QueryCompileError, operatorsOf, type CompileTarget } from './target.js'
 
@@ -39,16 +39,22 @@ const readEnv = (env: unknown, segments: ReadonlyArray<string>): Option.Option<u
 }
 
 /**
- * What the request knows of what `node` reads: each input it reads (null where
- * none was given, as SQL binds it), the time, and who asks. Their fields, and
- * what a column holds, stay unknown: they are read from the database.
+ * What the request knows of what `node`, all or a part of what `expr` is read
+ * as, reads: each input (null where none was given, as SQL binds it), the time,
+ * and who asks. Their fields, and what a column holds, stay unknown: they are
+ * read from the database. What `expr` cannot be run with is refused here for `named`, as
+ * every reader refuses it: a part decided from this has no value left to refuse.
  */
 export const envFor = (
+  expr: AnyExpr,
   node: Node.Node,
   reading: Pick<Reading, 'viewers'>,
   target: CompileTarget,
   input: Readonly<Record<string, unknown>>,
+  named: string,
 ): Readonly<Record<string, unknown>> => {
+  const problem = givenProblem(expr, [expr], input)
+  if (Option.isSome(problem)) throw new QueryCompileError(`${named}: ${problem.value}`)
   const given: Record<string, unknown> = {}
   for (const each of walk(node)) {
     if (Node.$is('Path')(each) && each.segments[0] === 'input' && each.segments.length === 2) {
@@ -74,8 +80,9 @@ export const envFor = (
 
 /** `node` with the paths `env` holds as constants, and nothing else simplified. */
 export const bindNode = (node: Node.Node, env: unknown): Node.Node =>
-  Node.substitutePaths(node, segments =>
-    Option.map(readEnv(env, segments), value => Node.Lit({ value })),
+  Result.getOrThrowWith(
+    withValues(node, read => Option.map(readEnv(env, read.segments), value => Node.Lit({ value }))),
+    why => new QueryCompileError(`the request gives a value a query cannot read: ${why}`),
   )
 
 const refusalIn = (node: Node.Node): Node.Refusal | undefined => {
@@ -85,16 +92,22 @@ const refusalIn = (node: Node.Node): Node.Refusal | undefined => {
   return undefined
 }
 
-/** A strict call with a null argument is null, as SQL gives it: what `eq.among` of a null list needs to lower. */
-const nullIn = (node: Node.Node): Node.Node => {
-  if (!Node.$is('Call')(node)) return node
-  const isNull = (arg: Node.Node | undefined): boolean =>
-    arg !== undefined && Node.$is('Lit')(arg) && arg.value === null
-  // `eq.among` answers its own nulls, but a list the request left out is null.
-  return (node.op.nulls === 'strict' && node.args.some(isNull)) ||
-    (node.op.id === 'eq.among' && isNull(node.args[1]))
-    ? Node.Lit({ value: null })
-    : node
+/**
+ * A membership in a list the request left out, as a term SQL can write: null,
+ * unless its needle is refused, which a field alone never is. Any other call
+ * with a null argument is left as it is: metakit folds it where no argument may
+ * be refused, and its SQL asks for the refusal where one may, since a refusal
+ * decides before a null (#992).
+ */
+const absentList = (node: Node.Node): Node.Node => {
+  if (!Node.$is('Call')(node) || node.op.id !== 'eq.among') return node
+  const [needle, list] = node.args
+  if (needle === undefined || !Node.$is('Lit')(list) || list.value !== null) return node
+  if (Node.$is('Path')(needle)) return list
+  return Node.Call({
+    op: Eq.equalsOp,
+    args: [Node.Call({ op: Opt.isNullOp, args: [needle] }), list],
+  })
 }
 
 /**
@@ -113,24 +126,25 @@ const readsStored = (node: Node.Node): boolean =>
   )
 
 /**
- * `node` over this request as SQL's own reader sees it: what reads no column
+ * `expr` over this request as SQL's own reader sees it: what reads no column
  * decided, a refusal reported where the evaluator would refuse. A primitive
  * operator is run in memory only where the whole of `node` reads no column,
  * so one that reads a column is left to the SQL its table writes.
  */
 export const decided = (
-  node: Node.Node,
+  expr: AnyExpr,
   reading: Reading,
   target: CompileTarget,
   input: Readonly<Record<string, unknown>>,
   query: string,
 ): Node.Node => {
+  const node = Path.nodeOf(expr)
   const residual = residualizeNode(
     node,
-    envFor(node, reading, target, input),
-    readsStored(node) ? {} : foreignOf(reading, operatorsOf(target).memory),
+    envFor(expr, node, reading, target, input, `query "${query}"`),
+    readsStored(node) ? EMPTY_FOREIGN : foreignOf(reading, operatorsOf(target).memory),
   )
   const refused = refusalIn(residual)
   if (refused !== undefined) throw new QueryCompileError(`query "${query}": ${refused.message}`)
-  return rewrite(residual, nullIn)
+  return rewrite(residual, absentList)
 }

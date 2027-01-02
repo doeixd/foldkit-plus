@@ -25,8 +25,8 @@ export default [
     edits: [
       {
         file: layer,
-        find: 'Option.isSome(bound) && Option.isNone(confirmation) ? tokenOf(receipt) : Option.none(),',
-        replace: 'Option.none<string>(),',
+        find: 'Option.isSome(bound) && (Option.isNone(confirmation) || unread)',
+        replace: 'false',
       },
     ],
     tests,

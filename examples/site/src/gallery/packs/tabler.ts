@@ -1,5 +1,5 @@
 // Written by `pnpm icons` from icons.json. Do not edit.
-// Tabler Icons (MIT, Paweł Kuna): @iconify-json/tabler 1.2.42, https://github.com/tabler/tabler-icons/blob/master/LICENSE
+// Tabler Icons (MIT, Paweł Kuna): @iconify-json/tabler 1.2.49, https://github.com/tabler/tabler-icons/blob/master/LICENSE
 import type { IconData } from 'foldkit-media'
 
 export type IconName =

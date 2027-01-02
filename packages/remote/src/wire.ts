@@ -6,6 +6,8 @@
 import { Schema } from 'effect'
 import { Rpc, RpcGroup } from 'effect/rpc'
 import type { RelationRequirement, Requirement } from './requirement.js'
+import { carriedJson, rowValues } from './runtimeJson.js'
+import { serverDefect } from './serverDefect.js'
 
 /**
  * The read/live protocol version. A batch names the version it speaks and the
@@ -32,7 +34,7 @@ export class RemoteMutationError extends Schema.TaggedError<RemoteMutationError>
   {
     message: Schema.String,
     /** The mutation's own `Refusal`, encoded, when the server refused it as one. */
-    refusal: Schema.optional(Schema.Unknown),
+    refusal: Schema.optional(carriedJson),
     incident,
   },
 ) {}
@@ -235,7 +237,8 @@ export const ReadBatch = Schema.Struct({
 export const NormalizedEntity = Schema.Struct({
   entity: Schema.String,
   id: Schema.String,
-  values: Schema.Record(Schema.String, Schema.Unknown),
+  /** By field, as its Schema encodes it: a `Date` or a bigint too, which the wire writes as tagged JSON. */
+  values: rowValues,
   /** The row's revision, when the server keeps one: a lower one never overwrites a higher. */
   revision: Schema.optional(Revision),
 })
@@ -284,7 +287,7 @@ export const AnswerRead = Schema.Struct({
 
 export const QueryRequest = Schema.Struct({
   query: Schema.String,
-  input: Schema.Unknown,
+  input: carriedJson,
   window: WindowSchema,
   /**
    * What to read of each item, as the relation slice a read asks the server
@@ -358,7 +361,7 @@ export const MutationRequest = Schema.Struct({
   /** The operation's identity across clients: what a server keys a record of the write by. */
   operation: Schema.optional(OperationId),
   mutation: Schema.String,
-  input: Schema.Unknown,
+  input: carriedJson,
   /** For a mutation that is a `Write`: the input keys to write, when not all of them. */
   keys: Schema.optional(Schema.Array(Schema.String)),
   /**
@@ -411,7 +414,12 @@ export const ConnectionChangeSchema = Schema.Union([
 ])
 
 export const MutationResult = Schema.Struct({
-  output: Schema.Unknown,
+  /**
+   * What the mutation answered, as its `Output` encodes it. Absent when the
+   * write was made and its answer could not be encoded: the mutation applied,
+   * and the server reported why (`AnswerUnsent`).
+   */
+  output: Schema.optionalKey(Schema.Json),
   entities: Schema.Array(NormalizedEntity),
   /** Connection changes the mutation made, applied alongside its entity patches. */
   connections: Schema.optional(Schema.Array(ConnectionChangeSchema)),
@@ -470,7 +478,7 @@ export const LiveChange = Schema.Union([
     cursor: Schema.Number,
     entity: Schema.String,
     id: Schema.String,
-    values: Schema.Record(Schema.String, Schema.Unknown),
+    values: rowValues,
     changed: Schema.Array(Schema.String),
     /** The row's revision after the change, when the server keeps one. */
     revision: Schema.optional(Revision),
@@ -501,16 +509,25 @@ export const LiveChange = Schema.Union([
   }),
 ])
 
-export const Read = Rpc.make('FoldkitRemoteRead', {
+// JSON and RPC share the wire Schemas. Without the RPC group these descriptors can be dropped.
+// `defect` answers for an answer that does not encode. What a handler dies of never gets
+// this far: Effect sends it by its own Schema, so `RemoteServer.handlers` lets none out.
+export const Read = /* @__PURE__ */ Rpc.make('FoldkitRemoteRead', {
   payload: ReadBatch,
   success: ReadBatchResult,
-  error: Schema.Union([RemoteReadError, RemoteProtocolError, RemoteUnauthenticated]),
+  defect: /* @__PURE__ */ serverDefect('read'),
+  error: /* @__PURE__ */ Schema.Union([
+    RemoteReadError,
+    RemoteProtocolError,
+    RemoteUnauthenticated,
+  ]),
 })
 
-export const Mutate = Rpc.make('FoldkitRemoteMutate', {
+export const Mutate = /* @__PURE__ */ Rpc.make('FoldkitRemoteMutate', {
   payload: MutationRequest,
   success: MutationResult,
-  error: Schema.Union([
+  defect: /* @__PURE__ */ serverDefect('mutate'),
+  error: /* @__PURE__ */ Schema.Union([
     RemoteMutationError,
     RemoteForbidden,
     RemoteUnauthenticated,
@@ -518,10 +535,11 @@ export const Mutate = Rpc.make('FoldkitRemoteMutate', {
   ]),
 })
 
-export const Live = Rpc.make('FoldkitRemoteLive', {
+export const Live = /* @__PURE__ */ Rpc.make('FoldkitRemoteLive', {
   payload: LiveRequirement,
   success: LiveChange,
-  error: Schema.Union([
+  defect: /* @__PURE__ */ serverDefect('live'),
+  error: /* @__PURE__ */ Schema.Union([
     RemoteLiveError,
     RemoteLiveRefused,
     RemoteProtocolError,
@@ -535,10 +553,11 @@ export class RemoteQueryError extends Schema.TaggedError<RemoteQueryError>()('Re
   incident,
 }) {}
 
-export const QueryRpc = Rpc.make('FoldkitRemoteQuery', {
+export const QueryRpc = /* @__PURE__ */ Rpc.make('FoldkitRemoteQuery', {
   payload: QueryRequest,
   success: QueryResult,
-  error: Schema.Union([RemoteQueryError, RemoteUnauthenticated]),
+  defect: /* @__PURE__ */ serverDefect('query'),
+  error: /* @__PURE__ */ Schema.Union([RemoteQueryError, RemoteUnauthenticated]),
 })
 
-export const RemoteRpc = RpcGroup.make(Read, Mutate, QueryRpc, Live)
+export const RemoteRpc = /* @__PURE__ */ RpcGroup.make(Read, Mutate, QueryRpc, Live)

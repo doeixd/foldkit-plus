@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { Node as MetaNode } from 'metakit'
+import { Node as MetaNode, Path } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import {
   Entity,
@@ -22,6 +22,18 @@ const reachOf = (expr: ExprOf<unknown>) => {
   expect(reaches).toHaveLength(1)
   return reaches[0]!
 }
+
+describe('Query.reached', () => {
+  it('names each Entity a path crosses and an exists asks of, once', () => {
+    const pinned = Expr.path(Member.relations.team, Expr.exists(Pin.relations.team))
+    const body = Query.from(Badge).pipe(
+      Query.where(Expr.path(Badge.relations.member, pinned)),
+      Query.orderBy(Order.asc(Badge.fields.id)),
+    )
+    expect(Query.reached(body).map(({ name }) => name)).toEqual(['Member', 'Team', 'Pin'])
+    expect(Query.reached(Query.from(Badge))).toEqual([])
+  })
+})
 
 describe('Expr.path', () => {
   it('flattens a path of paths into one, its relations in order', () => {
@@ -87,6 +99,19 @@ describe('Expr.path', () => {
     expect(() => Expr.path(N.relations.parent, path)).toThrow(/more than 4 relations/)
   })
 
+  it('is what its field holds, one that may be null included', () => {
+    const Org = Entity.define(
+      'Org',
+      Schema.Struct({ id: Schema.String, size: Schema.NullOr(Schema.Int) }),
+    )
+    const Doc = Entity.define('Doc', Schema.Struct({ id: Schema.String }))
+    const { Doc: D, Org: O } = Entity.relate({ Doc, Org }, { Doc: { org: Relation.one(Org) } })
+    const size = Expr.path(D.relations.org, O.fields.size)
+    expect(Expr.show(Expr.lt(size, 3))).toBe('Doc.org.size < 3')
+    // @ts-expect-error a number is not text
+    expect(() => Expr.eq(size, 'three')).toThrow(/number/)
+  })
+
   it('cannot order a list, which orders by its own row', () => {
     expect(() => Order.asc(Expr.path(Member.relations.team, Team.fields.name))).toThrow(/is a path/)
   })
@@ -136,9 +161,9 @@ describe('what a path and an exists read', () => {
   it("names each in `reaches`, its filter's inputs and operations in the lists, and no other row's field", () => {
     const read = dependenciesOf(Expr.and(Expr.eq(path, 'Red'), exists))
     expect(read.reaches.map(reach => reach._tag)).toEqual(['Path', 'Exists'])
-    expect(read.reaches.map(reach => MetaNode.key(reach.expr.node))).toEqual([
-      MetaNode.key(path.node),
-      MetaNode.key(exists.node),
+    expect(read.reaches.map(reach => MetaNode.key(Path.nodeOf(reach.expr)))).toEqual([
+      MetaNode.key(Path.nodeOf(path)),
+      MetaNode.key(Path.nodeOf(exists)),
     ])
     expect(read.fields).toEqual([])
     expect(read.inputs).toEqual(['kind'])

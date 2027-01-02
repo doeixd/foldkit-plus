@@ -55,12 +55,12 @@ describe('setupGuide', () => {
   it("adds `@foldkit/ui` at Foldkit's release where the devtools peer on it unnamed", () => {
     const ssg = guide(project({ effect: '4.0.0', '@foldkit/devtools': '0.165.0' }), 'npm')
     expect(ssg).toContain(
-      'npm install --save-exact foldkit@0.165.0 @foldkit/ui@0.165.0 foldkit-plus',
+      'npm install --save-exact foldkit@0.165.0 @foldkit/ui@0.165.0 foldkit-plus @doeixd/metakit',
     )
     expect(ssg).toContain('step 2 adds `@foldkit/ui@0.165.0`')
     const named = { effect: '4.0.0', '@foldkit/devtools': '0.165.0', '@foldkit/ui': '0.165.0' }
     expect(guide(project(named), 'npm')).toContain(
-      'npm install --save-exact foldkit@0.165.0 foldkit-plus',
+      'npm install --save-exact foldkit@0.165.0 foldkit-plus @doeixd/metakit',
     )
     expect(guide(project({ effect: '4.0.0' }), 'npm')).not.toContain('@foldkit/ui@0.165.0')
   })
@@ -107,7 +107,7 @@ describe('setupGuide', () => {
 
   it("installs with the project's package manager, adapters one by one", () => {
     expect(guide(Option.none(), 'pnpm')).toContain(
-      'pnpm add --save-exact effect@4.0.5 @effect/platform-browser@4.0.5 foldkit@0.165.0 foldkit-plus',
+      'pnpm add --save-exact effect@4.0.5 @effect/platform-browser@4.0.5 foldkit@0.165.0 foldkit-plus @doeixd/metakit',
     )
     expect(guide(Option.none(), 'npm')).toContain(
       'npm install foldkit-react "react@^19.0.0" "react-dom@^19.0.0"',
@@ -175,7 +175,7 @@ describe('one Effect for every Effect package', () => {
       },
       overrides: effect,
     })
-    expect(text).toContain('npm install --save-exact foldkit@0.165.0 foldkit-plus')
+    expect(text).toContain('npm install --save-exact foldkit@0.165.0 foldkit-plus @doeixd/metakit')
   })
 
   it.each([

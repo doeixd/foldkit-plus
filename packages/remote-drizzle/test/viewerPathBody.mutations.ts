@@ -17,27 +17,28 @@ export default [
     edits: [
       {
         file: '../src/target.ts',
-        find: "const where = visibleRows(target, owner, eq(columnFor(start, 'id', query), id), query)",
-        replace: "const where = eq(columnFor(start, 'id', query), id)",
+        find: 'opened(target, start, visibleIn(target, owner, query))',
+        replace: 'opened(target, start, Option.none())',
       },
     ],
     tests,
   },
   edit(
     'the path starts at the judged row',
-    '    at = reachedTable(target, reached.viewer.identity, query)\n    meet(at, reached.viewer.identity)\n',
-    '',
+    'ViewerPath: ({ viewer }) => reachedTable(target, viewer.identity, query),',
+    'ViewerPath: () => target,',
   ),
-  edit(
-    "a path from the viewer may not meet the judged row's table",
-    '    ViewerPath: () => [],\n',
-    '    ViewerPath: () => [target.table],\n',
-  ),
-  edit(
-    "the viewer's table's visibility is not resolved",
-    'ViewerPath: ({ viewer }) => [viewer.identity, ...through],',
-    'ViewerPath: () => through,',
-  ),
+  {
+    name: "the viewer's table's visibility is not resolved",
+    edits: [
+      {
+        file: '../../entity/src/expr/query.ts',
+        find: 'ViewerPath: ({ viewer }) => [viewer.identity, ...through],',
+        replace: 'ViewerPath: () => through,',
+      },
+    ],
+    tests,
+  },
   {
     name: 'the path follows none of its relations from the viewer',
     edits: [

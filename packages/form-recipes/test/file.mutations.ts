@@ -133,9 +133,12 @@ export default [
     [unit],
   ),
   one('the progress has no name', 'h.AriaLabelledBy(`${id}-status`),', '', [browser]),
-  one('the file is sent as an image', 'uploadFile(file, options)', 'upload(file, options)', [
-    browser,
-  ]),
+  one(
+    'the file is sent as an image',
+    'import { UploadRefusal, uploadFile, type',
+    'import { UploadRefusal, upload as uploadFile, type',
+    [browser],
+  ),
   one('a size is written in binary units', 'value /= 1000', 'value /= 1024', [unit]),
   one('a size past a kilobyte is not scaled', 'value >= 1000', 'value >= 1000000', [unit]),
   one(

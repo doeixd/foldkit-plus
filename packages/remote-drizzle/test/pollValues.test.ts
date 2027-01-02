@@ -76,6 +76,9 @@ const sent = (fields: ReadonlyArray<string>, by: 'row' | 'list') => {
         for (let i = 0; i < 100; i++) yield* Effect.yieldNow
       })
       for (let i = 0; i < 100; i++) yield* Effect.yieldNow
+      // A subscribed row is sent as the stream opens; a listed one is not.
+      expect(seen).toHaveLength(by === 'row' ? 1 : 0)
+      seen.length = 0
       yield* tick
       yield* tick
       const quiet = seen.length

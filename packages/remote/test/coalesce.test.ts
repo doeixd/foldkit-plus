@@ -7,6 +7,7 @@ import {
   RemoteClient,
   RemoteQueryError,
   RemoteReadError,
+  RemoteUnreachable,
   coalesceQueries,
   coalesceReads,
   requirementKey,
@@ -229,6 +230,8 @@ describe('coalesceReads', () => {
           const fiber = yield* Effect.forkChild(read(batch(req('u1', ['name']))))
           yield* until(() => raw.gates.length === 1)
           yield* Fiber.interrupt(fiber)
+          // The cancel is set, so the turn below is one it could fire in.
+          yield* until(() => vi.getTimerCount() === 1)
           // A read entry restarting on new requirements may span a timer turn.
           vi.advanceTimersByTime(1)
           let answered = false
@@ -500,19 +503,23 @@ describe('a call nobody waits on is interrupted (#355)', () => {
   })
 
   it('interrupts a query whose every waiter left', async () => {
-    const interrupted: unknown[] = []
+    const asked: unknown[] = []
+    const interrupted = Deferred.makeUnsafe<unknown>()
     const run: QueryRun = request =>
-      Effect.never.pipe(
-        Effect.onInterrupt(() => Effect.sync(() => interrupted.push(request.input))),
+      Effect.sync(() => asked.push(request.input)).pipe(
+        Effect.andThen(Effect.never),
+        Effect.onInterrupt(() => Deferred.succeed(interrupted, request.input)),
       )
     await Effect.runPromise(
       Effect.gen(function* () {
         const query = yield* coalesceQueries(run)
         const fiber = yield* Effect.forkChild(query(q('u1')))
-        yield* Effect.sleep('5 millis')
+        // Interrupted before the query is asked there is no call to interrupt, and
+        // the forked caller takes more than one scheduler turn to ask it.
+        yield* until(() => asked.length === 1)
         yield* Fiber.interrupt(fiber)
-        yield* Effect.sleep('40 millis')
-        expect(interrupted).toEqual(['u1'])
+        // The cancel is a frame later; a call never cancelled times the test out.
+        expect(yield* Deferred.await(interrupted)).toBe('u1')
       }),
     )
   })
@@ -620,10 +627,15 @@ describe('a batch is cut to the limits the client knows (#354, #359)', () => {
 
   it('refuses a query or a mutation larger than maxBodyBytes as refused, not unreachable', async () => {
     const sent: string[] = []
+    const send = (operation: string) =>
+      Effect.failSync(() => {
+        sent.push(operation)
+        return new RemoteUnreachable({ message: 'offline' })
+      })
     const Raw = Layer.succeed(RemoteClient, {
       read: () => Effect.die('unused'),
-      query: () => Effect.sync(() => void sent.push('query')).pipe(Effect.andThen(Effect.never)),
-      mutate: () => Effect.sync(() => void sent.push('mutate')).pipe(Effect.andThen(Effect.never)),
+      query: () => send('query'),
+      mutate: () => send('mutate'),
       live: () => Stream.empty,
     })
     const errors = await Effect.runPromise(
@@ -667,6 +679,7 @@ describe('a deadline per client and per call (#353)', () => {
         yield* TestClock.adjust('19 seconds')
         expect(fiber.pollUnsafe()).toBeUndefined()
         yield* TestClock.adjust('1 second')
+        yield* until(() => fiber.pollUnsafe() !== undefined)
         return yield* Fiber.join(fiber)
       }).pipe(
         Effect.provide(Remote.coalesced(never, { timeout: '20 seconds' })),
@@ -689,6 +702,8 @@ describe('a deadline per client and per call (#353)', () => {
         )
         yield* Effect.yieldNow
         yield* TestClock.adjust('1 second')
+        // Past the client's own, so a call that kept that one answers with it and is not waited for.
+        yield* TestClock.adjust('1 minute')
         return yield* Fiber.join(fiber)
       }).pipe(
         Effect.provide(Remote.coalesced(never, { timeout: '20 seconds' })),
@@ -709,6 +724,7 @@ describe('a deadline per client and per call (#353)', () => {
         )
         yield* until(() => raw.gates.length === 1)
         yield* TestClock.adjust('1 second')
+        yield* until(() => hasty.pollUnsafe() !== undefined)
         expect(Exit.isFailure(yield* Fiber.await(hasty))).toBe(true)
         yield* Deferred.succeed(raw.gates[0]!, undefined)
         expect(Exit.isSuccess(yield* Fiber.await(patient))).toBe(true)

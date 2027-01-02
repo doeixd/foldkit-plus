@@ -1,5 +1,5 @@
 import { Option, Schema } from 'effect'
-import { Bool, Node, Str } from 'metakit'
+import { Bool, Node, Path, Str } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import {
   Collation,
@@ -20,12 +20,13 @@ describe('Expr builds a comparison as data', () => {
   it('coerces a field and a literal, and performs no work doing it', () => {
     const predicate = Expr.eq(Post.fields.title, 'hello')
 
-    expect(Node.$is('Call')(predicate.node)).toBe(true)
-    if (!Node.$is('Call')(predicate.node)) return
-    expect(predicate.node.op.id).toBe('eq.equals')
-    expect(predicate.node.args.map(Node.key)).toEqual([
-      Node.key(Expr.field(Post.fields.title).node),
-      Node.key(Expr.literal('hello').node),
+    const node = Path.nodeOf(predicate)
+    expect(Node.$is('Call')(node)).toBe(true)
+    if (!Node.$is('Call')(node)) return
+    expect(node.op.id).toBe('eq.equals')
+    expect(node.args.map(Node.key)).toEqual([
+      Node.key(Path.nodeOf(Expr.field(Post.fields.title))),
+      Node.key(Path.nodeOf(Expr.literal('hello'))),
     ])
     expect(Expr.show(predicate)).toBe('Post.title = "hello"')
   })
@@ -34,9 +35,8 @@ describe('Expr builds a comparison as data', () => {
     const slug = Expr.input('slug', Schema.String)
     const predicate = Expr.eq(Post.fields.title, slug)
 
-    expect(Node.$is('Call')(predicate.node) && predicate.node.args.map(Node.key)[1]).toBe(
-      Node.key(slug.node),
-    )
+    const node = Path.nodeOf(predicate)
+    expect(Node.$is('Call')(node) && node.args.map(Node.key)[1]).toBe(Node.key(Path.nodeOf(slug)))
     expect(slug.term).toBe('input')
     expect(slug.key).toBe('slug')
     expect(Expr.show(predicate)).toBe('Post.title = $slug')
@@ -47,7 +47,7 @@ describe('Expr builds a comparison as data', () => {
     const here = Expr.eq(Post.fields.id, 'p1')
     const there = Expr.eq(Other.fields.id, 'p1')
 
-    expect(Node.key(here.node)).toBe(Node.key(Expr.eq(Post.fields.id, 'p1').node))
+    expect(Node.key(Path.nodeOf(here))).toBe(Node.key(Path.nodeOf(Expr.eq(Post.fields.id, 'p1'))))
     expect(dependenciesOf(here).fields.map(field => field.owner)).toEqual([Post.identity])
     expect(dependenciesOf(there).fields.map(field => field.owner)).toEqual([Other.identity])
   })
@@ -56,14 +56,16 @@ describe('Expr builds a comparison as data', () => {
     const once = Expr.field(Post.fields.title)
     const twice = Expr.eq(once, 'hello')
 
-    expect(Node.key(twice.node)).toBe(Node.key(Expr.eq(Post.fields.title, 'hello').node))
-    expect(Node.$is('Call')(twice.node) && Node.key(twice.node.args[0]!)).toBe(Node.key(once.node))
+    const node = Path.nodeOf(twice)
+    expect(Node.key(node)).toBe(Node.key(Path.nodeOf(Expr.eq(Post.fields.title, 'hello'))))
+    expect(Node.$is('Call')(node) && Node.key(node.args[0]!)).toBe(Node.key(Path.nodeOf(once)))
   })
 
   it('compares two fields', () => {
     const predicate = Expr.eq(Post.fields.title, Expr.field(Post.fields.id))
 
-    expect(Node.$is('Call')(predicate.node) && predicate.node.op.id).toBe('eq.equals')
+    const node = Path.nodeOf(predicate)
+    expect(Node.$is('Call')(node) && node.op.id).toBe('eq.equals')
     expect(dependenciesOf(predicate).fields.map(field => field.key)).toEqual(['title', 'id'])
   })
 })
@@ -73,7 +75,7 @@ describe('Order is a term over a scalar', () => {
     expect(shapeOf(Order.asc(Post.fields.id))).toEqual({
       _tag: 'Term',
       direction: 'asc',
-      expr: Node.key(Expr.field(Post.fields.id).node),
+      expr: Node.key(Path.nodeOf(Expr.field(Post.fields.id))),
       nulls: 'last',
       // An id orders by code point unless its field says otherwise.
       collation: Option.some(Collation.binary),
@@ -111,6 +113,18 @@ describe('Order.chosen orders by the field the input names', () => {
   it('ends on the id once: an order that reads it already is total', () => {
     expect(shapesOf(Query.orderFor(body, { sort: { by: 'id', direction: 'desc' } }))).toEqual(
       shapesOf([Order.desc(Post.fields.id)]),
+    )
+  })
+
+  it('ends on the id as it is after one read with its case folded, which ties "a" and "A"', () => {
+    const folded = Query.from(Post).pipe(
+      Query.orderBy(Order.desc(Post.fields.id, { collation: Collation.asciiFold })),
+    )
+    expect(shapesOf(Query.orderFor(folded, {}))).toEqual(
+      shapesOf([
+        Order.desc(Post.fields.id, { collation: Collation.asciiFold }),
+        Order.asc(Post.fields.id),
+      ]),
     )
   })
 
@@ -341,14 +355,13 @@ describe('The operations the CMS worklist needs', () => {
   it('asks whether a value is absent, either way round, as one node', () => {
     const absent = Expr.isNull(Post.fields.title)
     const present = Expr.isNotNull(Post.fields.title)
-    const title = Expr.field(Post.fields.title).node
-    expect(Node.$is('Call')(absent.node) && absent.node.op.id).toBe('null.isNull')
-    expect(Node.$is('Call')(absent.node) && absent.node.args.map(Node.key)).toEqual([
-      Node.key(title),
-    ])
+    const title = Path.nodeOf(Expr.field(Post.fields.title))
+    const node = Path.nodeOf(absent)
+    expect(Node.$is('Call')(node) && node.op.id).toBe('null.isNull')
+    expect(Node.$is('Call')(node) && node.args.map(Node.key)).toEqual([Node.key(title)])
     // Present is the absent question negated, as one built node.
-    expect(Node.key(present.node)).toBe(
-      Node.key(Node.Call({ op: Bool.notOp, args: [absent.node] })),
+    expect(Node.key(Path.nodeOf(present))).toBe(
+      Node.key(Node.Call({ op: Bool.notOp, args: [node] })),
     )
   })
 
@@ -358,23 +371,25 @@ describe('The operations the CMS worklist needs', () => {
     const archived = Expr.input('archived', Schema.Boolean)
     const predicate = Expr.eq(Expr.isNotNull(Post.fields.title), archived)
 
-    expect(Node.$is('Call')(predicate.node)).toBe(true)
-    if (!Node.$is('Call')(predicate.node)) return
-    expect(predicate.node.op.id).toBe('eq.equals')
-    expect(Node.key(predicate.node.args[0]!)).toBe(Node.key(Expr.isNotNull(Post.fields.title).node))
-    expect(Node.key(predicate.node.args[1]!)).toBe(Node.key(archived.node))
+    const node = Path.nodeOf(predicate)
+    expect(Node.$is('Call')(node)).toBe(true)
+    if (!Node.$is('Call')(node)) return
+    expect(node.op.id).toBe('eq.equals')
+    expect(Node.key(node.args[0]!)).toBe(Node.key(Path.nodeOf(Expr.isNotNull(Post.fields.title))))
+    expect(Node.key(node.args[1]!)).toBe(Node.key(Path.nodeOf(archived)))
   })
 
   it('asks whether text contains text, folded to one case on both sides', () => {
     const q = Expr.input('q', Schema.String)
     const predicate = Expr.contains(Post.fields.title, q)
-    expect(Node.$is('Call')(predicate.node) && predicate.node.op.id).toBe('str.contains')
-    const lower = (node: Node.Node) => Node.Call({ op: Str.lowerAsciiOp, args: [node] })
-    expect(Node.key(predicate.node)).toBe(
+    const node = Path.nodeOf(predicate)
+    expect(Node.$is('Call')(node) && node.op.id).toBe('str.contains')
+    const lower = (arg: Node.Node) => Node.Call({ op: Str.lowerAsciiOp, args: [arg] })
+    expect(Node.key(node)).toBe(
       Node.key(
         Node.Call({
           op: Str.containsOp,
-          args: [lower(Expr.field(Post.fields.title).node), lower(q.node)],
+          args: [lower(Path.nodeOf(Expr.field(Post.fields.title))), lower(Path.nodeOf(q))],
         }),
       ),
     )
@@ -383,7 +398,8 @@ describe('The operations the CMS worklist needs', () => {
   it('asks whether a predicate is absent, which is whether it is unknown', () => {
     // A predicate is a boolean value like any other, so it has an absence.
     const unknown = Expr.isNull(Expr.eq(Post.fields.title, 'x'))
-    expect(Node.$is('Call')(unknown.node) && unknown.node.op.id).toBe('null.isNull')
+    const node = Path.nodeOf(unknown)
+    expect(Node.$is('Call')(node) && node.op.id).toBe('null.isNull')
     expect(Expr.show(unknown)).toBe('(Post.title = "x") is null')
   })
 
@@ -546,8 +562,7 @@ describe('and, or and not', () => {
   const draft = Expr.isNull(Post.fields.published)
 
   it('flattens a connective of the same kind into its parent, and nothing else', () => {
-    const key = (built: { readonly node: Node.Node } | Node.Node) =>
-      Node.key('node' in built ? built.node : built)
+    const key = (built: Predicate) => Node.key(Path.nodeOf(built))
     const flat = Expr.and(titled, live, draft)
     expect(key(Expr.and(Expr.and(titled, live), draft))).toBe(key(flat))
     expect(key(Expr.and(titled, Expr.and(live, draft)))).toBe(key(flat))
@@ -555,10 +570,13 @@ describe('and, or and not', () => {
     expect(key(Expr.or(titled, Expr.or(live, draft)))).toBe(key(either))
     // The flat form is a left-to-right chain of the connective's operation.
     expect(key(flat)).toBe(
-      key(
+      Node.key(
         Node.Call({
           op: Bool.andOp,
-          args: [Node.Call({ op: Bool.andOp, args: [titled.node, live.node] }), draft.node],
+          args: [
+            Node.Call({ op: Bool.andOp, args: [Path.nodeOf(titled), Path.nodeOf(live)] }),
+            Path.nodeOf(draft),
+          ],
         }),
       ),
     )
@@ -566,10 +584,13 @@ describe('and, or and not', () => {
     const grouped = Expr.and(Expr.or(titled, live), draft)
     expect(key(grouped)).not.toBe(key(flat))
     expect(key(grouped)).toBe(
-      key(
+      Node.key(
         Node.Call({
           op: Bool.andOp,
-          args: [Node.Call({ op: Bool.orOp, args: [titled.node, live.node] }), draft.node],
+          args: [
+            Node.Call({ op: Bool.orOp, args: [Path.nodeOf(titled), Path.nodeOf(live)] }),
+            Path.nodeOf(draft),
+          ],
         }),
       ),
     )
@@ -663,8 +684,9 @@ describe('comparisons', () => {
 
   it('orders numbers with no collation, and text under the field’s', () => {
     const call = (predicate: Predicate) => {
-      if (!Node.$is('Call')(predicate.node)) throw new Error('not a call')
-      return predicate.node
+      const node = Path.nodeOf(predicate)
+      if (!Node.$is('Call')(node)) throw new Error('not a call')
+      return node
     }
     const number = call(Expr.lt(Ranked.fields.rank, 3))
     expect(number.op.id).toBe('ord.lt')
@@ -672,13 +694,13 @@ describe('comparisons', () => {
     expect(binary.op.id).toBe('str.gte')
     // Binary text compares as it is stored; asciiFold folds both sides first.
     expect(binary.args.map(Node.key)).toEqual([
-      Node.key(Expr.field(Ranked.fields.name).node),
-      Node.key(Expr.literal('m').node),
+      Node.key(Path.nodeOf(Expr.field(Ranked.fields.name))),
+      Node.key(Path.nodeOf(Expr.literal('m'))),
     ])
     const folded = call(Expr.gte(Post.fields.title, 'm', { collation: Collation.asciiFold }))
     expect(folded.op.id).toBe('str.gte')
     expect(folded.args.map(Node.key)).toEqual(
-      [Expr.field(Post.fields.title).node, Expr.literal('m').node].map(each =>
+      [Path.nodeOf(Expr.field(Post.fields.title)), Path.nodeOf(Expr.literal('m'))].map(each =>
         Node.key(Node.Call({ op: Str.lowerAsciiOp, args: [each] })),
       ),
     )

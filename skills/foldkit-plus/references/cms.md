@@ -206,6 +206,7 @@ Bundle.declare(Editor.bundle.pipe(Bundle.withView(Cms.editorView(FormView.submod
 <!-- docs-check
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Option } from 'effect'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import type { DrizzleDatabase } from 'foldkit-remote-drizzle'
 const Principal = Schema.Struct({ name: Schema.String, role: Schema.Literals(['author', 'editor']) })
 type Principal = Option.Option<typeof Principal.Type>
@@ -219,7 +220,7 @@ const G = Guards.declare(
   }),
   { key: author => author.name, unguarded: 'allow' },
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAuthor: Option.isSome,
   isEditor: principal => Option.exists(principal, author => author.role === 'editor'),
 })
@@ -281,14 +282,16 @@ RemoteServer.make({
   empty tables, and every CMS operation is refused.
 - `CmsServer.make` throws for a content type with a `published` role whose
   binding has no `visible`.
-- `CmsSaveDraft` carries `basedOn` (the draft's `updatedAt`); a stale one is
-  refused with `Cms.refusal.conflict` (read it with `Data.refusal`). The first save of an id nobody has makes the entry.
+- Every operation carries `version`, the entry's as its author was shown it, a
+  random text with no order; each one made writes another and answers it as
+  `output.version` (`null` from a discard that left no entry). A stale one writes nothing and is refused with
+  `Cms.refusal.conflict({ change, by, at })` (read it with `Data.refusal`, or
+  `PostEditor.conflict(model)`). `version: null` is a first save. The first save of an id nobody has makes the entry.
 - `CmsPublish` runs `create` (no row yet) or `update` (the draft's value plus the
   row's `id`) inside `transaction`, with the row shown, the revision appended and
   the draft removed, all or nothing. Do not register `create`/`update` with
   `RemoteServer.make` yourself unless authors should also bypass drafts.
-- `CmsPublish` carries `basedOn` (the latest revision's `n`, or `null`); a stale
-  one is refused with `Cms.refusal.conflict`. A draft the mutation's Input refuses is not published.
+- A draft the mutation's Input refuses is not published.
 - `CmsUnpublish` empties the `published` column; the row is kept.
 - `CmsSchedule { entry, at }` promises a draft that would publish now; nothing runs
   until the host calls `cms.due(new Date(), { as: name => principal })` (cron, interval,

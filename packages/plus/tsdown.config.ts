@@ -1,4 +1,5 @@
 import { defineConfig } from 'tsdown'
+import { effectByPath } from '../../scripts/effect-by-path.mjs'
 
 export default defineConfig([
   // Every file under src is an entry point: the root and one re-export per
@@ -9,6 +10,7 @@ export default defineConfig([
     dts: true,
     clean: true,
     target: 'es2022',
+    plugins: [effectByPath()],
     platform: 'node',
   },
   // The CLI carries Effect inside it. npx can run it with no peers installed

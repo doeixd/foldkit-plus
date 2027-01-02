@@ -6,10 +6,13 @@
  */
 import { integer as pgInteger, jsonb, pgTable, text as pgText } from 'drizzle-orm/pg-core'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import type { Change } from 'foldkit-cms'
 
 /**
  * - `cms_entries`: a piece of content from first keystroke to archive. It exists
- *   before its content row does.
+ *   before its content row does. `version` is a new random text with every
+ *   operation done to it or its draft, and the last three columns say what the
+ *   latest was.
  * - `cms_drafts`: an entry's one working copy; its id is the entry's.
  * - `cms_revisions`: published values, append-only.
  */
@@ -23,6 +26,10 @@ export const sqliteTables = () => ({
     createdAt: text('created_at').notNull(),
     archivedAt: text('archived_at'),
     revision: integer('revision'),
+    version: text('version').notNull(),
+    lastChange: text('last_change').$type<Change>().notNull(),
+    changedBy: text('changed_by'),
+    changedAt: text('changed_at').notNull(),
   }),
   drafts: sqliteTable('cms_drafts', {
     id: text('id').primaryKey(),
@@ -31,7 +38,6 @@ export const sqliteTables = () => ({
     form: text('form').notNull(),
     updatedAt: text('updated_at').notNull(),
     updatedBy: text('updated_by'),
-    baseRevision: integer('base_revision'),
     scheduledFor: text('scheduled_for'),
     scheduledBy: text('scheduled_by'),
     scheduleError: text('schedule_error'),
@@ -56,6 +62,10 @@ export const pgTables = () => ({
     createdAt: pgText('created_at').notNull(),
     archivedAt: pgText('archived_at'),
     revision: pgInteger('revision'),
+    version: pgText('version').notNull(),
+    lastChange: pgText('last_change').$type<Change>().notNull(),
+    changedBy: pgText('changed_by'),
+    changedAt: pgText('changed_at').notNull(),
   }),
   drafts: pgTable('cms_drafts', {
     id: pgText('id').primaryKey(),
@@ -64,7 +74,6 @@ export const pgTables = () => ({
     form: pgText('form').notNull(),
     updatedAt: pgText('updated_at').notNull(),
     updatedBy: pgText('updated_by'),
-    baseRevision: pgInteger('base_revision'),
     scheduledFor: pgText('scheduled_for'),
     scheduledBy: pgText('scheduled_by'),
     scheduleError: pgText('schedule_error'),
@@ -83,11 +92,12 @@ export const pgTables = () => ({
 export const sqliteSchema = `
 create table if not exists cms_entries (
   id text primary key, type text not null, target_id text, label text not null,
-  created_by text, created_at text not null, archived_at text, revision integer
+  created_by text, created_at text not null, archived_at text, revision integer,
+  version text not null, last_change text not null, changed_by text, changed_at text not null
 );
 create table if not exists cms_drafts (
   id text primary key, "values" text, model text, form text not null,
-  updated_at text not null, updated_by text, base_revision integer,
+  updated_at text not null, updated_by text,
   scheduled_for text, scheduled_by text, schedule_error text
 );
 create table if not exists cms_revisions (

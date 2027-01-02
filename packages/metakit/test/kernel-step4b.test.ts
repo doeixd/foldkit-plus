@@ -10,12 +10,11 @@
 import { Effect, Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
-  Abstract,
   Bool,
   Eq,
   Expr,
   Node,
-  Null,
+  Opt,
   Num,
   Ord,
   Path,
@@ -23,12 +22,17 @@ import {
   Transition,
   Verdict,
   opProperties,
-} from 'metakit'
-import { call } from 'metakit/build'
-import { Domain, Text } from 'metakit/domain'
-import { checkProperties, coreOps } from 'metakit/conformance'
-import * as Prove from 'metakit/prove'
-import * as Sql from 'metakit/sql'
+} from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import { call, coreOps } from '@doeixd/metakit/build'
+import { Domain, Text } from '@doeixd/metakit/domain'
+import { checkProperties } from '@doeixd/metakit/conformance'
+import * as Prove from '@doeixd/metakit/prove'
+import * as Sql from '@doeixd/metakit/sql'
+import { lowering } from '../src/prove/lower.js'
+import { shapeOf } from '../src/prove/shape.js'
+import { loadZ3 } from '../src/prove/z3Instance.js'
+import { refusedInvalid } from './support/refusedInvalid.js'
 
 const Row = Schema.Struct({
   n: Schema.NullOr(Schema.Int),
@@ -66,9 +70,9 @@ describe('eq.among of no candidate is false, whatever the value', () => {
   })
 
   it('in partial evaluation, over a value not known', () => {
-    expect(Expr.residualize(Eq.among($.n, []), {}).node).toEqual(Node.Lit({ value: false }))
+    expect(Path.nodeOf(Expr.residualize(Eq.among($.n, []), {}))).toEqual(Node.Lit({ value: false }))
     // A value that may be refused is refused first.
-    expect(Expr.residualize(Eq.among(Ord.gt($.x, 0), []), {}).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Eq.among(Ord.gt($.x, 0), []), {}))._tag).toBe('Call')
     expect(Expr.judge(Bool.not(Eq.among($.n, [])), {})._tag).toBe('True')
   })
 
@@ -102,9 +106,15 @@ describe('eq.among of no candidate is false, whatever the value', () => {
     )
   })
 
-  it.each(['postgres', 'sqlite'] as const)('as the false literal in %s', dialect => {
-    const where = Result.getOrThrow(Sql.toWhere(Eq.among($.n, []), { dialect, rowPrefix: [] }))
-    expect(where.text).toBe('FALSE')
+  // SQLite reads the word FALSE as a column of that name where the table has one.
+  it.each([
+    ['postgres', 'FALSE'],
+    ['sqlite', '0'],
+  ] as const)('as the false literal in %s', (dialect, literal) => {
+    const where = Result.getOrThrow(
+      Sql.toWhere(Eq.among($.n, []), { dialect, rowPrefix: Path.root() }),
+    )
+    expect(where.text).toBe(literal)
   })
 })
 
@@ -126,8 +136,8 @@ describe('eq.equals and eq.among refuse NaN', () => {
 
   it.each(['postgres', 'sqlite'] as const)('and %s refuses to bind NaN', dialect => {
     for (const predicate of [Eq.equals($.x, NaN), Eq.among($.x, [NaN])]) {
-      const where = Sql.toWhere(predicate, { dialect, rowPrefix: [] })
-      expect(Result.isFailure(where) && where.failure.reason).toContain('non-finite')
+      const where = Sql.toWhere(predicate, { dialect, rowPrefix: Path.root() })
+      expect(Result.isFailure(where) && where.failure.message).toContain('non-finite')
     }
   })
 })
@@ -156,8 +166,8 @@ describe('a refusal decides before null and is not absorbed', () => {
 
   it('so partial evaluation drops an operand of and only where it cannot be refused', () => {
     const plain = Bool.and(Eq.equals($.n, 1), Str.contains($.s, 'a'))
-    expect(Expr.residualize(plain, { n: 2 }).node._tag).toBe('Call')
-    expect(Expr.residualize(Bool.and(Eq.equals($.n, 1), $.b), { n: 2 }).node).toEqual(
+    expect(Path.nodeOf(Expr.residualize(plain, { n: 2 }))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Bool.and(Eq.equals($.n, 1), $.b), { n: 2 }))).toEqual(
       Node.Lit({ value: false }),
     )
   })
@@ -199,7 +209,7 @@ describe('a refusal decides before null and is not absorbed', () => {
     const Maybe = Schema.Struct({ k: Schema.Int, x: Schema.NullOr(Schema.Number) })
     const m = Path.forSchema(Maybe)
     // `coalesce` gives its operand back, NaN included.
-    const coalesced = Bool.or(Eq.is(m.k, m.k), Ord.gt(Null.coalesce(m.x, 0), 0))
+    const coalesced = Bool.or(Eq.is(m.k, m.k), Ord.gt(Opt.getOrElse(m.x, 0), 0))
     expect(Result.isFailure(Expr.evalResult(coalesced, { k: 1, x: NaN }))).toBe(true)
     expect(Verdict.isTrue(Abstract.checkInvariant(Maybe, coalesced))).toBe(false)
     // Where k > 0 fails, k + MAX <= MAX holds; where it holds, the sum is refused.
@@ -215,7 +225,7 @@ describe('a refusal decides before null and is not absorbed', () => {
     const illTyped = call<typeof Named.Type, boolean>(Ord.ltOp, [n.t, 1])
     const both = Bool.and(Eq.equals(n.k, 1), illTyped)
     expect(Result.isFailure(Expr.evalResult(both, { k: 2, t: 'a' }))).toBe(true)
-    expect(Expr.residualize(both, { k: 2 }).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(both, { k: 2 }))._tag).toBe('Call')
   })
 })
 
@@ -225,14 +235,14 @@ describe('partial evaluation folds a strict call beside a known null by the Sche
     ['a boolean', Eq.equals($.b, Bool.not($.b)), {}],
     ['a literal', Ord.lt($.n, 3), {}],
   ])('beside %s', (_, expr, known) => {
-    expect(Expr.residualize(expr, { ...known, n: null, b: null }).node).toEqual(
+    expect(Path.nodeOf(Expr.residualize(expr, { ...known, n: null, b: null }))).toEqual(
       Node.Lit({ value: null }),
     )
   })
 
   it('and keeps it beside text that may hold a NUL, or a number that may be NaN', () => {
-    expect(Expr.residualize(Eq.equals($.s, $.t), { s: null }).node._tag).toBe('Call')
-    expect(Expr.residualize(Eq.equals($.x, $.n), { n: null }).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Eq.equals($.s, $.t), { s: null }))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Eq.equals($.x, $.n), { n: null }))._tag).toBe('Call')
   })
 })
 
@@ -241,6 +251,27 @@ describe('a lone surrogate is U+FFFD to every reader, as a database driver holds
   const Pair = Schema.Struct({ a: both, b: both })
   const pair = Path.forSchema(Pair)
   const env = { a: '\uD800', b: '�' } as const
+
+  it('matches a literal term against a Schema whose only member is the raw surrogate', () => {
+    const Only = Schema.Struct({ a: Schema.Literal('\uD800') })
+    const goal = Eq.is(Path.forSchema(Only).a, '\uD800')
+    expect(Expr.evaluate(goal, { a: '\uD800' })).toBe(true)
+    expect(Verdict.isTrue(Abstract.checkInvariant(Only, goal))).toBe(true)
+  })
+
+  it('cannot give two Schema members that read alike different solver values', async () => {
+    const { z3 } = await loadZ3()
+    const solver = new z3.Solver()
+    try {
+      const lowered = lowering(z3, solver, shapeOf([[[], Pair]]))
+      const apart = lowered.lower(Path.nodeOf(Eq.isNot(pair.a, pair.b)))
+      expect(await solver.check()).toBe('sat')
+      solver.add(lowered.holds(apart))
+      expect(await solver.check()).toBe('unsat')
+    } finally {
+      solver.release()
+    }
+  }, 30_000)
 
   it('to equality, a match, the checker and the solver alike', async () => {
     const held = Bool.and(Eq.is(pair.a, '\uD800'), Eq.is(pair.b, '�'))
@@ -285,8 +316,7 @@ describe('text written to a field with checks fits only where they are shown', (
       apply: ({ state }) => [Transition.set(state.b, Str.trim(state.a))],
     })
     // The step writes '' to a field whose Schema refuses it.
-    const stepped = Result.getOrThrow(Transition.run(trims, { a: '   ', b: 'x', c: '', d: '' }, {}))
-    expect(Schema.is(State)(stepped)).toBe(false)
+    expect(refusedInvalid(Transition.run(trims, { a: '   ', b: 'x', c: '', d: '' }, {}))).toBe(true)
     expect(Verdict.isTrue(Abstract.checkTransition(State, trims))).toBe(false)
     expect(Verdict.isTrue(await run(Prove.transition(State, trims)))).toBe(false)
   }, 30_000)
@@ -373,13 +403,13 @@ describe('Text.schema: text holding no NUL', () => {
   }, 30_000)
 
   it('lets partial evaluation fold beside a known null and drop an operand of and', () => {
-    expect(Expr.residualize(Eq.equals(n.s, n.t), { s: null }).node).toEqual(
+    expect(Path.nodeOf(Expr.residualize(Eq.equals(n.s, n.t), { s: null }))).toEqual(
       Node.Lit({ value: null }),
     )
     expect(Expr.judge(Eq.equals(n.s, n.t), { s: null })._tag).toBe('False')
-    expect(Expr.residualize(Eq.equals(p.s, p.t), { s: null }).node._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Eq.equals(p.s, p.t), { s: null }))._tag).toBe('Call')
     const dropped = Bool.and(Eq.equals(n.k, 1), Str.contains(n.t, 'a'))
-    expect(Expr.residualize(dropped, { k: 2 }).node).toEqual(Node.Lit({ value: false }))
+    expect(Path.nodeOf(Expr.residualize(dropped, { k: 2 }))).toEqual(Node.Lit({ value: false }))
   })
 
   it('carries the metakit/domain kind text, and an annotation alone does not make text NUL-free', () => {

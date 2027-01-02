@@ -118,7 +118,7 @@ export default [
     name: 'a broken layer is not reported',
     edits: [
       {
-        file: '../src/diagnostics.ts',
+        file: '../../remote/src/serverDefect.ts',
         find: 'return Effect.as(Diagnostics.report(defect), { message: INTERNAL_ERROR, incident })',
         replace: 'return Effect.succeed({ message: INTERNAL_ERROR, incident })',
       },

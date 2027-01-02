@@ -16,6 +16,7 @@ import { toWebHandlerLayerWith } from 'effect/http/HttpEffect'
 import { RpcMiddleware } from 'effect/rpc'
 import { Entity, Expr, Write } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { Diagnostics, Mutation, type Diagnostic } from 'foldkit-remote'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Lower } from '../../src/lower/index.js'
@@ -48,7 +49,7 @@ const Vault = VaultFields.pipe(
     members: { claimedBy: { Read: [G.isAuditor] } },
   }),
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAuditor: principal => {
     // A rule's body that breaks, in words nobody wrote for a caller.
     if (Option.exists(principal, user => user.id === 'boom'))

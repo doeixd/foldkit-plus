@@ -4,8 +4,8 @@
  */
 import { Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
-import { Num, Transition } from 'metakit'
-import * as Machine from 'metakit/machine'
+import { Num, Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
 import { expectTypeOf } from 'vitest'
 import { Bundle, Link } from '../src/index.js'
 
@@ -118,11 +118,13 @@ const ParentMachine = Machine.compose({
   children: { Counter: placed.machine },
 })
 expectTypeOf<keyof typeof ParentMachine.transitions>().toEqualTypeOf<'CounterIncremented'>()
-ParentMachine.update(
+Machine.update(
+  ParentMachine,
   { title: '', counter: { count: 0 } },
   { _tag: 'CounterIncremented', input: { _tag: 'Incremented', by: 1 } },
 )
-ParentMachine.update(
+Machine.update(
+  ParentMachine,
   { title: '', counter: { count: 0 } },
   // @ts-expect-error: composed machine only accepts CounterIncremented
   { _tag: 'Missing', input: {} },

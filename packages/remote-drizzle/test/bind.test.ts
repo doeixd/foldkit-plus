@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { drizzle } from 'drizzle-orm/node-sqlite'
-import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { integer, sqliteTable, text, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core'
 import { Effect, Schema } from 'effect'
 import { Derived, Entity, Operators, Relation } from 'foldkit-entity'
 import {
@@ -35,10 +35,14 @@ const comments = sqliteTable('comments', {
   createdAt: text('created_at').notNull(),
 })
 const tags = sqliteTable('tags', { id: text('id').primaryKey(), name: text('name').notNull() })
-const projectTags = sqliteTable('project_tags', {
-  projectId: text('project_id').notNull(),
-  tagId: text('tag_id').notNull(),
-})
+const projectTags = sqliteTable(
+  'project_tags',
+  {
+    projectId: text('project_id').notNull(),
+    tagId: text('tag_id').notNull(),
+  },
+  table => [primaryKey({ columns: [table.projectId, table.tagId] })],
+)
 
 const Id = Schema.String
 const User = Entity.define('User', Schema.Struct({ id: Id, name: Schema.String }))
@@ -194,7 +198,9 @@ describe('one Entity declaration, client to database', () => {
     const requests = requirementsOf(projection)
 
     const server = RemoteServer.make({
-      entities: Object.values(Db).map(binding => source(binding)),
+      entities: Object.values(Db).map(binding =>
+        source(binding, binding === Db.Project ? { discloses: [comments.createdAt] } : {}),
+      ),
     })
     const { sqlite, database } = setup()
     try {
@@ -252,7 +258,9 @@ describe('one Entity declaration, client to database', () => {
     expect(requests.map(request => request.fields)).toEqual([['comments', 'comments@first=1']])
 
     const server = RemoteServer.make({
-      entities: Object.values(Db).map(binding => source(binding)),
+      entities: Object.values(Db).map(binding =>
+        source(binding, binding === Db.Project ? { discloses: [comments.createdAt] } : {}),
+      ),
     })
     const { sqlite, database } = setup()
     try {

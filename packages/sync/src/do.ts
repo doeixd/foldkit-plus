@@ -373,12 +373,13 @@ export const defineDocumentHost = <Message, Shared, Principal, Env, RP = never>(
         settle:
           settle === undefined && server === undefined
             ? undefined
-            : journal =>
-                Effect.gen(function* () {
-                  // First: a settle that fails still leaves what committed to be reacted to.
-                  if (server !== undefined) yield* afterExchange(journal)
-                  if (settle !== undefined) yield* settle(env, journal)
-                }),
+            : Effect.fnUntraced(function* (
+                journal: Journal<Operation, Shared, Principal, WrittenOperation>,
+              ) {
+                // First: a settle that fails still leaves what committed to be reacted to.
+                if (server !== undefined) yield* afterExchange(journal)
+                if (settle !== undefined) yield* settle(env, journal)
+              }),
         opens: config.opens,
         admit: config.admit,
         diagnostics: config.diagnostics,

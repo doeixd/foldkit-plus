@@ -21,15 +21,11 @@ const declared = { name: 'Q1 report.pdf', type: 'application/pdf', owner: 'ada' 
 const run = <A, E>(
   program: Effect.Effect<A, E, FileStore | KeyValueStore.KeyValueStore>,
   store: Layer.Layer<KeyValueStore.KeyValueStore> = KeyValueStore.layerMemory,
+  random: Layer.Layer<SecureRandom.SecureRandom> = SecureRandom.layerWebCrypto,
 ) =>
   Effect.runPromise(
     program.pipe(
-      Effect.provide(
-        filesKeyValueStore().pipe(
-          Layer.provideMerge(store),
-          Layer.provide(SecureRandom.layerWebCrypto),
-        ),
-      ),
+      Effect.provide(filesKeyValueStore().pipe(Layer.provideMerge(store), Layer.provide(random))),
       Effect.provide(TestClock.layer()),
     ),
   )
@@ -212,5 +208,35 @@ describe('keep', () => {
       FileStore.use(files => files.keep(bytes, { ...declared, name: 'a/b.pdf' })).pipe(Effect.exit),
     )
     expect(Exit.isFailure(exit)).toBe(true)
+  })
+
+  it.each([
+    ['all-zero key bytes with empty file', new Uint8Array(0), new Uint8Array(16), '0'.repeat(32)],
+    [
+      'key bytes below 0x10 and at or above 0x80',
+      bytes,
+      new Uint8Array([
+        0x00, 0x01, 0x09, 0x0a, 0x0f, 0x10, 0x7f, 0x80, 0x81, 0x9a, 0xab, 0xbc, 0xcd, 0xde, 0xef,
+        0xff,
+      ]),
+      '0001090a0f107f80819aabbccddeefff',
+    ],
+    ['all-0xff key bytes', bytes, new Uint8Array(16).fill(0xff), 'f'.repeat(32)],
+  ])('pins the minted lowercase hex key for %s', async (_, payload, keyBytes, expectedKey) => {
+    const fixed = Layer.succeed(
+      SecureRandom.SecureRandom,
+      SecureRandom.make(() => keyBytes),
+    )
+    const { asset, read } = await run(
+      Effect.gen(function* () {
+        const files = yield* FileStore
+        const asset = yield* files.keep(payload, declared)
+        return { asset, read: yield* files.read(asset.key) }
+      }),
+      KeyValueStore.layerMemory,
+      fixed,
+    )
+    expect(asset.key).toBe(expectedKey)
+    expect(Option.getOrThrow(read)).toEqual({ asset, bytes: payload })
   })
 })

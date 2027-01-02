@@ -1,0 +1,3 @@
+[mcp_servers.traits]
+command = "node"
+args = ["./node_modules/traits/dist/bin.js"]

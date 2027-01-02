@@ -1,11 +1,12 @@
 /**
- * Store capability probe kit (`metakit/store/check`, Phase 9 Bout 9.3).
+ * Store capability probe kit (`@doeixd/metakit/store/check`).
  *
  * A test-only entry that opens two connections against a store adapter and
  * races concurrent writers to verify that what the adapter declares in
  * `StoreCapabilities` actually holds at runtime. No server main imports this.
  */
-import { Deferred, Effect, Ref, type Scope } from 'effect'
+import { Deferred, Effect, Ref, Result, type Scope } from 'effect'
+import { claimOf, passes } from './comparedCases.js'
 import type { StoreCapabilities } from './store.js'
 
 export interface StoreRow {
@@ -68,6 +69,10 @@ export interface StoreProbeFailure {
   readonly message: string
 }
 
+/**
+ * `passed` when each capability declared was raced at least once and no race
+ * broke it. A store that declares none of the two is raced for none, and passes.
+ */
 export interface StoreReport {
   readonly store: string
   readonly passed: boolean
@@ -93,6 +98,7 @@ const makeEffectBarrier = (count: number): Effect.Effect<Effect.Effect<void>> =>
 /**
  * Effect-native store capability probe: opens two `Scope`-managed connections
  * per run and races concurrent writers against `declared` `StoreCapabilities`.
+ * A declared capability no run could race (no writer committed) is a failure.
  */
 export const checkStoreEffect = <E, R>(
   declared: StoreCapabilities,
@@ -104,6 +110,12 @@ export const checkStoreEffect = <E, R>(
     const failures: Array<StoreProbeFailure> = []
     const checkSerializableTx =
       declared.isolation === 'serializable' && declared.isolates === 'transaction'
+    const isolates = claimOf<StoreProbeFailure['probe']>(['serializable-transaction'])
+    const locks = claimOf<StoreProbeFailure['probe']>(['parent-row-lock'])
+    const probes = [
+      ...(checkSerializableTx ? [isolates] : []),
+      ...(declared.parentRowLock ? [locks] : []),
+    ]
 
     for (let run = 0; run < runs; run++) {
       const broke = yield* Effect.scoped(
@@ -117,12 +129,14 @@ export const checkStoreEffect = <E, R>(
               children: [],
             })
             const barrier = yield* makeEffectBarrier(2)
+            let readSeeded = false
             const writer = (conn: EffectStoreConnection<E>) =>
               conn
                 .transaction(tx =>
                   Effect.gen(function* () {
                     const row = yield* tx.read('p1')
                     const bal = row?.balance ?? 0
+                    readSeeded ||= bal === 10
                     yield* barrier
                     yield* tx.write('p1', bal - 5)
                     return true
@@ -134,6 +148,9 @@ export const checkStoreEffect = <E, R>(
               concurrency: 'unbounded',
             })
             const after = yield* c1.read('p1')
+            if (readSeeded && (ok1 || ok2) && after !== undefined) {
+              isolates.compared(0)
+            }
             if (ok1 && ok2 && after !== undefined && after.balance === 5) {
               failures.push({
                 probe: 'serializable-transaction',
@@ -170,6 +187,7 @@ export const checkStoreEffect = <E, R>(
             const [ok1, ok2] = yield* Effect.all([writer(c1, 'c1'), writer(c2, 'c2')], {
               concurrency: 'unbounded',
             })
+            if (ok1 || ok2) locks.compared(0)
             if (ok1 && ok2) {
               failures.push({
                 probe: 'parent-row-lock',
@@ -183,10 +201,21 @@ export const checkStoreEffect = <E, R>(
       )
       if (broke) break
     }
+    // A broken run stops the probe, so what it had not raced yet is only missing where none broke.
+    if (failures.length === 0) {
+      for (const unraced of probes.map(probe => probe.settle()).filter(Result.isFailure)) {
+        for (const { part: probe } of unraced.failure) {
+          failures.push({
+            probe,
+            message: `[metakit/store] "${declared.name}" declares what the ${probe} probe checks, and no writer committed in ${runs} runs, so nothing was raced. Check that the adapter seeds the row it reads, gives listChildren and addChild for parentRowLock, and commits.`,
+          })
+        }
+      }
+    }
 
     return {
       store: declared.name,
-      passed: failures.length === 0,
+      passed: passes(failures, probes),
       runs,
       failures,
     }

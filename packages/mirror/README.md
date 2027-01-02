@@ -32,10 +32,14 @@ Every mirror integrates through three seams: `reduce` reads an external represen
 ## Install
 
 ```bash
-pnpm add foldkit-mirror
+pnpm add foldkit-mirror @doeixd/metakit
 ```
 
 `foldkit` and `effect` are peer dependencies; `foldkit-surface` comes with the package.
+
+Import `urlMirror` or `cookieMirror` by name when your application uses those
+mirrors. They are the same functions as `Mirror.url` and `Mirror.cookie`, and
+direct imports let the bundler drop the unused constructors.
 
 ## A first URL mirror: keep a filter in the URL
 

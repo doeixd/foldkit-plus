@@ -17,11 +17,11 @@ import {
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Option, Schema } from 'effect'
-import { Entity, Expr, Write } from 'foldkit-entity'
+import { Entity, Expr, Relation, Write } from 'foldkit-entity'
 import { Diagnostics, Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { bind, databaseLayer, writer, type DrizzleDatabase } from '../src/index.js'
+import { bind, databaseLayer, source, writer, type DrizzleDatabase } from '../src/index.js'
 
 postgres()
 
@@ -68,6 +68,53 @@ const Return = Mutation.write(
     { id: 'id', increment: { stock: 'quantity' } },
   ),
 )
+// Gives the row another id, and adds to it.
+const Renumber = Mutation.write(
+  'Renumber',
+  Write.update(
+    Entity.input(
+      Item,
+      Schema.Struct({ id: Schema.String, next: Schema.String, quantity: Schema.Int }),
+      { next: Item.fields.id, quantity: Entity.unmapped },
+    ),
+    { id: 'id', increment: { stock: 'quantity' } },
+  ),
+)
+// A row whose id is a number, and one whose id is the link to its item.
+const IdFields = {
+  Item,
+  Slot: Entity.define('Slot', Schema.Struct({ id: Schema.Int })),
+  Detail: Entity.define('Detail', Schema.Struct({ id: Schema.String, note: Schema.String })),
+}
+const Related = Entity.relate(IdFields, { Detail: { item: Relation.one(Item) } })
+const details = sqliteTable('details', {
+  id: text('id').primaryKey(),
+  note: text('note').notNull(),
+})
+const Ids = bind(Related, {
+  Item: { table: items },
+  Slot: { table: sqliteTable('slots', { id: integer('id').primaryKey() }) },
+  Detail: { table: details, relations: { item: { field: details.id } } },
+})
+const ledger = { table: ledgerTable, scope: (principal: string) => principal }
+const Renumbered = Mutation.write(
+  'Renumbered',
+  Write.update(
+    Entity.input(Related.Slot, Schema.Struct({ id: Schema.Int, to: Schema.Int }), {
+      to: Related.Slot.fields.id,
+    }),
+    { id: 'id' },
+  ),
+)
+const Relinked = Mutation.write(
+  'Relinked',
+  Write.update(
+    Entity.input(Related.Detail, Schema.Struct({ id: Schema.String, item: Schema.String }), {
+      item: Relation.input(Related.Detail.relations.item),
+    }),
+    { id: 'id' },
+  ),
+)
 // Sets the stock outright, at a revision.
 const SetStock = Mutation.write(
   'SetStock',
@@ -100,6 +147,8 @@ const Create = Mutation.write(
 
 const schema = `
   create table items (id text primary key, stock integer not null, revision integer not null);
+  create table slots (id integer primary key);
+  create table details (id text primary key, note text not null);
   create table write_ledger (
     scope text not null, operation text not null, target text not null, answer text not null, at integer not null, request text,
     primary key (scope, operation, target)
@@ -108,7 +157,7 @@ const schema = `
 const sqlite = new DatabaseSync(':memory:')
 sqlite.exec(schema)
 afterEach(() => {
-  sqlite.exec('delete from items; delete from write_ledger')
+  sqlite.exec('delete from items; delete from slots; delete from details; delete from write_ledger')
 })
 const seed = () => sqlite.exec("insert into items values ('i1', 10, 1)")
 const stock = () => sqlite.prepare("select stock from items where id = 'i1'").get()
@@ -124,10 +173,11 @@ const serving = (retention?: number) => {
     },
   })
   return RemoteServer.make<string, DrizzleDatabase>({
-    entities: [],
+    entities: [source(Db.Item)],
     mutations: [
       RemoteServer.write(Restock, ledgered),
       RemoteServer.write(Return, ledgered),
+      RemoteServer.write(Renumber, ledgered),
       RemoteServer.write(SetStock, ledgered),
       RemoteServer.write(Clear, ledgered),
       RemoteServer.write(Create, ledgered),
@@ -295,6 +345,52 @@ describe('A writer with a ledger', () => {
     expect(stock()).toEqual({ stock: 18 })
   })
 
+  it.each([
+    ['a number', 'Renumbered', 'Slot', { id: 1, to: 9 }, '1', '9'],
+    ['the link its id is', 'Relinked', 'Detail', { id: 'i1', item: 'i9' }, 'i1', 'i9'],
+  ])(
+    'answers a write that changes %s at the new id, and a retry with it',
+    async (_, mutation, entity, input, old, next) => {
+      sqlite.exec(`insert into items values ('i1', 10, 1), ('i9', 10, 1);
+      insert into slots values (1); insert into details values ('i1', 'n')`)
+      const server = RemoteServer.make<string, DrizzleDatabase>({
+        entities: [source(Ids.Item), source(Ids.Slot), source(Ids.Detail)],
+        mutations: [
+          RemoteServer.write(Renumbered, writer<string>(Ids.Slot, { ledger })),
+          RemoteServer.write(Relinked, writer<string>(Ids.Detail, { ledger })),
+        ],
+      })
+      const first = await mutate(server, mutation, input, 'op-i')
+      expect(first).toMatchObject({
+        success: { entities: [{ entity, id: next }], deleted: [{ entity, id: old }] },
+      })
+      // Another row takes the id the first one left: the retry is not answered with it.
+      sqlite.exec(
+        "insert or replace into slots values (1); insert or replace into details values ('i1', 'other')",
+      )
+      expect(await mutate(server, mutation, input, 'op-i')).toEqual(first)
+    },
+  )
+
+  it('answers a retry of a changed id with the row it changed, not the one at the old id', async () => {
+    seed()
+    const server = serving()
+    const input = { id: 'i1', next: 'i9', quantity: 5 }
+    const first = await mutate(server, 'Renumber', input, 'op-n')
+    expect(first).toMatchObject({ _tag: 'Success' })
+    await mutate(server, 'Restock', { id: 'i9', quantity: 1 }, 'op-r')
+    // Another row takes the id the first one left.
+    sqlite.exec("insert into items values ('i1', 70, 1)")
+    expect(await mutate(server, 'Renumber', input, 'op-n')).toMatchObject({
+      _tag: 'Success',
+      success: { entities: [{ id: 'i9', values: { stock: 16 } }] },
+    })
+    expect(sqlite.prepare('select id, stock from items order by id').all()).toEqual([
+      { id: 'i1', stock: 70 },
+      { id: 'i9', stock: 16 },
+    ])
+  })
+
   it('records each row one operation writes, and answers no other row’s retry', async () => {
     sqlite.exec("insert into items values ('i1', 10, 1), ('i2', 10, 1)")
     const server = serving()
@@ -329,6 +425,7 @@ describe('A writer with a ledger', () => {
     const failed = await Effect.runPromise(
       direct
         .update({
+          entity: Item,
           id: 'i1',
           values: {},
           increments: { stock: 5 },
@@ -498,7 +595,7 @@ describe('A writer with a ledger, on Postgres', () => {
       ledger: { table: pgLedger, scope: principal => principal },
     })
     return RemoteServer.make<string, DrizzleDatabase>({
-      entities: [],
+      entities: [source(PgDb.Item)],
       mutations: [RemoteServer.write(Restock, ledgered), RemoteServer.write(Create, ledgered)],
     })
   }

@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeEach, expect, test } from 'vitest'
+import { reserved } from '../cached.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const fixture = `scripts/test/fixture/cached-${process.pid}`
@@ -115,4 +116,14 @@ test('inputs that match no file are refused rather than cached', () => {
     encoding: 'utf8',
   })
   expect(unnamed.status).toBe(2)
+})
+
+test.each([
+  ['packages/x/.scratch/nul.json', 'win32', true],
+  ['packages/x/COM1.ts', 'win32', true],
+  ['packages/x/aux', 'win32', true],
+  ['packages/x/null.json', 'win32', false],
+  ['packages/x/nul.json', 'linux', false],
+])('%s on %s is a reserved device name: %s', (path, platform, expected) => {
+  expect(reserved(path, platform)).toBe(expected)
 })

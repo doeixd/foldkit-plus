@@ -65,8 +65,10 @@ export default [
     edits: [
       {
         file: entry,
-        find: "...(hasCart(request) || request.method === 'POST'",
-        replace: "...(request.method === 'POST'",
+        // SSR supplies private, no-store when the page omits its own header.
+        find: "'cache-control': 'private, no-store'",
+        replace:
+          "'cache-control': request.method === 'GET' ? 'public, max-age=60' : 'private, no-store'",
       },
     ],
     tests,

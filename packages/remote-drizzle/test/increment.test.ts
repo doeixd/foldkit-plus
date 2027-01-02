@@ -24,7 +24,7 @@ import { Entity, Expr, Operators, Write } from 'foldkit-entity'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { DrizzleOperators, bind, databaseLayer, writer } from '../src/index.js'
+import { DrizzleOperators, bind, databaseLayer, source, writer } from '../src/index.js'
 
 postgres()
 
@@ -100,7 +100,7 @@ const row = () => sqlite.prepare("select stock, revision from items where id = '
 
 const handlers = RemoteServer.handlers(
   RemoteServer.make({
-    entities: [],
+    entities: [source(Db.Item)],
     mutations: [Restock, Sell, SellNamed].map(mutation =>
       RemoteServer.write(mutation, writer(Db.Item)),
     ),
@@ -183,7 +183,7 @@ describe('A write that increments a field, on Postgres', () => {
   afterAll(() => pglite.close())
   const pgHandlers = RemoteServer.handlers(
     RemoteServer.make({
-      entities: [],
+      entities: [source(PgDb.Item)],
       mutations: [RemoteServer.write(Restock, writer(PgDb.Item))],
     }),
     undefined,

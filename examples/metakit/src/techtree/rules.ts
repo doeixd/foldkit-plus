@@ -1,7 +1,7 @@
 /**
  * Example 2 (module 2 of 3): Cross-list & nested-fold rules exported across modules (#638, #640)
  */
-import { Arr, Bool, Eq, Expr, Null, Num } from 'metakit'
+import { Arr, Bool, Eq, Expr, Num, Opt } from '@doeixd/metakit'
 import { CatalogBase } from './catalog.js'
 
 /** Every research node belongs to an era present in `eras`. */
@@ -23,7 +23,7 @@ export const uniqueResearchIds = Expr.in({ catalog: CatalogBase }, ({ catalog })
 export const validPrerequisites = Expr.in({ catalog: CatalogBase }, ({ catalog }) =>
   Arr.every(catalog.research, row =>
     Bool.or(
-      Null.isNull(row.prereqId),
+      Opt.isNone(row.prereqId),
       Bool.and(
         Eq.isNot(row.prereqId, row.id),
         Arr.any(catalog.research, dep => Eq.is(dep.id, row.prereqId)),

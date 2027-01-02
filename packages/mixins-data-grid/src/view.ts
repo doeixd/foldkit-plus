@@ -261,8 +261,6 @@ const ariaSort = (direction: 'asc' | 'desc' | undefined): 'ascending' | 'descend
 /** How far one press of an arrow key on a resize handle moves the edge, in pixels. */
 const resizeStep = 16
 
-const { textOf } = Columns
-
 // The copied text of a box, once per projection and box: a copy handler is
 // drawn with its text, and redrawing for a scroll should not rebuild it.
 const copies = new WeakMap<object, Map<string, string>>()
@@ -398,7 +396,7 @@ const view = <Message>() => ({
                     ]),
                     [],
                   )
-                : (args.cell?.(id, row, h) ?? textOf(grid.columns.byId[id].value(row))),
+                : (args.cell?.(id, row, h) ?? Columns.textOf(grid.columns.byId[id].value(row))),
               // Its drag is the body's listener's, which outlives the handle's cell.
               ...(handled
                 ? [
@@ -1061,7 +1059,7 @@ const view = <Message>() => ({
         const clipboard = (box: CellBox<Id>) => {
           const text = remembered(projection, JSON.stringify(box), () =>
             Clipboard.copy(projection, box, address =>
-              textOf(Option.getOrElse(valueAt(address), () => '')),
+              Columns.textOf(Option.getOrElse(valueAt(address), () => '')),
             ),
           )
           const corner = cornerOf(box)

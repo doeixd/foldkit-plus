@@ -6,8 +6,8 @@ export default [
     edits: [
       {
         file: '../src/can.ts',
-        find: '      True: () =>\n        Verdict.match(machineVerdict, {\n          True: () => Verdict.True(),\n          False: () => Verdict.False(Option.some(CanRefusal.Unmet({}))),\n          Unknown: ({ reason }) => undecided([reason]),\n        }),',
-        replace: '      True: () => Verdict.True(),',
+        find: '    True: () =>\n      Verdict.match(machineVerdict, {\n        True: () => Verdict.True(),\n        False: () => Verdict.False(Option.some(CanRefusal.Unmet({}))),\n        Unknown: ({ reason }) => undecided([reason]),\n      }),',
+        replace: '    True: () => Verdict.True(),',
       },
     ],
     tests,

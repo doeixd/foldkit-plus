@@ -34,13 +34,37 @@ export default [
     'an echo leaves the stream waiting',
     events,
     'matched.length === 0 ? echo : { ...echo, heard: [...echo.heard, ...matched.map(fieldMark)] }',
-    'echo,',
+    'echo',
   ),
   edit(
     'one stream vouches for another',
     events,
     'if (echo.heard.includes(stream)) return',
     'if (echo.heard.length > 0) return',
+  ),
+  edit(
+    'a delete from before the write takes the row',
+    events,
+    "!heardOn(awaited, context.stream ?? '')",
+    'false',
+  ),
+  edit(
+    'a delete is doubted though its stream is past the write',
+    events,
+    "!heardOn(awaited, context.stream ?? '')",
+    'true',
+  ),
+  edit(
+    'a delete is believed for another stream',
+    events,
+    'echo.heard.some(mark => mark === stream || mark.startsWith(`${stream}\\u0000`))',
+    'echo.heard.length > 0',
+  ),
+  edit(
+    'the row a delete is doubted of is not asked for',
+    events,
+    'contradicted: [...held.present],',
+    'contradicted: [],',
   ),
   edit(
     'a live delete leaves the wait',

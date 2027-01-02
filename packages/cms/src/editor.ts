@@ -8,8 +8,11 @@
  * decide; what is published is the saved draft, so a publish saves first.
  *
  * The Bundle holds what is the editor's own: the form's Model and how far the
- * saves have got. What the server holds is read from Remote, never copied: the
- * draft's `updatedAt` a save is based on, and the entry's `revision` a publish is.
+ * saves have got. What the server holds is read from Remote, never copied, but for
+ * one text: the entry's `version` that what is on screen was taken from. Remote's
+ * copy of the entry moves when somebody else's work arrives, and the form does not,
+ * so an operation names the version its author was shown and the server refuses it
+ * where the entry has moved on.
  */
 import { Duration, Effect, Match, Option, Predicate, Schema } from 'effect'
 import { Bundle } from 'foldkit-bundle'
@@ -18,6 +21,7 @@ import type { Submitted } from 'foldkit-form'
 import {
   Refusal,
   RemoteData,
+  type MutationDescriptor,
   type MutationStatus,
   type OptimisticOperation,
   type RemoteClient,
@@ -34,7 +38,7 @@ import type { Html, HtmlBuilder } from 'foldkit/html'
 import * as Subscription from 'foldkit/subscription'
 import * as Submodel from 'foldkit/submodel'
 import type * as Update from 'foldkit/update'
-import type { State, Transition } from './lifecycle.js'
+import { Conflict, type State, type Transition } from './lifecycle.js'
 
 /** How the form came to hold what it holds. */
 export type Resumed =
@@ -85,6 +89,14 @@ export interface EditorModel<FormModel> {
   readonly form: FormModel
   readonly mode: 'closed' | 'new' | 'edit'
   readonly entry: string | null
+  /**
+   * The entry's version that what is on screen was taken from, and then the one
+   * each operation of this editor left it at; null while there is none. What the
+   * next operation names.
+   */
+  readonly version: string | null
+  /** The operation on its way, which moves `version` when it lands. One is sent at a time. */
+  readonly asking: { readonly requestId: string; readonly operation: Operation } | null
   readonly filled: boolean
   readonly resumed: Resumed | null
   readonly edits: number
@@ -100,15 +112,41 @@ export interface EditorModel<FormModel> {
   readonly submit: 'idle' | 'waiting' | 'stopped'
   /** When the publish that is wanted, under way or last settled is a promise for later: for when. */
   readonly scheduleAt: string | null
-  /** The discard or unpublish in progress or last settled. */
+  /** What else was asked, a discard or an archive, and waits for the operation on its way. */
+  readonly otherWanted: EntryOperation | null
+  /** The last of those that was sent. */
   readonly otherId: string | null
   /** Whether what is in the form is laid over the store, for the application's own views to draw. */
   readonly previewing: boolean
   /** What the overlay was last made of: the edit, and the row it is shown on. */
   readonly previewedAs: string | null
-  /** After a conflict: waiting for the server's copy, to show it or to save over it. */
-  readonly settling: 'reload' | 'overwrite' | null
+  /**
+   * What is waited for of the server's copy. To show it: the `entry`, whose version
+   * is taken, and then the `parts`, its draft and its row, read after it, so what is
+   * shown is never older than the version named for it. Or, after a conflict, the
+   * entry to save over (`overwrite`).
+   */
+  readonly settling: 'entry' | 'parts' | 'overwrite' | null
 }
+
+const operations = [
+  'SaveDraft',
+  'DiscardDraft',
+  'Publish',
+  'Unpublish',
+  'Schedule',
+  'Unschedule',
+  'Archive',
+  'Unarchive',
+  'Restore',
+] as const
+/** One of `Cms.Operations`, by its key. */
+type Operation = (typeof operations)[number]
+
+/** An operation that is about the entry and not about what is in the form. */
+export type EntryOperation =
+  | { readonly operation: 'DiscardDraft' | 'Unpublish' | 'Unschedule' | 'Archive' | 'Unarchive' }
+  | { readonly operation: 'Restore'; readonly revision: number }
 
 /** What the editor asks of where it is placed; `onOut` answers each. */
 export type EditorOut =
@@ -185,6 +223,11 @@ export interface EditorDomain<Root> extends OverlaidDomain<Root> {
   get(selection: any, id: string): Projection<Root, RemoteData<any>>
   mutation(model: Root, requestId: string): MutationStatus
   refusal(model: Root, requestId: string, mutation: any): Option.Option<unknown>
+  output<Output>(
+    model: Root,
+    requestId: string,
+    mutation: MutationDescriptor<string, any, Output, any>,
+  ): Option.Option<Output>
   refresh(model: Root, target: any): Root
   plan(model: Root, projection: Projection<Root, any>): ReadonlyArray<unknown>
   /** `Data.active`: a read of the domain as an active Surface of its application. */
@@ -265,16 +308,9 @@ export const makeEditor =
     readonly Entities: { readonly Entry: AnyEntity; readonly Draft: AnyEntity }
     readonly Operations: Readonly<
       Record<
-        | 'SaveDraft'
-        | 'DiscardDraft'
-        | 'Publish'
-        | 'Unpublish'
-        | 'Schedule'
-        | 'Unschedule'
-        | 'Archive'
-        | 'Unarchive'
-        | 'Restore',
-        any
+        Operation,
+        // Each answers the version it left the entry at, or `null` where it left none.
+        MutationDescriptor<string, any, { readonly version: string | null }, any>
       >
     >
   }) =>
@@ -307,6 +343,8 @@ export const makeEditor =
       form: form.initial,
       mode: 'closed',
       entry: null,
+      version: null,
+      asking: null,
       filled: false,
       resumed: null,
       edits: 0,
@@ -317,6 +355,7 @@ export const makeEditor =
       publishWanted: false,
       submit: 'idle',
       scheduleAt: null,
+      otherWanted: null,
       otherId: null,
       previewing: false,
       previewedAs: null,
@@ -326,6 +365,10 @@ export const makeEditor =
       form: form.bundle.Model,
       mode: Schema.Literals(['closed', 'new', 'edit']),
       entry: Schema.NullOr(Schema.String),
+      version: Schema.NullOr(Schema.String),
+      asking: Schema.NullOr(
+        Schema.Struct({ requestId: Schema.String, operation: Schema.Literals(operations) }),
+      ),
       filled: Schema.Boolean,
       resumed: Schema.NullOr(Schema.Literals(['Model', 'Values', 'Published', 'Lost', 'Blank'])),
       edits: Schema.Number,
@@ -336,10 +379,24 @@ export const makeEditor =
       publishWanted: Schema.Boolean,
       submit: Schema.Literals(['idle', 'waiting', 'stopped']),
       scheduleAt: Schema.NullOr(Schema.String),
+      otherWanted: Schema.NullOr(
+        Schema.Union([
+          Schema.Struct({
+            operation: Schema.Literals([
+              'DiscardDraft',
+              'Unpublish',
+              'Unschedule',
+              'Archive',
+              'Unarchive',
+            ]),
+          }),
+          Schema.Struct({ operation: Schema.Literal('Restore'), revision: Schema.Number }),
+        ]),
+      ),
       otherId: Schema.NullOr(Schema.String),
       previewing: Schema.Boolean,
       previewedAs: Schema.NullOr(Schema.String),
-      settling: Schema.NullOr(Schema.Literals(['reload', 'overwrite'])),
+      settling: Schema.NullOr(Schema.Literals(['entry', 'parts', 'overwrite'])),
     }) as unknown as Schema.Codec<Model, unknown>
 
     type Message = FormMessage | Own
@@ -521,6 +578,7 @@ export const makeEditor =
         type: true,
         targetId: true,
         revision: true,
+        version: true,
         archivedAt: true,
       } as never,
     )
@@ -534,7 +592,6 @@ export const makeEditor =
         values: true,
         model: true,
         form: true,
-        updatedAt: true,
       } as never,
     )
     const RowRead = Entity.selectFor(form.input as never)
@@ -542,16 +599,42 @@ export const makeEditor =
     const decodeModel = Schema.decodeUnknownOption(form.bundle.Model)
     const encodeModel = Schema.encodeUnknownSync(form.bundle.Model as never)
 
-    /** The keys of some saved values the form still accepts. */
-    const fitting = (values: unknown): Partial<Value> => {
-      if (typeof values !== 'object' || values === null) return {}
-      const fields = form.input.schema.fields as Readonly<Record<string, Schema.Schema<unknown>>>
-      return Object.fromEntries(
-        Object.entries(values).filter(
-          ([key, value]) => fields[key] !== undefined && Schema.is(fields[key])(value),
+    // A draft keeps each key as its field writes it in JSON, which is how the
+    // server reads it, as the input of the publish.
+    const fields = new Map(
+      Object.entries(
+        form.input.schema.fields as Readonly<Record<string, Schema.Codec<unknown, unknown>>>,
+      ).map(([key, field]) => {
+        const json = Schema.toCodecJson(field)
+        const read = Schema.decodeUnknownOption(json)
+        const held = Schema.decodeUnknownOption(Schema.toType(field))
+        return [
+          key,
+          {
+            write: Schema.encodeUnknownOption(json),
+            // Older drafts kept a key as the form held it: a number, where the field writes text.
+            read: (value: unknown) => Option.orElse(read(value), () => held(value)),
+          },
+        ] as const
+      }),
+    )
+    /** The keys of `values` whose fields take them, one `way` or the other. */
+    const eachKey = (values: object, way: 'write' | 'read') =>
+      Object.fromEntries(
+        Object.entries(values).flatMap(([key, value]) =>
+          Option.toArray(
+            Option.map(
+              Option.flatMap(Option.fromUndefinedOr(fields.get(key)), field => field[way](value)),
+              kept => [key, kept] as const,
+            ),
+          ),
         ),
-      ) as Partial<Value>
-    }
+      )
+    /** The keys of some saved values the form still accepts. */
+    const fitting = (values: unknown): Partial<Value> =>
+      typeof values === 'object' && values !== null
+        ? (eachKey(values, 'read') as Partial<Value>)
+        : {}
 
     return {
       bundle,
@@ -581,8 +664,16 @@ export const makeEditor =
           state: (root: Root) =>
             Option.map(Option.fromUndefinedOr(entryOf(root)), entry => data.get(EntryState, entry)),
           draft: (root: Root) =>
-            Option.map(Option.fromUndefinedOr(entryOf(root)), entry => data.get(DraftRead, entry)),
-          row: (root: Root) => Option.map(targetOf(root), target => data.get(RowRead, target)),
+            Option.map(Option.fromUndefinedOr(partsOf(root)), entry => data.get(DraftRead, entry)),
+          row: (root: Root) =>
+            Option.flatMap(Option.fromUndefinedOr(partsOf(root)), () =>
+              Option.map(targetOf(root), target => data.get(RowRead, target)),
+            ),
+        }
+        /** The open entry once its version is taken: its draft and its row are not asked for before. */
+        const partsOf = (root: Root) => {
+          const { mode, filled, settling } = slice.get(root)
+          return mode === 'edit' && !filled && settling !== 'parts' ? undefined : entryOf(root)
         }
         const read = (root: Root, part: keyof typeof projections): RemoteData<any> | undefined =>
           Option.getOrUndefined(
@@ -618,21 +709,71 @@ export const makeEditor =
         ): Option.Option<unknown> =>
           requestId === null ? Option.none() : data.refusal(root, requestId, mutation)
 
+        /**
+         * The operation on its way, once it is answered: the entry is at the version it
+         * says it left, and where it left none (a discard of something never published)
+         * the editor closes. The version is taken from the answer and not from what is
+         * held of the entry, which may be somebody's later one. An answer that is gone, as
+         * from a Model stored and read back, leaves the version as it was: the next
+         * operation is then refused as a conflict, and not made of what nobody here saw.
+         */
+        const landed = (root: Root): Root => {
+          const editor = slice.get(root)
+          if (editor.asking === null) return root
+          const { requestId, operation } = editor.asking
+          const { version } = Option.getOrElse(
+            data.output(root, requestId, cms.Operations[operation]),
+            () => editor,
+          )
+          const open = () => Option.some<Model>({ ...editor, asking: null, version })
+          const answered = Match.valueTags(statusOf(root, requestId), {
+            Pending: () => Option.none<Model>(),
+            Applied: () => (version === null ? Option.some<Model>(closed) : open()),
+            Failed: open,
+            Unknown: open,
+          })
+          return Option.match(answered, {
+            onNone: () => root,
+            onSome: next => slice.set(root, next),
+          })
+        }
+
+        const refreshed = (root: Root, parts: ReadonlyArray<keyof typeof projections>): Root =>
+          parts.reduce(
+            (next, part) =>
+              Option.match(projections[part](next), {
+                onNone: () => next,
+                onSome: projection => data.refresh(next, projection),
+              }),
+            root,
+          )
+        const settle = (root: Root, change: Partial<Model>): Root =>
+          slice.set(root, { ...slice.get(root), ...change })
+
+        /**
+         * Asks for the entry anew, whatever is held of it, takes its version, and only
+         * then asks for its draft and its row. Read in another order, or from what an
+         * earlier screen left, an old draft could be shown under the newest version
+         * and saved over work nobody here has seen.
+         */
+        const loading = (root: Root): Root => {
+          const { mode, filled, settling, asking } = slice.get(root)
+          // A discard under way decides what there is to show.
+          if (mode !== 'edit' || filled || asking !== null) return root
+          if (settling === null)
+            return loading(settle(refreshed(root, ['entry', 'state']), { settling: 'entry' }))
+          if (settling !== 'entry' || !answered(root, 'entry')) return root
+          return Option.match(heldIn<{ readonly version: string }>(root, 'entry'), {
+            onNone: () => root,
+            onSome: ({ version }) =>
+              refreshed(settle(root, { settling: 'parts', version }), ['draft', 'row']),
+          })
+        }
+
         /** Shows what was loaded, once: the draft by the ladder, else what is published. */
         const fill = (root: Root): Root => {
           const editor = slice.get(root)
-          if (editor.filled || editor.mode !== 'edit') return root
-          // A discard under way decides what there is to show.
-          if (statusOf(root, editor.otherId)._tag === 'Pending') return root
-          const entry = read(root, 'entry')
-          const draft = read(root, 'draft')
-          // After a conflict, what was held before is not what the server holds now.
-          const arrived =
-            editor.settling === 'reload'
-              ? fresh
-              : (r: RemoteData<unknown> | undefined) =>
-                  r !== undefined && (Option.isSome(RemoteData.held(r)) || r._tag === 'NotFound')
-          if (!arrived(entry) || !arrived(draft)) return root
+          if (editor.filled || editor.settling !== 'parts' || !answered(root, 'draft')) return root
           const entryValue = heldIn<{ readonly targetId: string | null }>(root, 'entry')
           if (Option.isNone(entryValue)) return root
           const shown = (resumed: Resumed, next: FormModel): Root =>
@@ -640,6 +781,7 @@ export const makeEditor =
               ...closed,
               mode: 'edit',
               entry: editor.entry,
+              version: editor.version,
               form: next,
               filled: true,
               resumed,
@@ -664,7 +806,7 @@ export const makeEditor =
           const lost: Resumed = Option.isNone(saved) ? 'Published' : 'Lost'
           if (entryValue.value.targetId === null)
             return shown(Option.isNone(saved) ? 'Blank' : 'Lost', form.initial)
-          if (!arrived(read(root, 'row'))) return root
+          if (!answered(root, 'row')) return root
           return Option.match(heldIn<Readonly<Record<string, unknown>>>(root, 'row'), {
             onNone: () => shown(lost, form.initial),
             onSome: rowValue =>
@@ -678,19 +820,33 @@ export const makeEditor =
           })
         }
 
+        /** Sends an operation on the entry as it is shown here, and keeps `next` beside it. */
+        const ask = (
+          root: Root,
+          operation: Operation,
+          input: object,
+          next: (requestId: string) => Partial<Model>,
+        ): Update.Return<Root, RemoteMessage, RemoteClient> => {
+          const { entry, version } = slice.get(root)
+          const { model, requestId, command } = data.mutate(root, cms.Operations[operation], {
+            entry,
+            version,
+            ...input,
+          })
+          return {
+            model: settle(model, { asking: { requestId, operation }, ...next(requestId) }),
+            commands: [command],
+          }
+        }
+
         const startSave: Step = root => {
           const editor = slice.get(root)
-          const values = form.partial(editor.form) as Readonly<Record<string, unknown>>
+          const values = eachKey(form.partial(editor.form) as object, 'write')
           const labelKey = content.roles.label?.key
           const typed =
             labelKey === undefined ? '' : form.field(editor.form, labelKey as never).value
           const label = typeof typed === 'string' ? typed.trim() : ''
-          const basedOn = Option.match(heldIn<{ readonly updatedAt: string }>(root, 'draft'), {
-            onNone: () => null,
-            onSome: draft => draft.updatedAt,
-          })
-          const started = data.mutate(root, cms.Operations.SaveDraft, {
-            entry: editor.entry,
+          const input = {
             type: content.name,
             label: label === '' ? (config.untitled ?? 'Untitled') : label,
             values,
@@ -698,89 +854,52 @@ export const makeEditor =
             // undo history, which made a big page's draft too large to save.
             model: encodeModel(form.settled(editor.form)),
             form: formTag,
-            basedOn,
-          })
-          return {
-            model: slice.set(started.model, {
-              ...slice.get(started.model),
-              saveId: started.requestId,
-              // A save starts a new round: the last publish no longer describes the form.
-              publishId: null,
-              otherId: null,
-              savedEdit: editor.edits,
-              saveWanted: false,
-              settling: null,
-            }),
-            commands: [started.command],
           }
+          return ask(root, 'SaveDraft', input, saveId => ({
+            saveId,
+            // A save starts a new round: the last publish no longer describes the form.
+            publishId: null,
+            otherId: null,
+            savedEdit: editor.edits,
+            saveWanted: false,
+            settling: null,
+          }))
         }
-
-        /** An operation that names the entry and nothing else. The server's patches say what it did. */
-        const simple =
-          (operation: 'Unpublish' | 'Unschedule' | 'Archive' | 'Unarchive'): Step =>
-          root => {
-            const editor = slice.get(root)
-            if (editor.entry === null) return { model: root }
-            const started = data.mutate(root, cms.Operations[operation], { entry: editor.entry })
-            return {
-              model: slice.set(started.model, {
-                ...slice.get(started.model),
-                otherId: started.requestId,
-              }),
-              commands: [started.command],
-            }
-          }
 
         /**
-         * A discarded draft takes what is on screen with it, the edits still resting
-         * included. What is published is shown again once the discard has settled;
-         * something never published has nothing left, and the editor closes.
+         * Sends what was asked that is not about the form. A discard and a restore
+         * take what is on screen with them, the edits still resting included: once they
+         * settle the entry is loaded anew.
          */
-        const discard: Step = root => {
-          const editor = slice.get(root)
-          if (editor.entry === null) return { model: root }
-          // Something new that was never saved is only here.
-          if (editor.mode === 'new' && editor.saveId === null)
-            return { model: slice.set(root, closed) }
-          const unpublished = Option.isNone(targetOf(root))
-          const started = data.mutate(root, cms.Operations.DiscardDraft, { entry: editor.entry })
-          return {
-            model: slice.set(
-              started.model,
-              unpublished
-                ? closed
-                : {
+        const startOther =
+          (other: EntryOperation): Step =>
+          root => {
+            const { entry, version } = slice.get(root)
+            const { operation, ...input } = other
+            return ask(root, operation, input, otherId => {
+              const kept = { otherId, otherWanted: null }
+              return operation === 'DiscardDraft' || operation === 'Restore'
+                ? {
                     ...closed,
                     mode: 'edit',
-                    entry: editor.entry,
-                    otherId: started.requestId,
-                    settling: 'reload',
-                  },
-            ),
-            commands: [started.command],
-          }
-        }
-
-        /** The form is emptied, and filled from the restored draft once the restore has settled. */
-        const restore =
-          (revision: number): Step =>
-          root => {
-            const editor = slice.get(root)
-            if (editor.entry === null) return { model: root }
-            const started = data.mutate(root, cms.Operations.Restore, {
-              entry: editor.entry,
-              revision,
+                    entry,
+                    version,
+                    asking: { requestId: otherId, operation },
+                    ...kept,
+                  }
+                : kept
             })
-            return {
-              model: slice.set(started.model, {
-                ...closed,
-                mode: 'edit',
-                entry: editor.entry,
-                otherId: started.requestId,
-                settling: 'reload',
-              }),
-              commands: [started.command],
-            }
+          }
+        /** Asks for it now, or once the operation on its way has landed. */
+        const other =
+          (wanted: EntryOperation): Step =>
+          root => {
+            const { entry, mode, saveId } = slice.get(root)
+            if (entry === null) return { model: root }
+            // Something new that was never saved is only here.
+            if (wanted.operation === 'DiscardDraft' && mode === 'new' && saveId === null)
+              return { model: slice.set(root, closed) }
+            return sync(settle(root, { otherWanted: wanted }))
           }
 
         /**
@@ -861,7 +980,7 @@ export const makeEditor =
         }
 
         const sync: Step = given => {
-          let root = refused(previewed(about(fill(given))))
+          let root = refused(previewed(about(fill(loading(landed(given))))))
           const commands: Array<Command<RemoteMessage, never, RemoteClient>> = []
           const run = (step: Step) => {
             const next = step(root)
@@ -871,15 +990,26 @@ export const makeEditor =
           const editor = () => slice.get(root)
           if (editor().mode === 'closed' || !editor().filled) return { model: root }
 
-          const saving = () => statusOf(root, editor().saveId)._tag === 'Pending'
-          // Saving over someone else's copy is based on that copy, once it is here.
-          if (editor().settling === 'overwrite' && answered(root, 'draft')) run(startSave)
-          if (editor().saveWanted && !saving() && editor().settling === null) run(startSave)
+          // One operation at a time: the next names the version this one leaves.
+          const free = () => editor().asking === null && editor().settling === null
+          // Saving over someone else's copy names that copy, once it is here; none, once it is gone.
+          if (
+            editor().asking === null &&
+            editor().settling === 'overwrite' &&
+            answered(root, 'entry')
+          ) {
+            const theirs = heldIn<{ readonly version: string }>(root, 'entry')
+            root = settle(root, {
+              version: Option.getOrNull(Option.map(theirs, ({ version }) => version)),
+            })
+            run(startSave)
+          }
+          if (editor().saveWanted && free()) run(startSave)
 
           // A second ask while the first is on its way is the same ask.
           if (editor().publishWanted && statusOf(root, editor().publishId)._tag === 'Pending')
-            root = slice.set(root, { ...editor(), publishWanted: false })
-          if (editor().publishWanted && !saving() && editor().settling === null) {
+            root = settle(root, { publishWanted: false })
+          if (editor().publishWanted && free()) {
             const save = statusOf(root, editor().saveId)
             const resumedDraft = editor().resumed === 'Model' || editor().resumed === 'Values'
             const { applied, failed } = Match.valueTags(save, {
@@ -893,28 +1023,37 @@ export const makeEditor =
               (editor().saveId === null ? resumedDraft : applied)
             if (failed && editor().edits === editor().savedEdit) {
               // The draft could not be saved, so there is nothing to publish; the save says why.
-              root = slice.set(root, { ...editor(), publishWanted: false })
+              root = settle(root, { publishWanted: false })
             } else if (!saved) {
               run(startSave)
             } else {
-              const basedOn = Option.match(
-                heldIn<{ readonly revision: number | null }>(root, 'entry'),
-                { onNone: () => null, onSome: entry => entry.revision },
-              )
               const at = editor().scheduleAt
-              const started =
-                at === null
-                  ? data.mutate(root, cms.Operations.Publish, { entry: editor().entry, basedOn })
-                  : data.mutate(root, cms.Operations.Schedule, { entry: editor().entry, at })
-              root = slice.set(started.model, {
-                ...slice.get(started.model),
-                publishId: started.requestId,
-                publishWanted: false,
-              })
-              commands.push(started.command)
+              run(model =>
+                ask(
+                  model,
+                  at === null ? 'Publish' : 'Schedule',
+                  at === null ? {} : { at },
+                  publishId => ({ publishId, publishWanted: false }),
+                ),
+              )
             }
           }
+          const wanted = editor().otherWanted
+          if (wanted !== null && free()) run(startOther(wanted))
           return { model: root, commands }
+        }
+
+        /**
+         * What changed the entry since what is shown here, where the last thing asked
+         * was refused for it.
+         */
+        const conflict = (root: Root): Option.Option<Conflict> => {
+          const { saveId, publishId, otherId } = slice.get(root)
+          return Option.firstSomeOf(
+            [publishId, saveId, otherId].map(id =>
+              Option.filter(refusalOf(root, id, cms.Operations.SaveDraft), Schema.is(Conflict)),
+            ),
+          )
         }
 
         const failure = (root: Root): Option.Option<RemoteError> => {
@@ -941,44 +1080,27 @@ export const makeEditor =
                 case 'Publish':
                   return sync(slice.set(root, { ...editor, publishWanted: true }))
                 case 'Restore':
-                  return restore(out.revision)(root)
+                  return other({ operation: 'Restore', revision: out.revision })(root)
                 case 'Discard':
-                  return discard(root)
+                  return other({ operation: 'DiscardDraft' })(root)
                 case 'Unpublish':
-                  return simple('Unpublish')(root)
                 case 'Unschedule':
-                  return simple('Unschedule')(root)
                 case 'Archive':
-                  return simple('Archive')(root)
                 case 'Unarchive':
-                  return simple('Unarchive')(root)
-                case 'Reload': {
-                  const refreshed = (['entry', 'draft', 'row'] as const).reduce(
-                    (next, part) =>
-                      Option.match(projections[part](next), {
-                        onNone: () => next,
-                        onSome: projection => data.refresh(next, projection),
-                      }),
-                    root,
-                  )
-                  return {
-                    model: slice.set(refreshed, {
+                  return other({ operation: out._tag })(root)
+                case 'Reload':
+                  return sync(
+                    slice.set(root, {
                       ...closed,
                       mode: 'edit',
                       entry: editor.entry,
-                      settling: 'reload',
+                      // What is on its way lands first, or it would be shown half done.
+                      asking: editor.asking,
+                      version: editor.version,
                     }),
-                  }
-                }
-                case 'Overwrite': {
-                  const refreshed = Option.match(projections.draft(root), {
-                    onNone: () => root,
-                    onSome: projection => data.refresh(root, projection),
-                  })
-                  return {
-                    model: slice.set(refreshed, { ...slice.get(refreshed), settling: 'overwrite' }),
-                  }
-                }
+                  )
+                case 'Overwrite':
+                  return sync(settle(refreshed(root, ['entry']), { settling: 'overwrite' }))
               }
             },
 
@@ -1069,6 +1191,11 @@ export const makeEditor =
             ),
           /** Why the last publish, save, discard or unpublish failed. */
           error: failure,
+          /**
+           * While `status` is `Conflict`, what changed the entry since what is shown
+           * here: `{ change, by, at }`, for a sentence such as "Bo published this".
+           */
+          conflict,
 
           status: (root: Root): EditorStatus => {
             const editor = slice.get(root)
@@ -1096,17 +1223,8 @@ export const makeEditor =
               return later ? 'Scheduling' : 'Publishing'
             if (save._tag === 'Pending' || editor.settling === 'overwrite') return 'Saving'
             if (editor.submit === 'stopped') return 'Incomplete'
-            const conflicted =
-              Option.exists(
-                refusalOf(root, editor.saveId, cms.Operations.SaveDraft),
-                Refusal.isConflict,
-              ) ||
-              Option.exists(
-                refusalOf(root, editor.publishId, cms.Operations.Publish),
-                Refusal.isConflict,
-              )
             if (editor.edits > editor.savedEdit) return 'Editing'
-            if (conflicted) return 'Conflict'
+            if (Option.isSome(conflict(root))) return 'Conflict'
             // A failed save outranks what the publish says; neither is pending here.
             switch (save._tag) {
               case 'Failed':

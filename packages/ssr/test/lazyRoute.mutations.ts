@@ -2,7 +2,7 @@
  * `lazy` as a function of the Model (#438), broken in turn: `pnpm mutate
  * packages/ssr/test/lazyRoute.mutations.ts` checks that a test fails for each.
  */
-const index = '../src/index.ts'
+const index = '../src/ssr.ts'
 const client = '../src/client.ts'
 const shared = '../src/shared.ts'
 const server = ['packages/ssr/test/lazyRoute.test.ts', 'packages/ssr/test/lazyServer.test.ts']

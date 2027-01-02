@@ -173,6 +173,9 @@ for (const command of start.commands ?? []) {
 
 ## Behavior worth knowing
 
+- For URL and cookie mirrors, import `urlMirror` and `cookieMirror` by name from
+  `foldkit-mirror`. They share the existing constructors and let the bundler
+  drop the rest of `Mirror`.
 - Values equal to `App.initial` are omitted (`keys: { page: { keep: true } }`
   keeps one). Codecs follow the field type (string, number, boolean, else JSON).
   Override with `keys: { tags: { codec } }`.

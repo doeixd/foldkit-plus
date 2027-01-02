@@ -67,12 +67,6 @@ const liveEvents = (client: RemoteJsonClient, { requirements, queries }: LiveSub
     after: 0,
   })
 
-/** The first live change of some requirements. Start it before the change lands. */
-export const firstChange = (
-  client: RemoteJsonClient,
-  requirements: LiveSubscription['requirements'],
-) => liveEvents(client, { requirements }).pipe(Stream.take(1), Stream.runCollect)
-
 type LiveChange = Stream.Success<ReturnType<typeof liveEvents>>
 
 const aboutId = (event: LiveChange, id: string): boolean =>
@@ -85,8 +79,8 @@ const aboutId = (event: LiveChange, id: string): boolean =>
   })
 
 /**
- * The next `count` live changes, optionally only those that name `id`.
- * `firstChange` stays the one-event form the existing tests collect.
+ * The first `count` live events, optionally only those that name `id`. A stream
+ * opens with each row it was asked for as it stands (a deletion where there is none).
  */
 export const takeChanges = (
   client: RemoteJsonClient,

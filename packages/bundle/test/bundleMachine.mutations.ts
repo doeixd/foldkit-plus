@@ -34,7 +34,7 @@ export default [
     edits: [
       {
         file: '../src/placed.ts',
-        find: '    ...(bundle.machine === undefined\n      ? {}\n      : {\n          machine: (\n            bundle.machine as unknown as {\n              readonly [MACHINE_LIFT]: (segments: ReadonlyArray<string>) => unknown\n            }\n          )[MACHINE_LIFT](link.path),\n        }),',
+        find: '    ...(bundle.machine === undefined\n      ? {}\n      : {\n          machine: liftMachine(bundle.name, bundle.machine, link.path),\n        }),',
         replace: '',
       },
     ],
@@ -45,8 +45,30 @@ export default [
     edits: [
       {
         file: '../src/placed.ts',
-        find: '          )[MACHINE_LIFT](link.path),',
-        replace: '          )[MACHINE_LIFT]([]),',
+        find: 'held[MACHINE_LIFT](path)',
+        replace: 'held[MACHINE_LIFT]([])',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'placement does not name the bundle whose machine is a copy',
+    edits: [
+      {
+        file: '../src/placed.ts',
+        find: "typeof held[MACHINE_LIFT] !== 'function'",
+        replace: 'typeof held[MACHINE_LIFT] === undefined',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the method of a machine lifts what nobody recorded',
+    edits: [
+      {
+        file: '../../metakit/src/machineMake.ts',
+        find: "  ownMachine('Machine.lift', machine)\n",
+        replace: '',
       },
     ],
     tests,

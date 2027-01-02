@@ -19,7 +19,7 @@ export default [
   edit(
     'the page shows a pending delete as nothing',
     '../../../packages/remote/src/mutation.ts',
-    "return [{ _tag: 'Delete', entity, id }]",
-    'return [{ entity, id, values: {} }]',
+    "{ _tag: 'Delete', entity: bound.entity, id: bound.id },",
+    '{ entity: bound.entity, id: bound.id, values: {} } as never,',
   ),
 ]

@@ -14,6 +14,7 @@ import { checkCache, serveFetch } from 'foldkit-remote-server/fetch'
 import { Surface } from 'foldkit-surface'
 import { describe, expect, it } from 'vitest'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({ id: Schema.String })
@@ -35,7 +36,7 @@ const G = Guards.declare(
   guard => ({ isOwner: guard.row(NoteFields, p => Expr.eq(NoteFields.fields.ownerId, p.id)) }),
   { key: user => user.id, unguarded: 'allow' },
 )
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 const Note = NoteFields.pipe(Guards.attach(G, { row: { Read: [G.isOwner] } }))
 
 const App = Surface.application({

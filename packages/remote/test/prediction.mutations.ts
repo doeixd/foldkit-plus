@@ -35,7 +35,7 @@ export default [
   edit(
     'a list places the amount, not the sum',
     '../src/layers.ts',
-    'entities: resolvedPatches(entities, optimistic, kept, operators),',
+    'entities: resolvedPatches(entities, optimistic, kept, operators, lists.foreign),',
     'entities: layers.flatMap(layer => layer.patches),',
   ),
   {

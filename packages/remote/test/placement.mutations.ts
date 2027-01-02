@@ -146,7 +146,7 @@ export default [
     edits: [
       {
         file: placement,
-        find: 'const prefix = `${body.entity.name}:`',
+        find: 'const prefix = entityKeyPrefix(body.entity.name)',
         replace: "const prefix = ''",
       },
     ],
@@ -157,8 +157,8 @@ export default [
     edits: [
       {
         file: placement,
-        find: 'Match.orElse(() => (n > 0 && edges[0]!.key === key ? boundary : RowPlace.Outside())),',
-        replace: 'Match.orElse(() => RowPlace.Outside()),',
+        find: 'edges[0]!.key === key ? boundary : (beyond(edges[0]) ?? RowPlace.Outside()),',
+        replace: 'beyond(edges[0]) ?? RowPlace.Outside(),',
       },
     ],
     tests,
@@ -192,6 +192,50 @@ export default [
         file: placement,
         find: 'idField !== undefined && SchemaAST.isString(Schema.toEncoded(idField.schema).ast)',
         replace: 'true',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a row tied with the last loaded one is outside',
+    edits: [
+      {
+        file: placement,
+        find: 'if (unsettled !== undefined) return unsettled',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a row tied with the first loaded one is outside',
+    edits: [
+      {
+        file: placement,
+        find: '(beyond(edges[0]) ?? RowPlace.Outside())',
+        replace: 'RowPlace.Outside()',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'every tie is one the server may tell apart',
+    edits: [
+      {
+        file: placement,
+        find: 'rounded && edge !== undefined',
+        replace: 'edge !== undefined',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a date is what the server keeps',
+    edits: [
+      {
+        file: placement,
+        find: 'schema.ast.encoding !== undefined ||',
+        replace: '',
       },
     ],
     tests,

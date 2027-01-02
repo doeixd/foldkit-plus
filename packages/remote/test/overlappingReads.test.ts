@@ -363,6 +363,34 @@ describe('a read entry under staleWhileRevalidate', () => {
     expect(entry.modelToDependencies(marked)).toEqual(dependencies)
   })
 
+  // A mark that named it would make it stale again where its answer came first.
+  it('marks what aged out, and not the row it reads for the first time beside it', async () => {
+    const [missing, ...present] = [...requests].reverse()
+    const some = Data.reduce(start, {
+      _tag: 'ReadReceived',
+      requests: present,
+      result: answerOf({ version: REMOTE_PROTOCOL_VERSION, requests: present }),
+      now: 1_000,
+    })
+    const started = await Effect.runPromise(
+      Stream.runCollect(
+        Stream.take(entry.dependenciesToStream(entry.modelToDependencies(some)), 2),
+      ).pipe(
+        Effect.provideService(RemoteClient, {
+          read: () => Effect.never,
+          query: () => Effect.die('unused'),
+          mutate: () => Effect.die('unused'),
+          live: () => Stream.never,
+        }),
+      ),
+    )
+    const named = started.map(message => ('requests' in message ? message.requests : []))
+    expect(started.map(message => message._tag)).toEqual(['ReadStarted', 'RefreshStarted'])
+    expect(named[0]).toContainEqual(missing)
+    expect(named[1]).toHaveLength(present.length)
+    expect(named[1]).not.toContainEqual(missing)
+  })
+
   it('marks nothing it plans because it is stale already', () => {
     const marked = Data.reduce(heldAt(99_000), {
       _tag: 'RefreshStarted',

@@ -65,7 +65,7 @@ one owner built from three routes, because a second attachment writing
 
 ```ts
 // examples/authoring/src/search/view.ts
-export const SearchKeys = Keys.behavior(Search)({
+export const SearchKeys = Behaviors.Keys.behavior(Search)({
   slot: 'input',
   name: 'SearchKeys',
   routes: [escapeClears, enterPicks, arrows],

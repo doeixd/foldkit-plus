@@ -1,4 +1,8 @@
-/** A small seeded generator (mulberry32), so a chosen subset is the same on every run. */
+/**
+ * A small seeded generator (mulberry32), so a chosen subset is the same on every run.
+ * Not Effect's `Random.withSeed`: it works only inside an Effect, and Effect does not
+ * promise its sequence across versions, while a printed seed must replay anywhere.
+ */
 const random = (seed: number) => {
   let state = seed >>> 0
   return () => {

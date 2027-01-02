@@ -37,19 +37,19 @@ export default [
   edit(
     'a write names no row it points at',
     '../../remote-server/src/index.ts',
-    'return changes ? [relation.key] : []',
-    'return []',
+    '(derived.length === 0 ? [] : [key])',
+    '[]',
   ),
   edit(
     'an update names only where its row points after',
     '../../remote-server/src/index.ts',
-    'return naming(yield* answered(bound, written.value, revisionOf(written.value)), [\n                    ...before,\n',
-    'return naming(yield* answered(bound, written.value, revisionOf(written.value)), [\n',
+    '...answer.deleted], moved }, [\n                    ...before,\n',
+    '...answer.deleted], moved }, [\n',
   ),
   edit(
     'an update names only where its row pointed before',
     '../../remote-server/src/index.ts',
-    '                    ...(yield* pointedAt(bound.id, principal)),\n',
+    '                    ...(yield* pointedAt(id, principal)),\n',
     '',
   ),
   edit(
@@ -61,8 +61,8 @@ export default [
   edit(
     'an insert names nothing',
     '../../remote-server/src/index.ts',
-    'return naming(yield* answered(bound, row), yield* pointedAt(bound.id, principal))',
-    'return yield* answered(bound, row)',
+    '                  yield* pointedAt(bound.id, principal),\n',
+    '                  [],\n',
   ),
   edit(
     'the answer reads no row it points at',

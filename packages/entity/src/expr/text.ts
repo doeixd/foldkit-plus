@@ -3,7 +3,8 @@
  * both sides lowered by `str.lowerAscii`, as SQLite's `lower` folds without
  * ICU.
  */
-import { Node, Str } from 'metakit'
+import { Node } from '@doeixd/metakit'
+import * as Str from '@doeixd/metakit/str'
 import { Option } from 'effect'
 import {
   exprOf,

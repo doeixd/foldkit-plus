@@ -13,8 +13,20 @@
  * answered without sending one.
  */
 import type * as Domain from '@alchemy.run/domain'
-import { type Context, Duration, Effect, Layer, Match, Option, Ref, Schema, Stream } from 'effect'
 import {
+  Cause,
+  type Context,
+  Duration,
+  Effect,
+  Layer,
+  Match,
+  Option,
+  Ref,
+  Schema,
+  Stream,
+} from 'effect'
+import {
+  Diagnostics,
   REMOTE_PROTOCOL_VERSION,
   RemoteClient,
   RemoteForbidden,
@@ -52,6 +64,29 @@ import {
 type MiddlewareOf<A extends AnyApi> =
   | Domain.Api.CommandsOf<A>['middleware']
   | NonNullable<ViewsOf<A>['definition']['middleware']>
+
+/**
+ * Part of a command's answer, none when it does not encode. The command has
+ * committed by then: told as a failure, the client would send it again.
+ */
+const answerPart = <A, E>(
+  part: Effect.Effect<A, E>,
+  mutation: string,
+  what: string,
+): Effect.Effect<Option.Option<A>> =>
+  Effect.matchCauseEffect(part, {
+    onSuccess: value => Effect.succeedSome(value),
+    onFailure: cause =>
+      Effect.as(
+        Diagnostics.report({
+          _tag: 'AnswerUnsent',
+          source: 'foldkit-remote-domain',
+          level: 'error',
+          message: `${mutation} committed, but ${what}, so it is left out of the answer\n${Cause.pretty(cause)}`,
+        }),
+        Option.none(),
+      ),
+  })
 
 /** What the middleware of the Api's commands and Views fail a request with. */
 export type DeniedOf<A extends AnyApi> = Domain.Middleware.Errors<MiddlewareOf<A>>
@@ -367,32 +402,35 @@ export const layer = <A extends AnyApi>(
           const entities = yield* Option.match(row, {
             onNone: () => Effect.succeed([]),
             onSome: ({ state, fields, revision }) =>
-              encodeRow(entity, target, state, fields).pipe(
-                Effect.mapError(({ message }) => new RemoteMutationError({ message })),
-                Effect.flatMap(({ values, lacking }) =>
-                  lacking.length === 0
-                    ? Effect.succeed([{ entity: entity.name, id: target, values, ...revision }])
-                    : Effect.die(
-                        new Error(
-                          `[foldkit-remote-domain] ${binding.command} wrote ${lacking.join(', ')}, which ${entity.name} does not declare`,
+              answerPart(
+                encodeRow(entity, target, state, fields).pipe(
+                  Effect.flatMap(({ values, lacking }) =>
+                    lacking.length === 0
+                      ? Effect.succeed({ entity: entity.name, id: target, values, ...revision })
+                      : Effect.die(
+                          new Error(
+                            `[foldkit-remote-domain] ${binding.command} wrote ${lacking.join(', ')}, which ${entity.name} does not declare`,
+                          ),
                         ),
-                      ),
+                  ),
                 ),
-              ),
+                request.mutation,
+                `the ${entity.name} it wrote does not encode`,
+              ).pipe(Effect.map(Option.toArray)),
           })
-          const output = yield* Schema.encodeUnknownEffect(binding.mutation.Output as Codec)(
-            reply ?? {},
-          ).pipe(
-            Effect.mapError(
-              () =>
-                new RemoteMutationError({
-                  message: `${binding.command}'s reply is not ${request.mutation}'s output`,
-                }),
-            ),
+          const output = yield* answerPart(
+            Schema.encodeUnknownEffect(
+              binding.mutation.Output as Schema.Codec<unknown, Schema.Json>,
+            )(reply ?? {}),
+            request.mutation,
+            `${binding.command}'s reply is not its Output`,
           )
+          const unread = Option.isSome(row) && entities.length === 0
           // Until a read at the receipt answers, Remote keeps what it holds of the row.
           const after = Option.match(
-            Option.isSome(bound) && Option.isNone(confirmation) ? tokenOf(receipt) : Option.none(),
+            Option.isSome(bound) && (Option.isNone(confirmation) || unread)
+              ? tokenOf(receipt)
+              : Option.none(),
             {
               onNone: () => ({}),
               onSome: token => ({ after: { token, rows: [{ entity: entity.name, id: target }] } }),
@@ -401,7 +439,7 @@ export const layer = <A extends AnyApi>(
           const answered =
             request.lists === undefined ? [] : yield* answerLists(lists, request.lists, receipt)
           return {
-            output,
+            ...Option.match(output, { onNone: () => ({}), onSome: value => ({ output: value }) }),
             entities,
             principal: asking,
             ...after,

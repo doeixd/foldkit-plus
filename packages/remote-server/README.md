@@ -20,10 +20,10 @@ Workers, or a `MessagePort`.
 ## Install
 
 ```bash
-pnpm add foldkit-remote-server
+pnpm add foldkit-remote-server @doeixd/metakit
 ```
 
-`effect` is a peer dependency; `foldkit-remote` comes with the package.
+`effect` and `@doeixd/metakit` are peer dependencies; `foldkit-remote` comes with the package.
 [`foldkit-remote-drizzle`](../remote-drizzle) compiles Drizzle tables into
 Sources when your data lives in SQLite or Postgres.
 
@@ -110,10 +110,117 @@ Key rules enforced by every Entity Source:
 - `authorize` runs once per field across all rows; `filter` runs per record
   after `read` and may request extra fields (such as an owner ID) needed to
   decide visibility. Members removed by `filter` are settled as unavailable.
+  Its plan is `{ fields, apply, hides }`: what to read, the record as this
+  principal sees it, and the fields `apply` may drop or replace on some row.
   `foldkit-guard` builds `filter` rules from member guards.
 - A Source or Query Source may declare `visible` (from a Drizzle binding or
   `RemoteServer.memory`'s `readable`) so startup checks like
   `GuardServer.validate` can verify row-level rules.
+
+### A Source a guard can judge by
+
+`foldkit-guard` judges its rules over the row as it is stored, and not over what
+the reader is shown of it (a link to a row they may not see is shown as `null`).
+`source` of `foldkit-remote-drizzle` and `RemoteServer.memory` answer both. A
+Source you write yourself does so in three steps: say `judges: true`, read the
+members in `judged` beside `fields`, and answer them in `stored`:
+
+```ts
+import { StoredRow } from 'foldkit-remote-server'
+
+const JudgedProjectSource = RemoteServer.entity<Principal>(Project, {
+  judges: true,
+  read: ({ ids, fields, judged }) =>
+    Effect.succeed(
+      ids.flatMap(id => {
+        const row = rows.get(id) // select `fields` and `judged` in one query
+        if (row === undefined) return []
+        const values = Object.fromEntries(Object.entries(row).filter(([k]) => fields.includes(k)))
+        return [{ id, values, ...(judged && { stored: StoredRow.read(row, judged) }) }]
+      }),
+    ),
+})
+```
+
+- Make `stored` before you hide anything in the row, with each link as its ref
+  key (`'User:ada'`).
+- `StoredRow.read` keeps the members the row has. One that your query did not
+  select is unknown, and a rule that reads it refuses. If your store leaves a
+  member out where it is null, use `StoredRow.whole`, which takes it for null.
+- Name in its third argument each link you show as `null` where the linked rows
+  may be hidden from the reader, whether or not a link is stored. A refusal then
+  does not say which it was.
+- A writer of your own does the same in its `read`. To ask whether a row holds a
+  value the write was given (the revision expected, or what a write sent again
+  sets), it calls `StoredRow.same(held, given)`: a database may hand a record back
+  with its keys in another order, so the two JSON texts can differ.
+
+`GuardServer.validate` and `GuardServer.writer` refuse a Source or a writer
+without `judges` where the server is made.
+
+### A Source that reads one value under two names
+
+If your store keeps two members as one value (the field `authorId` and the
+relation `author`, in one column), say so with `sharedMembers`. Give a list of the
+members for each such value, taken from the Entity, so that a misspelt one does not
+compile. Two lists with a member in common count as one:
+
+```ts
+// `Entity` on this page is `foldkit-remote`'s, so this one takes another name.
+import { Entity as Entities, Relation } from 'foldkit-entity'
+
+const PlainUser = Entities.define('User', Schema.Struct({ id: Schema.String }))
+const PlainTask = Entities.define(
+  'Task',
+  Schema.Struct({ id: Schema.String, authorId: Schema.String }),
+)
+const { User, Task } = Entities.relate(
+  { User: PlainUser, Task: PlainTask },
+  { User: { tasks: Relation.many(PlainTask) }, Task: { author: Relation.one(PlainUser) } },
+)
+
+const tasks = [{ id: 't1', authorId: 'u1', author: 'User:u1' }]
+
+const TaskSource = RemoteServer.entity<Principal>(Task, {
+  sharedMembers: [[Task.fields.authorId, Task.relations.author]],
+  authorize: (principal, fields) =>
+    principal.isAdmin ? fields : fields.filter(field => field !== 'author'),
+  read: ({ ids }) =>
+    Effect.succeed(
+      tasks.filter(({ id }) => ids.includes(id)).map(task => ({ id: task.id, values: task })),
+    ),
+})
+
+// The list `tasks` is found by each task's `author`: see `through` below.
+const UserSource = RemoteServer.entity<Principal>(User, {
+  through: [{ member: User.relations.tasks, from: [Task.relations.author] }],
+  read: ({ ids }) => Effect.succeed(ids.map(id => ({ id, values: { id, tasks: ['Task:t1'] } }))),
+})
+```
+
+A reader refused `author` is then not sent `authorId` either. The same list
+reaches `filter`, as its third argument, and `GuardServer.filter` reads it there.
+**If you leave it out, each member is taken for a value of its own**, and the value
+you hold back under one name is sent under the other.
+
+A writer of your own says the same for the Entity it writes and for each whose links
+its deletes clear:
+`sharedMembers: RemoteServer.sharedMembers([[Task.fields.authorId, Task.relations.author]])`.
+`source` and `writer` of `foldkit-remote-drizzle` read both from your table.
+
+A value can also be told by a member of another Entity: a user's list `tasks` tells
+what each task's link `author` holds. That is a second fact and not a second name,
+so it has its own option, `through`: what each list is answered `from`, as in
+`UserSource` above.
+
+The server answers the same with or without `through`. `GuardServer.validate` reads
+it: if you hide `Task.author`, it asks you to decide who may read `User.tasks`.
+**If you leave a list out of `through`, `validate` refuses it** when a `Read` rule
+on the listed Entity, or on one that joins the two, may be what it tells. Give
+`from: []` for a list that tells nothing hidden. A `Derived.count` or
+`Derived.exists` needs no entry, since its Entity names the link. `validate`
+cannot tell what a `Derived.make` member of your own Source reads, so name that
+in `through` yourself.
 
 Keep your Source queries tight by projecting only `fields` in your database or
 API call: the handler strips extra keys on return, and projecting at the data
@@ -196,6 +303,40 @@ needs no hand-written Source: `RemoteServer.memory` runs its body with
 `evaluate`, and `foldkit-remote-drizzle` compiles it to SQL (see [Reference
 semantics](#reference-semantics-evaluate-and-the-conformance-suite)).
 
+### What an order or a filter tells
+
+A list tells its reader more than its rows show. Ordered by `cost`, it says
+whose cost is lower; filtered by `cost < input.max` and asked twenty times, it
+says what each cost is. So a query with a body is held to the members it orders
+by, and to those it compares with its input:
+
+- **One you do not serve** makes `RemoteServer.make` throw, naming the query and
+  the member.
+- **One some callers may not read** (`authorize`, or a `filter` that may hide
+  it) makes the query fail as `Forbidden` for them, before any row is read. For
+  an order chosen by the input, only the chosen one counts.
+- **A filter that compares nothing the caller sends** stays allowed over a
+  member you do not serve: a tenant, a deleted flag.
+
+If telling it is what you mean, name the member where you serve the query:
+`RemoteServer.query(Cheapest, run, { discloses: [Part.fields.cost] })`. A
+member named there that the query neither orders nor filters by is refused. Your
+`run` must then keep its value out of the cursors it gives; the source
+`foldkit-remote-drizzle` makes does.
+
+A query without a body (`Query.make`) says nothing of what your `run` orders
+by, so it is not checked. Give its source `asks: RemoteServer.queryAsks(query, {
+order })` to have it checked.
+
+A relation that lists rows is in an order too, whole or by the page. An entity
+source says what orders each one in `asks`, made by
+`RemoteServer.relationAsks(Maker, { parts: [...] })`; the sources
+`foldkit-remote-drizzle` makes read it from the binding's `orderBy`. `make`
+throws for a member you do not serve. A caller who may not read one is answered
+the rest of the row, and the relation is reported unread, as a field
+`authorize` denies is. The source's `discloses` says it is meant. A source that
+gives no `asks` is not checked.
+
 ## Mutations
 
 A Mutation Source changes server-owned state. It returns the protocol output
@@ -236,10 +377,12 @@ const RenameProjectSource = RemoteServer.mutation(
 The input is decoded before the Source runs and the output is encoded before it
 crosses the wire. The `entities` are cache patches of rows the caller may read:
 the answer carries your values, cut to what `authorize` and `filter` let the
-caller read of each row, and none for a row they may not read at all (a source
-with no `authorize`, `filter` or `visible` is answered as it is, with no read; if the read fails, none of
-that entity's patches is sent and an `AnswerUnread` is reported, and the write
-still succeeds). Live subscribers are told every patch and read each through
+caller read of each row, and none for a row they may not read at all. If that
+read fails, none of the entity's patches is sent, an `AnswerUnread` is reported,
+and the write still succeeds. A Source with no `authorize`, `filter` or
+`visible` needs no read: its rows are cut to the `fields` it serves. An Entity
+the server serves no Source for cannot be read, so the answer holds only the
+row's id and its revision. Live subscribers are told every patch and read each through
 their own rules. What a handler must tell a caller who may not read the row goes
 in `output`, which is its own Schema. A Source refuses with a value of the mutation's `Refusal`:
 `Effect.fail(RemoteServer.refuse(SetPrice, { _tag: 'Field', key: 'price', reason: 'too low' }))`.
@@ -363,9 +506,27 @@ through the whole path; what this package does with each part of a write:
   as `Refusal.unmet`: absent first, then a moved revision, then the
   precondition.
 - **Invariants** (`Entity.invariant`) are the writer's to judge over the row
-  the write would leave, refusing with `RemoteServer.invalid(message, rule,
-  path)`, sent as `Refusal.invalid`: the invariant's id and path, or none and
-  empty when the caller may not be told them.
+  the write would leave, those that read other rows (`invariant.elsewhere`)
+  included, refusing with `RemoteServer.invalid(message, rule,
+  path)`, sent as `Refusal.invalid`: the invariant's id and path. The server
+  sends them on only where every field the rule reads was given in the
+  caller's own input or is one the Entity's source shows them on every row
+  (`fields`, `authorize`, and not in the `hides` of its `filter`). Otherwise
+  the caller hears `The row would be invalid`, with no rule and an empty path,
+  so an Entity whose source serves few fields names few rules. Where the rule
+  reads another name of a value they gave (`sharedMembers`), the path holds the
+  name they gave. The same goes
+  for a rule that reads another row, an id the write is not judged by, and a
+  message sent with neither rule nor path: name the fields it rests on as the
+  path, or your words are not sent. A field the write would leave holding what it
+  does not accept, a sum past ±(2^53 − 1) included, is refused with
+  `RemoteServer.unstorable(entity, id, field)`, as our writers do.
+- **The Entity the write is declared on** is handed over as `entity`, and says
+  what each field accepts and which invariants hold. Judge by it, not by a
+  descriptor the writer was made with: a value moved, computed or stamped is
+  held to its field's Schema as one the input sets is. A writer that wraps
+  another passes its context on whole. TypeScript refuses one that drops
+  `entity`, and past the types this repository's writers refuse the write.
 - **Increments and computed assignments** reach the writer apart from its
   values (`increments`, each field's amount, encoded; `assignments`, each a
   `Computation`), to be applied in the statement that writes. One that
@@ -374,10 +535,28 @@ through the whole path; what this package does with each part of a write:
   as one result: an increment only of an integer, and a computed assignment
   only where the writer `commutes` it, unless the writer pins the row it read
   (`pins: true`, a guard with a revision).
-- **A rule over another row.** A writer that holds an update's or a delete's
-  row to a `requires` (`RowRequirement`: bodies over the row, all or any of
-  them) in its own statement refuses a row that fails it with `Forbidden`:
-  `foldkit-guard` hands it a rule that reads another row that way.
+- **A computed field shows what it is computed from.** Whoever may read
+  `label` learns something of `secret` when a write computes `label` from it,
+  whether it copies it or only compares it inside an operator. So
+  `RemoteServer.make` refuses a write that computes a field it serves from one
+  it does not. If that is what you mean, name the field where you serve the
+  write: `RemoteServer.write(Relabel, writer, { discloses: [Part.fields.secret] })`.
+  A field named there that no computed field reads is refused, so the list stays
+  true. A field you serve to some callers only (`authorize`, or a `filter` that
+  may hide it) makes the write `Forbidden` to the others, decided from who asks
+  before any row is read. Whoever may read a field may copy it: the copy is then
+  read under the rules of the field it is in.
+- **Whether a write lands is visible.** A `when`, a guard, an invariant or an
+  `expect` over a field you do not serve still tells its caller one bit, by
+  accepting or refusing. No `discloses` is asked for it, and the refusal says
+  nothing more. Leave such a field out of a `when` if even that is too much.
+- **A rule over another row.** A writer may hold a row to a `requires` and
+  refuse one that fails it with `Forbidden`: `foldkit-guard` hands it a rule
+  that reads another row that way. A delete's is judged in the statement that
+  deletes. An update's has two halves, each an `Option`. `before` is judged in
+  the statement that writes. `after` is judged over every row as the update left
+  it, in the same transaction, and an update that fails it is undone. One that
+  wrote no row is not asked for `after`; one with nothing to set is asked for both.
 - **Creates and deletes.** An update of no row fails, and a delete of a row
   already gone succeeds, so its retry is safe. An insert of an id already
   taken is refused as `Refusal.taken` (the writer fails `insert` with
@@ -396,13 +575,14 @@ wrongly:
 | `EntityWriter` says | It | Needed by |
 | --- | --- | --- |
 | `preconditions: true` | checks `when` in the write statement | a write with a `when` |
-| `invariants: true` | judges the Entity's invariants | a write of an Entity with invariants |
+| `invariants(entity)` | gives the invariants it holds a write of `entity` to: the list its `update` and `insert` read | a write of an Entity with invariants, each of which must be in it |
 | `postconditions: true` | judges `ensures` beside invariants on `update` and `insert` | a write with `ensures` |
 | `increments: true` | adds `increments` in the write statement | a write with an increment |
 | `assignments: true` | computes `assignments` in the write statement | a write with a computed assignment |
 | `ledger: true` (with `recorded`) | records each update and insert under its `operation` | an increment or computed write without `expect` |
-| `requires: true` | holds the row to `requires` | `GuardServer.writer` over cross-row rules |
+| `requires: 'before-and-after'` | holds the row to `requires`, an update's before and after it writes | `GuardServer.writer` over cross-row rules |
 | `refuses(write)` | names store limits (such as fractional ints in Drizzle) | every write, checked before execution |
+| `judges: true` (with `read`) | answers the row as stored to a rule, as a [Source does](#a-source-a-guard-can-judge-by) | `GuardServer.writer` |
 
 A writer with a `read` (the row as a principal may see it, under the read
 rule its Source applies) answers through it: the patch is the written row as
@@ -411,8 +591,10 @@ in `deleted`, so the client takes it out of every list rather than placing
 it where the server would not list it. A writer may refuse with
 `RemoteServer.forbid`, as `foldkit-guard`'s `GuardServer.writer` does. Its
 `linked` answers a row's links as stored, whatever a reader may see of the
-rows they point at, so such a guard can tell a write that unlinks a hidden row
-from one that changes nothing; `foldkit-remote-drizzle`'s `writer` has both.
+rows they point at. A [`liveHub`](#let-a-livehub-re-read-changed-fields) is told by it which
+rows a write moved, and of a writer with no `read` it also names the rows the
+answer reads back. No access rule may stand on it: a rule is judged over what
+`read` answers in `stored`. `foldkit-remote-drizzle`'s `writer` has both.
 
 ### What an answer carries
 
@@ -469,8 +651,9 @@ page shows of its post, the new `likeCount` included, and not its user,
 whose members no like changes. A member declared after `Entity.relate` counts:
 the Entity has one set of members, whichever descriptor declared them. A row's derived
 members change only with the rows pointing at it, so no app names them. These rows are read, never sent as patches of their own: one the
-asker may not see is not answered at all. Live subscribers hear the outcome's
-own patches, not the read, which is one asker's view.
+asker may not see is not answered at all. Live subscribers are not sent this read,
+which is one asker's view: each reads the same members again
+[for itself](#counts-and-lists-on-other-rows).
 
 ## Live data
 
@@ -543,6 +726,21 @@ const asReader = RemoteServer.readAs(ProjectSource, {
 // or Option.none() when the principal may read none of the fields asked.
 ```
 
+Open each stream with the rows it was asked for, since a write can land after the page
+read them and before it subscribed. `RemoteServer.readAsked` reads them for you: every
+row your subscriber's `requirements` name, a page of a relation with its window and
+under the name it was asked by.
+
+```ts
+const asked = RemoteServer.readAsked(ProjectSource, {
+  requirements: [{ entity: 'Project', id: 'p1', fields: ['name', 'privateNotes'] }],
+  principal: { isAdmin: false },
+})
+// An Effect that succeeds with a Map: 'p1' to Option.some({ values: { name: 'Apollo' } }).
+// A row that is not there to the principal is Option.none(), to be sent as a deletion.
+// A row they may read no asked field of is not in the Map.
+```
+
 `RemoteServer.allowedFields(ProjectSource, principal, fields)` says which of
 `fields` that read would read, without reading: a Source reading several rows
 together, each asked for fields of its own, reads them in one read and still
@@ -588,14 +786,33 @@ The hub remembers each subscriber's requirements and principal. `changed`:
 1. intersects the changed fields with what each subscriber selected;
 2. re-reads only that intersection through the Entity Source;
 3. applies that subscriber's authorization again;
-4. emits the resulting patch with a continuing cursor, or a deletion where
-   the re-read no longer finds the row: deleted, or moved out of that
-   subscriber's sight.
+4. sends the fields whose values differ from what that subscriber was last sent,
+   with a continuing cursor, or a deletion where the re-read no longer finds
+   the row: deleted, or moved out of that subscriber's sight.
+
+A subscriber whose own answer is as it was is sent nothing, and so cannot tell that
+something it may not see changed. If you call `hub.changed` and no value changed,
+nothing is sent.
+
+Each stream opens with the rows it asked for, as its own rules show them, and a
+deletion for each one that is not there to it. A page reads its rows before it
+subscribes, and a write between the two would otherwise never reach it. A row that
+is hidden and one that never was are told alike. Three costs follow:
+
+- One read for each Entity a stream names as it opens, and one more for each
+  different page of a relation. Streams that open together do not share it. If it
+  fails the stream fails, and the client opens it again.
+- The hub keeps the values it last sent each subscriber until its stream ends:
+  about what the subscriber's rows weigh in memory.
+- A page opens its stream again whenever the set of rows it reads live changes, and
+  is then sent all of them. A page that follows 50 rows and adds one is sent 51, in
+  one read for each Entity. Where a page adds rows as you scroll, read
+  live only the few that must be, such as the open one.
 
 `deleted` asks each subscriber again too, for every field it selects: a row
 deleted for one writer may only be hidden from them, so a subscriber that
 still reads it is sent what it now sees, and only one it is gone for a
-deletion. One subscriber's failed read does not keep the others from theirs;
+deletion, once. One subscriber's failed read does not keep the others from theirs;
 the call fails once they are sent.
 
 Subscribers that selected none of the changed fields do no work, and
@@ -615,6 +832,37 @@ const keyed = Effect.gen(function* () {
   })
 })
 ```
+
+#### Counts and lists on other rows
+
+Moving a note to another project changes two rows nobody wrote: each project's
+`noteCount`, and its list of notes. After a declared write (`RemoteServer.write`)
+the hub is told of both. For each `one` link of the row written, it takes the row
+the link pointed at before the write and the one it points at after, and re-reads
+there, for each subscriber that selected them:
+
+- each `Derived.count` and `Derived.exists` over that link;
+- each supplied member (`Derived.make`), which may read anything;
+- each list, or one row of a one-to-one, that the target's Source says it finds
+  by the link (`through`). `foldkit-remote-drizzle`'s `source` says so by itself, for a
+  list through a table between as well; a Source you write by hand says its own.
+
+The same holds of the rows a delete takes along, and of those whose link it clears. The
+links are read as stored, since a write may move a row its writer cannot see
+the link of. The writer's answer says nothing of that, and each subscriber is sent
+only what its own rules let it read.
+
+What that costs, and what it leaves out:
+
+- With a hub, an insert reads the row's links once more, an update twice, a
+  delete once. With no hub nothing is read.
+- Any update of a note re-reads its project's count and list for whoever watches
+  them, since a filter, an order or a rule may read any field of the note.
+- The links an update moves away from are read just before it. If two writes move
+  one note at the same moment, the project it was in between them may be missed
+  until something else reads it again.
+- A handler's mutation (`RemoteServer.mutation`) names only what it answers, and a
+  rule that reads a further row is not followed: call `hub.changed` there.
 
 #### Fields every principal reads alike
 
@@ -781,6 +1029,12 @@ SSR, a worker, or a single service — it can become a `RemoteClient` with:
 const clientLayer = Remote.clientLayer(handlers)
 ```
 
+Called this way, a read or a query gives you the values your Source gave. Nothing is
+encoded, so nothing checks that the wire could hold them: whatever sends an answer
+checks that. If a Source returns a value that cannot be sent (an invalid `Date`, a
+`Redacted`), an in-process test passes and the same read over HTTP answers `Internal
+error`. Test over the transport you serve to find it.
+
 Across a process boundary, use:
 
 ```ts
@@ -934,6 +1188,14 @@ not found) and from every query, and a ref to it is dropped from a relation:
 a list leaves it out and a `one` ref reads `null`, as a database binding's
 `visible` hides it.
 
+Your function is also given the names of links, as a third argument, where a
+list or a count is found by them: `['project']` for the notes a project lists.
+Answer `false` where the principal may not read one of them on that row, and the
+list leaves the row out. A function that ignores the argument hides whole rows only.
+With `readable`, a `Derived.exists` is worked out from the rows for whoever asks. So is
+a `Derived.count`, unless you say everybody may read what it counts (`everyRowOf` on
+the function you return); then it is the value you gave.
+
 An entity no row backs, answered from who is asking (`foldkit-guard`'s
 `Me`, say), is a Source of its own beside the rows, in `entities`. Leave it
 out of the rows' domain: a Source for an entity the domain declares is
@@ -1017,14 +1279,16 @@ const shop = RemoteServer.memory({
 An update lands only while the row is at the revision it `expect`s, holds its
 `when`, and the row it would leave keeps every invariant; amounts and computed
 fields read the row as it was before the write, and the revision moves on by
-one. An insert lands while its id is free and its row keeps the invariants; a
+one. An invariant that reads other rows reads the store's, as the write leaves them.
+An insert lands while its id is free and its row keeps the invariants; a
 revision and holds its `when`. Each refusal reaches the client as the
 mutation's own: `Conflict`, `Unmet`, `Invalid` naming the invariant, `Taken`.
 `operators` runs the `when`, computed fields and invariants, as a memory
 backend's `operators` runs its query bodies. `revision` names the field that
 holds the row's revision: every update then moves it on by one, whatever it
 `expect`s, and the answer carries it, so a client can tell its write landed
-right after the row it read.
+right after the row it read. An update that names that field itself is refused
+where it is served.
 
 The rows are one process's, read and written in one step, so a write cannot
 interleave with another. What a database writer holds beyond that it does
@@ -1388,13 +1652,31 @@ export const fetch = serveFetch({
 
 Whether a read is public is the server's to prove, from the Sources it
 passes through: a read or query is public only when no Source on its way
-(its Entity's, each relation's it reaches, a query's own and its `select`'s)
+(its Entity's, each relation's it reaches, that of the rows a ref, a list or a
+count tells of, a query's own and its `select`'s)
 has an `authorize`, a `filter`, a `visible` rule or a member answered per
 viewer (`Derived.exists`), and each declares a freshness. Those rules are
 functions of the principal the server cannot read, so a Source with one is
 private even where its rule happens to read only the row: a guarded Entity
 (`foldkit-guard`), a Drizzle binding with `visible`, a `memory` backend with
 `readable`. Nothing is cached that the server could not prove.
+
+So a public `Shop` with a count of its offers is private once `Offer` has a rule:
+the count is of the offers its reader may see. `RemoteServer.entity` and a Drizzle
+`source` say which Entities each member tells of, in `tellsOf`.
+
+What a Source does not say is not kept either. You say it yourself for:
+
+- a member made with `Derived.make`, in `through`: `{ member, from: [] }` where it
+  is answered from the row alone;
+- a `Query.make`, which has no body to read it from:
+  `RemoteServer.query(Cheap, run, { tellsOf: [] })`, or the Entities whose rows
+  `run` reads besides the ones it lists;
+- a list or a count under one of a Drizzle source's `policies`: nothing can say it,
+  since a policy is given who asks.
+
+Every Entity named must be served by the same server, or its rule is not known. A
+query whose body reads `Expr.viewer` is never kept.
 
 A public read is answered as `visitor`, whoever asks: one answer, right for
 everyone, and never someone's own, even from a Source whose `read` looks at
@@ -1462,8 +1744,8 @@ export const checked = checkCache(
 )
 ```
 
-`Cheap` is a Query a server registers with `RemoteServer.query`; its answer
-is kept for 30 seconds, the shorter of its own and `Price`'s.
+`Cheap` is a Query a server registers with `RemoteServer.query` and `tellsOf: []`; its
+answer is kept for 30 seconds, the shorter of its own and `Price`'s.
 
 ## When the server fails
 
@@ -1569,12 +1851,15 @@ channel, re-exported by `foldkit-remote`), which by default is Effect's log:
 | --- | --- | --- |
 | `ServerDefect` | `error` | Unclassified Source failure, thrown error, broken layer, or handler defect |
 | `AnswerUnread` | `warning` | Mutation committed, but reading its answer failed; client re-reads |
+| `AnswerUnsent` | `error` | Mutation committed, but its output is not its `Output`, or a row it answered holds a value no wire carries (an invalid `Date`); the client is told it applied, without that part |
 | `PublishFailed` | `error` | Mutation committed, but its live publish failed; subscribers miss it |
 | `ClockSkewed` | `warning` | Client write timestamp exceeded `clockSkew`; server used its own clock |
 
 `ServerDefect` carries the `cause`, the `incident` returned to the caller, and
 `during` (`read Note`, `query Notes`, `mutate SaveNote`, `live Note`, or
-`request`). `ClockSkewed` carries `sent`, `own`, and `bound`.
+`request`). Effect RPC and an event stream encode an answer after the handler has
+given it. If it does not encode there, `during` is the operation alone (`read`,
+`query`, `live`) and the cause names the field. `ClockSkewed` carries `sent`, `own`, and `bound`.
 
 Provide another reporter as any service: `Layer.succeed(Diagnostics.Reporter,
 report)` in the layer the handlers run in. `serveFetch` takes one with the

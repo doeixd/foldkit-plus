@@ -9,7 +9,6 @@ import { Effect, Fiber } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   exchange,
-  firstChange,
   pause,
   takeChanges,
   queryTodos,
@@ -28,18 +27,9 @@ let env: WorkerEnv
 const sockets: Array<ClientSocket> = []
 
 /**
- * The first live change a fiber collects, or `null` if none arrives in time.
+ * The live changes a fiber collects, or `null` if they do not all arrive in time.
  * A stream that delivers nothing must fail the assertion, not hang the test.
  */
-const firstWithin = (
-  fiber: Fiber.Fiber<ReadonlyArray<unknown>, unknown>,
-  ms = 5000,
-): Promise<unknown> =>
-  Promise.race([
-    Effect.runPromise(Fiber.join(fiber)).then(changes => changes[0]),
-    new Promise<null>(resolve => setTimeout(() => resolve(null), ms)),
-  ])
-
 const changesWithin = (
   fiber: Fiber.Fiber<Iterable<unknown>, unknown>,
   ms = 5000,
@@ -88,7 +78,7 @@ describe('cloudflare example', () => {
     ])
 
     const live = Effect.runFork(
-      firstChange(remote, [{ entity: 'Todo', id: 't1', fields: ['done'] }]),
+      takeChanges(remote, { requirements: [{ entity: 'Todo', id: 't1', fields: ['done'] }] }, 2),
     )
     await pause(300)
     const toggled = await exchange(writer.socket!, {
@@ -97,17 +87,25 @@ describe('cloudflare example', () => {
       pending: [syncOp('demo', 2, { _tag: 'ToggledTodo', id: 't1' })],
     })
     expect(toggled.error).toBeUndefined()
-    const change = await firstWithin(live)
-    // The change is the toggle, not the row's opening values: a stream that
-    // read no baseline emits its first tick's whole row instead.
-    expect(change).toEqual({
-      _tag: 'EntityPatched',
-      cursor: 1,
-      entity: 'Todo',
-      id: 't1',
-      values: { done: 1 },
-      changed: ['done'],
-    })
+    // The stream opens with the row as it stands, then carries the toggle.
+    expect(await changesWithin(live)).toEqual([
+      {
+        _tag: 'EntityPatched',
+        cursor: 1,
+        entity: 'Todo',
+        id: 't1',
+        values: { done: 0 },
+        changed: ['done'],
+      },
+      {
+        _tag: 'EntityPatched',
+        cursor: 2,
+        entity: 'Todo',
+        id: 't1',
+        values: { done: 1 },
+        changed: ['done'],
+      },
+    ])
 
     const flipped = await readTodo(remote, 't1', ['done'])
     expect(flipped.entities).toEqual([{ entity: 'Todo', id: 't1', values: { done: 1 } }])
@@ -122,11 +120,15 @@ describe('cloudflare example', () => {
   }, 120_000)
 
   it('carries a row that appears after the stream opened', async () => {
-    // A subscription opened before the row existed reads no baseline for it,
-    // and a tick that only reported settled values would never mention it.
+    // A stream opened before the row exists says at its opening that it is not
+    // there, and names it whole once it is.
     const remote = remoteClient(`${stack.origin}/remote`, 'ada', fetch)
     const waiting = Effect.runFork(
-      firstChange(remote, [{ entity: 'Todo', id: 't9', fields: ['title', 'done'] }]),
+      takeChanges(
+        remote,
+        { requirements: [{ entity: 'Todo', id: 't9', fields: ['title', 'done'] }] },
+        2,
+      ),
     )
     await pause(300)
     const writer = await upgradeSync(stack.dispatch, 'ada')
@@ -137,15 +139,17 @@ describe('cloudflare example', () => {
       cursor: 0,
       pending: [syncOp('appeared', 1, { _tag: 'CreatedTodo', id: 't9', title: 'Bread' })],
     })
-    const appeared = await firstWithin(waiting)
-    expect(appeared).toEqual({
-      _tag: 'EntityPatched',
-      cursor: 1,
-      entity: 'Todo',
-      id: 't9',
-      values: { title: 'Bread', done: 0 },
-      changed: ['title', 'done'],
-    })
+    expect(await changesWithin(waiting)).toEqual([
+      { _tag: 'EntityDeleted', cursor: 1, entity: 'Todo', id: 't9' },
+      {
+        _tag: 'EntityPatched',
+        cursor: 2,
+        entity: 'Todo',
+        id: 't9',
+        values: { title: 'Bread', done: 0 },
+        changed: ['title', 'done'],
+      },
+    ])
   }, 120_000)
 
   it('renames and deletes a row, and live drops it', async () => {
@@ -178,7 +182,11 @@ describe('cloudflare example', () => {
     expect(rows.results).toEqual([{ title: 'Rolls', done: 0 }])
 
     const waiting = Effect.runFork(
-      firstChange(remote, [{ entity: 'Todo', id: 't-crud', fields: ['title', 'done'] }]),
+      takeChanges(
+        remote,
+        { requirements: [{ entity: 'Todo', id: 't-crud', fields: ['title', 'done'] }] },
+        2,
+      ),
     )
     await pause(300)
     const deleted = await exchange(writer.socket!, {
@@ -187,13 +195,17 @@ describe('cloudflare example', () => {
       pending: [syncOp('crud', 3, { _tag: 'DeletedTodo', id: 't-crud' })],
     })
     expect(deleted.error).toBeUndefined()
-    const gone = await firstWithin(waiting)
-    expect(gone).toEqual({
-      _tag: 'EntityDeleted',
-      cursor: 1,
-      entity: 'Todo',
-      id: 't-crud',
-    })
+    expect(await changesWithin(waiting)).toEqual([
+      {
+        _tag: 'EntityPatched',
+        cursor: 1,
+        entity: 'Todo',
+        id: 't-crud',
+        values: { title: 'Rolls', done: 0 },
+        changed: ['title', 'done'],
+      },
+      { _tag: 'EntityDeleted', cursor: 2, entity: 'Todo', id: 't-crud' },
+    ])
 
     const after = await readTodo(remote, 't-crud', ['title'])
     expect(after.entities).toEqual([])

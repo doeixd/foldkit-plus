@@ -6,11 +6,9 @@
 import { SchemaAST, type Schema } from 'effect'
 import { SchemaShape } from 'foldkit-entity'
 import type { RelationRequirement } from './requirement.js'
+import { RELATION_ALIAS, refParts, type RefParts } from './storeKey.js'
 
-export interface RefParts {
-  readonly entity: string
-  readonly id: string
-}
+export { refParts }
 
 /** A page of refs as the wire and the store hold it. */
 export interface RefPageValue {
@@ -41,7 +39,7 @@ export interface RelationShape {
  * answers under the alias. A cursor is not part of the name: a page read from a
  * cursor merges onto the page it continues.
  */
-export const RELATION_ALIAS = '@'
+export { RELATION_ALIAS }
 
 /** The alias a relation field is read under, for a window of this size. */
 export const relationAlias = (
@@ -60,14 +58,6 @@ export const relationAlias = (
 export const aliasedField = (name: string): string => {
   const at = name.indexOf(RELATION_ALIAS)
   return at === -1 ? name : name.slice(0, at)
-}
-
-/** Splits a ref key (`"Entity:id"`, the store key too) back into its parts. */
-export const refParts = (encoded: string): RefParts => {
-  const separator = encoded.indexOf(':')
-  return separator === -1
-    ? { entity: encoded, id: '' }
-    : { entity: encoded.slice(0, separator), id: encoded.slice(separator + 1) }
 }
 
 /**

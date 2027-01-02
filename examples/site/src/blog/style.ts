@@ -78,7 +78,7 @@ export const BlogStyle = slots({
       columnGap: '3rem',
       color: t.text.default,
     },
-    Style.media(BESIDE, { gridTemplateColumns: 'minmax(0, 46rem) 12.5rem' }),
+    Style.media(BESIDE, { gridTemplateColumns: 'minmax(0, 46rem) 16rem' }),
   ],
   article: { minInlineSize: '0' },
 
@@ -102,7 +102,7 @@ export const BlogStyle = slots({
   title: {
     margin: '0',
     maxInlineSize: '18em',
-    fontSize: Theme.fluidType({ min: '1.875rem', max: '3rem' }),
+    fontSize: Theme.fluidType({ min: '1.9375rem', max: '3.0625rem' }),
     lineHeight: '1.1',
     letterSpacing: '-0.03em',
     fontWeight: t.weight.semibold,
@@ -134,6 +134,7 @@ export const BlogStyle = slots({
   },
   tag: {
     ...mono,
+    fontSize: '0.6875rem',
     padding: '0.125rem 0.5rem',
     border: rule,
     borderRadius: '999px',
@@ -163,7 +164,7 @@ export const BlogStyle = slots({
       marginBlockEnd: '2rem',
       border: rule,
       borderRadius: t.radius.md,
-      fontSize: '0.9375rem',
+      fontSize: '0.875rem',
     },
     Style.media(BESIDE, { display: 'none' }),
     Style.nest('summary', {
@@ -200,9 +201,9 @@ export const BlogStyle = slots({
       display: 'flex',
       alignItems: 'center',
       minBlockSize: '2.75rem',
-      color: t.text.muted,
+      color: t.text.subtle,
       textDecoration: 'none',
-      lineHeight: '1.35',
+      lineHeight: '1.5',
       borderBlockStart: rule,
     }),
     Style.nest('li:first-child a', { borderBlockStart: '0' }),
@@ -214,7 +215,7 @@ export const BlogStyle = slots({
 
   body: [
     {
-      fontSize: '1.125rem',
+      fontSize: '1.09375rem',
       lineHeight: '1.65',
       fontKerning: 'normal',
       fontOpticalSizing: 'auto',
@@ -222,7 +223,7 @@ export const BlogStyle = slots({
       fontVariantLigatures: 'common-ligatures',
       overflowWrap: 'break-word',
     },
-    Style.media(PHONE, { fontSize: '1.0625rem', lineHeight: '1.6' }),
+    Style.media(PHONE, { fontSize: '1.03125rem', lineHeight: '1.6' }),
     // Rhythm: a block follows the one before it by 1.25 lines of text, a heading by a good deal
     // more and its first block by a good deal less, so a heading sits with what it introduces.
     Style.nest('> *', { margin: '0' }),
@@ -236,14 +237,14 @@ export const BlogStyle = slots({
     }),
     Style.nest('> h2', {
       marginBlockStart: '3rem',
-      maxInlineSize: '24em',
-      fontSize: '1.75rem',
-      lineHeight: '1.2',
+      maxInlineSize: '100%',
+      fontSize: '1.8125rem',
+      lineHeight: '1.3',
       letterSpacing: '-0.022em',
     }),
     Style.nest('> h3', {
       marginBlockStart: '2.25rem',
-      maxInlineSize: '30em',
+      maxInlineSize: '100%',
       fontSize: '1.3125rem',
       lineHeight: '1.3',
       letterSpacing: '-0.012em',
@@ -258,7 +259,7 @@ export const BlogStyle = slots({
     Style.at(
       `@media ${PHONE}`,
       Style.compose(
-        Style.nest('> h2', { marginBlockStart: '2.5rem', fontSize: '1.5rem' }),
+        Style.nest('> h2', { marginBlockStart: '2.5rem', fontSize: '1.5625rem' }),
         Style.nest('> h3', { marginBlockStart: '2rem', fontSize: '1.1875rem' }),
       ),
     ),
@@ -325,7 +326,31 @@ export const BlogStyle = slots({
       textDecorationColor: `color-mix(in oklab, currentColor 35%, transparent)`,
     }),
     Style.nest('> figure:not(.image)', { marginBlock: '1.75rem' }),
-    Style.nest('> .diagram', { marginBlock: '1.75rem', overflowX: 'auto' }),
+    Style.nest('> .diagram', {
+      marginBlock: '1.75rem',
+      overflowX: 'auto',
+      scrollbarWidth: 'thin',
+      '--pele-bg': t.surface.base,
+      '--pele-fg': t.text.default,
+      '--pele-muted': t.text.muted,
+      '--pele-line': t.text.muted,
+      '--pele-surface': t.surface.subtle,
+      '--pele-surface-alt': t.surface.muted,
+      '--pele-border': t.outline.default,
+      '--pele-accent': t.accent.default,
+      '--pele-radius': t.radius.md,
+      '--pele-font': t.font.body,
+      '--pele-font-mono': t.font.mono,
+    }),
+    // Narrowed to the column, but no further than three quarters of its size:
+    // a wider diagram scrolls in its box rather than shrinking past reading.
+    Style.nest('.diagram svg', { minInlineSize: 'calc(var(--diagram-width) * 0.75)' }),
+    Style.nest('.diagram summary', {
+      marginBlockStart: t.space.xs,
+      fontSize: t.size.sm,
+      color: t.text.muted,
+      cursor: 'pointer',
+    }),
 
     // A table scrolls in its own box on a phone, and the page does not.
     Style.nest('> .table', {

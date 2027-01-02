@@ -4,8 +4,10 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr } from 'foldkit-entity'
+import { StoredRow } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 
 const Domain = Entity.defineVariants('Domain', {
   Available: { id: Schema.String, name: Schema.String, price: Schema.Finite },
@@ -26,7 +28,7 @@ const G = Guards.declare(
   }),
   { key: buyer => buyer.id, unguarded: 'deny' },
 )
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 
 const rows = {
   cheap: { _tag: 'Available', id: 'a', name: 'a.dev', price: 10 },
@@ -37,7 +39,10 @@ const buyer = Option.some({ id: 'ada', budget: 100 })
 const decide = (
   guard: typeof G.affordable | typeof G.unconfirmed,
   row: Readonly<Record<string, unknown>>,
-) => Effect.runSync(Policy.decide(guard, { principal: buyer, interaction: 'Read', row }))
+) =>
+  Effect.runSync(
+    Policy.decide(guard, { principal: buyer, interaction: 'Read', row: StoredRow.of(row) }),
+  )
 
 describe('a rule per case of a variant Entity', () => {
   it('holds of the rows of its case that meet it', () => {

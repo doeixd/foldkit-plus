@@ -3,7 +3,7 @@
  * optimistic layers an application keeps in its Model, the Messages that
  * change it, and the pure reducer over them.
  */
-import { Effect, Match, Option, Schema } from 'effect'
+import { Effect, Match, Option, Schema, SchemaTransformation } from 'effect'
 import {
   liveRefused,
   outboxUnreadable,
@@ -78,7 +78,7 @@ import {
   type MergePolicy,
 } from './store.js'
 import { windowKey } from './plan.js'
-import { runtimeJson } from './runtimeJson.js'
+import { carriedJson, runtimeJson } from './runtimeJson.js'
 import { isRefPage, targetsOf, type RefPageValue } from './relation.js'
 import {
   budgeted,
@@ -421,6 +421,24 @@ const addedKept = runtimeSchema.pipe(
   Schema.withDecodingDefaultKey(Effect.sync(() => Schema.encodeSync(runtimeJson)(noKept))),
 )
 
+/**
+ * The mutation ledger, encoded without what the mutations answered: a stored,
+ * resumed or recorded Model holds none of it, secret or not, and one read back
+ * says nothing of an answer (`Data.output` is none).
+ */
+const ledgerSchema = runtimeSchema.pipe(
+  Schema.decodeTo(
+    Schema.Unknown,
+    SchemaTransformation.transform({
+      decode: (stored: unknown): unknown => ({ outputs: new Map(), ...(stored as object) }),
+      encode: (ledger: unknown): unknown => {
+        const { outputs: _, ...rest } = ledger as MutationState
+        return rest
+      },
+    }),
+  ),
+)
+
 export const remoteModelSchema = (): Schema.Codec<RemoteModel, unknown> =>
   // The runtime fields decode as `unknown`; their types come from `RemoteModel`.
   Schema.Struct({
@@ -429,7 +447,7 @@ export const remoteModelSchema = (): Schema.Codec<RemoteModel, unknown> =>
     grown: Schema.Record(Schema.String, Schema.Number),
     optimistic: runtimeSchema,
     live: Schema.Record(Schema.String, runtimeSchema),
-    mutations: runtimeSchema,
+    mutations: ledgerSchema,
     outbox: runtimeSchema,
     gaps: runtimeSchema,
     streams: Schema.Record(Schema.String, runtimeSchema),
@@ -675,6 +693,12 @@ export type RemoteMessage =
       /** Entities the mutation deleted: tombstoned, which hides them from every connection. */
       readonly deleted?: ReadonlyArray<{ readonly entity: string; readonly id: string }> | undefined
       /**
+       * What the mutation answered, as the wire has it: the domain reads it by the
+       * mutation's `Output` as it reduces, for `Data.output`. A log of Messages
+       * holds it so, as it holds `entities`: a `Redacted` part of it in the clear.
+       */
+      readonly output?: unknown
+      /**
        * What the answer read of the rows it names, for the fields the request
        * said it shows: written as a read is, in the same reduction.
        */
@@ -848,7 +872,7 @@ export const remoteMessageCases = {
   },
   Navigated: { kind: Schema.Literals(['history', 'push']) },
   Hydrated: {
-    connections: Schema.optional(Schema.Unknown),
+    connections: Schema.optional(runtimeSchema),
     receivedAt: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
     from: Schema.optional(Schema.String),
     entities: runtimeSchema,
@@ -856,17 +880,17 @@ export const remoteMessageCases = {
   },
   MutationStarted: {
     requestId: Schema.String,
-    optimistic: Schema.optional(Schema.Array(Schema.Unknown)),
+    optimistic: Schema.optional(Schema.Array(runtimeSchema)),
     viewer: Schema.optional(Schema.Struct({ entity: Schema.String, id: Schema.String })),
     write: Schema.optional(
       Schema.Struct({
         mutation: Schema.String,
-        input: Schema.Unknown,
+        input: runtimeSchema,
         keys: Schema.optional(Schema.Array(Schema.String)),
         now: Schema.optional(Schema.Number),
         durable: Schema.optional(
           Schema.Struct({
-            input: Schema.Unknown,
+            input: runtimeSchema,
             shown: Schema.Array(RelationRequest),
             lists: Schema.optional(Schema.Array(QueryRequest)),
           }),
@@ -879,7 +903,7 @@ export const remoteMessageCases = {
     key: Schema.String,
     scope: Schema.String,
     session: Schema.optional(Schema.String),
-    entries: Schema.Array(Schema.Unknown),
+    entries: Schema.Array(runtimeSchema),
     done: Schema.Array(Schema.String),
     unsaved: Schema.optional(Schema.String),
     owner: Schema.optional(MadeAs),
@@ -894,10 +918,11 @@ export const remoteMessageCases = {
   MutationSucceeded: {
     requestId: Schema.String,
     entities: Schema.Array(NormalizedEntity),
-    connections: Schema.optional(Schema.Array(Schema.Unknown)),
+    connections: Schema.optional(Schema.Array(runtimeSchema)),
     deleted: Schema.optional(
       Schema.Array(Schema.Struct({ entity: Schema.String, id: Schema.String })),
     ),
+    output: Schema.optional(carriedJson),
     read: Schema.optional(AnswerRead),
     lists: Schema.optional(Schema.Array(AnswerList)),
     now: Schema.Number,
@@ -906,13 +931,13 @@ export const remoteMessageCases = {
     after: Schema.optional(ReadAfter),
   },
   MutationFailed: { requestId: Schema.String, error: remoteErrorSchema, operation: Schema.String },
-  OverlayShown: { id: Schema.String, optimistic: Schema.Array(Schema.Unknown) },
+  OverlayShown: { id: Schema.String, optimistic: Schema.Array(runtimeSchema) },
   OverlayLifted: { id: Schema.String },
   WindowGrown: { window: Schema.String, size: Schema.Number },
   LiveReceived: {
     stream: Schema.String,
-    event: Schema.Unknown,
-    policy: Schema.optional(Schema.Unknown),
+    event: runtimeSchema,
+    policy: Schema.optional(runtimeSchema),
     now: Schema.Number,
     generation: Schema.optional(Schema.Number),
     token: Schema.optional(Schema.String),
@@ -920,7 +945,7 @@ export const remoteMessageCases = {
   GapCleared: { stream: Schema.String },
   ConnectionMerged: {
     connection: Schema.String,
-    page: Schema.Unknown,
+    page: runtimeSchema,
     refreshes: Schema.optional(Schema.Boolean),
     select: Schema.optional(RelationRequest),
     entities: Schema.optional(Schema.Array(NormalizedEntity)),
@@ -1508,16 +1533,69 @@ const heardAs = (
   if (heard === undefined || generation === undefined || askedBeforeForget(model, generation)) {
     return outbox
   }
-  const same = Option.exists(outbox.principal, held =>
-    Match.valueTags(held, {
-      Visitor: () => heard._tag === 'Visitor',
-      Signed: ({ key }) => heard._tag === 'Signed' && heard.key === key,
-    }),
-  )
+  const same = Option.exists(outbox.principal, held => samePrincipal(held, heard))
   const owner = ownerAfter(outbox.owner, heard)
   return same && owner === outbox.owner
     ? outbox
     : { ...outbox, principal: Option.some(heard), owner }
+}
+
+const samePrincipal = (held: MadeAs, heard: MadeAs): boolean =>
+  Match.valueTags(held, {
+    Visitor: () => heard._tag === 'Visitor',
+    Signed: ({ key }) => heard._tag === 'Signed' && heard.key === key,
+  })
+
+/**
+ * Whether an answer asked under the current floor names someone other than
+ * whom the page last heard: the cookie changed hands outside this page (#763).
+ * The first principal heard is no change: none was held, and nothing read
+ * before it was read for anyone else the page knows of.
+ */
+const changedHands = (
+  model: RemoteModel,
+  heard: MadeAs | undefined,
+  generation: number | undefined,
+): boolean =>
+  heard !== undefined &&
+  generation !== undefined &&
+  !askedBeforeForget(model, generation) &&
+  Option.exists(model.outbox.principal, held => !samePrincipal(held, heard))
+
+/**
+ * An answer that named someone else (`changedHands`), reduced after
+ * everything read for the one before is forgotten as `forget` forgets it, its
+ * reads and streams in flight restarted. The answer is asked under the new
+ * floor: it was answered for whom it names, and so lands. The outbox is the
+ * page's own writes, not something read, and stays: the writes made for the
+ * one before are held as on any change of cookie (`OutboxHeld`), and each is
+ * in the ledger again (a waiting one shown), as the outbox's own read adopts
+ * it after `forget`.
+ */
+const heardAnother = (
+  capabilities: Capabilities,
+  model: RemoteModel,
+  message: Extract<
+    RemoteMessage,
+    { readonly _tag: 'ReadReceived' | 'ConnectionMerged' | 'MutationSucceeded' }
+  >,
+): RemoteModel => {
+  const forgotten = model.outbox.queue.reduce<RemoteModel>(
+    (current, queued) => {
+      if (queued._tag !== 'Readable') return current
+      const started = model.mutations.writes.get(queued.write.operation)
+      return started === undefined
+        ? current
+        : adopted(capabilities, current, undefined, {
+            _tag: 'Readable',
+            write: queued.write,
+            input: started.input,
+          })
+    },
+    // Whom the page heard goes with the rest: the answer says whom.
+    { ...forgetRemote(model), outbox: { ...model.outbox, principal: Option.none() } },
+  )
+  return reduceRemote(capabilities, forgotten, { ...message, generation: forgotten.refresh.floor })
 }
 
 /** A durable write queued to wait its turn: new, or a failed one retried, its revision moved on. */
@@ -1946,6 +2024,11 @@ const reduceRemote = (
       return model
     case 'ReadReceived': {
       if (askedBeforeForget(model, message.generation)) return model
+      const heard =
+        message.result.principal === undefined ? undefined : madeAsOf(message.result.principal)
+      if (changedHands(model, heard, message.generation)) {
+        return heardAnother(capabilities, model, message)
+      }
       const read = readAfterIn(capabilities).read(
         model.entities,
         message.requests,
@@ -1956,12 +2039,7 @@ const reduceRemote = (
       const { held } = read
       return {
         ...model,
-        outbox: heardAs(
-          model,
-          model.outbox,
-          message.result.principal === undefined ? undefined : madeAsOf(message.result.principal),
-          message.generation,
-        ),
+        outbox: heardAs(model, model.outbox, heard, message.generation),
         entities: read.store,
         kept: capabilities.keeps(model, message.result.entities, held, message.now),
         echoes: answeredSince(
@@ -2200,6 +2278,9 @@ const reduceRemote = (
         ),
       }
     case 'MutationSucceeded': {
+      if (changedHands(model, message.principal, message.generation)) {
+        return heardAnother(capabilities, model, message)
+      }
       // Settling is release-the-layer-and-overlays, so overlapping optimistic
       // layers rebase instead of needing inverse patches.
       const layers = layersIn(capabilities)
@@ -2252,6 +2333,7 @@ const reduceRemote = (
             message.now,
             earlier,
             applied,
+            Option.getOrUndefined(capabilities.replay),
           )
       const repeated = model.mutations.applied.has(message.requestId)
       const written =
@@ -2424,6 +2506,9 @@ const reduceRemote = (
       return clearGap(model, message.stream)
     case 'ConnectionMerged': {
       if (askedBeforeForget(model, message.generation)) return model
+      if (changedHands(model, message.principal, message.generation)) {
+        return heardAnother(capabilities, model, message)
+      }
       const current = model.connections[message.connection] ?? emptyConnection
       const loading = withoutQueryLoading(model.loading, message.connection)
       // The page answering an invalidation is the server's list as it now is, so it

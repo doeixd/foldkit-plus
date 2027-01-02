@@ -5,8 +5,9 @@
  * program.
  */
 import { existsSync, readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFlags } from './flags.mjs'
 // The compiler API, which TypeScript 7 no longer ships: 6 is installed beside it.
 import ts from 'typescript-6'
 
@@ -43,6 +44,25 @@ export const projectsIn = (base, named = [], wanted = () => true) => {
     if (files.length > 0) projects.push({ options: parsed.options, files })
   }
   return projects
+}
+
+/**
+ * Reads the names of the projects to check: each is a folder `projectsIn` finds
+ * with a `src` to read, since a name it does not find checks nothing.
+ */
+export const namedProjects = base => args => {
+  const { problem, names } = readFlags(args, {})
+  if (problem !== undefined) return { problem }
+  const unread = names.filter(name => {
+    const dir = relative(base, resolve(base, name)).replaceAll('\\', '/')
+    return (
+      !/^(?:packages|examples(?:\/foldkit)?)\/[^/]+$/.test(dir) ||
+      !existsSync(join(base, dir, 'tsconfig.json')) ||
+      !existsSync(join(base, dir, 'src'))
+    )
+  })
+  if (unread.length > 0) return { problem: `no project with a src: ${unread.join(', ')}` }
+  return { names }
 }
 
 /**

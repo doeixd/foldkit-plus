@@ -11,8 +11,8 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  const logical = Option.isSome(path.ast)\n  let current: unknown = env\n',
-        replace: '  const logical = false\n  let current: unknown = env\n',
+        find: 'if (Option.isNone(astOf(path)) && Option.isNone(rootOf(path)))',
+        replace: 'if (true)',
       },
     ],
     tests,
@@ -22,18 +22,57 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: '  const stored =\n    logical && optionPath(path) ? (value === null ? Option.none() : Option.some(value)) : value',
-        replace: '  const stored = value',
+        find: 'plan.value.writeHolds.hold(value, beforeOf(prevOpt), env)',
+        replace: 'option ? value : plan.value.writeHolds.hold(value, beforeOf(prevOpt), env)',
       },
     ],
     tests,
+  },
+  {
+    name: 'a path forgets that its Schema declares an Option',
+    edits: [
+      {
+        file: '../src/pathReadOf.ts',
+        find: '    option: absence.isOption,',
+        replace: '    option: false,',
+      },
+    ],
+    tests: ['packages/metakit/test/k14-tree-rewrites.test.ts'],
+  },
+  {
+    name: 'a composed path forgets that its inner Schema declares an Option',
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: `          rawAst: Option.getOrUndefined(rawAstOf(end)),
+          option: holdsOption(end),`,
+        replace: `          option: false,`,
+      },
+      {
+        file: '../src/path.ts',
+        find: '        from.bound,\n        forms,\n',
+        replace: "        from.bound,\n        forms.map(() => 'exact' as const),\n",
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'the path carrier forgets that its Schema declares an Option',
+    edits: [
+      {
+        file: '../src/path.ts',
+        find: '    [HoldsOption]: Option.exists(read, ({ option }) => option),\n',
+        replace: '',
+      },
+    ],
+    tests: ['packages/metakit/test/k14-tree-rewrites.test.ts'],
   },
   {
     name: 'a write inside an Option is accepted',
     edits: [
       {
         file: '../src/path.ts',
-        find: '  if (logical && !optionPath(path)) {',
+        find: '  if (logical) {',
         replace: '  if (false) {',
       },
     ],
@@ -44,11 +83,7 @@ export default [
     edits: [
       {
         file: '../src/path.ts',
-        find: `  const existing = get(path, env)
-  if (Option.isSome(existing) && Object.is(existing.value, value)) {
-    return env
-  }
-`,
+        find: '  if (Option.isSome(previous) && Object.is(previous.value, held)) return env',
         replace: '',
       },
     ],

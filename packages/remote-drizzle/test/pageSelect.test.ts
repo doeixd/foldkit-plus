@@ -15,6 +15,7 @@ import { Query } from 'foldkit-remote'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bind, databaseLayer, query, queryPlans } from '../src/index.js'
 import { postgres } from '../src/pg.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 
@@ -36,12 +37,17 @@ const orders = {
 
 const rows = Array.from({ length: 9 }, (_, row) => [`p${row}`, `u${row % 3}`, row % 4])
 
-/** The names a select list holds, in order. */
+/** The names a select list holds, in order: a column's own, or that of the one column an expression reads. */
 const selected = (statement: string) =>
   statement
     .slice('select '.length, statement.indexOf(' from '))
     .split(', ')
-    .map(name => name.replaceAll('"', '').replace(/^\w+\./, ''))
+    .map(name =>
+      name
+        .replace(/^\(case when (?:"\w+"\.)?("\w+") .*$/, '$1')
+        .replaceAll('"', '')
+        .replace(/^\w+\./, ''),
+    )
 
 const expected = {
   ByCreated: ['id', 'created'],
@@ -105,7 +111,7 @@ describe('on Postgres', () => {
     created: pgInteger('created').notNull(),
   })
   const Db = bind({ Post }, { Post: { table: posts } })
-  const client = new PGlite()
+  const client = startPglite(PGlite)
   const layer = databaseLayer(drizzlePg({ client }))
   beforeAll(async () => {
     await client.exec(

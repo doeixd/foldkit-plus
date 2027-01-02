@@ -17,9 +17,9 @@ npx --legacy-peer-deps foldkit-plus setup
 Or install `foldkit-plus` alongside `foldkit` and `effect` directly:
 
 ```bash
-pnpm add foldkit-plus foldkit effect
+pnpm add foldkit-plus foldkit effect @doeixd/metakit
 # or with npm:
-npm install foldkit-plus foldkit effect
+npm install foldkit-plus foldkit effect @doeixd/metakit
 ```
 
 ## Declare what one feature reads and sends

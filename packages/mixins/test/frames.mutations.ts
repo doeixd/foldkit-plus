@@ -7,7 +7,7 @@ export default [
     name: 'settle returns at once',
     edits: [
       {
-        file: '../src/testing.ts',
+        file: '../src/testingCore.ts',
         find: '      for (let round = 0; round < rounds; round++) {',
         replace: '      return\n      for (let round = 0; round < rounds; round++) {',
       },
@@ -18,7 +18,7 @@ export default [
     name: 'settle waits for one frame only',
     edits: [
       {
-        file: '../src/testing.ts',
+        file: '../src/testingCore.ts',
         find: '          await aFrame()\n          continue',
         replace: '          await aFrame()\n          return',
       },
@@ -29,7 +29,7 @@ export default [
     name: "settle always waits a frame's time",
     edits: [
       {
-        file: '../src/testing.ts',
+        file: '../src/testingCore.ts',
         find: '        await turn()\n        if (waiting.size === 0) return',
         replace:
           '        await new Promise(resolve => setTimeout(resolve, 400))\n        if (waiting.size === 0) return',
@@ -41,7 +41,7 @@ export default [
     name: 'hold holds nothing',
     edits: [
       {
-        file: '../src/testing.ts',
+        file: '../src/testingCore.ts',
         find: '      holding = true\n',
         replace: '      holding = false\n',
       },

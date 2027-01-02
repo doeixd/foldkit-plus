@@ -8,7 +8,7 @@ export default [
     name: 'any key may ask for more',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/form.ts',
         find: 'AskedForMore: { key: PickerKeySchema },',
         replace: 'AskedForMore: { key: KeySchema },',
       },
@@ -19,7 +19,7 @@ export default [
     name: 'every key that is no Bundle control counts as a picker',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/form.ts',
         find: "key => members[key]!._tag === 'RelationInput' && plans[key].bundled === undefined,",
         replace: 'key => plans[key].bundled === undefined,',
       },

@@ -9,6 +9,7 @@ import { Option, Result, Schema } from 'effect'
 import { Metadata, type MetadataSummary } from 'foldkit-metadata'
 import type { CatalogAction } from './action.js'
 import { fieldsOf, spaced, type AnyBlock } from './block.js'
+import * as CatalogMembers from './catalogMembers.js'
 import type { Content } from './content.js'
 import { Tree, treeRefusal } from './operation.js'
 import { bounds } from './region.js'
@@ -64,8 +65,7 @@ export interface BlockDescription {
   readonly events: ReadonlyArray<string>
 }
 
-export const Catalog = {
-  make: <const Blocks extends AnyBlock, ActionMessage = never>(config: {
+export const catalogMake = <const Blocks extends AnyBlock, ActionMessage = never>(config: {
     readonly blocks: ReadonlyArray<Blocks>
     readonly roots: ReadonlyArray<Content>
     /** The context a node's `when` may name: `Schema.Struct({ audience: ..., locale: ... })`. */
@@ -133,17 +133,16 @@ export const Catalog = {
     }
     return Object.freeze({ ...catalog, patterns: Object.freeze(patterns) })
   },
-
   /** The pattern a name resolves to; none when this Catalog has none. */
-  pattern: (catalog: Catalog, name: string): Option.Option<Pattern> =>
+  catalogPattern = (catalog: Catalog, name: string): Option.Option<Pattern> =>
     Option.fromUndefinedOr(catalog.patterns.find(each => each.name === name)),
-
   /** The Block a stored name resolves to, or `undefined` when this Catalog has none. */
-  block: <Blocks extends AnyBlock>(catalog: Catalog<Blocks>, name: string): Blocks | undefined =>
-    catalog.byName.get(name),
-
+  catalogBlock = <Blocks extends AnyBlock>(
+    catalog: Catalog<Blocks>,
+    name: string,
+  ): Blocks | undefined => catalog.byName.get(name),
   /** Every Block, in the Catalog's order, as a person or an agent reads it. */
-  describe: (catalog: Catalog): ReadonlyArray<BlockDescription> =>
+  catalogDescribe = (catalog: Catalog): ReadonlyArray<BlockDescription> =>
     catalog.blocks.map(block => ({
       name: block.name,
       label: block.words.label,
@@ -162,5 +161,6 @@ export const Catalog = {
       ),
       metadata: Metadata.summarize(block.metadata),
       events: block.events,
-    })),
-}
+    }))
+
+export { CatalogMembers as Catalog }

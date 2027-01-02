@@ -4,6 +4,7 @@ import { defineMessageUnion } from 'foldkit/message'
 import { modifyFields } from 'foldkit/struct'
 import { Bundle } from 'foldkit-bundle'
 import type { Columns, ColumnSpec } from './columns.js'
+import * as GridFocusMembers from './focusMembers.js'
 import { CellAddress, type GridProjection } from './projection.js'
 
 export type Direction = 'ltr' | 'rtl'
@@ -27,7 +28,7 @@ const sameAddress = <Id extends string>(a: CellAddress<Id>, b: CellAddress<Id>):
  * or whose row went away stays in the Model, so focus returns to it if it
  * comes back, but the tab stop moves on until then.
  */
-const tabStop = <Row, Id extends string>(
+export const tabStop = <Row, Id extends string>(
   projection: GridProjection<Row, Id>,
   current: Option.Option<CellAddress<Id>>,
 ): Option.Option<CellAddress<Id>> =>
@@ -52,7 +53,7 @@ const arrows: ReadonlyMap<string, { readonly rows: number; readonly columns: num
  * is. Shift, Alt and Meta combinations are left alone: Shift extends a
  * selection, which is not focus's to decide.
  */
-const target = <Row, Id extends string>(
+export const target = <Row, Id extends string>(
   projection: GridProjection<Row, Id>,
   options: KeyOptions<Id>,
 ): Option.Option<CellAddress<Id>> => {
@@ -80,7 +81,7 @@ const target = <Row, Id extends string>(
  * two cells share an id. The container points at it with
  * `aria-activedescendant`.
  */
-const cellId = <Id extends string>(grid: string, address: CellAddress<Id>): string =>
+export const cellId = <Id extends string>(grid: string, address: CellAddress<Id>): string =>
   [grid, address.row, address.column].map(encodeURIComponent).join(':')
 
 const decode = Option.liftThrowable(decodeURIComponent)
@@ -90,7 +91,7 @@ const decode = Option.liftThrowable(decodeURIComponent)
  * its column id as written, for the grid's columns to check. An id from
  * another grid, or with a malformed escape, is none.
  */
-const cellOf = (
+export const cellOf = (
   grid: string,
   id: string,
 ): Option.Option<{ readonly row: string; readonly column: string }> =>
@@ -110,11 +111,11 @@ const partsOf = (grid: string, id: string, count: number): Option.Option<Readonl
  * joined by `:`. It has two parts where a cell's has three, so the two never
  * meet.
  */
-const headerId = (grid: string, column: string): string =>
+export const headerId = (grid: string, column: string): string =>
   [grid, column].map(encodeURIComponent).join(':')
 
 /** The column a `headerId` names, if it is one of this grid's, as written. */
-const headerOf = (grid: string, id: string): Option.Option<string> =>
+export const headerOf = (grid: string, id: string): Option.Option<string> =>
   Option.map(partsOf(grid, id, 2), ([column]) => column!)
 
 /**
@@ -122,7 +123,7 @@ const headerOf = (grid: string, id: string): Option.Option<string> =>
  * grid from its columns, so a focus saved in the Model decodes only against
  * columns that exist.
  */
-const make = <Row, Specs extends Record<string, ColumnSpec<Row, unknown>>>(
+export const make = <Row, Specs extends Record<string, ColumnSpec<Row, unknown>>>(
   columns: Columns<Row, Specs>,
 ) => {
   const Address = CellAddress.schema(columns)
@@ -167,4 +168,4 @@ const make = <Row, Specs extends Record<string, ColumnSpec<Row, unknown>>>(
   return { Address, Model, Message, bundle }
 }
 
-export const GridFocus = { make, target, tabStop, cellId, cellOf, headerId, headerOf }
+export { GridFocusMembers as GridFocus }

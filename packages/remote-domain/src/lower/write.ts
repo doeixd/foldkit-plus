@@ -13,7 +13,7 @@ import { Cause, DateTime, Effect, Match, Option, Result, Schema, SchemaAST } fro
 import { Write, type AnyEntity, type MemoryOperators } from 'foldkit-entity'
 import type { Policy } from 'foldkit-guard'
 import { GuardServer } from 'foldkit-guard/server'
-import type { MutationDescriptor } from 'foldkit-remote'
+import { Refusal, type MutationDescriptor } from 'foldkit-remote'
 import { RemoteServer, type MemoryStore } from 'foldkit-remote-server'
 import {
   command as bindCommand,
@@ -313,13 +313,12 @@ export const write = <
 
   // ---------------------------------------------------------------- rejections
 
-  // `Mutation.write` declares an update's `Refusal` as a union of tagged structs.
-  const Refusal = mutation.Refusal as unknown as Schema.Union<
+  const declaredRefusal = Refusal.ofWrite(declared) as unknown as Schema.Union<
     ReadonlyArray<Schema.Struct<{ readonly _tag: Schema.tag<string> } & Schema.Struct.Fields>>
   >
   const rejectionByTag = new Map<string, Domain.Rejection.Any>()
   const refusalFields = new Map<string, ReadonlyArray<string>>()
-  for (const member of Refusal.members) {
+  for (const member of declaredRefusal.members) {
     const { _tag, ...fields } = member.fields
     const tag = SchemaAST.isLiteral(_tag.ast)
       ? String(_tag.ast.literal)
@@ -366,6 +365,7 @@ export const write = <
       ),
     )
   chainOver(storeOf(entity.name, {}).store)
+  const readable = GuardServer.filter(entity, config.policy)
 
   const remembered = (
     operations: ReadonlyArray<Decided>,
@@ -415,6 +415,12 @@ export const write = <
               operation: Option.none(),
               now: DateTime.toEpochMillis(ctx.now),
               read: () => Effect.succeedNone,
+              // The View holds the whole row: a caller is shown what the guard does not hide.
+              serves: (_, fields) => fields,
+              shows: (_, fields) =>
+                Effect.map(readable(principal, fields), ({ hides }) =>
+                  fields.filter(field => !hides.includes(field)),
+                ),
             })
             .pipe(Effect.map(() => decodeRow(held.row())))
         }).pipe(
@@ -422,7 +428,7 @@ export const write = <
           Effect.catchDefect(defect => internal(Cause.die(defect))),
           Effect.catchTags({
             MutationRefused: ({ refusal }) =>
-              Schema.is(Refusal)(refusal)
+              Schema.is(declaredRefusal)(refusal)
                 ? Effect.fail(
                     reject(
                       refusal._tag,

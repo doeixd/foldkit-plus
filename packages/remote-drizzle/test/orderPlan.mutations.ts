@@ -14,6 +14,6 @@ const edit = (name: string, find: string, replace: string) => ({
 })
 
 export default [
-  edit('every term places its nulls', 'is(term.key, Column) && term.key.notNull', 'false'),
-  edit('no term places its nulls', 'is(term.key, Column) && term.key.notNull', 'true'),
+  edit('every term places its nulls', 'const placed = mayBeNull(term)', 'const placed = true'),
+  edit('no term places its nulls', 'const placed = mayBeNull(term)', 'const placed = false'),
 ]

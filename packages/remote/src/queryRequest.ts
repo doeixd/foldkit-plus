@@ -1,6 +1,7 @@
 /** The wire request a planned query sends. */
-import { Result, type Schema } from 'effect'
+import { Option, Result, type Schema } from 'effect'
 import type { QueryWindow } from './query.js'
+import { IDENTITY_SEPARATOR, parseCanonical } from './queryIdentity.js'
 import type { RelationRequirement } from './requirement.js'
 import { RemoteQueryError, type QueryRequest } from './wire.js'
 
@@ -14,7 +15,7 @@ export const parsedQueryRequest = (query: {
   readonly window: QueryWindow
   readonly select?: RelationRequirement | undefined
 }): Result.Result<Schema.Schema.Type<typeof QueryRequest>, RemoteQueryError> => {
-  const separator = query.identity.indexOf('\u0000')
+  const separator = query.identity.indexOf(IDENTITY_SEPARATOR)
   if (separator < 0) {
     return Result.fail(
       new RemoteQueryError({
@@ -22,16 +23,16 @@ export const parsedQueryRequest = (query: {
       }),
     )
   }
-  try {
-    return Result.succeed({
-      query: query.identity.slice(0, separator),
-      input: JSON.parse(query.identity.slice(separator + 1)) as unknown,
-      window: query.window,
-      ...(query.select === undefined ? {} : { select: query.select }),
-    })
-  } catch {
+  const parsed = parseCanonical(query.identity.slice(separator + 1))
+  if (Option.isNone(parsed)) {
     return Result.fail(
       new RemoteQueryError({ message: `connection "${query.identity}" carries no encoded input` }),
     )
   }
+  return Result.succeed({
+    query: query.identity.slice(0, separator),
+    input: parsed.value,
+    window: query.window,
+    ...(query.select === undefined ? {} : { select: query.select }),
+  })
 }

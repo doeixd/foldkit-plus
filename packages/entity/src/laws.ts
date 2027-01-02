@@ -8,12 +8,11 @@
  */
 import { Data, Match, Option, type Schema } from 'effect'
 import { Evidence } from 'foldkit-metadata'
-import type { Verdict } from 'metakit'
+import type { Verdict } from '@doeixd/metakit'
 import { Steps, finiteValues, steps, type Step } from './enumerate.js'
 import { Decision, decide, meetable, type Witness } from './pairCheck.js'
 import { judgeAgainst, readsBefore, invariantsOf, type Invariant } from './invariant.js'
 import { declaredOwner, Footprint } from './footprint.js'
-import { dependenciesOf } from './expr/dependencies.js'
 import { lawId, transitionId } from './lawIds.js'
 import type { AnyEntity, EntityField } from './index.js'
 import { kernelOperators } from './memoryTable.js'
@@ -225,24 +224,10 @@ const footprintOf = (entry: LawEntry): Footprint => {
 /** Every member an invariant reads, before and after. */
 const reads = new WeakMap<Invariant, ReadonlyArray<string>>()
 
-/**
- * Every member an invariant reads, before and after, and the relation of its
- * own row each path or exists leaves by: a write relinking it changes what the
- * rule reads, though it writes no field the rule names (`held.before` and
- * `held.after` hold its own row's fields alone).
- */
 const readOf = (held: Invariant): ReadonlyArray<string> => {
   const known = reads.get(held)
   if (known !== undefined) return known
-  const links = dependenciesOf(held.predicate).reaches.flatMap(reach =>
-    Match.valueTags(reach, {
-      Path: ({ via }) => [via[0].key],
-      Exists: ({ via }) => via.slice(0, 1).map(relation => relation.key),
-      // A path from the viewer starts at the viewer's row, not this one.
-      ViewerPath: () => [],
-    }),
-  )
-  const read = [...new Set([...held.before, ...held.after, ...links])]
+  const read = [...new Set([...held.before, ...held.after])]
   reads.set(held, read)
   return read
 }
@@ -252,15 +237,12 @@ const disjoint = (writes: ReadonlyArray<string>, reads: ReadonlyArray<string>): 
 
 const issuer = Evidence.issuer('foldkit-entity/laws')
 
-const transition = transitionId
-const law = lawId
-
 /** The record for a pair the check decided it keeps, unless only its author says so. */
 const evidenceOf = (name: string, held: Invariant, verdict: LawVerdict): Option.Option<Evidence> =>
   LawVerdict.$match(verdict, {
     Kept: ({ by }) => {
       if (by === 'declared') return Option.none()
-      const pair = { transition: transition({ name }), law: law(held) }
+      const pair = { transition: transitionId({ name }), law: lawId(held) }
       return Option.some(
         issuer.issue(
           by === 'concrete' || by === 'interval' || by === 'zone' || by === 'z3'
@@ -327,11 +309,13 @@ const judgeWrite = (
             refused.push(step)
             return Option.none<string>()
           },
-          Undecided: ({ fields, operators: unrun }) =>
+          Undecided: ({ fields, operators: unrun, elsewhere }) =>
             Option.some(
               unrun.length > 0
                 ? `it calls ${unrun.join(', ')}, which the operator table does not run`
-                : `the write may leave ${fields.join(', ')} unwritten`,
+                : fields.length > 0
+                  ? `the write may leave ${fields.join(', ')} unwritten`
+                  : `it reads ${elsewhere.join(', ')} of another row`,
             ),
         })
         if (Option.isSome(undecided))
@@ -492,7 +476,7 @@ const arrowsOf = (
  * what it finds is a report, never a fault; it throws only for two entries of
  * one name, which its report could not tell apart.
  */
-const check = <const W extends ReadonlyArray<LawEntry>>(options: {
+export const check = <const W extends ReadonlyArray<LawEntry>>(options: {
   readonly writes: W & { readonly [K in keyof W]: Checked<W[K]> }
   readonly operators?: MemoryOperators | undefined
 }): LawReport => {
@@ -712,7 +696,7 @@ const withBlocks = (
 ): ReadonlyArray<string> => lines.flatMap((line, at) => [line, ...(blocks[at] ?? [])])
 
 /** The report as text: each Entity's states and arrows, then each pair, then what it stands on. */
-const show = (report: LawReport): string => {
+export const show = (report: LawReport): string => {
   const sectioned = [
     ...new Set([
       ...report.states.map(({ entity }) => entity),
@@ -784,7 +768,7 @@ export interface LawFacts {
  * `Unknown` footprint writes every member, so it has a `writes` edge to each
  * member a law of its Entity reads: every edge a rule of the graph can ask of.
  */
-const facts = (report: LawReport): LawFacts => {
+export const facts = (report: LawReport): LawFacts => {
   const nodes = new Map<string, LawNode>()
   const edges = new Map<string, LawEdge>()
   const node = (made: LawNode) => nodes.set(JSON.stringify(made), made)
@@ -804,7 +788,7 @@ const facts = (report: LawReport): LawFacts => {
     return at
   }
   const write = (name: string, entity: string) => {
-    const id = transition({ name })
+    const id = transitionId({ name })
     node(LawNode.Transition({ id, kind: 'write', entity }))
     return id
   }
@@ -823,7 +807,7 @@ const facts = (report: LawReport): LawFacts => {
         LawEdge.Writes({ transition: by, space: 'entity', path: path(pair.entity, member) }),
       )
     if (pair.postcondition) continue
-    const id = law({ id: pair.invariant, entity: pair.entity })
+    const id = lawId({ id: pair.invariant, entity: pair.entity })
     node(LawNode.Law({ id }))
     for (const member of pair.reads)
       edge(
@@ -881,7 +865,7 @@ export const lawFactsOf = (entries: ReadonlyArray<LawEntry>): LawFacts => {
   const edge = (made: LawEdge) => edges.set(JSON.stringify(made), made)
   for (const entry of entries) {
     const entity = entityOf(entry)
-    const by = transition(entry)
+    const by = transitionId(entry)
     const member = (key: string) => ({ space: 'entity' as const, path: [entity.name, key] })
     node(LawNode.Transition({ id: by, kind: 'write', entity: entity.name }))
     const written = Footprint.$match(footprintOf(entry), {
@@ -891,7 +875,7 @@ export const lawFactsOf = (entries: ReadonlyArray<LawEntry>): LawFacts => {
     })
     for (const key of written) edge(LawEdge.Writes({ transition: by, ...member(key) }))
     for (const held of invariantsOf(entity)) {
-      const id = law(held)
+      const id = lawId(held)
       node(LawNode.Law({ id }))
       for (const key of readOf(held)) edge(LawEdge.Reads({ law: id, ...member(key) }))
       // A write leaving a transition invariant's members alone can still break it: it reads the row.
@@ -908,10 +892,5 @@ export const lawFactsOf = (entries: ReadonlyArray<LawEntry>): LawFacts => {
   return { nodes: [...nodes.values()], edges: [...edges.values()] }
 }
 
-export const Laws = {
-  check,
-  show,
-  facts,
-  transition,
-  law,
-}
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Laws from './lawsMembers.js'

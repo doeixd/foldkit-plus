@@ -15,18 +15,21 @@ import { integer as pgInteger, pgTable, text as pgText } from 'drizzle-orm/pg-co
 import { SQLiteDialect, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Schema } from 'effect'
 import { Collation, Entity, Expr, Operators, Write } from 'foldkit-entity'
-import { Node } from 'metakit'
+import { Expr as MetakitExpr, Node, Path } from '@doeixd/metakit'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import {
   DrizzleOperators,
   bind,
   compileCall,
   databaseLayer,
+  entity,
+  source,
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 
@@ -34,6 +37,8 @@ const concat = Expr.operator('acme.concat', {
   input: [Schema.String, Schema.String],
   output: Schema.String,
 })
+/** The operators' claims applied as declared: these tests are about what they allow. */
+const trusted = MetakitExpr.RewritePolicy.trusted
 /** Integer addition: commutes and associates. */
 const add = Expr.operator('acme.add', {
   input: [Schema.Int, Schema.Int],
@@ -49,38 +54,39 @@ const sqlTable = DrizzleOperators.make(
   DrizzleOperators.implement(add, ({ args: [left, right] }) => sql`(${left} + ${right})`),
 )
 
-const Fields = Entity.define(
-  'Part',
-  Schema.Struct({
-    id: Schema.String,
-    name: Schema.String,
-    label: Schema.String,
-    score: Schema.Int,
-    revision: Schema.Int,
-  }),
-).pipe(
-  Entity.annotateMembers({
-    name: Collation.of(Collation.binary),
-    label: Collation.of(Collation.binary),
-  }),
-)
-const Part = Fields.pipe(
-  Entity.invariant('notBanned', ({ after }) => Expr.not(Expr.eq(after.label, 'banned')), {
-    message: 'That label is banned',
-    path: ['label'],
-  }),
-  // Orders the computed label under its collation, which each dialect writes its own way.
-  Entity.invariant('beforeX', ({ after }) => Expr.lt(after.label, 'x'), {
-    message: 'Labels sort before x',
-    path: ['label'],
-  }),
-)
-/**
- * The same with the computed value second, beside a stored field. Its own
- * Entity: an invariant reading `name` would make every miss of `Part` read it,
- * hiding whether a miss reads what its computation reads.
- */
-const Ordered = Part.pipe(
+// A function: declaring an invariant adds it to the Entity it is given, so `Ordered`
+// needs an Entity of its own or `Part` would carry its invariant too.
+const fields = () =>
+  Entity.define(
+    'Part',
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      label: Schema.String,
+      score: Schema.Int,
+      revision: Schema.Int,
+    }),
+  ).pipe(
+    Entity.annotateMembers({
+      name: Collation.of(Collation.binary),
+      label: Collation.of(Collation.binary),
+    }),
+  )
+const part = () =>
+  fields().pipe(
+    Entity.invariant('notBanned', ({ after }) => Expr.not(Expr.eq(after.label, 'banned')), {
+      message: 'That label is banned',
+      path: ['label'],
+    }),
+    // Orders the computed label under its collation, which each dialect writes its own way.
+    Entity.invariant('beforeX', ({ after }) => Expr.lt(after.label, 'x'), {
+      message: 'Labels sort before x',
+      path: ['label'],
+    }),
+  )
+const Part = part()
+/** The same with the computed value second, beside a stored field. */
+const Ordered = part().pipe(
   Entity.invariant('afterName', ({ after }) => Expr.lte(after.name, after.label), {
     message: 'Labels sort after the name',
     path: ['label'],
@@ -145,6 +151,40 @@ const RelabelOrdered = Mutation.write(
     },
   ),
 )
+/** A `Part` whose label has a rule of its own, and no invariant. */
+const labelled = (label: Schema.Codec<string, string>) =>
+  Entity.define(
+    'Part',
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      label,
+      score: Schema.Int,
+      revision: Schema.Int,
+    }),
+  )
+type Labelled = ReturnType<typeof labelled>
+/**
+ * It bound from its table alone, its `name` left out of `fields`: the binding was
+ * given no Schema for it, and the writer reads it by the Entity's own.
+ */
+const unnamed = ({ fields: { id, label, score, revision } }: Labelled) => ({
+  fields: { id: id.schema, label: label.schema, score: score.schema, revision: revision.schema },
+})
+/**
+ * The label as a copy of the name. A plain copy: an operator given a field the
+ * binding declares no Schema for does not compile, so its statement never
+ * misses and nothing is read back.
+ */
+const copyName = (Part: Labelled) =>
+  Mutation.write(
+    'CopyName',
+    Write.update(Entity.input(Part, Schema.Struct({ id: Schema.String, revision: Schema.Int })), {
+      id: 'id',
+      expect: 'revision',
+      compute: { label: ({ row }) => row.name },
+    }),
+  )
 /** The score moved by an amount through `add`, expecting no revision. */
 const Score = Mutation.write(
   'Score',
@@ -161,8 +201,7 @@ const create =
 const seed = "insert into parts values ('p1', 'ned', 'plain', 10, 1)"
 
 const sqlite = new DatabaseSync(':memory:')
-const pglite = new PGlite()
-beforeAll(() => pglite.waitReady, 60_000)
+const pglite = startPglite(PGlite)
 afterAll(async () => {
   sqlite.close()
   await pglite.close()
@@ -185,6 +224,7 @@ const backends = [
           { Part: { table: sqliteParts } },
           { operators: { memory, sql: sqlTable } },
         ),
+      Unnamed: (Part: Labelled) => entity('Part', sqliteParts, unnamed(Part)),
     },
   ],
   [
@@ -203,6 +243,7 @@ const backends = [
           { Part: { table: pgParts } },
           { operators: { memory, sql: sqlTable } },
         ),
+      Unnamed: (Part: Labelled) => entity('Part', pgParts, unnamed(Part)),
     },
   ],
 ] as const
@@ -210,7 +251,7 @@ const backends = [
 describe.each(backends)('A computed assignment on %s', (_, backend) => {
   const send = async (input: unknown) => {
     const server = RemoteServer.make<null, DrizzleDatabase>({
-      entities: [],
+      entities: [source(backend.Db().Part)],
       mutations: [RemoteServer.write(Relabel, writer(backend.Db().Part))],
     })
     return Effect.runPromise(
@@ -249,7 +290,7 @@ describe.each(backends)('A computed assignment on %s', (_, backend) => {
   it('orders a computed value second, beside a stored field, under its collation', async () => {
     await backend.fresh()
     const server = RemoteServer.make<null, DrizzleDatabase>({
-      entities: [],
+      entities: [source(backend.Ordered().Part)],
       mutations: [RemoteServer.write(RelabelOrdered, writer(backend.Ordered().Part))],
     })
     const answer = await Effect.runPromise(
@@ -267,6 +308,42 @@ describe.each(backends)('A computed assignment on %s', (_, backend) => {
       failure: { refusal: { _tag: 'Invalid', rule: 'afterName' } },
     })
   })
+
+  it.each([
+    ['its statement holds', Schema.Literals(['plain', 'bolt'])],
+    [
+      'only memory can judge',
+      Schema.String.check(Schema.makeFilter((label: string) => label !== 'ned')),
+    ],
+  ])(
+    'is refused by a rule of its field that %s, computed from a field the binding declares no Schema for',
+    async (_, label) => {
+      await backend.fresh()
+      const Part = labelled(label)
+      const server = RemoteServer.make<null, DrizzleDatabase>({
+        entities: [source(backend.Unnamed(Part))],
+        mutations: [
+          RemoteServer.write(copyName(Part), writer(backend.Unnamed(Part)), {
+            discloses: [Part.fields.name],
+          }),
+        ],
+      })
+      const answer = await Effect.runPromise(
+        RemoteServer.handlers(server, null)
+          .FoldkitRemoteMutate({
+            requestId: 'r',
+            mutation: 'CopyName',
+            input: { id: 'p1', revision: 1 },
+          })
+          .pipe(Effect.result, Effect.provide(backend.layer())),
+      )
+      expect(answer).toMatchObject({
+        _tag: 'Failure',
+        failure: { refusal: { _tag: 'Invalid', path: ['label'] } },
+      })
+      expect(await backend.row()).toEqual({ label: 'plain', score: 10, revision: 1 })
+    },
+  )
 
   it('is not computed twice by a retry of one that landed', async () => {
     await backend.fresh()
@@ -293,7 +370,8 @@ const selectingSqlite =
       }
     ).value
     // SQLite answers a truth as 1 or 0.
-    const truth = Node.$is('Call')(call.node) && call.node.op.returns === 'boolean'
+    const node = Path.nodeOf(call)
+    const truth = Node.$is('Call')(node) && node.op.returns === 'boolean'
     return truth && typeof value === 'number' ? value === 1 : value
   }
 
@@ -301,11 +379,17 @@ describe('A computed assignment without a revision, under a ledger', () => {
   const schema = `${create}; ${seed}; create table write_ledger (
     scope text not null, operation text not null, target text not null, answer text not null, at integer not null, request text,
     primary key (scope, operation, target))`
-  const served = (operators: { readonly memory: typeof memory; readonly sql: typeof sqlTable }) =>
+  const served = (
+    operators: { readonly memory: typeof memory; readonly sql: typeof sqlTable },
+    claims: { readonly rewritePolicy?: MetakitExpr.ForeignRewritePolicy } = {
+      rewritePolicy: trusted,
+    },
+  ) =>
     RemoteServer.write(
       Score,
       writer<string>(bind({ Part }, { Part: { table: sqliteParts } }, { operators }).Part, {
         ledger: { table: ledgerTable, scope: principal => principal },
+        ...claims,
       }),
     )
   const commuting = { memory, sql: sqlTable }
@@ -317,10 +401,17 @@ describe('A computed assignment without a revision, under a ledger', () => {
     expect(() => served(commuting)).not.toThrow()
   })
 
+  it('applies no claim without a rewrite policy, so the write is ordered like any other', () => {
+    expect(() => served(commuting, {})).toThrow(
+      'write "Score" computes "score" and expects no revision',
+    )
+  })
+
   it('requires the assigned field first and an amount independent of the row', () => {
     const Db = bind({ Part }, { Part: { table: sqliteParts } }, { operators: commuting })
     const ledgered = writer<string>(Db.Part, {
       ledger: { table: ledgerTable, scope: principal => principal },
+      rewritePolicy: trusted,
     })
     const input = Entity.input(Part, Schema.Struct({ id: Schema.String, by: Schema.Int }), {
       by: Entity.unmapped,
@@ -427,7 +518,10 @@ describe('Claims for a computed assignment without a revision', () => {
     expect(() =>
       RemoteServer.write(
         ScoreSome,
-        writer<string>(Db.Part, { ledger: { table: ledgerTable, scope: principal => principal } }),
+        writer<string>(Db.Part, {
+          ledger: { table: ledgerTable, scope: principal => principal },
+          rewritePolicy: trusted,
+        }),
       ),
     ).toThrow('write "ScoreSome" computes "score" and expects no revision')
   })

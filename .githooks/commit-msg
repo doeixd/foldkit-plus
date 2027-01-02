@@ -1,0 +1,3 @@
+#!/bin/sh
+# A fix says how its class is removed, or why it is a slip (AGENTS.md "Fixing a finding").
+exec node scripts/commit-message-check.mjs "$1"

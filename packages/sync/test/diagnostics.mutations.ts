@@ -18,7 +18,7 @@ export default [
     edits: [
       {
         file: replica,
-        find: '            if (restarted) yield* Diagnostics.report(historyRebuilt(documentId, replicaId))',
+        find: '        if (restarted) yield* Diagnostics.report(historyRebuilt(documentId, replicaId))',
         replace: '',
       },
     ],
@@ -188,8 +188,8 @@ export default [
     edits: [
       {
         file: '../src/presence.ts',
-        find: "          yield* Diagnostics.report(listenerFailed('Presence', thrown))",
-        replace: '          yield* Effect.void',
+        find: "        yield* Diagnostics.report(listenerFailed('Presence', thrown))",
+        replace: '        yield* Effect.void',
       },
     ],
     tests,

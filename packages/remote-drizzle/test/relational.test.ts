@@ -56,13 +56,20 @@ describe('a body that reads other rows, at registration', () => {
     expect(() => query(descriptor('Fine', body), { entity: bound.Member })).not.toThrow()
   })
 
-  it('refuses one that meets a table twice, which would need an alias', () => {
+  it('registers one that meets a table twice', () => {
     // Members, then their team, then the team's members: `rel_members` twice.
     const body = members_.pipe(
       Body.where(Expr.path(M.relations.team, Expr.exists(M.relations.team))),
     )
-    expect(() => query(descriptor('Twice', body), { entity: bound.Member })).toThrow(
-      /reaches Member's table twice/,
+    expect(() => query(descriptor('Twice', body), { entity: bound.Member })).not.toThrow()
+  })
+
+  it('refuses a table named as one a subquery opens', () => {
+    const Named = sqliteTable('Foldkit_1', { id: text('id').primaryKey() })
+    expect(() => entity('Named', Named)).toThrow(/a table may not be named "Foldkit_1"/)
+    const Bound = Entity.define('Named', Schema.Struct({ id: Schema.String }))
+    expect(() => bind({ Named: Bound }, { Named: { table: Named } })).toThrow(
+      /a table may not be named "Foldkit_1"/,
     )
   })
 

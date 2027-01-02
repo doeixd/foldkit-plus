@@ -2,12 +2,24 @@
  * The transport seam: the `RemoteClient` Effect service, the RPC client it is
  * built from, the wire-to-client reconstructions, and the mutation call.
  */
-import { Context, type Duration, Effect, Match, Schema, Stream } from 'effect'
+import {
+  Cause,
+  Context,
+  type Duration,
+  Effect,
+  Exit,
+  Match,
+  Option,
+  Result,
+  Schema,
+  Stream,
+} from 'effect'
 import { withCallTimeout } from './deadline.js'
 import type { RelationRequirement, Requirement } from './requirement.js'
 import type { LiveCursor, LiveEvent } from './liveState.js'
 import type { MutationDescriptor } from './mutationDescriptor.js'
 import type { ConnectionChange } from './optimistic.js'
+import { redactedFields } from './redacted.js'
 import type { RemoteError } from './remoteData.js'
 import {
   MutationRequest,
@@ -78,6 +90,19 @@ export class RemoteClient extends Context.Service<
     >
   }
 >()('foldkit-remote/RemoteClient') {}
+
+/**
+ * Whom a read or a query is sent as, where one `RemoteClient` serves several
+ * principals at once (one server-side client answering many users): a session
+ * id or a principal's key, provided by whoever asks, around the request. The
+ * coalescer joins and batches a request only with others asked as the same,
+ * and runs each batch in the context of one of its own askers, so a transport
+ * that reads who it sends as from that context sends each as its own (#767).
+ * A client that serves one principal at a time, as a page's does, needs none.
+ */
+export const AskedAs = Context.Reference<Option.Option<string>>('foldkit-remote/AskedAs', {
+  defaultValue: () => Option.none(),
+})
 
 /**
  * The methods an Effect RPC client for `RemoteRpc` exposes. `R` is the
@@ -234,11 +259,34 @@ export const mintOperation = (): string =>
         byte.toString(16).padStart(2, '0'),
       ).join('')
 
+/** What a mutation is sent with, beside its input and request id. */
+export interface SendOptions {
+  readonly keys?: ReadonlyArray<string> | undefined
+  /**
+   * The operation's identity across clients, the same on each retry of it:
+   * minted here when not given, so a retry must pass the one first sent.
+   */
+  readonly operation?: string | undefined
+  /** What the client shows of each entity's rows, for the answer to carry (`Data.mutate` sends it). */
+  readonly shown?: ReadonlyArray<RelationRequirement> | undefined
+  /** When the reader acted, as `Data.mutate` predicted it: sent for the server to take. */
+  readonly now?: number | undefined
+  /** The first pages of the lists the client judges the write moves, for the answer to carry. */
+  readonly lists?: ReadonlyArray<Schema.Schema.Type<typeof QueryRequest>> | undefined
+  /** How long this send waits for its answer, over the client's `timeout`. */
+  readonly timeout?: Duration.Input | undefined
+  /**
+   * Who the write was made for, as an answer named them, `null` a visitor:
+   * refused as anyone else (#405).
+   */
+  readonly principal?: string | null | undefined
+}
+
 /**
- * `Remote.mutate` as a standalone effect, so `Remote.mutateInto` can reuse it
- * without the object literal referencing itself.
+ * Sends a mutation, and gives the server's answer as it came. The answer says
+ * the write applied, whatever its `output` reads as, so nothing here decodes it.
  */
-export const mutateRemote = Effect.fn('Remote.mutate')(function* <
+export const sendMutation = Effect.fn('Remote.mutate')(function* <
   Name extends string,
   Input,
   Output,
@@ -246,27 +294,7 @@ export const mutateRemote = Effect.fn('Remote.mutate')(function* <
   mutation: MutationDescriptor<Name, Input, Output>,
   input: Input,
   requestId: string,
-  options: {
-    readonly keys?: ReadonlyArray<string> | undefined
-    /**
-     * The operation's identity across clients, the same on each retry of it:
-     * minted here when not given, so a retry must pass the one first sent.
-     */
-    readonly operation?: string | undefined
-    /** What the client shows of each entity's rows, for the answer to carry (`Data.mutate` sends it). */
-    readonly shown?: ReadonlyArray<RelationRequirement> | undefined
-    /** When the reader acted, as `Data.mutate` predicted it: sent for the server to take. */
-    readonly now?: number | undefined
-    /** The first pages of the lists the client judges the write moves, for the answer to carry. */
-    readonly lists?: ReadonlyArray<Schema.Schema.Type<typeof QueryRequest>> | undefined
-    /** How long this send waits for its answer, over the client's `timeout`. */
-    readonly timeout?: Duration.Input | undefined
-    /**
-     * Who the write was made for, as an answer named them, `null` a visitor:
-     * refused as anyone else (#405).
-     */
-    readonly principal?: string | null | undefined
-  } = {},
+  options: SendOptions = {},
 ) {
   const { keys, shown, now, lists, principal } = options
   const operation = options.operation ?? (yield* Effect.sync(mintOperation))
@@ -291,13 +319,8 @@ export const mutateRemote = Effect.fn('Remote.mutate')(function* <
     }),
     options.timeout,
   )
-  const output = yield* Schema.decodeUnknownEffect(mutation.Output)(result.output).pipe(
-    Effect.catchTag('SchemaError', error =>
-      Effect.fail(new RemoteMutationError({ message: error.message })),
-    ),
-  )
   return {
-    output,
+    output: result.output,
     entities: result.entities,
     connections: (result.connections ?? []).map(connectionChangeOf),
     deleted: result.deleted ?? [],
@@ -306,4 +329,58 @@ export const mutateRemote = Effect.fn('Remote.mutate')(function* <
     principal: result.principal,
     after: result.after,
   }
+})
+
+/** Why an answer's `output` is not its mutation's `Output`: never quoting one the Schema redacts. */
+const unreadOutput = (
+  mutation: MutationDescriptor<string, any, any, any>,
+  error: unknown,
+): string =>
+  redactedFields(mutation.Output).length > 0
+    ? 'its Output holds a Redacted part'
+    : error instanceof Error
+      ? error.message
+      : String(error)
+
+/**
+ * An answer's `output`, read by its mutation's `Output`; or why it is not one.
+ * It never throws, since an `update` reads it: an `Output` that has to wait to
+ * decode, or whose own code throws, is one that does not read.
+ */
+export const outputOf = <Output>(
+  mutation: MutationDescriptor<string, any, Output, any>,
+  output: unknown,
+): Result.Result<Output, string> =>
+  Exit.match(Schema.decodeUnknownExit(mutation.Output)(output), {
+    onFailure: cause => Result.fail(unreadOutput(mutation, Cause.squash(cause))),
+    onSuccess: Result.succeed,
+  })
+
+/**
+ * `Remote.mutate` as a standalone effect, so `Remote.mutateInto` can reuse it
+ * without the object literal referencing itself. An answer whose `output` the
+ * mutation's `Output` does not read fails, saying the write was made.
+ */
+export const mutateRemote = Effect.fnUntraced(function* <Name extends string, Input, Output>(
+  mutation: MutationDescriptor<Name, Input, Output>,
+  input: Input,
+  requestId: string,
+  options: SendOptions = {},
+) {
+  const answer = yield* sendMutation(mutation, input, requestId, options)
+  if (answer.output === undefined) {
+    return yield* new RemoteMutationError({
+      message: `${mutation.name} was applied, and the server could not send what it answered`,
+    })
+  }
+  const output = yield* Schema.decodeUnknownEffect(mutation.Output)(answer.output).pipe(
+    Effect.catchTag('SchemaError', error =>
+      Effect.fail(
+        new RemoteMutationError({
+          message: `${mutation.name} was applied, and what it answered is not its Output: ${unreadOutput(mutation, error)}`,
+        }),
+      ),
+    ),
+  )
+  return { ...answer, output }
 })

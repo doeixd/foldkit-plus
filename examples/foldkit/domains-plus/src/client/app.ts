@@ -4,19 +4,20 @@
  * keeps in `?q=`; the label the reads use is `settledLabel`, which the
  * debounce moves once the text rests.
  */
+import type { Path } from '@doeixd/metakit'
 import * as UiDialog from '@foldkit/ui/dialog'
 import * as UiListbox from '@foldkit/ui/listbox'
-import { Array, Option, Schema, String } from 'effect'
+import { Array, Match, Option, Schema, String } from 'effect'
 import * as Command from 'foldkit/command'
 import { UrlRequest } from 'foldkit/navigation'
 import { modifyFields } from 'foldkit/struct'
 import type * as Update from 'foldkit/update'
 import { Url, toString as urlToString } from 'foldkit/url'
 import { Bundle } from 'foldkit-bundle'
-import { Mirror } from 'foldkit-mirror'
+import { cookieMirror, urlMirror } from 'foldkit-mirror'
 import { ListboxView, Sheet, WindowList } from 'foldkit-mixins-ui'
 import { Remote, RemoteData, RemotePolicy, entityKey, type RemoteClient } from 'foldkit-remote'
-import { SSR } from 'foldkit-ssr/client'
+import { plan as resumePlan } from 'foldkit-ssr/client'
 import { Projection, Surface } from 'foldkit-surface'
 import { Declared } from 'foldkit-surface/declared'
 import { domainsForeign, makeDomainsMachine, type DomainsMachine } from './machine.js'
@@ -421,7 +422,7 @@ export const App = Surface.application({ Model, Message })
  * same keys from its search form and its paging links, and the server reads
  * them here.
  */
-export const SearchInUrl = Mirror.url(App, {
+export const SearchInUrl = urlMirror(App, {
   name: 'search',
   fields: [
     App.model.query,
@@ -451,7 +452,7 @@ export const SearchInUrl = Mirror.url(App, {
  * shows the cart either way. It keeps the names alone, which the server
  * prices again (`Cart.CartCookie`).
  */
-export const CartInCookie = Mirror.cookie(App, {
+export const CartInCookie = cookieMirror(App, {
   name: 'cart',
   fields: [App.model.cart],
   keys: { cart: { codec: Cart.CartCookie } },
@@ -459,7 +460,7 @@ export const CartInCookie = Mirror.cookie(App, {
 })
 
 /** The prices, a server's facts read by name and kept in the Model. */
-export const Data = Remote.make({
+export const Data = Remote.makeDomain({
   model: App.model.remote,
   entities: [Domain],
   // Nothing here writes, so nothing is predicted; `Trace.run` refuses a domain without it (#368).
@@ -615,44 +616,68 @@ export const domainsMachine: DomainsMachine = makeDomainsMachine(Model, (model, 
   Array.findFirst(shown(Data.get(Quote, name).read(model)), DomainCase.guards.Available),
 )
 
+/** The sheet a declared step emits, as the Model holds it: a term gives an `Option` as its value or null (#985). */
+const heldSheet = (read: Path.Read<Sheet.Model>): Sheet.Model => ({
+  ...read,
+  drag: Option.fromNullOr(read.drag),
+  dialog: {
+    ...read.dialog,
+    maybeFocusSelector: Option.fromNullOr(read.dialog.maybeFocusSelector),
+  },
+})
+
+/** The address a declared step emits, as `foldkit/url` holds it (#985). */
+const heldUrl = (read: Path.Read<Url>): Url => ({
+  ...read,
+  port: Option.fromNullOr(read.port),
+  search: Option.fromNullOr(read.search),
+  hash: Option.fromNullOr(read.hash),
+})
+
 const declared = Declared.of(App, domainsMachine, {
   foreign: domainsForeign,
   commands: {
     RevealResultsListStart: () => [RevealResultsListStart()],
     ScrollPage: ({ key }) => [ScrollPage({ key })],
     FollowLink: ({ request }) => [
-      UrlRequest.match(request, {
-        Internal: ({ url }) => NavigateInternal({ url: urlToString(url) }),
+      Match.valueTags(request, {
+        Internal: ({ url }) => NavigateInternal({ url: urlToString(heldUrl(url)) }),
         External: ({ href }) => LoadExternal({ href }),
       }),
     ],
     FocusCartCloseButton: () => [FocusCartCloseButton()],
     DismissSearchKeyboard: () => [DismissSearchKeyboard()],
     OpenFiltersSheet: ({ sheet }) =>
-      Command.mapMessages(Sheet.open(sheet).commands ?? [], filtersSheet.wrap),
+      Command.mapMessages(Sheet.open(heldSheet(sheet)).commands ?? [], filtersSheet.wrap),
     CloseFiltersSheet: ({ sheet }) =>
-      Command.mapMessages(Sheet.close(sheet).commands ?? [], filtersSheet.wrap),
+      Command.mapMessages(Sheet.close(heldSheet(sheet)).commands ?? [], filtersSheet.wrap),
     OpenTldSheet: ({ sheet }) =>
-      Command.mapMessages(Sheet.open(sheet).commands ?? [], tldSheet.wrap),
+      Command.mapMessages(Sheet.open(heldSheet(sheet)).commands ?? [], tldSheet.wrap),
     CloseTldSheet: ({ sheet }) =>
-      Command.mapMessages(Sheet.close(sheet).commands ?? [], tldSheet.wrap),
+      Command.mapMessages(Sheet.close(heldSheet(sheet)).commands ?? [], tldSheet.wrap),
     OpenCartSheet: ({ sheet }) =>
-      Command.mapMessages(Sheet.open(sheet).commands ?? [], cartSheet.wrap),
+      Command.mapMessages(Sheet.open(heldSheet(sheet)).commands ?? [], cartSheet.wrap),
     FiltersSheetStep: ({ sheet, message }) => {
       const cmds = Command.mapMessages(
-        Sheet.update(sheet, message).commands ?? [],
+        Sheet.update(heldSheet(sheet), message).commands ?? [],
         filtersSheet.wrap,
       )
       const closed = isSheetDialogMessage(message) && isCompletedCloseDialog(message.message)
       return closed ? [...cmds, FocusFiltersButton()] : cmds
     },
     TldSheetStep: ({ sheet, message }) => {
-      const cmds = Command.mapMessages(Sheet.update(sheet, message).commands ?? [], tldSheet.wrap)
+      const cmds = Command.mapMessages(
+        Sheet.update(heldSheet(sheet), message).commands ?? [],
+        tldSheet.wrap,
+      )
       const closed = isSheetDialogMessage(message) && isCompletedCloseDialog(message.message)
       return closed ? [...cmds, FocusTldFilterButton()] : cmds
     },
     CartSheetStep: ({ sheet, message }) => {
-      const cmds = Command.mapMessages(Sheet.update(sheet, message).commands ?? [], cartSheet.wrap)
+      const cmds = Command.mapMessages(
+        Sheet.update(heldSheet(sheet), message).commands ?? [],
+        cartSheet.wrap,
+      )
       const closed = isSheetDialogMessage(message) && isCompletedCloseDialog(message.message)
       return closed ? [...cmds, FocusCartButton()] : cmds
     },
@@ -735,7 +760,7 @@ const loaderBuild =
  * does not carry it; the cart's cookie holds names only, which the server
  * prices, so the cart crosses.
  */
-export const plan = SSR.plan(
+export const plan = resumePlan(
   { owner: App.owner, Message, initial: empty },
   {
     id: 'domains',

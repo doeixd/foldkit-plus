@@ -176,8 +176,8 @@ export default [
   edit(
     "a literal compares under the column's own collation",
     checks,
-    '? sql`${column} collate binary in (${list})`',
-    '? sql`${column} in (${list})`',
+    '? sql`${text} collate binary in (${list})`',
+    '? sql`${text} in (${list})`',
   ),
   edit(
     'an exclusive maximum is held inclusively',

@@ -1,6 +1,6 @@
 /** What a node comes to, read from its stored form or its operation: the checks made while building read it. */
 import { Option, Schema, SchemaAST } from 'effect'
-import { Node } from 'metakit'
+import { Node } from '@doeixd/metakit'
 import { SchemaShape } from '../shape.js'
 import { originTagged } from './operand.js'
 
@@ -28,6 +28,19 @@ export const kindOfAst = (ast: SchemaAST.AST): Kind => {
   return 'other'
 }
 
+/** What values encoded by `ast` are, for a message to say. */
+export const formOf = (ast: SchemaAST.AST): string => {
+  const kind = kindOfAst(ast)
+  return kind === 'other' ? "its Schema's encoded side" : named[kind]
+}
+
+const named: { readonly [K in Exclude<Kind, 'other'>]: string } = {
+  number: 'a number',
+  text: 'text',
+  boolean: 'a boolean',
+  null: 'null',
+}
+
 /** What a constant is. */
 const kindOfValue = (value: unknown): Kind => {
   if (value === null || value === undefined) return 'null'
@@ -46,12 +59,12 @@ export const kindOf = (node: Node.Node): Kind =>
       Option.match(originTagged(node, 'Call'), {
         onSome: ({ operator }) => kindOfAst(Schema.toEncoded(operator.output).ast),
         onNone: () => {
-          if (op.returns !== 'operand') return op.returns
+          if (op.returns !== 'operand') return op.returns === 'object' ? 'other' : op.returns
           const [first] = args.map(kindOf).filter(kind => kind !== 'null')
           return first ?? 'null'
         },
       }),
-    Rows: ({ fold }): Kind =>
+    Rows: ({ fold: { id: fold } }): Kind =>
       fold === 'any' || fold === 'every'
         ? 'boolean'
         : fold === 'count' || fold === 'sum'
@@ -61,3 +74,37 @@ export const kindOf = (node: Node.Node): Kind =>
     Match: (): Kind => 'other',
     Opaque: (): Kind => 'other',
   })
+
+/**
+ * Refuses two sides that no stored value makes equal, because their encoded
+ * forms are of two kinds: a `Date` beside a field stored as text, above all.
+ * It would match no row and look like an answer. A list literal is asked of
+ * each value in it; a side whose kind is not known (`other`) is let be, unless
+ * it is a literal.
+ */
+export const checkForms = (step: string, left: Node.Node, right: Node.Node): void => {
+  const sides = [left, right].map(node => ({
+    literal: Node.$is('Lit')(node),
+    kinds:
+      Node.$is('Lit')(node) && Array.isArray(node.value)
+        ? node.value.map(kindOfValue)
+        : [kindOf(node)],
+  }))
+  const [one, other] = sides as [(typeof sides)[0], (typeof sides)[0]]
+  for (const [side, beside] of [
+    [one, other],
+    [other, one],
+  ] as const) {
+    const [stored] = beside.kinds
+    if (beside.literal || stored === undefined || stored === 'other' || stored === 'null') continue
+    const wrong = side.kinds.find(
+      kind => kind !== 'null' && kind !== stored && (kind !== 'other' || side.literal),
+    )
+    if (wrong === undefined) continue
+    throw new Error(
+      `[foldkit-entity] Expr.${step}: one side is stored as ${named[stored]} and the other is ${
+        wrong === 'other' ? 'neither text, a number nor a boolean' : named[wrong]
+      }, so they are never equal; write a literal in its encoded form, as rows store it (a date stored as text is its ISO text, not a Date)`,
+    )
+  }
+}

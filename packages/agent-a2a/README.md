@@ -7,7 +7,7 @@ Letting another AI agent discover and delegate tasks to your Foldkit app over th
 ## Install
 
 ```bash
-pnpm add foldkit-agent foldkit-agent-a2a
+pnpm add foldkit-agent foldkit-agent-a2a @doeixd/metakit
 ```
 
 `foldkit`, `effect`, and `foldkit-agent` are peer dependencies.

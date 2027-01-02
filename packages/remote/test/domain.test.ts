@@ -95,7 +95,8 @@ describe('Remote.make binds a domain', () => {
   })
 
   it('Remote.Model is entity-independent, so it embeds before the domain is bound', () => {
-    expect(Schema.decodeUnknownSync(Remote.Model)(Remote.initial)).toEqual(Remote.initial)
+    const encoded = Schema.encodeSync(Remote.Model)(Remote.initial)
+    expect(Schema.decodeUnknownSync(Remote.Model)(encoded)).toEqual(Remote.initial)
     expect(Data.Model).not.toBe(Remote.Model)
     expect(Data.initial).toBe(Remote.initial)
   })
@@ -255,6 +256,7 @@ describe('Data.mutate starts a mutation from update', () => {
     expect(settled).toEqual({
       _tag: 'MutationSucceeded',
       requestId: 'remote-1',
+      output: { id: 'p1' },
       entities: [{ entity: 'Project', id: 'p1', values: { name: 'remote-1!' } }],
       connections: [],
       deleted: [],
@@ -552,6 +554,7 @@ describe('live and Data.subscriptions', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -563,6 +566,7 @@ describe('live and Data.subscriptions', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -574,6 +578,7 @@ describe('live and Data.subscriptions', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -643,6 +648,7 @@ describe('live and Data.subscriptions', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -700,6 +706,7 @@ describe('live and Data.subscriptions', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -712,6 +719,7 @@ describe('live and Data.subscriptions', () => {
       refreshes: [{ entity: 'Project', id: 'p1', fields: ['name'] }],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -1574,6 +1582,7 @@ describe('Data.query reads a connection as a page of selected items', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -1629,6 +1638,7 @@ describe('Data.query reads a connection as a page of selected items', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -1656,6 +1666,7 @@ describe('Data.query reads a connection as a page of selected items', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })
@@ -1797,6 +1808,7 @@ describe('Data.query reads a connection as a page of selected items', () => {
       refreshes: [],
       expires: null,
       abandoned: [],
+      failed: Option.none(),
       after: [],
       retry: null,
     })

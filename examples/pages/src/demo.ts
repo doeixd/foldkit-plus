@@ -13,8 +13,6 @@ import { initialModel, Message, pageInEditor, update, type Model, type Shared } 
 import { PagesSync } from './contract.js'
 import { openJournal } from './journal.js'
 
-const { Replicated } = RichText
-
 const memoryStorage = (): Storage => {
   let state: unknown
   return {
@@ -75,7 +73,7 @@ const pressed = (message: EditorMessage) => Message.GotEditor({ message })
 /** Puts the caret after the `offset`th character of the open page's `block`th block. */
 const caret = (who: Person, block: number, offset: number): Promise<void> => {
   const body = Option.getOrThrow(pageInEditor(who.model)).body
-  const run = RichText.blockAtPath(Replicated.project(body), [block])!.children[0]!.id
+  const run = RichText.blockAtPath(RichText.Replicated.project(body), [block])!.children[0]!.id
   const at = { node: run, offset, affinity: 'after' as const }
   return dispatch(
     who,
@@ -85,7 +83,7 @@ const caret = (who: Person, block: number, offset: number): Promise<void> => {
 
 const markdownOf = (who: Person): string => {
   const page = Option.getOrThrow(pageInEditor(who.model))
-  return print(Replicated.project(page.body)).markdown
+  return print(RichText.Replicated.project(page.body)).markdown
 }
 
 const alice = await person('alice')

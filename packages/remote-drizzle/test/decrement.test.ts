@@ -16,7 +16,7 @@ import { Entity, Write } from 'foldkit-entity'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bind, databaseLayer, writer } from '../src/index.js'
+import { bind, databaseLayer, source, writer } from '../src/index.js'
 
 postgres()
 
@@ -54,12 +54,11 @@ const runner = (
   table: Parameters<typeof bind>[1]['Account']['table'],
   layer: () => ReturnType<typeof databaseLayer>,
 ) => {
+  const Db = bind({ Account }, { Account: { table } })
   const handlers = RemoteServer.handlers(
     RemoteServer.make({
-      entities: [],
-      mutations: [
-        RemoteServer.write(Withdraw, writer(bind({ Account }, { Account: { table } }).Account)),
-      ],
+      entities: [source(Db.Account)],
+      mutations: [RemoteServer.write(Withdraw, writer(Db.Account))],
     }),
     undefined,
   )

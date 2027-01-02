@@ -9,7 +9,7 @@ import { Option, Schema } from 'effect'
 import type { Operator, OperatorDescriptor } from './expr/operator.js'
 import type { OperatorTable } from './expr/table.js'
 import { jsonSchemaOf } from './jsonSchema.js'
-import { fail, implementation, kernelOperators, nameOf, table } from './memoryTable.js'
+import { fail, implementation, nameOf, table } from './memoryTable.js'
 
 /** What an implementation is told besides its arguments. */
 export interface OperatorContext {
@@ -97,86 +97,76 @@ export interface MemoryOperators extends OperatorTable {
 
 type StoredOf<S extends Schema.Top> = Schema.Codec.Encoded<S>
 
-export const Operators = {
-  /**
-   * An implementation of a strict operator: a pure function of its arguments'
-   * stored values, never given a null (the kernel answers null, or unknown, for
-   * one first), and told the call's collation last.
-   */
-  implement: <In extends ReadonlyArray<Schema.Top>, Out extends Schema.Top>(
-    operator: Operator<In, Out>,
-    run: (
-      ...args: [...{ readonly [K in keyof In]: NonNullable<StoredOf<In[K]>> }, OperatorContext]
-    ) => StoredOf<Out>,
-  ): MemoryImplementation =>
-    implementation(
-      operator.descriptor,
-      'strict',
-      run as (...args: ReadonlyArray<unknown>) => unknown,
-    ),
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as Operators from './operatorsMembers.js'
 
-  /**
-   * An implementation of an operator declared `nulls: 'own'`: given nulls
-   * as they are, it answers for them; a predicate answers `null` for unknown.
-   */
-  implementHandlingNulls: <In extends ReadonlyArray<Schema.Top>, Out extends Schema.Top>(
-    operator: Operator<In, Out>,
-    run: (
-      ...args: [...{ readonly [K in keyof In]: StoredOf<In[K]> }, OperatorContext]
-    ) => StoredOf<Out> | null,
-  ): MemoryImplementation =>
-    implementation(operator.descriptor, 'own', run as (...args: ReadonlyArray<unknown>) => unknown),
+/**
+ * An implementation of a strict operator: a pure function of its arguments'
+ * stored values, never given a null (the kernel answers null, or unknown, for
+ * one first), and told the call's collation last.
+ */
+export const implement = <In extends ReadonlyArray<Schema.Top>, Out extends Schema.Top>(
+  operator: Operator<In, Out>,
+  run: (
+    ...args: [...{ readonly [K in keyof In]: NonNullable<StoredOf<In[K]>> }, OperatorContext]
+  ) => StoredOf<Out>,
+): MemoryImplementation =>
+  implementation(operator.descriptor, 'strict', run as (...args: ReadonlyArray<unknown>) => unknown)
 
-  /** A table of implementations. One operator implemented twice, or two under one name, is refused. */
-  memory: (...implementations: ReadonlyArray<MemoryImplementation>): MemoryOperators =>
-    table(implementations, false),
+/**
+ * An implementation of an operator declared `nulls: 'own'`: given nulls
+ * as they are, it answers for them; a predicate answers `null` for unknown.
+ */
+export const implementHandlingNulls = <
+  In extends ReadonlyArray<Schema.Top>,
+  Out extends Schema.Top,
+>(
+  operator: Operator<In, Out>,
+  run: (
+    ...args: [...{ readonly [K in keyof In]: StoredOf<In[K]> }, OperatorContext]
+  ) => StoredOf<Out> | null,
+): MemoryImplementation =>
+  implementation(operator.descriptor, 'own', run as (...args: ReadonlyArray<unknown>) => unknown)
 
-  /** Both tables' implementations. An operator both implement is refused: say which wins with `override`. */
-  merge: (left: MemoryOperators, right: MemoryOperators): MemoryOperators => {
-    const both = right.implementations.filter(({ operator }) => left.has(operator))
-    if (both.length > 0) {
-      fail(
-        `both tables implement ${both.map(({ operator }) => nameOf(operator)).join(', ')}; replace with Operators.override`,
-      )
-    }
-    return table([...left.implementations, ...right.implementations], left.checked || right.checked)
-  },
+/** A table of implementations. One operator implemented twice, or two under one name, is refused. */
+export const memory = (...implementations: ReadonlyArray<MemoryImplementation>): MemoryOperators =>
+  table(implementations, false)
 
-  /** The table with these implementations in place of its own for the same operators. */
-  override: (
-    base: MemoryOperators,
-    ...implementations: ReadonlyArray<MemoryImplementation>
-  ): MemoryOperators => {
-    const replaced = new Set(implementations.map(({ operator }) => operator))
-    return table(
-      [
-        ...base.implementations.filter(({ operator }) => !replaced.has(operator)),
-        ...implementations,
-      ],
-      base.checked,
+/** Both tables' implementations. An operator both implement is refused: say which wins with `override`. */
+export const merge = (left: MemoryOperators, right: MemoryOperators): MemoryOperators => {
+  const both = right.implementations.filter(({ operator }) => left.has(operator))
+  if (both.length > 0) {
+    fail(
+      `both tables implement ${both.map(({ operator }) => nameOf(operator)).join(', ')}; replace with Operators.override`,
     )
-  },
-
-  /** Each operator the table implements, by name, with its declared claims. */
-  describeTable: (base: MemoryOperators): ReadonlyArray<OperatorDescription> =>
-    base.implementations.map(({ operator }) => described(operator)),
-
-  /** An operator as JSON (`OperatorDescription`): its signature and claims, never its body. */
-  describe: (operator: { readonly descriptor: OperatorDescriptor }): OperatorDescription =>
-    described(operator.descriptor),
-
-  /**
-   * The table, checking every answer against its operator's output schema, so
-   * an implementation that answers the wrong kind fails where it answered. For
-   * tests: it costs a decode per call.
-   */
-  checked: (base: MemoryOperators): MemoryOperators => table(base.implementations, true),
-
-  /**
-   * A table implementing nothing: every memory interpreter's default. Like
-   * every table it runs the kernel's own operators (`Text.startsWith`,
-   * `Expr.add`, `Expr.sub`), which are metakit's operations, and refuses an
-   * implementation of one.
-   */
-  kernel: kernelOperators,
+  }
+  return table([...left.implementations, ...right.implementations], left.checked || right.checked)
 }
+
+/** The table with these implementations in place of its own for the same operators. */
+export const override = (
+  base: MemoryOperators,
+  ...implementations: ReadonlyArray<MemoryImplementation>
+): MemoryOperators => {
+  const replaced = new Set(implementations.map(({ operator }) => operator))
+  return table(
+    [...base.implementations.filter(({ operator }) => !replaced.has(operator)), ...implementations],
+    base.checked,
+  )
+}
+
+/** Each operator the table implements, by name, with its declared claims. */
+export const describeTable = (base: MemoryOperators): ReadonlyArray<OperatorDescription> =>
+  base.implementations.map(({ operator }) => described(operator))
+
+/** An operator as JSON (`OperatorDescription`): its signature and claims, never its body. */
+export const describe = (operator: {
+  readonly descriptor: OperatorDescriptor
+}): OperatorDescription => described(operator.descriptor)
+
+/**
+ * The table, checking every answer against its operator's output schema, so
+ * an implementation that answers the wrong kind fails where it answered. For
+ * tests: it costs a decode per call.
+ */
+export const checked = (base: MemoryOperators): MemoryOperators => table(base.implementations, true)

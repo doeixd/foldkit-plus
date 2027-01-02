@@ -1,0 +1,9 @@
+# A trap of Z3's runtime that no caller holds
+
+Seen once, on 2026-12-27: CI run 52135186676, unit shard 4/6, `z3-solver` 5.5.0 on Node 22. Every test passed, then Vitest reported an unhandled rejection, `RuntimeError: operation does not support unaligned accesses`, under `examples/metakit/test/dogfood-treasury.test.ts`. A search of the failed runs before it found no other. It has no stack, so what follows from the second paragraph on is read from the source and is not reproduced. Nothing has been sent to the solver's project.
+
+**Who holds the promise: nothing of ours.** Every proof in the example and its test is awaited, and every promise `packages/metakit/src/prove` takes from `z3-solver` is awaited or raced, so a check that rejects becomes an `Unknown` verdict. A trap that reaches no caller fits `build/z3-built.js`: `__emscripten_thread_mailbox_await` does `wait.value.then(checkMailbox)` with no `catch`, and `checkMailbox` calls into the WebAssembly.
+
+**A likely way the memory is damaged.** `z3-solver` 5.5.0 frees ASTs, solvers and models from a `FinalizationRegistry` as soon as the garbage collector runs it (`cleanup` in `build/high-level/high-level.js`). Only `del_context` and `rcf_del` wait for calls in flight (`cleanupAfterAsync`). A check runs on another thread, and MetaKit shares one context among all solves, so an object of an earlier proof can be freed on the main thread while a later check uses that context. `z3Gate` in `solve.ts` orders solves and does not order finalizers.
+
+**What could be done in MetaKit**, not tried: hold every Z3 object a solve makes until no check is running; or give each solve a context of its own, which `loadZ3` refuses today because contexts are not freed in time. A probe that forces collections during a long check (`node --expose-gc`) would tell whether this is the fault before either is built.

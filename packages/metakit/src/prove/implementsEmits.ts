@@ -1,0 +1,298 @@
+/**
+ * Obligation 4 of `Prove.implements`: emit contract compatibility.
+ *
+ * Pre-checks structural emit fields (missing required fields or excess fields
+ * outside the declared keys lower to `Lit(false)` so reachable violations refute with a
+ * replayed witness instead of `Unknown`), lowers declared emit schemas via
+ * `recordFits`, and replays every witness against `Transition.step` across all
+ * emitted records.
+ */
+import { Effect, Option, Result, type SchemaAST } from 'effect'
+import { nodeOf } from '../term.js'
+import type { Slice } from '../abstract/check.js'
+import {
+  declaredCheck,
+  isDistinctSetExpr,
+  outside,
+  type Write,
+  heldRead,
+} from '../abstract/readers.js'
+import * as Node from '../node.js'
+import { keyDeclarationOfAst } from '../ops/arrKeyed.js'
+import { countOp } from '../ops/arrOps.js'
+import { andOp, notOp, orOp } from '../ops/bool.js'
+import { isOp } from '../ops/eq.js'
+import { lteOp } from '../ops/ord.js'
+import { evaluateWith } from '../ops/eval.js'
+import { explain, LowerUnsupportedError } from '../passes/error.js'
+import * as Front from '../passes/front.js'
+import * as Path from '../path.js'
+import type { ProveOptions } from '../prove.js'
+import { rebuilt } from '../schemaRebuild.js'
+import * as Transition from '../transition.js'
+import { emitFieldProblem, type EmitSchemaEntry } from '../transitionContract.js'
+import { placeEmit } from '../placeEmit.js'
+import { destinationOf } from '../transitionEmit.js'
+import { emitRecord } from '../transitionDestination.js'
+import * as Verdict from '../verdict.js'
+import { frontPipelines, fronted } from './frontPipelines.js'
+import { readName } from './lower.js'
+import { rowByRow, rowsMeetTheirRules } from './patchRows.js'
+import { heldAt } from './placeRead.js'
+import { positionSegments, shapeOf, type Shape } from './shape.js'
+import { refute } from './refute.js'
+import type { Proof, SolverUnavailableError } from './solve.js'
+import { recordFits, writePreconditionGoals } from './transition.js'
+import { at } from './witness.js'
+
+const call = (op: Node.Op, ...args: ReadonlyArray<Node.Node>): Node.Node => Node.Call({ op, args })
+const lit = (value: unknown): Node.Node => Node.Lit({ value })
+
+const recordOf = (u: unknown): Option.Option<Readonly<Record<string, unknown>>> =>
+  typeof u === 'object' && u !== null
+    ? Option.some(u as Readonly<Record<string, unknown>>)
+    : Option.none()
+
+const buildKeysDistinct = (writes: ReadonlyArray<Write>, shape: Shape): ReadonlyArray<Node.Node> =>
+  writes.flatMap(({ target, value }) => {
+    const list = shape.paths.get(Path.format(['state', ...target]))
+    const keyed = list?.held === undefined ? Option.none() : Path.keyedListOf(list.held)
+    if (
+      list === undefined ||
+      list.positions === undefined ||
+      Option.isNone(keyed) ||
+      !Node.$is('Call')(value) ||
+      value.op.id !== 'arr.append' ||
+      value.args.length !== 2 ||
+      !Node.$is('Path')(value.args[0]!) ||
+      readName(value.args[0]!) !== Path.format(list.segments) ||
+      !Node.$is('Path')(value.args[1]!)
+    ) {
+      return []
+    }
+    const row = value.args[1]
+    // Not known to be the rows' own key as the solver holds it, so nothing is said of it.
+    if (heldAt(shape, row) === undefined) return []
+    const fields = keyDeclarationOfAst(list.held!)?.structured?.fields ?? [keyed.value.field]
+    const readKey = (segments: ReadonlyArray<string>, field: string) =>
+      heldRead([...segments, field])
+    const matches = (index: number): Node.Node =>
+      fields
+        .map(field =>
+          call(
+            isOp,
+            readKey(positionSegments(list.segments, index), field),
+            readKey(row.segments, field),
+          ),
+        )
+        .reduce((all, part) => call(andOp, all, part))
+    return Array.from({ length: list.positions.max }, (_, index) =>
+      call(
+        orOp,
+        call(lteOp, call(countOp, heldRead(list.segments)), lit(index)),
+        call(notOp, matches(index)),
+      ),
+    )
+  })
+
+const buildStepGiven = (
+  stateAst: SchemaAST.AST,
+  writes: ReadonlyArray<Write>,
+  shape: Shape,
+  reqNode: Node.Node,
+  whenNode: Node.Node,
+): ReadonlyArray<Node.Node> => {
+  const preconditions = writes.flatMap((write, writeIdx) =>
+    writePreconditionGoals(stateAst, write, writes.slice(0, writeIdx), shape),
+  )
+  return [
+    reqNode,
+    whenNode,
+    ...preconditions,
+    ...buildKeysDistinct(writes, shape),
+    ...rowsMeetTheirRules(writes, shape),
+  ]
+}
+
+interface EmitCheckContext<State, Input, Supplied> {
+  readonly stateAst: SchemaAST.AST
+  readonly contractSlices: ReadonlyArray<Slice>
+  readonly reqFronted: Node.Node
+  readonly declared: ReadonlyArray<EmitSchemaEntry>
+  readonly transition: Transition.Transition<State, Input, unknown, Supplied, any>
+  readonly options: ProveOptions | undefined
+  readonly leftMs: () => number
+  readonly budgetExhausted: () => Proof
+  readonly noteTrue: (ev: Option.Option<Verdict.ProofEvidence>) => void
+  readonly noteUnknown: (verdict: Proof) => void
+}
+
+/** Verify Obligation 4 (emit contract compatibility). Returns `Option.some(verdict)` on short-circuit (`False` or timeout). */
+export const verifyEmits = <State, Input, Supplied>(
+  ctx: EmitCheckContext<State, Input, Supplied>,
+): Effect.Effect<Option.Option<Proof>, SolverUnavailableError> =>
+  Effect.gen(function* () {
+    const {
+      stateAst,
+      contractSlices,
+      reqFronted,
+      declared,
+      transition,
+      options,
+      leftMs,
+      budgetExhausted,
+      noteTrue,
+      noteUnknown,
+    } = ctx
+    if (transition.emits.length === 0) return Option.none()
+
+    const declaredByTag = new Map(
+      declared.map(e => [e.tag, { ast: e.schema.ast, schema: rebuilt(e.schema) }] as const),
+    )
+    const declaredTags = new Set(declaredByTag.keys())
+
+    // cast: Compile.Front.transition preserves the transition's type parameters
+    const frontedTr = fronted(
+      frontPipelines(options?.front ?? Front.standard).transition,
+      transition,
+    ) as typeof transition
+    const plain = shapeOf(contractSlices)
+    const isSetPath = (segments: ReadonlyArray<string>): boolean =>
+      plain.paths.get(Path.format(segments))?.distinct === true
+    const writes: ReadonlyArray<Write> = frontedTr.writes.map(write => {
+      const value = nodeOf(write.value)
+      const deduplicates =
+        isSetPath(['state', ...write.target]) && !isDistinctSetExpr(value, isSetPath)
+      return deduplicates
+        ? { target: write.target, value, deduplicates: true }
+        : { target: write.target, value }
+    })
+    const perRow = rowByRow(plain, writes, [
+      reqFronted,
+      nodeOf(frontedTr.when),
+      ...frontedTr.emits.flatMap(e => [
+        ...Option.toArray(e.when),
+        ...e.fields.map(([, node]) => node),
+      ]),
+    ])
+    const shape = perRow.size === 0 ? plain : shapeOf(contractSlices, perRow)
+
+    let stepGiven: ReadonlyArray<Node.Node>
+    try {
+      stepGiven = buildStepGiven(stateAst, writes, shape, reqFronted, nodeOf(frontedTr.when))
+    } catch (error) {
+      if (!(error instanceof LowerUnsupportedError)) throw error
+      const detail = explain(error)
+      noteUnknown(Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail })))
+      return Option.none()
+    }
+
+    for (const emitSpec of frontedTr.emits) {
+      const left = leftMs()
+      if (left <= 0) return Option.some(budgetExhausted())
+      const emitGiven = Option.isSome(emitSpec.when)
+        ? [...stepGiven, emitSpec.when.value]
+        : stepGiven
+      const target = declaredByTag.get(emitSpec.tag)
+
+      if (target === undefined) {
+        const { verdict } = yield* refute(
+          contractSlices,
+          emitGiven,
+          [lit(false)],
+          { ...options, timeoutMs: left },
+          env => {
+            const before = at(env, ['state']) as State
+            const input = at(env, ['input']) as Input
+            const supplied = (at(env, ['supplied']) ?? {}) as Supplied
+            const stepped = Transition.step(
+              transition as Transition.Transition<State, Input, unknown, unknown>,
+              before,
+              input,
+              supplied,
+            )
+            return (
+              Result.isSuccess(stepped) &&
+              stepped.success.emitted.some(e =>
+                Option.exists(recordOf(e), rec => !declaredTags.has(String(rec['_tag']))),
+              )
+            )
+          },
+          0,
+          [...perRow],
+        )
+        if (Verdict.isFalse(verdict)) return Option.some(verdict)
+        if (Verdict.isTrue(verdict)) noteTrue(verdict.evidence)
+        else noteUnknown(verdict)
+        continue
+      }
+
+      const declaredSchema = target.schema
+      const actual = destinationOf(emitSpec)
+      let goal: Node.Node
+      if (actual !== undefined && actual.schema.ast !== target.ast) {
+        // Another contract can give the same term a different storage form. For dynamic
+        // fields seek a counterexample only: a candidate must survive replay below.
+        goal = lit(false)
+        if (emitSpec.fields.every(([, node]) => Node.$is('Lit')(node))) {
+          const raw = evaluateWith(undefined)(actual.record, {}, 'term')
+          const placed = placeEmit(actual, raw)
+          goal = lit(
+            !Node.isRefusal(placed) && Result.isSuccess(declaredCheck(declaredSchema)(placed)),
+          )
+        }
+      } else if (Option.isSome(emitFieldProblem(emitSpec, declaredSchema.ast))) {
+        goal = lit(false)
+      } else {
+        try {
+          goal = recordFits(
+            declaredSchema.ast,
+            [],
+            actual?.record ?? emitRecord(emitSpec),
+            shape,
+            ['state'],
+            actual === undefined ? 'emitted' : 'placed',
+          )
+        } catch (error) {
+          if (!(error instanceof LowerUnsupportedError)) throw error
+          const detail = explain(error)
+          noteUnknown(Verdict.Unknown(detail, Option.some({ kind: 'unsupported', detail })))
+          continue
+        }
+      }
+
+      const leavesDomain = outside(declaredSchema)
+      const { verdict } = yield* refute(
+        contractSlices,
+        emitGiven,
+        [goal],
+        { ...options, timeoutMs: left },
+        env => {
+          const before = at(env, ['state']) as State
+          const input = at(env, ['input']) as Input
+          const supplied = (at(env, ['supplied']) ?? {}) as Supplied
+          const stepped = Transition.step(
+            transition as Transition.Transition<State, Input, unknown, unknown>,
+            before,
+            input,
+            supplied,
+          )
+          if (Result.isFailure(stepped)) return false
+          return stepped.success.emitted.some(e =>
+            Option.exists(recordOf(e), rec => {
+              // tag-check: open — emitted records carry an open user-declared string _tag
+              if (rec['_tag'] !== emitSpec.tag) return false
+              return leavesDomain(rec)
+            }),
+          )
+        },
+        0,
+        [...perRow],
+      )
+      if (Verdict.isFalse(verdict)) return Option.some(verdict)
+      if (Verdict.isTrue(verdict)) noteTrue(verdict.evidence)
+      else noteUnknown(verdict)
+    }
+
+    return Option.none()
+  })

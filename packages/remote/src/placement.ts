@@ -15,6 +15,7 @@
 import { Data, Match, Option, Schema, SchemaAST } from 'effect'
 import {
   Query as Relational,
+  SchemaShape,
   compareRows,
   dependenciesOf,
   type AnyQuery,
@@ -22,6 +23,7 @@ import {
 } from 'foldkit-entity'
 import type { Connection, Edge } from './connection.js'
 import { entityKey, readField, type EntityStore } from './store.js'
+import { entityKeyPrefix } from './storeKey.js'
 
 /** Where a row falls in a loaded list. */
 export type RowPlace = Data.TaggedEnum<{
@@ -60,6 +62,22 @@ const keysOf = (
 }
 
 /**
+ * Whether a field may hold less here than on the server: a time read as a
+ * `Date` keeps milliseconds of a column that keeps microseconds, and a number
+ * the first digits of a `numeric`. An integer, a truth and text as it is stored
+ * are what the row holds.
+ */
+const mayBeRounded = (schema: Schema.Top): boolean => {
+  const stored = Schema.toEncoded(schema).ast
+  return (
+    schema.ast.encoding !== undefined ||
+    SchemaShape.present(stored).some(
+      each => SchemaAST.isNumber(each) && !SchemaShape.holdsIntegers(each),
+    )
+  )
+}
+
+/**
  * Where the row stored under `key` falls in `connection`, by `body`'s order
  * for `input` (encoded, as a connection's identity carries it), a call in it
  * run by `operators`. The row's own edge, if the list holds it, is left out:
@@ -78,17 +96,17 @@ export const placeIn = (
   const terms = Relational.orderFor(body, input)
   const fields = dependenciesOf(...terms).fields
   // The row is of the body's Entity, so its key is that name, a colon, its id.
-  const prefix = `${body.entity.name}:`
+  const prefix = entityKeyPrefix(body.entity.name)
   const id = key.startsWith(prefix) ? Option.some(key.slice(prefix.length)) : Option.none()
-  const idField = (body.entity.fields as Readonly<Record<string, { readonly schema: Schema.Top }>>)
-    .id
+  const members = body.entity.fields as Readonly<Record<string, { readonly schema: Schema.Top }>>
+  const idField = members.id
   const idIsText = idField !== undefined && SchemaAST.isString(Schema.toEncoded(idField.schema).ast)
   const row = keysOf(store, key, id, idIsText, fields)
   if (Option.isNone(row)) {
     return RowPlace.Unknown({ reason: `${key} lacks a field the order reads` })
   }
-  /** Negative when the row sorts before the edge; none when the edge cannot be compared. */
-  const against = (edge: Edge): Option.Option<number> =>
+  /** Negative when the row sorts before the edge by `by`; none when the edge cannot be compared. */
+  const against = (edge: Edge, by = terms): Option.Option<number> =>
     Option.flatMap(
       keysOf(
         store,
@@ -100,7 +118,7 @@ export const placeIn = (
       values => {
         try {
           return Option.some(
-            compareRows(terms, row.value, values, body.entity.name, { input, operators }),
+            compareRows(by, row.value, values, body.entity.name, { input, operators }),
           )
         } catch {
           return Option.none()
@@ -112,6 +130,19 @@ export const placeIn = (
   // itself where its page began or ended: its old keys are gone from the
   // store, so whether it moved past that boundary cannot be told.
   const boundary = RowPlace.Unknown({ reason: `${key} was where its page met rows not loaded` })
+  // Two rows the server tells apart may read alike here, and the id then says
+  // which side of a boundary the row is on, where the server may say the other:
+  // held back as one not loaded, it would be in no page that is ever asked for.
+  const tied = RowPlace.Unknown({
+    reason: `${key} reads the same as the row where its page met rows not loaded`,
+  })
+  // The order as declared, without the id that breaks its ties.
+  const declared = terms.filter(term => dependenciesOf(term).fields.some(({ key }) => key !== 'id'))
+  const rounded = fields.some(({ key: field }) =>
+    Option.exists(Option.fromUndefinedOr(members[field]), ({ schema }) => mayBeRounded(schema)),
+  )
+  const beyond = (edge: Edge | undefined): RowPlace | undefined =>
+    rounded && edge !== undefined && Option.contains(against(edge, declared), 0) ? tied : undefined
   const { segments } = connection
   for (let index = 0; index < segments.length; index++) {
     const segment = segments[index]!
@@ -154,7 +185,9 @@ export const placeIn = (
       // Before this segment's first edge is loaded only when nothing precedes it.
       return Match.value(segment.start).pipe(
         Match.tag('Terminal', () => before),
-        Match.orElse(() => (n > 0 && edges[0]!.key === key ? boundary : RowPlace.Outside())),
+        Match.orElse(() =>
+          edges[0]!.key === key ? boundary : (beyond(edges[0]) ?? RowPlace.Outside()),
+        ),
       )
     }
     // After every edge of this segment: its end, if nothing follows; else the
@@ -165,6 +198,8 @@ export const placeIn = (
     )
     if (ends) return RowPlace.End({ segment: index })
     if (n > 0 && edges[n - 1]!.key === key) return boundary
+    const unsettled = beyond(edges[n - 1])
+    if (unsettled !== undefined) return unsettled
   }
   return RowPlace.Outside()
 }

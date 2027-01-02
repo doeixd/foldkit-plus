@@ -134,7 +134,10 @@ export const runDemo = async (): Promise<ReadonlyArray<string>> => {
   const { settled, liveEvent } = await Effect.runPromise(
     Effect.gen(function* () {
       const subscription = yield* Effect.forkChild(
-        Stream.runHead(liveEntry.dependenciesToStream(liveEntry.modelToDependencies(loaded))),
+        // The stream opens with the project as it is; the rename is what comes after.
+        liveEntry
+          .dependenciesToStream(liveEntry.modelToDependencies(loaded))
+          .pipe(Stream.drop(1), Stream.runHead),
       )
       // The hub delivers only to registered subscribers; wait for this one.
       while ((yield* liveHub.size) === 0) yield* Effect.yieldNow

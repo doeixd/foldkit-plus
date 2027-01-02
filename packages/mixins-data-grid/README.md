@@ -16,7 +16,7 @@ See 100,000 virtualized rows rendered with it in the
 ## Install
 
 ```sh
-pnpm add effect foldkit foldkit-data-grid foldkit-mixins foldkit-mixins-data-grid
+pnpm add effect foldkit foldkit-data-grid foldkit-mixins foldkit-mixins-data-grid @doeixd/metakit
 ```
 
 ## A first virtualized grid

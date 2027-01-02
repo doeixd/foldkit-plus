@@ -3,6 +3,8 @@
  * `pnpm mutate packages/remote-drizzle/test/restrict.mutations.ts`.
  */
 const tests = ['packages/remote-drizzle/test/restrict.test.ts']
+/** Rows that point at themselves and at each other. */
+const selfTests = ['packages/remote-drizzle/test/torture-links.test.ts']
 const index = '../src/index.ts'
 const bind = '../src/bind.ts'
 const server = '../../remote-server/src/index.ts'
@@ -16,23 +18,50 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  {
+    name: 'the race always gives both sides the same turns',
+    edits: [{ file: './restrict.test.ts', find: '(seed / 2 ** 31) * 6', replace: '0' }],
+    tests,
+  },
   edit(
     'the delete statement ignores pointers',
     index,
     '...restricted.map(({ exists }) => sql`not ${exists}`)',
     '...[]',
   ),
+  {
+    name: 'a row’s own link restricts its delete',
+    edits: [
+      {
+        file: index,
+        find: 'edge.owner === binding ? [sql`not ${isRow(idColumn(binding), id)}`] : []',
+        replace: 'false ? [sql`not ${isRow(idColumn(binding), id)}`] : []',
+      },
+    ],
+    tests: selfTests,
+  },
+  {
+    name: 'no row of the Entity itself restricts its delete',
+    edits: [
+      {
+        file: index,
+        find: 'edge.owner === binding ? [sql`not ${isRow(idColumn(binding), id)}`] : []',
+        replace: 'edge.owner === binding ? [sql`1 = 0`] : []',
+      },
+    ],
+    tests: selfTests,
+  },
   edit(
     'a pointed-at miss reads as moved',
     index,
-    '{ where: and(eq(idColumn(binding), id), exists) },\n          )\n          if (found.length > 0)',
-    '{ where: and(eq(idColumn(binding), id), exists) },\n          )\n          if (false)',
+    '{ where: and(isRow(idColumn(binding), id), exists) },\n          )\n          if (found.length > 0)',
+    '{ where: and(isRow(idColumn(binding), id), exists) },\n          )\n          if (false)',
   ),
   edit(
     'a restricted miss reads as gone',
     index,
-    'refusing.length === 0 &&\n          restricted.length === 0',
-    'refusing.length === 0',
+    'if (row === undefined) return DeleteOutcome.Absent()',
+    'if (row === undefined || restricted.length > 0) return DeleteOutcome.Absent()',
   ),
   edit('bind restricts nothing', bind, '      restricts,\n', '      restricts: [],\n'),
   edit(

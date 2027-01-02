@@ -3,7 +3,7 @@
  * `pnpm mutate packages/guard/test/invariant.mutations.ts` checks that a test
  * fails for every one.
  */
-const file = '../src/server.ts'
+const file = '../src/serverMembers.ts'
 const tests = ['packages/guard/test/invariant.test.ts']
 const edit = (name: string, find: string, replace: string) => ({
   name,
@@ -14,23 +14,23 @@ const edit = (name: string, find: string, replace: string) => ({
 export default [
   edit(
     'a guarded writer hides that its writer judges invariants',
-    '...(writer.invariants === true ? { invariants: true } : {}),',
+    '...(writer.invariants === undefined ? {} : { invariants: writer.invariants }),',
     '',
   ),
   edit(
     'an invariant over a hidden member is named',
-    '[...held.before, ...held.after].some(key => readRuled(ruled, key)),',
+    '[...held.before, ...held.after].some(key => valueRuled(ruled, named, key)),',
     'false,',
   ),
   edit(
     'every invariant is unnamed',
-    '[...held.before, ...held.after].some(key => readRuled(ruled, key)),',
+    '[...held.before, ...held.after].some(key => valueRuled(ruled, named, key)),',
     'true,',
   ),
   edit(
     'an update is told as its writer said',
-    'told(context.ensures),\n        ),',
-    'error => error,\n        ),',
+    'told(context.ensures),\n      ),',
+    'error => error,\n      ),',
   ),
   edit(
     'a guarded writer hides that its writer judges postconditions',

@@ -23,7 +23,7 @@ A guard set splits every rule into two parts so shared domain code stays safe
 in the browser:
 
 - A **principal guard** is declared by name in shared code, while its body
-  lives only on the server (`G.implement`), keeping server-only role or
+  lives only on the server (`GuardPolicy.implement`), keeping server-only role or
   membership lookups out of the client bundle.
 - A **row guard** is an `Expr` over one Entity's fields and the principal's
   fields. Because it is pure data, the SQL compiler and in-memory evaluator both
@@ -33,7 +33,7 @@ in the browser:
 | --- | --- |
 | Who is asking | Your authentication layer, provided as `G.Principal` |
 | Who may do what | The guard set, declared once in shared domain code |
-| Principal guard bodies | `G.implement`, on the server only |
+| Principal guard bodies | `GuardPolicy.implement`, on the server only |
 | Which rows a read returns | Each binding's `visible`, compiled from the rules |
 | Server enforcement | Subpaths for `foldkit-remote-server`, `-drizzle`, and `foldkit-sync` |
 | Client button and lock hints | The server's `may` answer, foreseen locally for pending writes |
@@ -52,7 +52,7 @@ guarded row.
 ## How a rule is enforced across your app
 
 Shared domain code declares the rules with `Guards.declare` and attaches them to
-Entities with `Guards.attach`. On the server, `G.implement` supplies the
+Entities with `Guards.attach`. On the server, `GuardPolicy.implement` (from `foldkit-guard/policy`) supplies the
 principal guard bodies to produce a `Policy`. Every seam enforces that same
 `Policy`:
 
@@ -73,11 +73,13 @@ evaluator runs.
 ## Install
 
 ```sh
-pnpm add effect foldkit-entity foldkit-guard
+pnpm add effect foldkit-entity foldkit-guard foldkit-remote-server @doeixd/metakit
 ```
 
-`foldkit-guard` holds the shared declarations. Its subpaths integrate with
-optional peer packages: `foldkit-guard/server` (`foldkit-remote`,
+`foldkit-guard` holds the shared declarations. `foldkit-remote-server` has
+`StoredRow`, the row as your database holds it, which is what a rule is judged
+over. The subpaths of `foldkit-guard` integrate with optional peer packages:
+`foldkit-guard/server` (`foldkit-remote`,
 `foldkit-remote-server`), `/drizzle` (`foldkit-remote-drizzle`, `drizzle-orm`),
 `/sync` (`foldkit-sync`, `foldkit-remote-server`), `/agent` (`foldkit-remote`),
 and `/media` (`foldkit-media`).
@@ -92,6 +94,8 @@ This declares a `Todo` entity with three guards (`isAdmin`, `isOwner`,
 import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
+import { StoredRow } from 'foldkit-remote-server'
 
 const User = Schema.Struct({
   id: Schema.String,
@@ -109,11 +113,11 @@ const G = Guards.declare('Todos', User, guard => ({
   inProject: guard.row(TodoFields, p => Expr.in(TodoFields.fields.projectId, p.projectIds)),
 }), { key: user => user.id, unguarded: 'deny' })
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 
-const sampleTodo = { id: 't1', ownerId: 'ada', projectId: 'p1', title: 'Write the README' }
+const sampleTodo = StoredRow.of({ id: 't1', ownerId: 'ada', projectId: 'p1', title: 'Write the README' })
 const decide = (id: string) =>
   Effect.runSync(Policy.decide(G.isOwner, { principal: Option.some({ id, role: 'member', projectIds: [] }), interaction: 'Read', row: sampleTodo }))
 
@@ -127,9 +131,9 @@ Ada owns `t1`, so `decide('ada')` returns `true`; Bo's ID differs from
 - `Guards.declare` builds each row guard's predicate once using placeholders
   (`p.id` stands for `principal.id`) and rejects predicates over another Entity
   or direct JavaScript branching on placeholders at compile time.
-- `G.implement` supplies the body for every principal guard (missing or extra
+- `GuardPolicy.implement(G, bodies)` supplies the body for every principal guard (missing or extra
   keys fail typechecking and runtime validation). Pass `{ operators }` as a
-  second argument when row guards call custom primitive operators (defaults to
+  third argument when row guards call custom primitive operators (defaults to
   `Operators.kernel`).
 - `Policy.decide` returns an `Effect` yielding `true`, `false`, or
   `{ allowed: false, reason }`. Anonymous visitors pass `Option.none()` and
@@ -189,7 +193,9 @@ Guards.matrix([Todo])
 ### Combining rules and interactions
 
 - Lists on a surface act as a disjunction ("owner, or project member, or
-  admin"). Use `Guards.all(a, b)` for conjunctions, and `always: [...]` for
+  admin"). Each rule is judged alone, and one that holds is enough: a rule that
+  has no answer for a row (a sum too large to add exactly, text holding a NUL
+  character) does not hold, and takes nothing from the rules beside it. Use `Guards.all(a, b)` for conjunctions, and `always: [...]` for
   rules ANDed across every surface (such as tenant isolation or requiring a
   signed-in user).
 - `Write` expands to `Create`, `Update`, and `Delete`; adding a specific slot
@@ -238,6 +244,83 @@ A row guard is an `Expr` over its Entity's row and the principal's fields:
   `Update` and `Delete` rules run inside the write statement
   ([Rules that read another row](#rules-that-read-another-row)).
 
+### Rules over a link the reader may not see
+
+A link to a row its reader may not see is shown to them as `null`. A rule does
+not go by that. The server judges every rule over the row as it is stored, so
+"nobody owns it" (`Expr.isNull(Doc.relations.owner)`) does not pass for a doc
+whose owner is hidden.
+
+An answer can still tell somebody that a hidden link is there:
+
+- **A member's `Read` rule tells by the member being there or not.** With "show
+  `note` while nobody owns the doc", a reader who gets no `note` knows that
+  somebody owns it. If that is a secret, store a plain column that says whether
+  there is an owner, put the rule over that, and give the column a `Read` rule.
+- **A refused write tells the same.** The refusal leaves out its
+  `Guards.explain` text where the rule read a hidden link. That the write was
+  refused remains.
+- **An `Unlink` rule is asked only where a link is stored.** Setting a new owner
+  is refused by that rule on a doc with a hidden owner, and not on a doc with
+  none.
+
+In the browser, a rule over a link shown as `null` is undecided where the linked
+Entity has a `Read` rule, so `may` is not foreseen and the server decides. The
+page knows only the guards it has loaded. If you hide the linked rows with a
+`visible` of your own and no guard, the page takes the link for empty; the
+server still refuses the write.
+
+### Lists and counts found by a link the reader may not see
+
+`Project.notes` lists the notes whose `project` is that project, so each note on
+the list says where it points. If you give `Note.project` a `Read` rule, the
+list, its pages, a count of it and a `Derived.exists` hold only the notes whose
+`project` the reader may read. Somebody who may read none of them gets an empty
+list and a count of 0.
+
+The same goes for everything the rows are found by:
+
+- **a table between.** `Project.tags` found through a `Tagging` row shows a tag
+  only where the reader may see that `Tagging` row and both its links;
+- **the `viewer` link** of a `Derived.exists`;
+- **a field the list is filtered by.** A list of notes that are not drafts says
+  that each one is not a draft. If `Note.state` has a `Read` rule, a note whose
+  `state` the reader may not read is left out;
+- **a path or an `Expr.exists` in a query body.** A row the reader may not
+  follow the link of is not found.
+
+A `Read` entry on the list does not open the link: `Read: [Guards.anyone]` on
+`Project.notes` says who may ask for the list, and `Note.project`'s own rule still
+decides which notes are on it. Where telling the link is meant, name it where you
+serve the Project: `source(Db.Project, { discloses: [Note.relations.project] })`.
+
+This is how `foldkit-remote-drizzle`'s `source` and `query` and `GuardServer.memory` answer. If
+you write a Source yourself, you leave those rows out yourself.
+
+Your own rules are not a reader. A guard that follows `Note.project` reads it as it is
+stored, whoever asks.
+
+### Two members stored in one column
+
+A table often gives one column two names: the field `authorId` and the relation
+`author`, or two fields. That column holds one value, so a rule on either name
+holds for both:
+
+- **Reading:** a value held back under one name is left out under the other too.
+  A `redact` value stands in for the member you gave it to, and any other name is
+  left out. A list ordered or filtered by either name, and a write whose
+  `when` reads it, count as reading it.
+- **Writing:** a write that sets `authorId` is asked the `Link` and `Unlink` rules
+  of `author`, and one that points `author` is asked the `Update` or `Create` rule
+  of `authorId`. Each rule must allow it. This also covers a value that is added to
+  or computed, a row's `id`, and a link that a delete clears.
+- **Refusals:** where the rule that refused belongs to a name the write did not
+  use, and its writer may not read it, they get no `Guards.explain` text.
+
+You declare nothing for this with `foldkit-remote-drizzle`: `bind` reads it from
+your table. A Source or a writer you write yourself
+[says it](../remote-server/README.md#a-source-that-reads-one-value-under-two-names).
+
 ## Serving reads
 
 `foldkit-guard/server` connects your rules to `foldkit-remote-server` while
@@ -270,7 +353,8 @@ const backend = RemoteServer.memory({
   still fetched to decide them.
 - Unlisted Entities remain public; custom Sources must use `GuardServer.memory`
   or `GuardDrizzle.visible` + `GuardServer.filter` to pass
-  `GuardServer.validate`.
+  `GuardServer.validate`, and must
+  [answer the row as stored](../remote-server/README.md#a-source-a-guard-can-judge-by).
 
 ### Filtering Drizzle queries
 
@@ -333,13 +417,14 @@ context in the principal:
 
 ```ts
 import { Context } from 'effect'
+import { GuardPolicy } from 'foldkit-guard/policy'
 
 class Memberships extends Context.Service<
   Memberships,
   { readonly admins: ReadonlyArray<string> }
 >()('app/Memberships') {}
 
-const Checked = G.implement({
+const Checked = GuardPolicy.implement(G, {
   isAdmin: principal =>
     Effect.map(Memberships, ({ admins }) =>
       Option.exists(principal, user => admins.includes(user.id)),
@@ -402,9 +487,12 @@ RemoteServer.write(EditTodo, GuardServer.writer(Todo, Policy, writer(Db.Todo)))
   the writer's visibility in `deleted`.
 - **Cascades and link clearing:** for `onDelete: 'cascade'` and `onDelete: 'setNull'`
   relations, pass `{ children: [Like] }` to `GuardServer.writer`. Cascades check
-  every child's `Delete` rule (unless `authorizedBy: 'parent'`) and `setNull`
-  checks each child's `Update` and `Unlink` rules in the same statement/batch,
-  refusing the whole delete on any failure without leaking child IDs.
+  every child's `Delete` rule and `setNull` each child's `Update` and `Unlink`
+  rules in the same transaction or batch, refusing the whole delete on any
+  failure without leaking child IDs. A delete that clears two links of one child
+  is held to the rules an update clearing both is: a rule that lets `authorId`
+  change only while `editorId` is set refuses it. A relation that says `authorizedBy:
+  'parent'` asks its child nothing: leave that child out of `children`.
 
 ### A revision closes the gap between the check and the write
 
@@ -485,12 +573,45 @@ GuardServer.mutation(
 `Read`, `Update`, and `Delete` row guards can traverse relations (`Expr.path`,
 `Expr.exists`, or viewer paths). `Read` rules compile into SQL subqueries, while
 `Update` and `Delete` rules pass remaining cross-row conditions to
-`remote-drizzle`'s `writer` via `requires` (`update … where … and <rule>`) so
-they evaluate atomically at write time on SQLite and Postgres (Postgres apps
-call `postgres()` from `foldkit-remote-drizzle/pg` at startup).
+`remote-drizzle`'s `writer` via `requires`. It judges them in the statement
+that writes (`update … where … and <rule>`), and an update's once more over the
+rows it left (Postgres apps call `postgres()` from `foldkit-remote-drizzle/pg`
+at startup).
 
-- Cross-row `Update`/`Delete` rules read the stored row, blocking writes that
-  would move a row out of reach (such as moving a note to another team).
+- A rule may come back to its own Entity, as a folder's rule about its parent
+  folder does. A rule that SQL cannot follow (through a relation stored on another
+  table, or to an Entity not bound beside this one) throws where `source`, `query`
+  or `GuardServer.writer` is made, and names the rule.
+- An `Update` rule holds before the write and after it. Moving a note to
+  another team lands where the rule holds under both teams. An update that leaves
+  a row its rule refuses is undone and answered `Forbidden`, with nothing that
+  says which half refused it. That covers a rule that comes back to the row
+  written: a folder that is its own parent, or one asked about the folders in it.
+- A new link to a row that is not there is answered `Forbidden` too, as one to
+  a row out of reach is. A broken invariant, an unmet `when` and a taken value
+  are told first, since the update then wrote nothing to judge.
+- A delete that clears a child's link (`onDelete: 'setNull'`) is an update of the
+  child, so the child's `Update` rule holds before the clear and after it. A rule
+  that asks something of the parent ("may edit the folder this doc is in")
+  refuses the clear: the doc is in no folder afterwards. Where whoever may delete
+  the folder should decide, say `authorizedBy: 'parent'` beside the `onDelete`.
+- A rule must still hold when the write commits, whatever others write meanwhile.
+  SQLite and D1 run one write at a time. At Postgres's default level
+  `remote-drizzle`'s `writer` locks the rows an `Update` rule read until the
+  update commits. **The database user your server connects as needs the `UPDATE`
+  right on every table such a rule reads**, even one it never writes: without it
+  each of these updates fails as a database error.
+- On Postgres, `RemoteServer.write` refuses these where you register them, and
+  says which part of the rule is the cause:
+  - an `Update` rule that can hold because a row is missing ("no open hold on
+    this folder"), since no lock stops another write from adding that row;
+  - a `Delete` rule that reads another row, and any rule that reads another row
+    of the rows a delete takes or unlinks.
+
+  Pass `{ isolation: 'serializable' }` to `writer` for those, or a `parentLock`.
+- An update under such a rule needs a driver with transactions. `neon-http`,
+  `xata-http` and `pg-proxy` have none, and it fails there, saying so, with
+  nothing written.
 - `may` leaves cross-row interactions undecided (`May.answer` returns an `Unknown` `Verdict`).
   Keep forms editable and hide controls with `May.refused` rather than
   `!May.can`, letting the server render the final decision.
@@ -512,15 +633,24 @@ It throws with a descriptive list if any of the following hold:
 - A guarded Entity's Source lacks the `GuardDrizzle.visible`/`GuardServer.memory`
   rule or `GuardServer.filter` built for that `Policy`, or a query uses a
   Source or undeclared Entity without them.
+- An Entity's writer and its Source say differently which members are one value
+  (`sharedMembers`), or a writer does of the children whose links its deletes clear.
 - A query body filters or orders by a `Read`-guarded member (or reached member),
   preventing existence or value oracles across shared query definitions. Move
-  secret values to a separate row-guarded Entity when filtering is needed.
+  secret values to a separate row-guarded Entity when filtering is needed, or
+  name the member in the query source's `discloses` where telling it is meant.
+- A list, a count or a `Derived.exists` is answered from a member with a Read
+  rule, and has no Read entry of its own. Give each one a Read rule, or
+  `Read: [Guards.anyone]` where everybody may ask for it. A Drizzle source and
+  `GuardServer.memory` hold its rows to the member's own rule either way
+  ([Lists and counts found by a link](#lists-and-counts-found-by-a-link-the-reader-may-not-see));
+  a Source of your own answers as you wrote it.
 - A declared write bypasses `GuardServer.writer`, or leaves `Create`/`Update`/`Delete`
   unguarded under `unguarded: 'allow'` (use `[Guards.anyone]` for explicit
   public writes).
 - A live Source skips the guarded Source (`pollLive` passes via `LiveSource.reads`),
   an Entity carries another set's guards, or a rule uses an operator missing from
-  `Policy`'s table.
+  `Policy`'s table. A rule may use `Expr.path` and `Expr.exists`.
 - A Source marks a field `shared` when row, `always`, field, or target `Read`
   rules depend on the reader, or marks `may` as `shared`.
 
@@ -581,7 +711,9 @@ May.canLink(row.may, Todo, 'project', 'Link')
 
 - `may` covers `Update`, `Delete`, custom interactions, member `Update` rules,
   and relation `Link`/`Unlink` rules over the loaded row (members/relations
-  without rules inherit `Update`).
+  without rules inherit `Update`). Each entry is of that name's own rules: where
+  two members are stored in one column, `may` can say yes to `authorId` while the
+  server refuses the write by a rule of `author`. Read the entries of both names.
 - A rule that reads a field hidden or redacted for the reader leaves its `may`
   entry out. The server evaluates the rule when it receives a write.
 - `May.reason(row.may, 'Delete')` returns `Option<string>` from `Guards.explain`.
@@ -806,7 +938,7 @@ const ada = Option.some({ id: 'ada', role: 'member' as const, projectIds: ['p1']
 const readable = Effect.runSync(Policy.readable(Todo, ada))
 // isAdmin was false, so: isOwner or inProject, over each row
 
-const t1 = { id: 't1', ownerId: 'ada', projectId: 'p9', title: 'Write the README' }
+const t1 = StoredRow.of({ id: 't1', ownerId: 'ada', projectId: 'p9', title: 'Write the README' })
 Condition.holds(readable, t1, Policy.inputOf(ada), () => false, Policy.operators)
 // true
 ```
@@ -814,13 +946,23 @@ Condition.holds(readable, t1, Policy.inputOf(ada), () => false, Policy.operators
 - `Condition.always` and `Condition.never` short-circuit row scans when
   principal guards alone decide access.
 - `Condition.holds` evaluates a condition over an in-memory row; its fourth
-  argument resolves inherited `Read` relations. It answers `true` only where
-  the whole condition is true: a guard the row makes unanswerable (text
-  holding a NUL character, NaN, a sum too large to add exactly) refuses it,
-  even beside a guard that allows.
+  argument resolves inherited `Read` relations. A guard the row makes
+  unanswerable (text holding a NUL character, NaN, a sum too large to add
+  exactly) does not hold, and neither does what `Guards.all` joins it to; a
+  guard beside it in the list still may.
 
 ## Limits
 
+- **What sign-in puts in the principal decides this:** a principal with
+  `Infinity`, `NaN` or text holding a NUL character (a name a user typed can
+  carry one) in a field passes no row guard that reads that field, and your
+  server's log names the field. Another rule of the same list may still let
+  them through. So it is with a guard whose sum over the principal's fields
+  alone is too large to add exactly. Inside an `Expr.exists` such a sum refuses
+  the whole read or write instead, with a server error, and your log says why. Declare its fields with a Schema that
+  refuses such a value (`Schema.Finite`, `Schema.Int`, a pattern on text) and
+  decode what sign-in gives you with it; use `null` for "no limit", and test
+  for it in the rule.
 - **`may` reflects the last read row:** live patches to guarded fields require
   a refetch to refresh `may`.
 - **Custom handlers check their own fields:** `GuardServer.mutation` checks the

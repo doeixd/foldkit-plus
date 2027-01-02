@@ -104,17 +104,16 @@ export const createPresence = Effect.fn('Presence.create')(function* <Update>(
   const signals = yield* PubSub.sliding<void>(1)
   const listeners = new Set<() => void>()
   /** A subscriber must never fail an update. */
-  const notify = (): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      for (const listener of [...listeners]) {
-        try {
-          listener()
-        } catch (thrown) {
-          yield* Diagnostics.report(listenerFailed('Presence', thrown))
-        }
+  const notify = Effect.fnUntraced(function* (): Effect.fn.Return<void> {
+    for (const listener of [...listeners]) {
+      try {
+        listener()
+      } catch (thrown) {
+        yield* Diagnostics.report(listenerFailed('Presence', thrown))
       }
-      yield* PubSub.publish(signals, undefined)
-    })
+    }
+    yield* PubSub.publish(signals, undefined)
+  })
   const expired = (peer: PresencePeer<Update>, at: number): boolean => at - peer.updatedAt > ttl
 
   const put = (id: string, value: Update, at: number): Effect.Effect<void> =>
@@ -167,39 +166,50 @@ export const createPresence = Effect.fn('Presence.create')(function* <Update>(
   )
 
   /** Sends what is held once per interval, until an interval passes with nothing held. */
-  const flush = (wait: number): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      for (let delay = wait; ; delay = throttle) {
-        yield* Effect.sleep(delay)
-        const now = yield* Clock.currentTimeMillis
-        const latest = yield* SynchronizedRef.modify(outbound, state =>
-          state.held === undefined
-            ? ([undefined, { ...state, flusher: undefined }] as const)
-            : ([state.held, { ...state, held: undefined, lastSent: now }] as const),
-        )
-        if (latest === undefined) return
-        yield* publish(latest.value)
-      }
-    })
-
-  const broadcast = (value: Update, at: number): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      const sends = yield* SynchronizedRef.modifyEffect(outbound, state =>
-        Effect.gen(function* () {
-          // `set` checked too, but `close` may have run since; a flush forked now would outlive it.
-          if (yield* Ref.get(closed)) return [false, state] as const
-          if (state.flusher !== undefined) return [false, { ...state, held: { value } }] as const
-          // Without a throttle the wait is never positive, so every value goes at once; a
-          // clock set back never makes one wait longer than an interval.
-          const wait =
-            state.lastSent === undefined ? 0 : Math.min(throttle, state.lastSent + throttle - at)
-          if (wait <= 0) return [true, { ...state, lastSent: at }] as const
-          const flusher = yield* Effect.forkIn(flush(wait), scope)
-          return [false, { ...state, held: { value }, flusher }] as const
-        }).pipe(Effect.uninterruptible),
+  const flush = Effect.fnUntraced(function* (wait: number): Effect.fn.Return<void> {
+    for (let delay = wait; ; delay = throttle) {
+      yield* Effect.sleep(delay)
+      const now = yield* Clock.currentTimeMillis
+      const latest = yield* SynchronizedRef.modify(outbound, state =>
+        state.held === undefined
+          ? ([undefined, { ...state, flusher: undefined }] as const)
+          : ([state.held, { ...state, held: undefined, lastSent: now }] as const),
       )
-      if (sends) yield* publish(value)
-    })
+      if (latest === undefined) return
+      yield* publish(latest.value)
+    }
+  })
+
+  const scheduleOutbound = Effect.fnUntraced(function* (
+    state: {
+      readonly lastSent: number | undefined
+      readonly held: { readonly value: Update } | undefined
+      readonly flusher: Fiber.Fiber<void> | undefined
+    },
+    value: Update,
+    at: number,
+  ) {
+    // `set` checked too, but `close` may have run since; a flush forked now would outlive it.
+    if (yield* Ref.get(closed)) return [false, state] as const
+    if (state.flusher !== undefined) return [false, { ...state, held: { value } }] as const
+    // Without a throttle the wait is never positive, so every value goes at once; a
+    // clock set back never makes one wait longer than an interval.
+    const wait =
+      state.lastSent === undefined ? 0 : Math.min(throttle, state.lastSent + throttle - at)
+    if (wait <= 0) return [true, { ...state, lastSent: at }] as const
+    const flusher = yield* Effect.forkIn(flush(wait), scope)
+    return [false, { ...state, held: { value }, flusher }] as const
+  }, Effect.uninterruptible)
+
+  const broadcast = Effect.fnUntraced(function* (
+    value: Update,
+    at: number,
+  ): Effect.fn.Return<void> {
+    const sends = yield* SynchronizedRef.modifyEffect(outbound, state =>
+      scheduleOutbound(state, value, at),
+    )
+    if (sends) yield* publish(value)
+  })
 
   const set = Effect.fn('Presence.set')(function* (value: Update) {
     if (yield* Ref.get(closed)) return
@@ -329,28 +339,27 @@ const decodePresence = <Update>(data: string): PresenceFrame<Update> | undefined
  * A presence channel fed by stamped frames from the server, sent back without an
  * id: the server owns peer identity, so a client cannot assert another's.
  */
-export const socketPresenceChannel = <Update>(
-  socket: SocketLike,
-): Effect.Effect<PresenceChannel<Update>, never, Scope.Scope> =>
-  Effect.gen(function* () {
-    const updates = yield* PubSub.unbounded<PresenceUpdate<Update>>()
-    yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        socket.onMessage(data => {
-          const frame = decodePresence<Update>(data)
-          // An unstamped frame is not from the server and carries no identity.
-          if (frame === undefined || frame.id === undefined) return
-          PubSub.publishUnsafe(updates, { id: frame.id, value: frame.value })
-        }),
-      ),
-      off => Effect.sync(off),
-    )
-    return {
-      updates,
-      publish: update =>
-        Effect.sync(() => socket.send(JSON.stringify({ [frameType]: { value: update.value } }))),
-    }
-  })
+export const socketPresenceChannel = /* @__PURE__ */ Effect.fn('Presence.socketChannel')(function* <
+  Update,
+>(socket: SocketLike): Effect.fn.Return<PresenceChannel<Update>, never, Scope.Scope> {
+  const updates = yield* PubSub.unbounded<PresenceUpdate<Update>>()
+  yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      socket.onMessage(data => {
+        const frame = decodePresence<Update>(data)
+        // An unstamped frame is not from the server and carries no identity.
+        if (frame === undefined || frame.id === undefined) return
+        PubSub.publishUnsafe(updates, { id: frame.id, value: frame.value })
+      }),
+    ),
+    off => Effect.sync(off),
+  )
+  return {
+    updates,
+    publish: update =>
+      Effect.sync(() => socket.send(JSON.stringify({ [frameType]: { value: update.value } }))),
+  }
+})
 
 /**
  * Serves presence frames on an accepted socket, stamping the connection's

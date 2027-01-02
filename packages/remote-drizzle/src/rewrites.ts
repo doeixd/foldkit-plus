@@ -6,10 +6,14 @@
  * lower both sides, which no index serves), and the numbers Postgres cannot
  * type for itself.
  */
-import { Schema } from 'effect'
-import { Collation } from 'foldkit-entity'
-import { Node, Ord } from 'metakit'
-import { define } from 'metakit/operation'
+import { Option, Schema } from 'effect'
+import { Collation, SchemaShape } from 'foldkit-entity'
+import { Bool, Eq, Node } from '@doeixd/metakit'
+import { describedPath } from '@doeixd/metakit/build'
+import { gtOp, gteOp, ltOp, lteOp } from '@doeixd/metakit/ord'
+import { define } from '@doeixd/metakit/operation'
+import { ownFieldKey } from './nodes.js'
+import type { Compared } from './termRead.js'
 
 /** The segment under `row` a path not of the judged row is read at, so it lowers as a column of its own. */
 const PAST = { next: '#next', viewer: '#viewer', now: '#now', input: '#input' } as const
@@ -32,10 +36,11 @@ type Fold = 'binary' | 'asciiFold'
 
 /** A comparison of a column under a collation, which the database may index: `name collate nocase < ?`. */
 const collatedOps = new Map<string, Node.ForeignOp>()
-export const collatedInfo = new WeakMap<
-  Node.ForeignOp,
-  { readonly symbol: string; readonly collation: Collation }
->()
+export interface CollatedInfo {
+  readonly symbol: Compared
+  readonly collation: Extract<Collation, { readonly _tag: 'Binary' | 'AsciiFold' }>
+}
+export const collatedInfo = new WeakMap<Node.ForeignOp, CollatedInfo>()
 
 const collatedOp = (id: TextOrder, fold: Fold): Node.ForeignOp => {
   const name = `foldkit-remote-drizzle.${id}.${fold}`
@@ -51,7 +56,7 @@ const collatedOp = (id: TextOrder, fold: Fold): Node.ForeignOp => {
   collatedOps.set(name, made)
   collatedInfo.set(made, {
     symbol: TEXT_ORDERS[id].symbol,
-    collation: fold === 'binary' ? Collation.binary : Collation.asciiFold,
+    collation: fold === 'binary' ? { _tag: 'Binary' } : { _tag: 'AsciiFold' },
   })
   return made
 }
@@ -93,46 +98,151 @@ export const collated = (node: Node.Node): Node.Node => {
   return Node.Call({ op: collatedOp(id, column.fold), args: [column.path, against] })
 }
 
-/** The arithmetic whose operands a Postgres parameter must be typed in: it reads an untyped one as the column beside it. */
-const ARITHMETIC: ReadonlySet<string> = new Set(['num.add', 'num.sub', 'num.mul', 'num.neg'])
-
 /**
- * A fraction, or a null, given to arithmetic: Postgres types a parameter by
- * the column it meets, so `rank + $1` with 0.5 is refused where `rank` is an
- * `integer` column of a number field, and `$1 + $2` of two nulls resolves no
- * operator. Both are cast to `double precision`, as the operator's own number
- * input always cast them.
+ * What is asked of a column itself, where the rule reads the value sent of it: whether it is one
+ * value, or none. The first carries the comparison it stands for, written where the column is not asked.
  */
-export const typedNumber = define({
-  id: 'foldkit-remote-drizzle.number',
+export type BareAsk = 'equals' | 'isNull'
+const bareEquals = define({
+  id: 'foldkit-remote-drizzle.bare.equals',
   version: 1,
-  args: [Schema.NullOr(Schema.Finite)],
-  returns: Schema.NullOr(Schema.Finite),
+  args: [Schema.String, Schema.String, Schema.Boolean],
+  returns: Schema.Boolean,
+  nulls: 'strict',
+}).descriptor
+const bareIsNull = define({
+  id: 'foldkit-remote-drizzle.bare.isNull',
+  version: 1,
+  args: [Schema.NullOr(Schema.Unknown)],
+  returns: Schema.Boolean,
   nulls: 'own',
 }).descriptor
+export const bareInfo = new WeakMap<Node.ForeignOp, BareAsk>([
+  [bareEquals, 'equals'],
+  [bareIsNull, 'isNull'],
+])
 
-const needsType = (arg: Node.Node): boolean =>
-  Node.$is('Lit')(arg) &&
-  (arg.value === null || (typeof arg.value === 'number' && !Number.isInteger(arg.value)))
+/** The most values of a list asked one by one: a longer one is one parameter, over the text. */
+const askedAlone = 20
 
-export const typed = (node: Node.Node): Node.Node =>
-  Node.$is('Call')(node) &&
-  !Node.isForeign(node.op) &&
-  ARITHMETIC.has(node.op.id) &&
-  node.args.some(needsType)
+const isElementField = (node: Node.Node): boolean =>
+  Node.$is('Path')(node) && node.bound !== undefined && node.segments.length === 1
+
+/**
+ * A test of a field against text, asked of its column where that gives the answer
+ * the text sent of it gives, so that an index serves; and whether it is null,
+ * which only a JSON column's reading changes (`nullAsSent`). `reads` are the
+ * judged row's fields read as another value than their column's. Of a related
+ * row's field the column is known only where its table is, so each is asked, and
+ * `render` compares the text where the column would answer otherwise.
+ */
+export const bared =
+  (reads: (key: string) => boolean) =>
+  (node: Node.Node): Node.Node => {
+    if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return node
+    const [first, second] = node.args
+    if (first === undefined) return node
+    const own = Option.exists(ownFieldKey(first), reads)
+    if (!own && !isElementField(first)) return node
+    if (node.op.id === 'null.isNull') return Node.Call({ op: bareIsNull, args: [first] })
+    if (second === undefined || !Node.$is('Lit')(second)) return node
+    const equals = (value: string) => {
+      const args = [first, Node.Lit({ value })]
+      return Node.Call({ op: bareEquals, args: [...args, Node.Call({ op: Eq.equalsOp, args })] })
+    }
+    const { value } = second
+    if (node.op.id === 'eq.equals') return typeof value === 'string' ? equals(value) : node
+    if (!own || node.op.id !== Eq.amongOp.id || !Array.isArray(value)) return node
+    const listed: ReadonlyArray<unknown> = value
+    return listed.length > 0 &&
+      listed.length <= askedAlone &&
+      listed.every(each => typeof each === 'string')
+      ? Node.Call({ op: Bool.orOp, args: listed.map(equals) })
+      : node
+  }
+
+/** The segment under `row` a field compared by its own column is read at. */
+export const ITSELF = '#itself'
+
+/** A comparison of numbers with each field `itself` holds for read as its own column, and not as what a sum reads of it. */
+export const comparedBare =
+  (itself: (key: string) => boolean) =>
+  (node: Node.Node): Node.Node => {
+    if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return node
+    if (!comparisons.has(node.op.id) && node.op.id !== 'eq.equals' && node.op.id !== Eq.amongOp.id)
+      return node
+    return Node.Call({
+      op: node.op,
+      args: node.args.map(arg =>
+        Node.$is('Path')(arg) && Option.exists(ownFieldKey(arg), itself)
+          ? describedPath({ segments: ['row', ITSELF, ...arg.segments.slice(1)], ast: arg.ast })
+          : arg,
+      ),
+    })
+  }
+
+/**
+ * What Postgres cannot type for itself: a parameter takes the type of the
+ * column it meets, so `rank + $1` with 0.5 is refused where `rank` is an
+ * `integer` column of a number field. A number no integer column holds (a
+ * fraction, or one past the safe range) is a `double precision` there: read, as
+ * `next` is, at a column of its own, which holds it. An integer field beside
+ * one is so what evaluation makes of it, and never a rounding.
+ */
+export const REAL = '#real'
+
+/** A number no integer column holds as itself: a fraction, or one past the safe range. */
+const isReal = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && !Number.isSafeInteger(value)
+
+const NUMERIC = /^(?:num|ord|eq|null\.coalesce)\b/
+
+const typedCall = (node: Node.Call): Node.Node =>
+  node.args.some(arg => Node.$is('Lit')(arg) && isReal(arg.value))
     ? Node.Call({
         op: node.op,
         args: node.args.map(arg =>
-          needsType(arg) ? Node.Call({ op: typedNumber, args: [arg] }) : arg,
+          Node.$is('Lit')(arg) && isReal(arg.value)
+            ? describedPath({
+                // `=` first: metakit reads a segment of digits alone as a position in a list.
+                segments: ['row', REAL, `=${arg.value}`],
+                ast: Option.some(Schema.Literal(arg.value).ast),
+              })
+            : arg,
         ),
       })
     : node
 
+/** Whether `node` is an integer or a null whatever row it reads: integer fields and their arithmetic. */
+const isInteger = (node: Node.Node): boolean =>
+  Node.$is('Path')(node)
+    ? Option.exists(node.ast, ast => SchemaShape.present(ast).every(SchemaShape.holdsIntegers))
+    : Node.$is('Lit')(node)
+      ? Number.isSafeInteger(node.value)
+      : Node.$is('Call')(node) &&
+        /^num\.(?:add|sub|mul|neg)$/.test(node.op.id) &&
+        node.args.every(isInteger)
+
+export const typed = (node: Node.Node): Node.Node => {
+  if (!Node.$is('Call')(node) || Node.isForeign(node.op)) return node
+  if (node.op.id !== Eq.amongOp.id) return NUMERIC.test(node.op.id) ? typedCall(node) : node
+  // No integer is such a number, so a list asked of one holds without them: unknown for a null
+  // still, and where nothing else is listed (`n < n`) held by none.
+  const [needle, list] = node.args as readonly [Node.Node, Node.Node]
+  if (!Node.$is('Lit')(list) || !Array.isArray(list.value) || !isInteger(needle)) return node
+  const listed: ReadonlyArray<unknown> = list.value
+  const rest = listed.filter(value => !isReal(value))
+  if (rest.length === listed.length) return node
+  return rest.length === 0
+    ? Node.Call({ op: ltOp, args: [needle, needle] })
+    : Node.Call({ op: node.op, args: [needle, Node.Lit({ value: rest })] })
+}
+
 const comparisons: ReadonlyMap<string, Node.Op> = new Map<string, Node.Op>([
-  ['ord.lt', Ord.ltOp],
-  ['ord.lte', Ord.lteOp],
-  ['ord.gt', Ord.gtOp],
-  ['ord.gte', Ord.gteOp],
+  ['ord.lt', ltOp],
+  ['ord.lte', lteOp],
+  ['ord.gt', gtOp],
+  ['ord.gte', gteOp],
 ])
 
 const ACROSS: Readonly<Record<string, string>> = {
@@ -159,5 +269,5 @@ export const pastRow = (node: Node.Node): Node.Node =>
     const slice = pastSlice(path.segments[0])
     return slice === undefined
       ? path
-      : Node.Path({ segments: ['row', slice, ...path.segments.slice(1)], ast: path.ast })
+      : describedPath({ segments: ['row', slice, ...path.segments.slice(1)], ast: path.ast })
   })

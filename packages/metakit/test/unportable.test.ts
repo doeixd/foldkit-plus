@@ -5,8 +5,10 @@
  */
 import { Effect, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { Abstract, Eq, Expr, Path, Str, Verdict } from 'metakit'
-import * as Prove from 'metakit/prove'
+import { Eq, Expr, Path, Str, Verdict } from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import * as Prove from '@doeixd/metakit/prove'
+import { containsOp } from '../src/ops/str.js'
 
 const Row = Schema.Struct({ s: Schema.String, n: Schema.Int, st: Schema.Literals(['a', 'b']) })
 const $ = Path.forSchema(Row)
@@ -27,6 +29,10 @@ describe('text is compared by character', () => {
     ['a lone surrogate is one character', Eq.is(Str.len($.s), 2), 'a\uD83D', true],
   ] as const)('%s', (_, expr, s, expected) => {
     expect(Expr.evaluate(expr, row(s))).toBe(expected)
+  })
+
+  it('by the operator itself, given text no reader made well formed', () => {
+    expect(containsOp.evaluate(['😀x', '\uDE00'])).toBe(false)
   })
 })
 
@@ -58,10 +64,13 @@ describe('text holding a NUL is refused', () => {
 
 describe('the readers do not answer for text that may hold a NUL', () => {
   it('partial evaluation keeps equality of text with itself', () => {
-    expect(Expr.residualize(Eq.is($.s, $.s), {}).node._tag).toBe('Call')
-    expect(Expr.residualize(Eq.oneOf($.s, []), {}).node._tag).toBe('Call')
-    expect(Expr.residualize(Eq.is($.n, $.n), {}).node).toEqual({ _tag: 'Lit', value: true })
-    expect(Expr.residualize(Eq.is($.st, $.st), {}).node).toEqual({ _tag: 'Lit', value: true })
+    expect(Path.nodeOf(Expr.residualize(Eq.is($.s, $.s), {}))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Eq.oneOf($.s, []), {}))._tag).toBe('Call')
+    expect(Path.nodeOf(Expr.residualize(Eq.is($.n, $.n), {}))).toEqual({ _tag: 'Lit', value: true })
+    expect(Path.nodeOf(Expr.residualize(Eq.is($.st, $.st), {}))).toEqual({
+      _tag: 'Lit',
+      value: true,
+    })
   })
 
   it('the checker proves equality of a field with itself only where it holds no text', () => {

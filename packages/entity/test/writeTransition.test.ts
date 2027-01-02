@@ -6,10 +6,12 @@
  * the transition reads and commutes with, and what a write's context supplies.
  */
 import { Effect, Option, Result, Schema } from 'effect'
-import { Transition, Verdict } from 'metakit'
+import { Transition, Verdict } from '@doeixd/metakit'
+import * as Graph from '@doeixd/metakit/graph'
 import { describe, expect, it } from 'vitest'
 import { Entity, Expr, Held, Relation, Write } from '../src/index.js'
 import { suppliedOf, transitionOf } from '../src/writeTransition.js'
+import * as Pairs from '@doeixd/metakit/pairs'
 
 const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))
 const Small = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1000 }))
@@ -90,7 +92,9 @@ const remove = Write.delete(
 )
 
 const waysOf = (write: Parameters<typeof transitionOf>[0]) =>
-  Object.fromEntries(transitionOf(write).writes.map(each => [each.target.join('.'), each.way._tag]))
+  Object.fromEntries(
+    transitionOf(write).writes.map(each => [each.target.join('.'), Transition.wayOf(each)._tag]),
+  )
 
 const row = {
   id: 'i1',
@@ -100,6 +104,11 @@ const row = {
   reserved: 2,
   revision: 1,
   status: 'draft',
+  createdAt: 1,
+  createdBy: 'o1',
+  // A stored row holds every link column: a link that points nowhere holds null.
+  owner: 'o1',
+  approver: 'o2',
 }
 
 /** The state after a step, or none where the transition refuses. */
@@ -129,8 +138,8 @@ describe('transitionOf: ways of writing', () => {
     expect(waysOf(take)).toEqual({ 'row.stock': 'add' })
   })
 
-  it('names a computed field `set` of what it computes', () => {
-    expect(waysOf(recount)).toEqual({ 'row.reserved': 'set' })
+  it('recognises an add in a computed field', () => {
+    expect(waysOf(recount)).toEqual({ 'row.reserved': 'add' })
   })
 
   it('names an insert by setting `present`, with its sets and its context’s values', () => {
@@ -225,6 +234,39 @@ describe('transitionOf: when each kind lands', () => {
     )
   })
 
+  it('leaves a column its input leaves out as the row holds it, held or not', () => {
+    const { note: _, ...bare } = row
+    const input = { id: 'i1', revision: 1, ownerId: 'o1', approverId: null }
+    const after = Option.map(stepped(rename, { present: true, row: bare }, input), each => each.row)
+    expect(Option.map(after, each => Object.keys(each).includes('note'))).toEqual(
+      Option.some(false),
+    )
+    const noted = Write.insert(
+      Entity.input(
+        Item,
+        Schema.Struct({
+          id: Schema.String,
+          name: Schema.String,
+          note: Schema.optional(Schema.NullOr(Schema.String)),
+        }),
+      ),
+      { id: 'id' },
+    )
+    const inserted = (note: { readonly note?: string | null }) =>
+      Option.map(
+        stepped(
+          noted,
+          { present: false, row: {} },
+          { id: 'i2', name: 'Nut', ...note },
+          { viewer: 'o1', now: 1 },
+        ),
+        each => ('note' in each.row ? each.row.note : 'left out'),
+      )
+    expect(inserted({})).toEqual(Option.some('left out'))
+    expect(inserted({ note: null })).toEqual(Option.some(null))
+    expect(inserted({ note: 'x' })).toEqual(Option.some('x'))
+  })
+
   it('sets a nullable field to null when null is given, and keeps it when the key is left out', () => {
     const noted = { present: true, row: { ...row, note: 'kept' } }
     const base = { id: 'i1', revision: 1, ownerId: 'o1', approverId: null }
@@ -233,6 +275,16 @@ describe('transitionOf: when each kind lands', () => {
     ).toEqual(Option.some(null))
     expect(Option.map(stepped(rename, noted, base), each => each.row.note)).toEqual(
       Option.some('kept'),
+    )
+  })
+
+  it('refuses a row a field’s Schema refuses, and lands where a column is absent', () => {
+    // `stock` is a `Count`, at least 0.
+    expect(Option.isNone(stepped(take, present, { id: 'i1', quantity: 11 }))).toBe(true)
+    expect(Option.isSome(stepped(take, present, { id: 'i1', quantity: 10 }))).toBe(true)
+    const partial = { present: true, row: { stock: 10 } }
+    expect(stepped(restock, partial, { id: 'i1', quantity: 1 })).toEqual(
+      Option.some({ present: true, row: { stock: 11 } }),
     )
   })
 
@@ -245,6 +297,11 @@ describe('transitionOf: when each kind lands', () => {
 describe('transitionOf: what the checker, the prover and the graph read', () => {
   const fieldsOf = (paths: ReadonlyArray<ReadonlyArray<string>>) =>
     new Set(paths.filter(([slice]) => slice === 'row').map(([, field]) => field))
+  /** The transition's reads and writes of the state, as paths from the state. */
+  const pathsOf = (transition: ReturnType<typeof transitionOf>) => {
+    const { reads, writes } = Graph.ofState(Transition.footprint(transition))
+    return { stateReads: Graph.readPaths(reads), writes: Graph.writePaths(writes) }
+  }
 
   it.each([
     ['an increment', restock],
@@ -256,7 +313,7 @@ describe('transitionOf: what the checker, the prover and the graph read', () => 
   ])('reads and writes the fields `Write.footprint` says: %s', (_, write) => {
     const footprint = Write.footprint(write)
     if (footprint._tag !== 'Derived') throw new Error('a declared write has a derived footprint')
-    const { stateReads, writes } = Transition.footprint(transitionOf(write))
+    const { stateReads, writes } = pathsOf(transitionOf(write))
     expect(fieldsOf(Option.getOrThrow(stateReads))).toEqual(new Set(footprint.reads))
     expect(fieldsOf(writes)).toEqual(new Set(footprint.writes))
   })
@@ -265,28 +322,31 @@ describe('transitionOf: what the checker, the prover and the graph read', () => 
     const footprint = Write.footprint(remove)
     if (footprint._tag !== 'Derived') throw new Error('a declared write has a derived footprint')
     expect(footprint.writes).toEqual(['revision'])
-    expect(fieldsOf(Transition.footprint(transitionOf(remove)).writes)).toEqual(new Set())
+    expect(fieldsOf(pathsOf(transitionOf(remove)).writes)).toEqual(new Set())
   })
 
   it('reads the field an input key that may be left out sets: it keeps what the row holds', () => {
-    const { stateReads } = Transition.footprint(transitionOf(rename))
+    const { stateReads } = pathsOf(transitionOf(rename))
     expect(fieldsOf(Option.getOrThrow(stateReads))).toEqual(new Set(['name', 'note', 'revision']))
     expect(Write.reads(rename).map(field => field.key)).toEqual(['revision'])
   })
 
   it('knows which writes of one row it moves apart from the guard’s `present`', () => {
-    const { writes, stateReads } = Transition.footprint(transitionOf(create))
+    const { writes, stateReads } = pathsOf(transitionOf(create))
     expect(writes.map(path => path.join('.'))).toContain('present')
     expect(Option.getOrThrow(stateReads).map(path => path.join('.'))).toEqual(['present'])
   })
 })
 
-describe('Transition.commutes over entity writes', () => {
+describe('Pairs.commutes over entity writes', () => {
   const answer = (a: Parameters<typeof transitionOf>[0], b: Parameters<typeof transitionOf>[0]) =>
-    Transition.commutes(transitionOf(a), transitionOf(b))
+    Pairs.commutes(transitionOf(a), transitionOf(b))
 
-  it('two increments of one field commute', () => {
-    expect(Verdict.isTrue(answer(restock, restock))).toBe(true)
+  it('two increments of one field do not decide: which order refuses depends on the total', () => {
+    // An add is refused past the safe range and each step checks its row against its Schema,
+    // so `stock + 1` and `stock - 1` near a bound land in one order only.
+    expect(Verdict.isUnknown(answer(restock, restock))).toBe(true)
+    expect(Verdict.isUnknown(answer(restock, take))).toBe(true)
   })
 
   it('increments of different fields commute', () => {

@@ -90,6 +90,7 @@ describe('An invariant', () => {
       _tag: 'Undecided',
       fields: ['quantity'],
       operators: [],
+      elsewhere: [],
     })
     // A failure it can decide still decides.
     expect(
@@ -307,6 +308,7 @@ describe('Entity.judgeInput', () => {
       _tag: 'Undecided',
       fields: ['reserved'],
       operators: [],
+      elsewhere: [],
     })
   })
 })

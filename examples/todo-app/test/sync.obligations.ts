@@ -8,16 +8,19 @@
  * repository's obligations test imports it.
  */
 import { convergence, settleConvergence } from 'foldkit-sync/metakit'
-import * as Temporal from 'metakit/temporal'
+import * as Temporal from '@doeixd/metakit/temporal'
 import { todoMachine } from '../src/surface.js'
 import { durableTags, walkPair, walkRedelivery } from './sync.convergence.js'
 
-export const read = convergence(todoMachine, durableTags)
+// The contract names its durable Messages by tag; the machine's arms are what `convergence` takes.
+const durableArms = durableTags.map(tag => todoMachine.transitions[tag])
 
-await settleConvergence(todoMachine, durableTags, {
+export const read = convergence(todoMachine, durableArms)
+
+export const evidence = await settleConvergence(todoMachine, durableArms, {
   owner: 'todo-app/sync',
   walkPair: over => walkPair(over),
   walkRedelivery,
 })
 
-export const report = Temporal.registry.report()
+export const report = Temporal.report(evidence)

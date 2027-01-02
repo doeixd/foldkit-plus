@@ -66,8 +66,8 @@ export default [
     edits: [
       {
         file: '../../remote/src/domain.ts',
-        find: ': Schema.decodeUnknownOption(mutation.Refusal)(error.refusal)',
-        replace: ': Option.some(error.refusal as never)',
+        find: 'Exit.getSuccess(Schema.decodeUnknownExit(mutation.Refusal)(error.refusal))',
+        replace: 'Option.some(error.refusal as never)',
       },
     ],
     tests,

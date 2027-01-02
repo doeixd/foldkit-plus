@@ -9,7 +9,7 @@
  *
  * A member is told from an unrelated `set` (a `Map`'s) by what the checker says
  * it is: the declaration must sit in an interface named `Focus` or
- * `WritableProjection` in `packages/surface/src/index.ts`. Reads (`get`, `read`)
+ * `WritableProjection` in `packages/surface/src/core.ts`. Reads (`get`, `read`)
  * are not writes and are never reported, and neither is a write method that
  * only forwards its own `set` (`modify` inside the surface).
  *
@@ -29,7 +29,8 @@
 import { existsSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { programsFor, projectsIn } from './programs.mjs'
+import { namedProjects, programsFor, projectsIn } from './programs.mjs'
+import { takeArguments } from './flags.mjs'
 // The compiler API, which TypeScript 7 no longer ships: 6 is installed beside it.
 import ts from 'typescript-6'
 
@@ -37,7 +38,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 export const findings = []
 
 /** The interfaces whose `set`/`modify` write the Model, by the file that declares them. */
-const seamFile = 'packages/surface/src/index.ts'
+const seamFile = 'packages/surface/src/core.ts'
 const seamProject = 'packages/surface'
 const seams = new Map([
   ['Focus', new Set(['set', 'modify'])],
@@ -49,7 +50,7 @@ const seams = new Map([
  * owns, each with why. A write anywhere else carries a marker.
  */
 export const infrastructure = {
-  'packages/surface/src/index.ts': 'defines the seams',
+  'packages/surface/src/core.ts': 'defines the seams',
   'packages/bundle-surface/src/index.ts': "hands a ref's `set` to Link as its write",
   'packages/mirror/src/index.ts': 'restores URL and key-value text into the mirrored fields',
   'packages/sync/src/make.ts': 'replays durable Messages over the shared slice',
@@ -180,7 +181,8 @@ export const check = (program, files, found = findings, allowed = Object.keys(in
 
 const main = () => {
   // `node scripts/writes-check.mjs packages/remote` reads only the projects named.
-  const projects = projectsIn(root, process.argv.slice(2), reachesSeams)
+  const named = takeArguments('writes-check', namedProjects(root)).names
+  const projects = projectsIn(root, named, reachesSeams)
   for (const { options, files } of programsFor(projects)) {
     const program = ts.createProgram({ rootNames: files, options })
     check(program, files)

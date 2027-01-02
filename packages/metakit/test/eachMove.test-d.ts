@@ -1,5 +1,7 @@
 import { Schema } from 'effect'
+import * as Keyed from '../src/keyed.js'
 import * as Machine from '../src/machine.js'
+import * as Arr from '../src/ops/arr.js'
 import * as Path from '../src/path.js'
 import * as Transition from '../src/transition.js'
 
@@ -8,8 +10,9 @@ const Todo = Schema.Struct({
   title: Schema.String,
 })
 
+const Todos = Arr.keyed(Todo, each => each.id)
 const AppModel = Schema.Struct({
-  todos: Schema.Array(Todo),
+  todos: Todos,
 })
 
 const TodoMachine = Machine.make({
@@ -23,23 +26,24 @@ const TodoMachine = Machine.make({
   },
 })
 
-// @ts-expect-error 'noSuchKey' is not a field of Todo
-Machine.each(Path.from(AppModel).todos, 'noSuchKey', TodoMachine)
+const Plain = Schema.Struct({ todos: Schema.Array(Todo) })
+// @ts-expect-error a list placed by each declares its key with Arr.keyed
+Machine.each(Path.from(Plain).todos, TodoMachine)
 
 const Composed = Machine.compose({
   state: AppModel,
   transitions: {},
   children: {
-    '': Machine.each(Path.from(AppModel).todos, 'id', TodoMachine),
+    '': Machine.each(Path.from(AppModel).todos, TodoMachine),
   },
 })
 
-const sample: typeof AppModel.Type = { todos: [] }
+const sample: typeof AppModel.Type = { todos: Keyed.empty(Todos) }
 
-Composed.dispatch(sample, { _tag: 'Renamed', input: { id: 'a', title: 'Next' } })
+Machine.dispatch(Composed, sample, { _tag: 'Renamed', input: { id: 'a', title: 'Next' } })
 
 // @ts-expect-error child Message is missing the required key field `id`
-Composed.dispatch(sample, { _tag: 'Renamed', input: { title: 'Next' } })
+Machine.dispatch(Composed, sample, { _tag: 'Renamed', input: { title: 'Next' } })
 
 // @ts-expect-error key field `id` must be string, not number
-Composed.dispatch(sample, { _tag: 'Renamed', input: { id: 42, title: 'Next' } })
+Machine.dispatch(Composed, sample, { _tag: 'Renamed', input: { id: 42, title: 'Next' } })

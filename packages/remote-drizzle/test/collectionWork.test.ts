@@ -8,15 +8,19 @@
  * reads the children through views that count every row they pass
  * (`visit()`), and Postgres reports them in `explain analyze` of each
  * statement the read ran. Below a few thousand rows Postgres may choose a
- * sequential scan, which is cheap there and visits more.
+ * sequential scan, which is cheap there and visits more; SQLite needs no more
+ * than hundreds. A read that lost its limit runs for minutes at Postgres's
+ * sizes, inside the database, where no time limit of the test reaches, so a
+ * statement over the children that asks for more than a few is refused before
+ * Postgres runs it.
  */
 import { postgres } from '../src/pg.js'
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/node-sqlite'
-import { pgTable, text as pgText } from 'drizzle-orm/pg-core'
+import { pgTable, text as pgText, primaryKey as pgPrimaryKey } from 'drizzle-orm/pg-core'
 import { drizzle as drizzlePg } from 'drizzle-orm/pglite'
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, primaryKey } from 'drizzle-orm/sqlite-core'
 import { Effect, type Layer, Schema } from 'effect'
 import { Entity, Relation } from 'foldkit-entity'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -40,10 +44,14 @@ const sqliteProject = (() => {
     projectId: text('project_id').notNull(),
   })
   const tags = sqliteTable('tags', { id: text('id').primaryKey() })
-  const projectTags = sqliteTable('project_tags', {
-    projectId: text('project_id').notNull(),
-    tagId: text('tag_id').notNull(),
-  })
+  const projectTags = sqliteTable(
+    'project_tags',
+    {
+      projectId: text('project_id').notNull(),
+      tagId: text('tag_id').notNull(),
+    },
+    table => [primaryKey({ columns: [table.projectId, table.tagId] })],
+  )
   return bind(Related, {
     Project: {
       table: projects,
@@ -68,10 +76,14 @@ const pgProject = (() => {
     projectId: pgText('project_id').notNull(),
   })
   const tags = pgTable('tags', { id: pgText('id').primaryKey() })
-  const projectTags = pgTable('project_tags', {
-    projectId: pgText('project_id').notNull(),
-    tagId: pgText('tag_id').notNull(),
-  })
+  const projectTags = pgTable(
+    'project_tags',
+    {
+      projectId: pgText('project_id').notNull(),
+      tagId: pgText('tag_id').notNull(),
+    },
+    table => [pgPrimaryKey({ columns: [table.projectId, table.tagId] })],
+  )
   return bind(Related, {
     Project: {
       table: projects,
@@ -134,16 +146,26 @@ const visitedIn = (node: PlanNode): number =>
     ? (node['Actual Rows'] + (node['Rows Removed by Filter'] ?? 0)) * node['Actual Loops']
     : 0) + (node.Plans ?? []).reduce((sum, child) => sum + visitedIn(child), 0)
 
+/** Throws, before `query` runs, when it reads children and asks for no small number of them. */
+const bounded = (query: string, params: ReadonlyArray<unknown>) => {
+  if (!/"(comments|project_tags)"/.test(query)) return
+  const limit = /\blimit \$(\d+)/.exec(query)
+  const asked = limit === null ? 'all' : Number(params[Number(limit[1]) - 1])
+  if (asked === 'all' || asked > 100) throw new Error(`unbounded read: asks for ${asked} children`)
+}
+
 let pglite: PGlite
 beforeAll(async () => {
   pglite = await PGlite.create()
-})
+}, 60_000)
 afterAll(async () => {
   await pglite.close()
 })
 
 interface Backend {
   readonly name: string
+  /** How many children `p1` holds in the two reads compared. */
+  readonly sizes: readonly [number, number]
   /** The read's outcome, `p1` holding `many` children and `p2` two, and the child rows visited. */
   readonly read: (
     field: Field,
@@ -155,6 +177,7 @@ interface Backend {
 const backends: ReadonlyArray<Backend> = [
   {
     name: 'SQLite',
+    sizes: [200, 800],
     read: async (field, asked, many) => {
       const client = new DatabaseSync(':memory:')
       let visited = 0
@@ -187,6 +210,7 @@ const backends: ReadonlyArray<Backend> = [
   },
   {
     name: 'PGlite',
+    sizes: [5000, 20000],
     read: async (field, asked, many) => {
       await pglite.exec(`
         drop table if exists projects, comments, tags, project_tags;
@@ -208,8 +232,10 @@ const backends: ReadonlyArray<Backend> = [
       `)
       const statements: Array<{ query: string; params: Array<unknown> }> = []
       const logger = {
-        logQuery: (query: string, params: Array<unknown>) =>
-          void statements.push({ query, params }),
+        logQuery: (query: string, params: Array<unknown>) => {
+          bounded(query, params)
+          statements.push({ query, params })
+        },
       }
       const layer = databaseLayer(drizzlePg({ client: pglite, logger }))
       const outcome = await ask(pgProject, layer, field, asked)
@@ -227,11 +253,13 @@ const backends: ReadonlyArray<Backend> = [
 ]
 
 describe.each(backends)('a collection relation read on $name', backend => {
-  /** The child rows visited for a parent holding 5,000 children, and for one holding 20,000. */
+  /** The child rows visited for a parent holding the fewer children, and for one holding the more. */
   const visits = async (field: Field, asked: Asked, check: (outcome: unknown) => void) => {
-    const fewer = await backend.read(field, asked, 5000)
-    const more = await backend.read(field, asked, 20000)
+    const fewer = await backend.read(field, asked, backend.sizes[0])
     check(fewer.outcome)
+    // Work that grows with the children is seen here, before the read it would make slow.
+    expect(fewer.visited).toBeLessThan(100)
+    const more = await backend.read(field, asked, backend.sizes[1])
     check(more.outcome)
     return [fewer.visited, more.visited]
   }
@@ -255,6 +283,14 @@ describe.each(backends)('a collection relation read on $name', backend => {
       )
       expect(fewer).toBeGreaterThan(0)
       expect(more).toBe(fewer)
+    },
+  )
+  // Of a few hundred, Postgres joined the first children to all of the parent's by reading them all.
+  it.each(['comments', 'tags'] as const)(
+    'visits few %s of a parent holding hundreds',
+    async field => {
+      const { visited } = await backend.read(field, { first: 2 }, 500)
+      expect(visited).toBeLessThan(100)
     },
   )
 })

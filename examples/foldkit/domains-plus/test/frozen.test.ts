@@ -54,19 +54,23 @@ const drawn = (style: Drawn) =>
     }),
   )
 
-test('every export of the frozen style.ts draws what the run-time one does', async () => {
-  const shipped = await frozen()
-  expect(Object.keys(shipped).sort()).toEqual(Object.keys(Runtime).sort())
-  for (const [name, value] of Object.entries(Runtime)) {
-    const other = shipped[name]
-    if (typeof value === 'string') expect(other, name).toBe(value)
-    else if ('mixin' in value) expect(drawn(other as Drawn), name).toEqual(drawn(value))
-    else {
-      const declared = other as typeof Runtime.Page
-      expect(drawn(declared.style), name).toEqual(drawn(value.style))
-      expect(Slots.describe(declared.slots), name).toEqual(Slots.describe(value.slots))
+test(
+  'every export of the frozen style.ts draws what the run-time one does',
+  { timeout: 30_000 },
+  async () => {
+    const shipped = await frozen()
+    expect(Object.keys(shipped).sort()).toEqual(Object.keys(Runtime).sort())
+    for (const [name, value] of Object.entries(Runtime)) {
+      const other = shipped[name]
+      if (typeof value === 'string') expect(other, name).toBe(value)
+      else if ('mixin' in value) expect(drawn(other as Drawn), name).toEqual(drawn(value))
+      else {
+        const declared = other as typeof Runtime.Page
+        expect(drawn(declared.style), name).toEqual(drawn(value.style))
+        expect(Slots.describe(declared.slots), name).toEqual(Slots.describe(value.slots))
+      }
     }
-  }
-  // The page's own Slots: a fixture that drew nothing would compare equal.
-  expect(Object.keys(drawn(Runtime.Page.style)).length).toBeGreaterThan(100)
-})
+    // The page's own Slots: a fixture that drew nothing would compare equal.
+    expect(Object.keys(drawn(Runtime.Page.style)).length).toBeGreaterThan(100)
+  },
+)

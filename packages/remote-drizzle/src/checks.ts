@@ -28,12 +28,12 @@ import {
   type CheckBuilder as SQLiteCheckBuilder,
   type SQLiteColumn,
 } from 'drizzle-orm/sqlite-core'
-import { Match, Option, Schema, SchemaAST } from 'effect'
+import { Match, Option, Result, Schema, SchemaAST } from 'effect'
 import * as Domain from 'foldkit-entity'
 import { SchemaShape, type Invariant } from 'foldkit-entity'
 import type { AnyEntityBinding, RelationBinding } from './binding.js'
 import {
-  compilePredicates,
+  compileCheckPredicates,
   QueryCompileError,
   type CompileTarget,
   type StoredRelation,
@@ -41,6 +41,7 @@ import {
 import { isPostgresTable, isSqliteTable, postgresOperations } from './dialect.js'
 import { operatorsFrom, type BindingOperators } from './operators.js'
 import { quoted } from './quoted.js'
+import { textRead } from './termRead.js'
 
 type Dialect = 'sqlite' | 'postgres'
 
@@ -76,8 +77,11 @@ const render = (table: Table, condition: SQL, what: string): string => {
 
 const number = (value: number): SQL => sql.raw(String(value))
 
+/** What a rule is held of: a column, or the value an update would leave in it. */
+type Held = AnyColumn | SQL
+
 /** How a dialect counts a column's code points. */
-type Count = (column: AnyColumn) => SQL
+type Count = (column: Held) => SQL
 
 const plainLength: Count = column => sql`length(${column})`
 
@@ -94,9 +98,9 @@ const nulSafeLength: Count = column =>
     `'${BACKSLASH}${BACKSLASH}', '${BACKSLASH}u005c'`,
   )}), ${sql.raw(`'${BACKSLASH}u0000'`)}, ' '), '$'))`
 
-const atLeast = (count: Count, column: AnyColumn, minimum: number): ReadonlyArray<SQL> =>
+const atLeast = (count: Count, column: Held, minimum: number): ReadonlyArray<SQL> =>
   minimum <= 0 ? [] : [sql`${count(column)} >= ${number(minimum)}`]
-const atMost = (count: Count, column: AnyColumn, maximum: number): ReadonlyArray<SQL> => [
+const atMost = (count: Count, column: Held, maximum: number): ReadonlyArray<SQL> => [
   sql`${count(column)} <= ${number(maximum)}`,
 ]
 
@@ -161,7 +165,7 @@ const asciiClass = (source: string, flags: string): Option.Option<AsciiClass> =>
  * GLOB stops at a NUL as `length` does, and no class holds one, so on SQLite a
  * NUL anywhere refuses the value; with none, `length` counts it all.
  */
-const classSql = (column: AnyColumn, held: AsciiClass, dialect: Dialect): ReadonlyArray<SQL> => [
+const classSql = (column: Held, held: AsciiClass, dialect: Dialect): ReadonlyArray<SQL> => [
   ...(dialect === 'sqlite'
     ? [
         sql`instr(${column}, char(0)) = 0`,
@@ -205,7 +209,7 @@ interface Context {
 
 type Translate = (
   payload: Schema.Json,
-  column: AnyColumn,
+  column: Held,
   context: Context,
 ) => Option.Option<ReadonlyArray<SQL>>
 
@@ -214,13 +218,13 @@ type Translate = (
  * and its lower bounds refuse it, so each bound says what it does with NaN.
  */
 const NAN = sql.raw(`'NaN'::double precision`)
-const lower = (column: AnyColumn, condition: SQL, dialect: Dialect): SQL =>
+const lower = (column: Held, condition: SQL, dialect: Dialect): SQL =>
   dialect === 'postgres' ? sql`(${condition} and ${column} <> ${NAN})` : condition
-const upper = (column: AnyColumn, condition: SQL, dialect: Dialect): SQL =>
+const upper = (column: Held, condition: SQL, dialect: Dialect): SQL =>
   dialect === 'postgres' ? sql`(${condition} or ${column} = ${NAN})` : condition
 
 const bound =
-  (key: string, side: typeof lower, toSql: (column: AnyColumn, value: number) => SQL): Translate =>
+  (key: string, side: typeof lower, toSql: (column: Held, value: number) => SQL): Translate =>
   (payload, column, { dialect }) =>
     Schema.decodeUnknownOption(Bound(key))(payload).pipe(
       Option.map(read => read[key]!),
@@ -455,12 +459,14 @@ const literalList = (values: ReadonlyArray<unknown>): Option.Option<SQL> => {
 /**
  * One field's rules as one condition over its column, and the rules SQL cannot
  * say. The column holds the encoded value, so that side is read; a rule only the
- * decoded side has (one made after a transformation) is the server's.
+ * decoded side has (one made after a transformation) is the server's. `of` is
+ * what the rules are held of: the column, or what an update would leave in it.
  */
 const fieldRules = (
   ast: SchemaAST.AST,
   column: AnyColumn,
   dialect: Dialect,
+  of: Held = column,
 ): { readonly parts: ReadonlyArray<SQL>; readonly serverOnly: ReadonlyArray<string> } => {
   const encoded = SchemaAST.toEncoded(ast)
   const compiled = new Set<SchemaAST.Filter<unknown>>()
@@ -470,6 +476,7 @@ const fieldRules = (
   // Postgres' `real` is float4: a CHECK would compare a rounding of the number written.
   const rounds = dialect === 'postgres' && column.getSQLType() === 'real'
   const ROUNDS = 'a float4 column holds the number rounded; double precision compiles it'
+  const asText = textRead(column, of)
   const present = SchemaShape.present(encoded)
   const literals = present.flatMap(member => (SchemaAST.isLiteral(member) ? [member.literal] : []))
   const [only] = present
@@ -481,13 +488,17 @@ const fieldRules = (
       Option.match(literalList(literals), {
         onNone: () => shapes.push(listed),
         onSome: list =>
-          parts.push(
-            typeof literals[0] === 'string'
-              ? dialect === 'sqlite'
-                ? sql`${column} collate binary in (${list})`
-                : sql`(${column} collate "C") in (${list})`
-              : sql`${column} in (${list})`,
-          ),
+          typeof literals[0] === 'string'
+            ? Result.match(asText, {
+                onFailure: why => shapes.push(`${listed} (${why})`),
+                onSuccess: text =>
+                  parts.push(
+                    dialect === 'sqlite'
+                      ? sql`${text} collate binary in (${list})`
+                      : sql`(${text} collate "C") in (${list})`,
+                  ),
+              })
+            : parts.push(sql`${of} in (${list})`),
       })
   } else if (
     present.length === 1 &&
@@ -510,14 +521,17 @@ const fieldRules = (
         ? Option.some(ROUNDS)
         : numeric && dialect === 'sqlite' && !finite
           ? Option.some('SQLite stores NaN as NULL; a finite field (Schema.Finite) compiles it')
-          : Option.none<string>()
+          : numeric
+            ? Option.none<string>()
+            : Result.getFailure(asText)
+    const read = numeric ? of : Result.getOrElse(asText, () => of)
     for (const { filter, id, payload } of represented) {
       if (!Object.hasOwn(table, id)) continue
       if (Option.isSome(why)) {
         withheld.set(filter, why.value)
         continue
       }
-      Option.match(table[id]!(payload, column, { dialect, ascii }), {
+      Option.match(table[id]!(payload, read, { dialect, ascii }), {
         onNone: () => {},
         onSome: held => {
           compiled.add(filter)
@@ -540,6 +554,26 @@ const fieldRules = (
         .map(filter => describe(filter, Option.fromNullishOr(withheld.get(filter)))),
     ],
   }
+}
+
+/**
+ * A field's stored-Schema rules over the value an update would leave in
+ * `column` (the column itself for a field it leaves alone), as the condition
+ * SQL states them by, exactly as the field's CHECK does (one unknown passes):
+ * none when SQL cannot state every rule, and no condition for a field with no
+ * rule. Not exported from the package.
+ */
+export const storedRule = (
+  ast: SchemaAST.AST,
+  column: AnyColumn,
+): Option.Option<(value: Held) => ReadonlyArray<SQL>> => {
+  const dialect = dialectOf(getColumnTable(column))
+  const { parts, serverOnly } = fieldRules(ast, column, dialect)
+  if (serverOnly.length > 0) return Option.none()
+  if (parts.length === 0) return Option.some(() => [])
+  return Option.some(value => [
+    sql`(${sql.join([...fieldRules(ast, column, dialect, value).parts], sql` and `)}) is not false`,
+  ])
 }
 
 /**
@@ -577,9 +611,14 @@ const derive = (
       serverOnly.push(`${owner}'s invariant "${held.id}": reads the row before the write`)
       continue
     }
+    if (held.elsewhere.length > 0) {
+      const reads = held.elsewhere.map(({ entity, key }) => `${entity}.${key}`).join(', ')
+      serverOnly.push(`${owner}'s invariant "${held.id}": reads ${reads} of another row`)
+      continue
+    }
     const what = `${owner}'s invariant "${held.id}"`
     const condition = sql.join(
-      [...compilePredicates([held.predicate], target, {}, what)],
+      [...compileCheckPredicates([held.predicate], target, what)],
       sql` and `,
     )
     // A plain check passes a row its condition calls unknown (a null); an invariant does not.
@@ -614,9 +653,11 @@ const fieldsOf = (
 ): {
   readonly columns: Record<string, AnyColumn>
   readonly fields: Array<readonly [string, SchemaAST.AST]>
+  readonly given: Record<string, Schema.Top>
 } => {
   const resolved = Object.create(null) as Record<string, AnyColumn>
   const fields: Array<readonly [string, SchemaAST.AST]> = []
+  const given: Record<string, Schema.Top> = Object.create(null)
   const members: Readonly<Record<string, Domain.EntityMember>> = entity.fields
   for (const [field, member] of Object.entries(members)) {
     if (member._tag !== 'Field') continue
@@ -625,8 +666,9 @@ const fieldsOf = (
       (Object.hasOwn(columns, field) ? columns[field] : undefined) ??
       fail(`field "${field}" on entity "${entity.name}" has no column; name one under "fields"`)
     fields.push([field, member.schema.ast])
+    given[field] = member.schema as Schema.Top
   }
-  return { columns: resolved, fields }
+  return { columns: resolved, fields, given }
 }
 
 /** The keys of an Entity's `one` relations. */
@@ -686,6 +728,7 @@ export function entityChecks(
   const { checks } = derive(entity.name, stored.fields, Domain.Entity.invariants(entity), {
     table,
     columns: stored.columns,
+    given: stored.given,
     relations: linksOf(options.relations ?? {}),
     operators: operatorsFrom(options.operators),
   })
@@ -723,6 +766,7 @@ export const checkConstraints = (
     {
       table: binding.table,
       columns: binding.columns,
+      given: binding.given,
       relations: binding.relations,
       operators: binding.operators,
     },
@@ -779,6 +823,7 @@ export const holdsChecks = (
   const { checks } = derive(entity.name, stored.fields, Domain.Entity.invariants(entity), {
     table,
     columns,
+    given: stored.given,
     relations,
     operators,
   })

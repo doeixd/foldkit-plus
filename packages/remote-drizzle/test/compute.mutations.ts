@@ -12,7 +12,7 @@ const remoteTests = [
 ]
 const writerFile = '../src/index.ts'
 const server = '../../remote-server/src/index.ts'
-const guard = '../../guard/src/server.ts'
+const guard = '../../guard/src/serverMembers.ts'
 const edit = (name: string, file: string, find: string, replace: string, tests: Array<string>) => ({
   name,
   edits: [{ file, find, replace }],
@@ -24,29 +24,29 @@ export default [
   edit(
     'a computed field is not set',
     writerFile,
-    '...(yield* assignmentsOf(assignments)),',
-    '',
+    '[...Object.keys(increments), ...Object.keys(assignments)]) {\n        const key',
+    '[...Object.keys(increments)]) {\n        const key',
     drizzleTests,
   ),
   edit(
     'an invariant is compiled over the field as it was',
     writerFile,
-    '        next[field] = sql`(${computationSql(computation, binding, `${binding.name}\'s "${field}"`)})`\n',
-    '        void computation\n',
+    '...holding,',
+    '...(yield* holdingInvariants(judged, setIn(change), {})),',
     drizzleTests,
   ),
   edit(
     'a miss is explained without what it computes',
     writerFile,
-    'proposedOf(before, { values: written, increments, assignments })',
-    'proposedOf(before, { values: written, increments, assignments: {} })',
+    '            increments,\n            assignments,\n          })',
+    '            increments,\n            assignments: {},\n          })',
     drizzleTests,
   ),
   edit(
-    'a miss is read without what it computes from',
+    'a rule judged in memory is judged without what the write computes from',
     writerFile,
-    '...Write.boundReads({ increments, assignments }),',
-    '',
+    'const pins = [...new Set([...inMemory, ...Write.boundReads(deciding)])]',
+    'const pins = inMemory',
     drizzleTests,
   ),
   edit(
@@ -73,29 +73,36 @@ export default [
   edit(
     'commuting writes skip SQL implementation lookup',
     writerFile,
-    'binding.operators.sql.has(operator) &&',
+    '      !binding.operators.sql.has(operator) ||',
     '',
     drizzleTests,
   ),
   edit(
     'commuting writes skip memory implementation lookup',
     writerFile,
-    'binding.operators.memory.has(operator) &&',
+    '      !binding.operators.memory.has(operator) ||',
     '',
     drizzleTests,
   ),
   edit(
     'commuting writes skip the commutativity claim',
     writerFile,
-    'operator.claims.commutative === true &&',
+    "      RewritePolicy.applies(asked.rewritePolicy, op, 'commutative', bound) &&",
     '',
     drizzleTests,
   ),
   edit(
     'commuting writes accept conditional associativity',
     writerFile,
-    'operator.claims.associative === true',
-    'operator.claims.associative !== undefined',
+    '      operator.claims.associative !== true',
+    '      operator.claims.associative === undefined',
+    drizzleTests,
+  ),
+  edit(
+    'commuting writes read the claims with no policy (K29)',
+    writerFile,
+    "      RewritePolicy.applies(asked.rewritePolicy, op, 'commutative', bound) &&\n      RewritePolicy.applies(asked.rewritePolicy, op, 'associative', bound)",
+    '      op.claims.commutative === true && op.claims.associative === true',
     drizzleTests,
   ),
   {
@@ -166,8 +173,8 @@ export default [
   edit(
     'the guard judges the row before the computation',
     guard,
-    'const applied = Write.apply(before, context, { operators: computing })',
-    'const applied = { row: { ...before, ...context.values }, unknown: [] }',
+    'const applied = Write.apply(values, context, { operators: computing })',
+    'const applied = { row: { ...values, ...context.values }, unknown: [] }',
     guardTests,
   ),
   edit(
@@ -180,7 +187,7 @@ export default [
   edit(
     'a computed member needs no Update rule',
     guard,
-    '            ...Object.keys(context.assignments),\n',
+    '    ...Object.keys(assignments),\n',
     '',
     guardTests,
   ),
@@ -194,7 +201,7 @@ export default [
   edit(
     'an assignment over a hidden member passes validate',
     guard,
-    '              ...computed,\n',
+    '            ...computed,\n',
     '',
     ['packages/guard/test/write.test.ts'],
   ),
@@ -218,7 +225,7 @@ export default [
     "a domain reads its store by the kernel, not Remote.make's table",
     '../../remote/src/domain.ts',
     'return visibleOf(bound[Capability], bound.store.get(model), bound.operators)',
-    'return visibleOf(bound[Capability], bound.store.get(model), Operators.kernel)',
+    'return visibleOf(bound[Capability], bound.store.get(model), Option.none())',
     remoteTests,
   ),
 ]

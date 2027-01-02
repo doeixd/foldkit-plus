@@ -2,7 +2,7 @@
  * A guard set's write rules on declared writes, broken in turn:
  * `pnpm mutate packages/guard/test/write.mutations.ts`.
  */
-const file = '../src/server.ts'
+const file = '../src/serverMembers.ts'
 const tests = ['packages/guard/test/write.test.ts']
 
 export default [
@@ -88,15 +88,15 @@ export default [
     edits: [
       {
         file,
-        find: "'Unlink'),\n            policy.linkable(entity, principal, relation, 'Link'),",
-        replace: "'Link'),\n            policy.linkable(entity, principal, relation, 'Link'),",
+        find: "policy.linkable(entity, principal, relation, 'Unlink'),",
+        replace: "policy.linkable(entity, principal, relation, 'Link'),",
       },
     ],
     tests,
   },
   {
     name: 'a relation pointed nowhere new is still ruled',
-    edits: [{ file, find: 'if (was === now && (exact || was !== null)) return []', replace: '' }],
+    edits: [{ file, find: 'if (was === now) return []', replace: '' }],
     tests,
   },
   {
@@ -170,7 +170,7 @@ export default [
     edits: [
       {
         file: '../../remote-drizzle/src/index.ts',
-        find: 'Option.fromUndefinedOr(records.find(record => record.id === id)?.values),',
+        find: 'Option.fromUndefinedOr(records.find(record => record.id === id)),',
         replace: 'Option.none(),',
       },
     ],
@@ -199,7 +199,7 @@ export default [
     edits: [
       {
         file: '../../remote-server/src/index.ts',
-        find: 'writes: { entity: writer.entity, writer, write },',
+        find: 'writes: { entity: writer.entity, writer, write, undisclosed },',
         replace: '',
       },
     ],
@@ -232,7 +232,7 @@ export default [
     edits: [
       {
         file,
-        find: 'if (!Condition.holds(unset, {}, input, () => false, policy.operators)) {',
+        find: 'if (!Condition.holds(unset, StoredRow.of({}), input, () => false, policy.operators)) {',
         replace: 'if (false) {',
       },
     ],
@@ -243,7 +243,7 @@ export default [
     edits: [
       {
         file,
-        find: '!Condition.holds(rule.condition, row.value, input, () => false, policy.operators)',
+        find: '!Condition.holds(rule.condition, stored, input, () => false, policy.operators)',
         replace: 'false',
       },
     ],
@@ -259,8 +259,8 @@ export default [
     edits: [
       {
         file,
-        find: 'return yield* shown(yield* run({ ...context, row }), principal)',
-        replace: 'return yield* run({ ...context, row })',
+        find: 'return yield* shown(yield* run({ ...context, row: Option.some(values) }), principal)',
+        replace: 'return yield* run({ ...context, row: Option.some(values) })',
       },
     ],
     tests,
@@ -291,7 +291,7 @@ export default [
     name: 'an absent id is checked as the edit is',
     edits: [
       {
-        file: '../src/server.ts',
+        file: '../src/serverMembers.ts',
         find: "id !== undefined && Option.isNone(target) ? 'Create' : interaction,",
         replace: 'interaction,',
       },
@@ -302,7 +302,7 @@ export default [
     name: 'an edit is checked as a create',
     edits: [
       {
-        file: '../src/server.ts',
+        file: '../src/serverMembers.ts',
         find: "id !== undefined && Option.isNone(target) ? 'Create' : interaction,",
         replace: "id !== undefined ? 'Create' : interaction,",
       },
@@ -321,35 +321,8 @@ export default [
     tests,
   },
   {
-    name: 'what is stored is never asked',
-    edits: [{ file, find: 'writer.linked === undefined || linked.length === 0', replace: 'true' }],
-    tests,
-  },
-  {
-    name: 'a link seen as none is taken as none',
-    edits: [
-      {
-        file,
-        find: 'if (was === now && (exact || was !== null)) return []',
-        replace: 'if (was === now) return []',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'a link seen as none unlinks nothing',
-    edits: [
-      {
-        file,
-        find: '...(was === null && exact ? [] : Option.toArray(unlink)),',
-        replace: '...(was === null ? [] : Option.toArray(unlink)),',
-      },
-    ],
-    tests,
-  },
-  {
     name: 'a declared write answers what its writer may not read',
-    edits: [{ file, find: '{ filter: memberRead },', replace: '{},' }],
+    edits: [{ file, find: '{ filter: memberRead, sharedMembers: shared },', replace: '{},' }],
     tests,
   },
   {
@@ -373,8 +346,8 @@ export default [
     edits: [
       {
         file,
-        find: "const row = yield* read([...new Set(['id', ...plan.fields])])",
-        replace: 'const row = yield* read(plan.fields)',
+        find: "fields: [...new Set(['id', ...plan.fields])],\n    judged: plan.judged,",
+        replace: 'fields: plan.fields,\n    judged: plan.judged,',
       },
     ],
     tests,
@@ -389,7 +362,7 @@ export default [
     edits: [
       {
         file,
-        find: 'onSome: body => hiddenOf(attachment, Query.dependencies(body).predicate),',
+        find: 'onSome: body => hiddenOf(attachment, names, Query.dependencies(body).predicate),',
         replace: 'onSome: () => [],',
       },
     ],
@@ -400,7 +373,7 @@ export default [
     edits: [
       {
         file,
-        find: '...(expected !== undefined && readRuled(attachment, expected)',
+        find: '...(expected !== undefined && valueRuled(attachment, names, expected)',
         replace: '...(false',
       },
     ],
@@ -411,7 +384,7 @@ export default [
     edits: [
       {
         file,
-        find: 'const hidden = hiddenOf(ruled, Query.dependencies(body).predicate)',
+        find: 'const hidden = hiddenOf(ruled, named, Query.dependencies(body).predicate)',
         replace: 'const hidden: ReadonlyArray<string> = []',
       },
     ],
@@ -422,7 +395,7 @@ export default [
     edits: [
       {
         file,
-        find: 'onSome: ({ field }) => (readRuled(ruled, field) ? [field] : []),',
+        find: 'onSome: ({ field }) => (valueRuled(ruled, named, field) ? [field] : []),',
         replace: 'onSome: () => [],',
       },
     ],

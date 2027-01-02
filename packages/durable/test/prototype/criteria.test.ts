@@ -7,7 +7,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient'
-import { Effect, Exit, Fiber, Layer, Option, Ref, Stream, type Scope } from 'effect'
+import { Context, Effect, Exit, Fiber, Layer, Option, Ref, Stream, type Scope } from 'effect'
+import { SqlClient } from 'effect/sql'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   actorId,
@@ -19,6 +20,7 @@ import {
   type Cursor,
   type DocumentId,
 } from '../../src/index.js'
+import { arrives } from '../../../../test-support/arrives.mjs'
 import type { AppendResult, Committed } from '../../src/journal.js'
 import { makePrototype } from './eventLogJournal.js'
 
@@ -229,7 +231,7 @@ describe.each([
     )
   })
 
-  it('streams committed operations in sequence order, backlog then live', () =>
+  it('streams committed operations in sequence order, backlog then live', { timeout: 30_000 }, () =>
     run(open, subject =>
       Effect.gen(function* () {
         yield* subject.append(todos, add(1), 'ann')
@@ -242,17 +244,27 @@ describe.each([
           Effect.forkChild,
         )
         // Wait for the backlog, then let the subscription open.
-        while ((yield* Ref.get(seen)) < 2) yield* Effect.yieldNow
+        const deadline = Date.now() + 10_000
+        while ((yield* Ref.get(seen)) < 2) {
+          if (Date.now() > deadline)
+            return yield* Effect.die(
+              new Error(`the backlog did not arrive: ${yield* Ref.get(seen)} of 2 commits`),
+            )
+          yield* Effect.yieldNow
+        }
         for (let n = 0; n < 100; n++) yield* Effect.yieldNow
         yield* Effect.forEach([3, 4, 5, 6], n => subject.append(todos, add(n), 'ann'), {
           concurrency: 'unbounded',
           discard: true,
         })
-        const streamed = yield* Fiber.join(consumer)
+        const streamed = yield* Effect.promise(() =>
+          arrives('the six commits of the change stream', Effect.runPromise(Fiber.join(consumer))),
+        )
         expect(sequences(streamed)).toEqual([1, 2, 3, 4, 5, 6])
         expect(streamed).toEqual(yield* subject.read(todos, cursor(0)))
       }),
-    ))
+    ),
+  )
 
   it('keeps checkpoint semantics through compaction', async () => {
     const file = freshFile()
@@ -306,6 +318,34 @@ describe.each([
       file,
     )
   })
+})
+
+it('leaves nothing of an append whose last write fails', async () => {
+  const file = freshFile()
+  await run(
+    journal,
+    subject =>
+      Effect.gen(function* () {
+        yield* subject.append(documentId('other'), add(1), 'ann')
+        const context = yield* Layer.build(SqliteClient.layer({ filename: file }))
+        const sql = Context.get(context, SqlClient.SqlClient)
+        // The row of the document is written after the operation: a snapshot that will not
+        // encode refuses before either, so only the database can fail between them.
+        yield* sql.unsafe(
+          "CREATE TRIGGER cut BEFORE INSERT ON documents BEGIN SELECT RAISE(ABORT, 'cut'); END",
+        )
+        const refused = yield* failure(subject.append(todos, add(2), 'ann'))
+        expect(refused).toMatchObject({ _tag: 'JournalError' })
+        yield* sql.unsafe('DROP TRIGGER cut')
+        expect(yield* subject.read(todos, cursor(0))).toEqual([])
+        // The opId was never taken: a different payload under it commits, first of all.
+        expect(yield* subject.append(todos, add(2, 'other'), 'ann')).toMatchObject({
+          _tag: 'Committed',
+          committed: { sequence: 1 },
+        })
+      }),
+    file,
+  )
 })
 
 it('keeps the effect ledger beside EventLog storage in one database, across a restart', async () => {

@@ -64,7 +64,7 @@ without loading. [Wiring a page](#wiring-a-page) gathers every piece's
 ## Install
 
 ```sh
-pnpm add effect foldkit foldkit-crud foldkit-bundle foldkit-entity foldkit-form foldkit-remote foldkit-surface
+pnpm add effect foldkit foldkit-crud foldkit-bundle foldkit-entity foldkit-form foldkit-remote foldkit-surface @doeixd/metakit
 ```
 
 ## A first list

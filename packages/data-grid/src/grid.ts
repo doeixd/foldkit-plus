@@ -31,6 +31,7 @@ import {
   testOf,
 } from './filter.js'
 import { GridFocus } from './focus.js'
+import * as DataGridMembers from './gridMembers.js'
 import { GridProjection } from './projection.js'
 import { type RowModel, addressableRows } from './rows.js'
 import { GridSelection, RowSelection } from './selection.js'
@@ -54,7 +55,7 @@ type ChoiceStep = (typeof choiceSteps)[number]
  * `cellSelection` lets a rectangle of cells be selected; without them their
  * Messages change nothing.
  */
-const make = <Row, Specs extends Record<string, ColumnSpec<Row, unknown>>>(options: {
+export const make = <Row, Specs extends Record<string, ColumnSpec<Row, unknown>>>(options: {
   readonly id: string
   readonly columns: Columns<Row, Specs>
   readonly rowSelection?: 'single' | 'multiple'
@@ -1638,7 +1639,7 @@ const make = <Row, Specs extends Record<string, ColumnSpec<Row, unknown>>>(optio
   }
 }
 
-export const DataGrid = { make }
+export { DataGridMembers as DataGrid }
 
 /** What `DataGrid.make` returns for these columns: the grid a view draws. */
 export type DataGridOf<Row, Specs extends Record<string, ColumnSpec<Row, unknown>>> = ReturnType<

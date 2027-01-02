@@ -46,4 +46,20 @@ export default [
     'if (Option.isSome(tsx) && Option.isNone(api)) return failed(tsxWithoutApi(tsx.value))',
     '',
   ),
+  edit(
+    'a project with no "type": "module" loads as CommonJS',
+    "? { ...found, format: 'module' } : found",
+    '? found : found',
+  ),
+  edit('the hook that loads a project as ES modules stays', '    release()\n', ''),
+  edit(
+    'the advice on package.json is given to a package of ES modules',
+    '!isModulePackage(dirname(file))\n    ?',
+    'true\n    ?',
+  ),
+  edit(
+    'the advice on package.json is given for any failure',
+    "COMMONJS_FAILURES.includes(error['code'])",
+    'true',
+  ),
 ]

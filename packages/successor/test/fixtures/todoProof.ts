@@ -1,5 +1,5 @@
 import { Option, Result } from 'effect'
-import { Bool, Expr, Node, Num, Path, Verdict } from 'metakit'
+import { Bool, Expr, Node, Num, Path, Verdict } from '@doeixd/metakit'
 import { keySegment } from 'foldkit-successor/block'
 import {
   countedToggle,
@@ -9,6 +9,7 @@ import {
   rows,
   target,
   toggle,
+  type Delta,
   type Model,
 } from './todos.js'
 
@@ -18,33 +19,39 @@ const statuses = ['missing', 'incomplete', 'completed'] as const
 type Status = (typeof statuses)[number]
 
 const sameTerm = (left: Node.Node, right: Node.Node): boolean => Node.key(left) === Node.key(right)
-const isTrue = (node: Node.Node) => sameTerm(node, Expr.lit(true).node)
+const isTrue = (node: Node.Node) => sameTerm(node, Path.nodeOf(Expr.lit(true)))
 
 // The binding replaces exactly one occurrence and runs the parent once for each output.
 // These terms certify that the only effect is that row's contribution changing by ±1.
-export const countTerms = (delta: typeof countedToggle) => {
+export const countTerms = (delta: Delta) => {
   const done = Path.forSchema(rows.child.model).done
   const toggleRow = rows.child.machine.transitions.Toggle
   const child = toggleRow.writes[0]
   const output = toggleRow.emits[0]
   const parent = delta.writes[0]
   if (
-    !isTrue(toggleRow.when.node) ||
+    !isTrue(Path.nodeOf(toggleRow.when)) ||
     toggleRow.writes.length !== 1 ||
     child?.target.length !== 1 ||
     child.target[0] !== 'done' ||
-    !sameTerm(child.value.node, Bool.not(Path.make<unknown, boolean>(['state', 'done'])).node) ||
+    !sameTerm(
+      Path.nodeOf(child.value),
+      Path.nodeOf(Bool.not(Path.make<unknown, boolean>(['state', 'done']))),
+    ) ||
     toggleRow.emits.length !== 1 ||
     output?.tag !== 'ChangedCompletion' ||
     Option.isSome(output.when) ||
     output.fields.length !== 1 ||
     output.fields[0]?.[0] !== 'done' ||
-    !sameTerm(output.fields[0][1], child.value.node) ||
-    !isTrue(delta.when.node) ||
+    !sameTerm(output.fields[0][1], Path.nodeOf(child.value)) ||
+    !isTrue(Path.nodeOf(delta.when)) ||
     delta.writes.length !== 1 ||
     parent?.target.length !== 1 ||
     parent.target[0] !== 'remaining' ||
-    !sameTerm(incomplete.contribution.node, Expr.when(Bool.not(done), { then: 1, else: 0 }).node)
+    !sameTerm(
+      Path.nodeOf(incomplete.contribution),
+      Path.nodeOf(Expr.when(Bool.not(done), { then: 1, else: 0 })),
+    )
   )
     return Option.none()
 
@@ -52,11 +59,14 @@ export const countTerms = (delta: typeof countedToggle) => {
   const newDone = Path.make<unknown, boolean>(['input'])
   const amount = Expr.when(newDone, { then: -1, else: 1 })
   if (
-    !sameTerm(parent.value.node, Num.add(remaining, Num.mul(amount, 1)).node) &&
-    !sameTerm(parent.value.node, Num.add(remaining, Num.mul(amount, -1)).node)
+    !sameTerm(Path.nodeOf(parent.value), Path.nodeOf(Num.add(remaining, Num.mul(amount, 1)))) &&
+    !sameTerm(Path.nodeOf(parent.value), Path.nodeOf(Num.add(remaining, Num.mul(amount, -1))))
   )
     return Option.none()
-  return Option.some({ nextDone: child.value.node, nextRemaining: parent.value.node })
+  return Option.some({
+    nextDone: Path.nodeOf(child.value),
+    nextRemaining: Path.nodeOf(parent.value),
+  })
 }
 
 const stateFor = (left: Status, right: Status): Model => {
@@ -100,7 +110,7 @@ export interface Report {
 }
 
 /** Check both contributions; the untouched rows add the same bounded total before and after. */
-export const verifyToggle = (delta: typeof countedToggle = countedToggle): Report => {
+export const verifyToggle = (delta: Delta = countedToggle): Report => {
   const metadata = {
     claim: 'remaining is the number of incomplete rows after the Toggle commit',
     transition: 'Todos.rows.TodoRow.Toggle',
@@ -172,7 +182,7 @@ export interface CheckedPlan {
   readonly toggle: (before: Model, key: string) => ReturnType<typeof toggle>
 }
 
-export const prepareToggle = (delta: typeof countedToggle = countedToggle): CheckedPlan => {
+export const prepareToggle = (delta: Delta = countedToggle): CheckedPlan => {
   const report = verifyToggle(delta)
   return {
     report,

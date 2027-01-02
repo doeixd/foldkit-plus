@@ -22,8 +22,8 @@
  *   (`Transition.opaque`).
  */
 import { Schema } from 'effect'
-import { Arr, Bool, Eq, Null, Str, Transition } from 'metakit'
-import * as Machine from 'metakit/machine'
+import { Arr, Bool, Eq, Expr, Opt, Str, Transition } from '@doeixd/metakit'
+import * as Machine from '@doeixd/metakit/machine'
 import type { MirrorRestored } from 'foldkit-mirror'
 import type { Url } from 'foldkit/url'
 import { Message, Model } from './app.js'
@@ -31,8 +31,8 @@ import { Message, Model } from './app.js'
 /** What a new todo is supplied when its Message runs (`surface.ts` makes them): its id and time. */
 const newTodo = { id: Schema.String, now: Schema.Number }
 
-/** Whether `text` holds anything once its edges are trimmed. */
-const filled = (text: Parameters<typeof Str.trim>[0]) => Eq.isNot(Str.trim(text), '')
+/** Whether `text` holds anything once its edges are trimmed; it reads what `text` reads. */
+const filled = <E>(text: Expr.ExprInput<E, string | null>) => Eq.isNot(Str.trim(text), '')
 
 /**
  * An edit's end, where one is going on (otherwise nothing changes). The
@@ -105,7 +105,7 @@ export const transitions = {
       Transition.set(state.editDraft, ''),
     ],
     emits: ({ state }) => [
-      Transition.emit('Focus', { id: state.editingId }, { when: Null.isNotNull(state.editingId) }),
+      Transition.emit('Focus', { id: state.editingId }, { when: Opt.isSome(state.editingId) }),
     ],
   }),
   EditingStarted: Transition.make({
@@ -115,7 +115,7 @@ export const transitions = {
       Transition.set(state.editingId, input.id),
       Transition.set(
         state.editDraft,
-        Null.coalesce(
+        Opt.getOrElse(
           Arr.find(
             state.todos,
             todo => Eq.is(todo.id, input.id),
@@ -178,7 +178,7 @@ export const transitions = {
   UndoRequested: Transition.make({
     state: Model,
     input: Message.UndoRequested,
-    when: ({ state }) => Null.isNotNull(state.undo),
+    when: ({ state }) => Opt.isSome(state.undo),
     apply: ({ state }) => [Transition.set(state.undo, null)],
     emits: ({ state }) => [
       Transition.emit('Restore', { todo: state.undo }),

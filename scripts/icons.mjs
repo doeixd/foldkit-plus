@@ -25,12 +25,15 @@ import { Schema } from 'effect'
 import { maskUrl, withStroke } from '../packages/media/src/icon.ts'
 import { fromIconify, IconifySet } from '../packages/media/src/icons/index.ts'
 import { exportName } from '../packages/media/src/vite/index.ts'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const { $schema: _, ...formatConfig } = JSON.parse(
   readFileSync(join(root, '.oxfmtrc.jsonc'), 'utf8'),
 )
-const check = process.argv.includes('--check')
+const { check = false } = takeArguments('icons', args =>
+  readFlags(args, { check: 'switch' }, { most: 0 }),
+).flags
 const posix = path => path.split(sep).join('/')
 
 const Spec = Schema.Struct({

@@ -78,7 +78,7 @@ export default [
     edits: [
       {
         file: '../src/mount.ts',
-        find: '    if (edits.length === 1) unloadGuarded(true)\n',
+        find: '    unloadGuarded(true)\n',
         replace: '',
       },
     ],
@@ -89,7 +89,7 @@ export default [
     edits: [
       {
         file: '../src/mount.ts',
-        find: '      if (edits.length === 0) unloadGuarded(false)',
+        find: '      if (edits.every(each => each.failed)) unloadGuarded(false)',
         replace: '',
       },
     ],
@@ -100,11 +100,62 @@ export default [
     edits: [
       {
         file: '../src/mount.ts',
-        find: '      if (edits.length === 0) unloadGuarded(false)',
+        find: '      if (edits.every(each => each.failed)) unloadGuarded(false)',
         replace: '      unloadGuarded(false)',
       },
     ],
     tests: ['packages/sync/test/mount.test.ts'],
+  },
+  {
+    name: 'a failed edit is taken back before its report',
+    edits: [
+      {
+        file: '../src/mount.ts',
+        find: 'if (!edit.failed) edits.splice(edits.indexOf(edit), 1)',
+        replace: 'edits.splice(edits.indexOf(edit), 1)',
+      },
+    ],
+    tests: ['packages/sync/test/mountOrder.test.ts'],
+  },
+  {
+    name: 'a later edit stored hides one that failed',
+    edits: [
+      { file: '../src/mount.ts', find: 'edit.failed || edit.started', replace: 'edit.started' },
+    ],
+    tests: ['packages/sync/test/mountOrder.test.ts'],
+  },
+  {
+    name: 'an edit reported as failed stays shown',
+    edits: [
+      {
+        file: '../src/mount.ts',
+        find: 'edits.splice(edits.indexOf(edit as LocalEdit<Message>), 1)',
+        replace: 'void edits',
+      },
+    ],
+    tests: ['packages/sync/test/mountOrder.test.ts'],
+  },
+  {
+    name: 'an edit no replica can replay is dropped before its report',
+    edits: [
+      {
+        file: '../src/mount.ts',
+        find: 'return sync.projection.get(shownBy(over, message as Message & Tagged).result.model)',
+        replace: 'return value',
+      },
+    ],
+    tests: ['packages/sync/test/mountOrder.test.ts'],
+  },
+  {
+    name: 'the page stays held for an edit that failed',
+    edits: [
+      {
+        file: '../src/mount.ts',
+        find: 'if (edits.every(each => each.failed)) unloadGuarded(false)',
+        replace: 'if (edits.length === 0) unloadGuarded(false)',
+      },
+    ],
+    tests: ['packages/sync/test/mountOrder.test.ts'],
   },
   {
     name: 'leaving is not stopped, only listened to',

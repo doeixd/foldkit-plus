@@ -72,6 +72,17 @@ export default [
     tests: ['examples/site/test/codeSurface.touch.browser.test.ts'],
   },
   {
+    name: 'a touch code block does not balance its bottom padding with the top band',
+    edits: [
+      {
+        file,
+        find: 'Style.self({ paddingBlockEnd: `calc(${t.space.md} + ${TOUCH_BAND})` }),',
+        replace: 'Style.self({}),',
+      },
+    ],
+    tests: ['examples/site/test/codeSurface.touch.browser.test.ts'],
+  },
+  {
     name: 'the current page is not marked in a navigation list',
     edits: [
       {
@@ -120,9 +131,9 @@ export default [
     edits: [
       {
         file,
-        find: "      color: t.text.muted,\n      textDecoration: 'none',\n      fontSize: '0.875rem',",
+        find: "      color: t.text.subtle,\n      textDecoration: 'none',\n      fontSize: '0.8125rem',",
         replace:
-          "      color: t.site.faint,\n      textDecoration: 'none',\n      fontSize: '0.875rem',",
+          "      color: t.site.faint,\n      textDecoration: 'none',\n      fontSize: '0.8125rem',",
       },
     ],
     tests: [nav],

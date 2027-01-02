@@ -9,7 +9,7 @@ import type { ExprContext, MemoryOperators } from 'foldkit-entity'
 import type { Capabilities, Install, LayerCapability, Lists } from './capability.js'
 import { items, type Connection, type Edge } from './connection.js'
 import type { Kept } from './kept.js'
-import { replayOver, settleReplayed } from './replay.js'
+import { askedReplay, replayOver, settleReplayed, type ReplayForeign } from './replay.js'
 import { changesOf, readsThrough, rejudged } from './impact.js'
 import { memoRead } from './memo.js'
 import {
@@ -37,11 +37,12 @@ import { wholeListsOf } from './whole.js'
 // change, so reads and plans across renders of one Model share it. Keyed on
 // the layers rather than the whole optimistic state, which also changes with
 // every overlay (a live insert, a page pruning one) that no layer is part of.
-// By the client's table, then the layers, then the kept values, then the store: a
-// prediction depends on all four.
+// Effect's Cache.make holds keys strongly and compares them with Equal.
+// A prediction should live only as long as the exact snapshots it came from.
+const noForeign = {}
 const visibleStores = new WeakMap<
   MemoryOperators,
-  WeakMap<object, WeakMap<Kept, WeakMap<EntityStore, EntityStore>>>
+  WeakMap<object, WeakMap<object, WeakMap<Kept, WeakMap<EntityStore, EntityStore>>>>
 >()
 
 const visibleStoreOf = (
@@ -49,11 +50,17 @@ const visibleStoreOf = (
   optimistic: OptimisticState,
   kept: Kept,
   operators: MemoryOperators,
+  foreign?: ReplayForeign,
 ): EntityStore => {
-  let byLayers = visibleStores.get(operators)
+  let byForeign = visibleStores.get(operators)
+  if (byForeign === undefined) {
+    byForeign = new WeakMap()
+    visibleStores.set(operators, byForeign)
+  }
+  let byLayers = byForeign.get(foreign ?? noForeign)
   if (byLayers === undefined) {
     byLayers = new WeakMap()
-    visibleStores.set(operators, byLayers)
+    byForeign.set(foreign ?? noForeign, byLayers)
   }
   let byKept = byLayers.get(optimistic.layers)
   if (byKept === undefined) {
@@ -67,7 +74,7 @@ const visibleStoreOf = (
   }
   let visible = byStore.get(entities)
   if (visible === undefined) {
-    visible = visibleStore(entities, optimistic, kept, operators)
+    visible = visibleStore(entities, optimistic, kept, operators, foreign)
     byStore.set(entities, visible)
   }
   return visible
@@ -119,38 +126,34 @@ const pendingPlaced = (
   const { layers } = optimistic
   if (layers.length === 0) return pages
   const operators = tableOf(lists.operators)
-  // Two domains may read one Model with different tables, so the table is a scope too.
-  return memoRead(
-    [pages, layers, kept, entities, connections, operators],
-    `placed:${identity}`,
-    () => {
-      const changes = changesOf(
-        {
-          entities: resolvedPatches(entities, optimistic, kept, operators),
-          deleted: layers.flatMap(layer => layer.deletes),
-        },
-        entities,
-      )
-      const store = visibleStoreOf(entities, optimistic, kept, operators)
-      const context = layersContext(layers)
-      const placed = placedHeld(lists, identity, pages, changes, store, context)
-      // A layer writing what the body reads through other rows may move any row of the list.
-      return Option.match(lists.queryOf(identity), {
-        onNone: () => placed,
-        onSome: query => {
-          const body = query.descriptor.body
-          if (body === undefined || !changes.some(change => readsThrough(body, change)))
-            return placed
-          const holds = new Set(items(placed).map(edge => edge.key))
-          return rejudged({ ...query, connection: placed, holds }, store, {
-            operators,
-            context,
-            whole: wholeListsOf(connections, lists.queryOf, context),
-          })
-        },
-      })
-    },
-  )
+  // Two domains may read one Model with different queries under one name, or
+  // different tables, so the domain's lists are a scope too.
+  return memoRead([pages, layers, kept, entities, connections, lists], `placed:${identity}`, () => {
+    const changes = changesOf(
+      {
+        entities: resolvedPatches(entities, optimistic, kept, operators, lists.foreign),
+        deleted: layers.flatMap(layer => layer.deletes),
+      },
+      entities,
+    )
+    const store = visibleStoreOf(entities, optimistic, kept, operators, lists.foreign)
+    const context = layersContext(layers)
+    const placed = placedHeld(lists, identity, pages, changes, store, context)
+    // A layer writing what the body reads through other rows may move any row of the list.
+    return Option.match(lists.queryOf(identity), {
+      onNone: () => placed,
+      onSome: query => {
+        const body = query.descriptor.body
+        if (body === undefined || !changes.some(change => readsThrough(body, change))) return placed
+        const holds = new Set(items(placed).map(edge => edge.key))
+        return rejudged({ ...query, connection: placed, holds }, store, {
+          operators,
+          context,
+          whole: wholeListsOf(connections, lists.queryOf, context),
+        })
+      },
+    })
+  })
 }
 
 const pageKeysCache = new WeakMap<Connection, ReadonlySet<string>>()
@@ -178,8 +181,9 @@ const insertsPlaced = (
 ): { readonly pages: Connection; readonly overlays: ReadonlyArray<ConnectionOverlay> } => {
   const { overlays } = optimistic
   const operators = tableOf(lists.operators)
-  const store = visibleStoreOf(entities, optimistic, kept, operators)
-  return memoRead([pages, overlays, store], `inserted:${identity}`, () => {
+  const store = visibleStoreOf(entities, optimistic, kept, operators, lists.foreign)
+  // As in `pendingPlaced`: another domain may order the same list differently.
+  return memoRead([pages, overlays, store, lists], `inserted:${identity}`, () => {
     const query = lists.queryOf(identity)
     const body = Option.isSome(query) ? query.value.descriptor.body : undefined
     if (Option.isNone(query) || body === undefined) return { pages, overlays }
@@ -259,8 +263,8 @@ const shown = (
 }
 
 export const layers: LayerCapability = {
-  visible: (entities, optimistic, kept, operators) =>
-    visibleStoreOf(entities, optimistic, kept, tableOf(operators)),
+  visible: (entities, optimistic, kept, operators, foreign) =>
+    visibleStoreOf(entities, optimistic, kept, tableOf(operators), foreign),
   planned: plannedStoreOf,
   requestOnly: heldOnlyByRequests,
   gone: goneIn,
@@ -286,8 +290,15 @@ export const keepsRead: Capabilities['keeps'] = (model, rows, held, now) =>
     now,
   )
 
-/** Installs the layer capability, and with it what a read keeps; whatever makes a layer calls it first. */
+/**
+ * Installs the layer capability, and with it what a read keeps; whatever makes
+ * a layer calls it first. The domain's `replay` is asked about here, where the
+ * first thing that reads it comes in, so a domain that writes nothing loads no
+ * code to ask.
+ */
 export const installLayers: Install = capabilities => {
+  if (Option.isNone(capabilities.layers))
+    capabilities.replay = Option.map(capabilities.replay, askedReplay)
   capabilities.layers = Option.some(layers)
   capabilities.keeps = keepsRead
 }

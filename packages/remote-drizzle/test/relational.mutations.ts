@@ -15,8 +15,8 @@ export default [
     edits: [
       {
         file: target,
-        find: '    onSome: rule => sql`${at} and (${rule})`,',
-        replace: '    onSome: () => at,',
+        find: 'opened(from, next, visibleIn(from, owner, query))',
+        replace: 'opened(from, next, Option.none())',
       },
     ],
     tests: conformance,
@@ -26,8 +26,8 @@ export default [
     edits: [
       {
         file: '../src/render.ts',
-        find: '        onSome: rule => sql`${own} and (${rule})`,',
-        replace: '        onSome: () => own,',
+        find: '        visibleIn(anchor, relation.owner, query),',
+        replace: '        Option.none(),',
       },
     ],
     tests: conformance,
@@ -37,7 +37,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '        seen.set(owner.token, Option.fromUndefinedOr(yield* visibleFor(reached.value, principal)))',
+        find: '        seen.set(owner.token, Option.fromUndefinedOr(admits))',
         replace: '        seen.set(owner.token, Option.none())',
       },
     ],
@@ -55,13 +55,6 @@ export default [
     tests: registration,
   },
   {
-    name: 'a table met twice is compiled without an alias',
-    edits: [
-      { file: compile, find: '    if (met.includes(table.table)) {', replace: '    if (false) {' },
-    ],
-    tests: registration,
-  },
-  {
     name: 'a body may not use a path',
     edits: [
       {
@@ -71,5 +64,27 @@ export default [
       },
     ],
     tests: [...conformance, ...registration],
+  },
+  {
+    name: 'entity takes a table named as one a subquery opens',
+    edits: [
+      {
+        file: '../src/binding.ts',
+        find: '  checkTableName(table)\n',
+        replace: '',
+      },
+    ],
+    tests: registration,
+  },
+  {
+    name: 'bind takes a table named as one a subquery opens',
+    edits: [
+      {
+        file: '../src/bind.ts',
+        find: '  for (const stored of Object.values(tables)) if (stored !== undefined) checkTableName(stored.table)\n',
+        replace: '',
+      },
+    ],
+    tests: registration,
   },
 ]

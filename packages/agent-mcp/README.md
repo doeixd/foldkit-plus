@@ -7,7 +7,7 @@ Exposing a Foldkit app to desktop or IDE assistants over the Model Context Proto
 ## Install
 
 ```bash
-pnpm add foldkit-agent foldkit-agent-mcp
+pnpm add foldkit-agent foldkit-agent-mcp @doeixd/metakit
 ```
 
 `foldkit`, `effect`, and `foldkit-agent` are peer dependencies.

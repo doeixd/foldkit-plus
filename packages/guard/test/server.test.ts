@@ -3,7 +3,7 @@
  * A guarded domain served from memory through the real handlers: one Todo
  * read as its owner, a member of its project, an admin and a visitor.
  */
-import { Context, Effect, Fiber, Option, Schema, Stream } from 'effect'
+import { Context, Deferred, Effect, Fiber, Option, Schema, Stream } from 'effect'
 import { RpcTest } from 'effect/rpc'
 import { TestClock } from 'effect/testing'
 import { Entity, Expr, Operators, Order, Relation } from 'foldkit-entity'
@@ -23,8 +23,10 @@ import {
   type LiveSource,
   type MemoryStore,
 } from 'foldkit-remote-server'
+import { StoredRow } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { Condition, Guards, Interaction, May, MaySchema, type Policy } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({
@@ -104,7 +106,7 @@ const Todo = TodoFields.pipe(
 // Each node is readable when its parent is: a loop of parents is readable by no one.
 const Node = NodeFields.pipe(Guards.attach(G, { row: { Read: [Guards.inherit('parent')] } }))
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 
@@ -241,13 +243,37 @@ describe('a guarded domain in memory', () => {
     expect(result.entities[0]?.values).toEqual({ email: 'g@x' })
   })
 
-  it('re-reads a live change under each subscriber’s own principal', async () => {
-    const server = RemoteServer.memory({
+  const liveServer = (readers: ReadonlyArray<string>) => {
+    const ready = Deferred.makeUnsafe<void>()
+    const guarded = GuardServer.memory(Policy, [Todo, Project, Node])
+    const decided: Array<Option.Option<User>> = []
+    const { server, write } = RemoteServer.memory({
       domain: Data,
       rows,
       principal: Option.none<User>(),
-      ...GuardServer.memory(Policy, [Todo, Project, Node]),
-    }).server
+      ...guarded,
+      readable: (principal, row) => {
+        decided.push(principal)
+        if (Option.isNone(principal)) Deferred.doneUnsafe(ready, Effect.void)
+        return guarded.readable(principal, row)
+      },
+    })
+    // A withheld row may never send a change. Check the opening reads before waiting for one.
+    let remaining = readers.length
+    const received = () =>
+      Effect.sync(() => {
+        if (--remaining === 0) Deferred.doneUnsafe(ready, Effect.void)
+      })
+    const opened = Effect.gen(function* () {
+      yield* Deferred.await(ready)
+      expect(decided.map(principal => Option.getOrThrow(principal).id).sort()).toEqual(readers)
+      decided.length = 0
+    })
+    return { server, write, received, opened, decided }
+  }
+
+  it('re-reads a live change under each subscriber’s own principal', async () => {
+    const { server, write, received, opened } = liveServer(['ada', 'root'])
     const events = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub([...server.entities.values()])
@@ -255,13 +281,16 @@ describe('a guarded domain in memory', () => {
           Effect.forkChild(
             Effect.gen(function* () {
               const client = yield* RpcTest.makeClient(RemoteRpc)
-              return yield* client
-                .FoldkitRemoteLive({
-                  version: REMOTE_PROTOCOL_VERSION,
-                  requirements: [{ entity: 'Todo', id: 't2', fields: ['email'] }],
-                  after: 0,
-                })
-                .pipe(Stream.take(1), Stream.runCollect)
+              return yield* (
+                client
+                  .FoldkitRemoteLive({
+                    version: REMOTE_PROTOCOL_VERSION,
+                    requirements: [{ entity: 'Todo', id: 't2', fields: ['email', 'title'] }],
+                    after: 0,
+                  })
+                  // After the row its stream opens with.
+                  .pipe(Stream.tap(received), Stream.drop(1), Stream.take(1), Stream.runCollect)
+              )
             }).pipe(
               Effect.scoped,
               Effect.provide(
@@ -271,31 +300,21 @@ describe('a guarded domain in memory', () => {
           )
         const asAda = yield* subscribe(Option.some(ada))
         const asRoot = yield* subscribe(Option.some(root))
-        for (let i = 0; i < 5; i++) yield* Effect.yieldNow
-        yield* hub.changed({ entity: 'Todo', id: 't2' }, ['email'])
+        yield* opened
+        write('Todo', 't2', { email: 'g@y', title: 'Renamed' })
+        yield* hub.changed({ entity: 'Todo', id: 't2' }, ['email', 'title'])
         return [...(yield* Fiber.join(asAda)), ...(yield* Fiber.join(asRoot))]
       }),
     )
-    // One change, two readers: ada through the project sees it redacted, an admin as it is.
+    // One change, two readers: ada, who reads the email redacted, is not told that it changed.
     expect(events).toMatchObject([
-      { _tag: 'EntityPatched', id: 't2', values: { email: 'hidden' } },
-      { _tag: 'EntityPatched', id: 't2', values: { email: 'g@x' } },
+      { _tag: 'EntityPatched', id: 't2', values: { title: 'Renamed' }, changed: ['title'] },
+      { _tag: 'EntityPatched', id: 't2', values: { email: 'g@y', title: 'Renamed' } },
     ])
   })
 
   it('answers each request as the principal provided to it, sharing a re-read by key', async () => {
-    const guarded = GuardServer.memory(Policy, [Todo, Project, Node])
-    const decided: Array<Option.Option<User>> = []
-    const server = RemoteServer.memory({
-      domain: Data,
-      rows,
-      principal: Option.none<User>(),
-      ...guarded,
-      readable: (principal, row) => {
-        decided.push(principal)
-        return guarded.readable(principal, row)
-      },
-    }).server
+    const { server, write, received, opened, decided } = liveServer(['ada', 'ada', 'root'])
     const events = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub([...server.entities.values()], {
@@ -308,11 +327,13 @@ describe('a guarded domain in memory', () => {
             answering
               .FoldkitRemoteLive({
                 version: REMOTE_PROTOCOL_VERSION,
-                requirements: [{ entity: 'Todo', id: 't2', fields: ['email'] }],
+                requirements: [{ entity: 'Todo', id: 't2', fields: ['email', 'title'] }],
                 after: 0,
               })
               .pipe(
                 Stream.provideService(G.Principal, principal),
+                Stream.tap(received),
+                Stream.drop(1),
                 Stream.take(1),
                 Stream.runCollect,
               ),
@@ -323,16 +344,16 @@ describe('a guarded domain in memory', () => {
           yield* subscribe(Option.some({ ...ada })),
           yield* subscribe(Option.some(root)),
         ]
-        for (let i = 0; i < 5; i++) yield* Effect.yieldNow
-        decided.length = 0
-        yield* hub.changed({ entity: 'Todo', id: 't2' }, ['email'])
+        yield* opened
+        write('Todo', 't2', { email: 'g@y', title: 'Renamed' })
+        yield* hub.changed({ entity: 'Todo', id: 't2' }, ['email', 'title'])
         return yield* Effect.forEach(fibers, Fiber.join)
       }),
     )
     expect(events.map(each => [...each])).toMatchObject([
-      [{ values: { email: 'hidden' } }],
-      [{ values: { email: 'hidden' } }],
-      [{ values: { email: 'g@x' } }],
+      [{ values: { title: 'Renamed' }, changed: ['title'] }],
+      [{ values: { title: 'Renamed' }, changed: ['title'] }],
+      [{ values: { email: 'g@y', title: 'Renamed' } }],
     ])
     expect(decided.map(principal => Option.getOrThrow(principal).id)).toEqual(['ada', 'root'])
   })
@@ -420,7 +441,7 @@ describe('pollLive over the guarded Source', () => {
   const shared = { ownerId: 'grace', email: 'g@x', notes: 'n', project: 'Project:p1' }
 
   /**
-   * What ada's stream sends, polling every second through the guarded Todo
+   * What ada's stream opens with, and what it sends after, polling every second through the guarded Todo
    * Source, while each write lands before the tick after it. With `listed`, it
    * reads a list live whose window is every stored row, unguarded: only the
    * Source decides what is sent.
@@ -462,19 +483,20 @@ describe('pollLive over the guarded Source', () => {
             Effect.forkChild,
           )
         for (let i = 0; i < 100; i++) yield* Effect.yieldNow
+        const opened = sent.splice(0, requirements.length)
         for (const write of writes) {
           write(backend)
           yield* TestClock.adjust('1 second')
           for (let i = 0; i < 100; i++) yield* Effect.yieldNow
         }
         yield* Fiber.interrupt(fiber)
-        return sent
+        return { opened, sent }
       }).pipe(Effect.provide(TestClock.layer())),
     )
   }
 
   it('never sends a member its rule withholds or redacts, nor a row it hides', async () => {
-    const sent = await polled(
+    const { opened, sent } = await polled(
       [
         { entity: 'Todo', id: 't2', fields: ['title', 'notes', 'email'] },
         { entity: 'Todo', id: 't3', fields: ['title', 'notes'] },
@@ -486,6 +508,11 @@ describe('pollLive over the guarded Source', () => {
         },
       ],
     )
+    expect(opened).toMatchObject([
+      { _tag: 'EntityPatched', id: 't2', values: { title: 'Shared', email: 'hidden' } },
+      { _tag: 'EntityDeleted', id: 't3' },
+    ])
+    expect(JSON.stringify(opened)).not.toContain('notes')
     // `notes` is grace's alone, and `email` reads `hidden` to ada before and after.
     expect(sent).toEqual([
       {
@@ -494,13 +521,13 @@ describe('pollLive over the guarded Source', () => {
         id: 't2',
         values: { title: 'Shared!' },
         changed: ['title'],
-        cursor: 1,
+        cursor: 3,
       },
     ])
   })
 
   it('sends a member once its rule lets the principal read it, and nothing when it stops', async () => {
-    const sent = await polled(
+    const { sent } = await polled(
       [{ entity: 'Todo', id: 't2', fields: ['title', 'notes'] }],
       [
         store => store.write('Todo', 't2', { ownerId: 'ada' }),
@@ -515,21 +542,21 @@ describe('pollLive over the guarded Source', () => {
         id: 't2',
         values: { notes: 'n' },
         changed: ['notes'],
-        cursor: 1,
+        cursor: 2,
       },
     ])
   })
 
   it('deletes a subscribed row that leaves what the principal may read', async () => {
-    const sent = await polled(
+    const { sent } = await polled(
       [{ entity: 'Todo', id: 't2', fields: ['title'] }],
       [store => store.write('Todo', 't2', { project: 'Project:p2' })],
     )
-    expect(sent).toEqual([{ _tag: 'EntityDeleted', entity: 'Todo', id: 't2', cursor: 1 }])
+    expect(sent).toEqual([{ _tag: 'EntityDeleted', entity: 'Todo', id: 't2', cursor: 2 }])
   })
 
   it('joins a list read live with the rows the principal may read, as it may read them', async () => {
-    const sent = await polled(
+    const { sent } = await polled(
       [],
       [
         store => {
@@ -744,6 +771,35 @@ describe('GuardServer.validate', () => {
     )
   })
 
+  it('refuses a relation listed in the order of a member with a Read rule', () => {
+    const server = backend(true)
+    const listing = (key: string) => () =>
+      GuardServer.validate(Policy, {
+        entities: [Todo, Project],
+        domain: Data,
+        server: {
+          ...server,
+          entities: new Map(
+            [...server.entities].map(([name, source]) => [
+              name,
+              name !== 'Project'
+                ? source
+                : {
+                    ...source,
+                    asks: RemoteServer.relationAsks(Project, {
+                      todos: [{ entity: 'Todo', key, by: 'Order', reached: false, chosen: false }],
+                    }),
+                  },
+            ]),
+          ),
+        },
+      })
+    expect(listing('title')).not.toThrow()
+    expect(listing('email')).toThrow(
+      "Project's todos is ordered by Todo's email, which has a Read rule",
+    )
+  })
+
   it('refuses a body that reaches a member with a Read rule through another row', () => {
     // SQL reads a reached row under its `visible` rule, never its members': a
     // path, a path from the viewer, or an exists answers for what each hides.
@@ -787,7 +843,7 @@ describe('GuardServer.validate', () => {
   })
 
   it('refuses rules built from another Policy, or another set', () => {
-    const Other = G.implement({ isAdmin: () => false })
+    const Other = GuardPolicy.implement(G, { isAdmin: () => false })
     expect(() =>
       GuardServer.validate(Other, { entities: [Project], domain: Data, server: backend(true) }),
     ).toThrow("Project's Source does not apply its Read rules")
@@ -796,7 +852,7 @@ describe('GuardServer.validate', () => {
       unguarded: 'allow',
     })
     expect(() =>
-      GuardServer.validate(H.implement({ isAdmin: () => true }), {
+      GuardServer.validate(GuardPolicy.implement(H, { isAdmin: () => true }), {
         entities: [Project],
         domain: Data,
         server: backend(true),
@@ -806,7 +862,7 @@ describe('GuardServer.validate', () => {
 
   it('applies a provided Policy, and counts what it builds as its origin’s', async () => {
     class Admins extends Context.Service<Admins, ReadonlyArray<string>>()('server-test/Admins') {}
-    const Needing = G.implement({
+    const Needing = GuardPolicy.implement(G, {
       isAdmin: principal =>
         Effect.map(Admins, admins => Option.exists(principal, user => admins.includes(user.id))),
     })
@@ -835,7 +891,7 @@ describe('GuardServer.validate', () => {
 
   it('keeps what an earlier provide gave, and its origin, through a second one', async () => {
     class Admins extends Context.Service<Admins, ReadonlyArray<string>>()('server-test/Admins') {}
-    const Needing = G.implement({
+    const Needing = GuardPolicy.implement(G, {
       isAdmin: principal =>
         Effect.map(Admins, admins => Option.exists(principal, user => admins.includes(user.id))),
     })
@@ -888,7 +944,7 @@ describe('A rule calling a primitive operator', () => {
     }).server
 
   it('is refused at startup when the policy does not run the operator', () => {
-    const without = P.implement({})
+    const without = GuardPolicy.implement(P, {})
     expect(() =>
       GuardServer.validate(without, {
         entities: [Plain],
@@ -899,13 +955,13 @@ describe('A rule calling a primitive operator', () => {
   })
 
   it('is decided by the policy’s table: a guard asked alone, and a row read in memory', async () => {
-    const policy = P.implement({}, { operators: shortLive })
+    const policy = GuardPolicy.implement(P, {}, { operators: shortLive })
     const asked = (name: string) =>
       Effect.runPromise(
         policy.decide(P.isShort, {
           principal: Option.none(),
           interaction: 'Update',
-          row: { id: 'x', name },
+          row: StoredRow.of({ id: 'x', name }),
         }),
       )
     expect([await asked('Bolt'), await asked('Bolt cutter')]).toEqual([true, false])
@@ -932,7 +988,7 @@ describe('A rule calling a primitive operator', () => {
   })
 
   it('starts, and is decided by the policy’s table, when it does', async () => {
-    const policy = P.implement({}, { operators: shortLive })
+    const policy = GuardPolicy.implement(P, {}, { operators: shortLive })
     expect(() =>
       GuardServer.validate(policy, {
         entities: [Plain],
@@ -942,10 +998,22 @@ describe('A rule calling a primitive operator', () => {
     ).not.toThrow()
     const rule = await Effect.runPromise(policy.writable(Plain, Option.none(), 'Update'))
     expect(
-      Condition.holds(rule.condition, { name: 'Bolt' }, {}, () => false, policy.operators),
+      Condition.holds(
+        rule.condition,
+        StoredRow.of({ name: 'Bolt' }),
+        {},
+        () => false,
+        policy.operators,
+      ),
     ).toBe(true)
     expect(
-      Condition.holds(rule.condition, { name: 'Bolt cutter' }, {}, () => false, policy.operators),
+      Condition.holds(
+        rule.condition,
+        StoredRow.of({ name: 'Bolt cutter' }),
+        {},
+        () => false,
+        policy.operators,
+      ),
     ).toBe(false)
   })
 })

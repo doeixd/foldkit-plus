@@ -6,22 +6,23 @@
  * arithmetic without JS float drift. Currency & scale mismatches are compile
  * errors. `Money` shares its implementation and its operations with `Decimal`.
  */
-import { Option, Result, Schema } from 'effect'
+import { numberOption } from '../optionReads.js'
+import { type BigDecimal, Option, Result, Schema } from 'effect'
 import * as Node from '../node.js'
-import { toNode, type EnvOfInput, type ExprInput, type ValueOfInput } from '../ops/core.js'
+import { scalarNode, type ExprInput, type NullIn } from '../ops/core.js'
 import type { Expr } from '../path.js'
 import { DOMAIN_ANNOTATION_KEY, domainOfAst } from './annotation.js'
 import type { DecimalValue } from './decimal.js'
 import * as Fixed from './fixed.js'
 
-export const MoneyBrand: unique symbol = Symbol.for('metakit/Money')
+export const MoneyBrand: unique symbol = /*#__PURE__*/ Symbol('metakit/Money')
 
 /** Integer minor-unit amount branded by currency `C` and decimal scale `S`. */
 export type MoneyValue<C extends string, S extends number = 2> = number & {
   readonly [MoneyBrand]: readonly [currency: C, scale: S]
 }
 
-/** Construct a `Currency` literal union Schema with `metakit/domain` metadata. */
+/** Construct a `Currency` literal union Schema with `@doeixd/metakit/domain` metadata. */
 export const currency = <const Codes extends readonly [string, ...Array<string>]>(
   codes: Codes,
 ): Schema.Literals<Codes> =>
@@ -40,49 +41,84 @@ export const make = <const C extends string, const S extends number = 2>(
   if (code.trim().length === 0) {
     throw new Error('[metakit] Money.make requires a non-empty currency code')
   }
-  const scale = options?.scale ?? 2
+  const scale = numberOption(options, 'scale', 2)
   Fixed.assertScale(scale, 'Money.make')
   return Schema.Int.annotate({
     [DOMAIN_ANNOTATION_KEY]: { kind: 'money', currency: code, scale },
-  } as Schema.Annotations.Annotations) as unknown as Schema.Codec<MoneyValue<C, S>, number>
+  } as Schema.Annotations.Annotations) as Schema.Codec<MoneyValue<C, S>, number>
 }
 
-/** Construct a typed `MoneyValue<C, S>` constant from a safe integer of minor units (default `scale: 2`). */
-export const minor = <const C extends string, const S extends number = 2>(
-  _currency: C,
+/**
+ * Construct a `BigDecimal` codec for currency `C` backed by exact safe-integer
+ * minor units at `scale` (default `2`), refusing any value with more fractional
+ * digits than `scale` or outside the safe integer range without rounding.
+ */
+export const fromBigDecimal = (
+  code: string,
+  options?: { readonly scale?: number },
+): Schema.Codec<BigDecimal.BigDecimal, number> => {
+  if (code.trim().length === 0) {
+    throw new Error('[metakit] Money.fromBigDecimal requires a non-empty currency code')
+  }
+  const scale = numberOption(options, 'scale', 2)
+  Fixed.assertScale(scale, 'Money.fromBigDecimal')
+  const normalizedScale = scale === 0 ? 0 : scale
+  return Fixed.fromBigDecimalCodec(normalizedScale, {
+    kind: 'money',
+    currency: code,
+    scale: normalizedScale,
+  })
+}
+
+/** The currency and scale a `Money.make` Schema carries; throws for a Schema that has none. */
+const moneyOf = (money: Schema.Top, who: string): { currency: string; scale: number } => {
+  const meta = domainOfAst(money.ast)
+  if (Option.isNone(meta) || meta.value.kind !== 'money') {
+    throw new Error(`[metakit] ${who}: the first argument must be a Money.make Schema`)
+  }
+  return meta.value
+}
+
+/**
+ * Construct a typed `MoneyValue<C, S>` from a safe integer of minor units, with
+ * the currency and scale of `money`. It reads nothing else from `money`, so an
+ * amount is not checked against a refinement of it.
+ */
+export const minor = <C extends string, S extends number>(
+  money: Schema.Codec<MoneyValue<C, S>, number>,
   amount: number,
-  scale?: S,
 ): MoneyValue<C, S> => {
-  Fixed.assertScale(scale ?? 2, 'Money.minor')
+  moneyOf(money, 'Money.minor')
   return Fixed.assertUnits(amount, 'Money.minor') as MoneyValue<C, S>
 }
 
 /**
- * Parse exact base-10 text (`"12.50"`) into minor units of `code` at `scale`
- * (default 2). Refuses text with more fractional digits than `scale` and a
+ * Parse exact base-10 text (`"12.50"`) into minor units at the scale of
+ * `money`. Refuses text with more fractional digits than the scale and a
  * result outside the safe integer range.
  */
-export const parse = <const C extends string, const S extends number = 2>(
-  _currency: C,
+export const parse = <C extends string, S extends number>(
+  money: Schema.Codec<MoneyValue<C, S>, number>,
   text: string,
-  options?: { readonly scale?: S },
-): Result.Result<MoneyValue<C, S>, Fixed.InvalidDecimalError> => {
-  const scale = options?.scale ?? 2
-  Fixed.assertScale(scale, 'Money.parse')
-  return Fixed.parseUnits(text, scale) as Result.Result<MoneyValue<C, S>, Fixed.InvalidDecimalError>
-}
+): Result.Result<MoneyValue<C, S>, Fixed.InvalidDecimalError> =>
+  Fixed.parseUnits(text, moneyOf(money, 'Money.parse').scale) as Result.Result<
+    MoneyValue<C, S>,
+    Fixed.InvalidDecimalError
+  >
 
 /**
  * Format minor units as exact fixed-decimal text with the currency code
- * (`1250` USD at scale 2 is `"12.50 USD"`). The currency and the scale must be
- * the amount's own: a mismatch does not compile. Throws on an amount that is
+ * (`1250` USD at scale 2 is `"12.50 USD"`), both read from `money`. An amount
+ * of another currency or scale does not compile. Throws on an amount that is
  * not a safe integer.
  */
 export const format = <C extends string, S extends number>(
-  amount: MoneyValue<C, S>,
-  code: NoInfer<C>,
-  options: { readonly scale: NoInfer<S> },
-): string => `${Fixed.formatUnits(amount, options.scale, 'Money.format')} ${code}`
+  money: Schema.Codec<MoneyValue<C, S>, number>,
+  amount: NoInfer<MoneyValue<C, S>>,
+): string => {
+  const { currency: code, scale } = moneyOf(money, 'Money.format')
+  return `${Fixed.formatUnits(amount, scale, 'Money.format')} ${code}`
+}
 
 const ops = Fixed.ops<MoneyValue<string, number>>()
 
@@ -107,7 +143,7 @@ export const isNot = ops.isNot
 /** `lo <= value <= hi`, all of one currency and scale. */
 export const between = ops.between
 
-type RateScale<R> = ValueOfInput<R> extends DecimalValue<infer S> ? S : never
+type RateScale<R> = R extends DecimalValue<infer S> ? S : never
 
 /**
  * Multiply an amount by a `Decimal` rate (a tax rate, an exchange rate) into
@@ -118,16 +154,18 @@ type RateScale<R> = ValueOfInput<R> extends DecimalValue<infer S> ? S : never
  * operand may be null); a product outside the safe integer range is refused.
  */
 export const mul = <
-  M extends ExprInput<never, MoneyValue<string, number> | null>,
-  R extends ExprInput<never, DecimalValue<number> | null>,
+  E1,
+  E2,
+  M extends MoneyValue<string, number> | null,
+  R extends DecimalValue<number> | null,
 >(
-  amount: M,
-  rate: R,
+  amount: ExprInput<E1, M>,
+  rate: ExprInput<E2, R>,
   options?: { readonly rateScale?: NoInfer<RateScale<R>> },
-): Expr<EnvOfInput<M> & EnvOfInput<R>, NonNullable<ValueOfInput<M>> | Fixed.NullIn<M | R>> => {
-  let rateScale: number | undefined = options?.rateScale
+): Expr<E1 & E2, NonNullable<M> | NullIn<M> | NullIn<R>> => {
+  let rateScale: number | undefined = numberOption(options, 'rateScale', undefined)
   if (rateScale === undefined) {
-    const rateNode = toNode(rate)
+    const rateNode = scalarNode(rate)
     if (Node.$is('Path')(rateNode) && Option.isSome(rateNode.ast)) {
       const meta = domainOfAst(rateNode.ast.value)
       if (Option.isSome(meta) && meta.value.kind === 'decimal') {

@@ -7,6 +7,17 @@ const tests = ['packages/remote-server/test/liveViewer.test.ts']
 
 export default [
   {
+    name: 'viewer groups join the raw entity and id',
+    edits: [
+      {
+        file,
+        find: 'onSome: ref => `as ${entityKey(ref.entity, ref.id)}`',
+        replace: 'onSome: ref => `as ${ref.entity}:${ref.id}`',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'readers sharing a key share a read of a per-viewer member',
     edits: [
       {

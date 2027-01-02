@@ -3,12 +3,14 @@
  * What `check:changed` runs for a change set: which project holds a file, which
  * projects depend on it, and the steps and the reasons for skipping the rest.
  */
+import { spawnSync } from 'node:child_process'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, test } from 'vitest'
-import { plan } from '../check-changed.mjs'
+import { plan, readArguments, testsReached } from '../check-changed.mjs'
 import {
   changedFiles,
+  changedProjects,
   projectOf,
   referenceGraph,
   root,
@@ -105,6 +107,55 @@ test('a changed script also runs the scripts tests that name it', () => {
   const related = steps.find(step => step.name.startsWith('unit tests'))!.args
   expect(related).toContain('scripts/test/mutate.test.ts')
 })
+
+test('the arguments are flags and files: another flag, a project or no file is a problem', () => {
+  expect(readArguments([])).toEqual({
+    dry: false,
+    since: undefined,
+    dependents: false,
+    browser: false,
+    named: [],
+  })
+  expect(readArguments(['--dry', '--since', 'main', '--dependents', '--browser'])).toEqual({
+    dry: true,
+    since: 'main',
+    dependents: true,
+    browser: true,
+    named: [],
+  })
+  expect(readArguments(['--dyr']).problem).toMatch(/^there is no flag --dyr; there is --dry,/)
+  expect(readArguments(['--dry', 'packages/mixins']).problem).toMatch(
+    /^packages\/mixins is not a file/,
+  )
+  expect(readArguments(['scripts/gone.mjs']).problem).toMatch(/^scripts\/gone.mjs is not a file/)
+  expect(readArguments(['scripts/flags.mjs', '--since', 'main']).problem).toMatch(/--since/)
+})
+
+test('files named are checked in place of what changed', () => {
+  const { named } = readArguments([join(root, 'packages/mixins/src/index.ts')])
+  expect(named).toEqual(['packages/mixins/src/index.ts'])
+  expect(changedProjects({ named })).toEqual({
+    files: [{ path: 'packages/mixins/src/index.ts', exists: true }],
+    projects: ['packages/mixins'],
+  })
+})
+
+test('the tests named files reach are found by their imports', async () => {
+  const reached = await testsReached(['scripts/flags.mjs'])
+  // This file imports `check-changed.mjs`, which imports it.
+  expect(reached).toContain('scripts/test/checkChanged.test.ts')
+  expect(reached.some(path => path.startsWith('packages/'))).toBe(false)
+}, 180_000)
+
+test('a problem with the arguments exits 2 and runs nothing', () => {
+  const { status, stdout, stderr } = spawnSync('node', ['scripts/check-changed.mjs', '--dyr'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+  expect(stderr).toMatch(/^check:changed: there is no flag --dyr/)
+  expect(stdout).toBe('')
+  expect(status).toBe(2)
+}, 60_000)
 
 test('nothing changed runs nothing', () => {
   expect(stepNames([])).toEqual([])

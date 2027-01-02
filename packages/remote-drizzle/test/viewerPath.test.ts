@@ -72,7 +72,7 @@ const AddNote = Mutation.write(
 )
 const viewer = (principal: string) => Option.some(Remote.ref(Member, principal))
 
-const serve = (entities = [source(Db.Member), source(Db.Team)]) =>
+const serve = (entities = [source(Db.Member), source(Db.Team), source(Db.Note)]) =>
   RemoteServer.make<string, DrizzleDatabase>({
     entities,
     mutations: [RemoteServer.write(AddNote, writer(Db.Note))],

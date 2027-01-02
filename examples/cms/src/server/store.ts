@@ -12,10 +12,12 @@ const STORE = 'sandbox'
 const KEY = 'sandbox'
 
 /**
- * The seed's edition. Raise it when the seed changes: a sandbox kept from an
- * older edition is then let go, and everyone starts from the new one.
+ * The seed's edition. Raise it when the seed or the server's tables change: a
+ * sandbox kept from an older edition is then let go, and everyone starts from the
+ * new one. The host lets go of other tables by itself, but the page, which has no
+ * database to look in, takes a kept sandbox's mark by the edition alone.
  */
-const EDITION = 5
+const EDITION = 6
 
 export interface Kept {
   readonly bytes: Uint8Array

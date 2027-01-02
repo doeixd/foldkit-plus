@@ -1,14 +1,14 @@
 /**
  * Every declared obligation and every discharge in the repository, in one
- * report that fails while one is open. A package adds to the shared registry
- * (`metakit/temporal`) from a file named `*.obligations.ts` in its `test`
- * folder; this test imports each and reads the registry. `foldkit-plus laws
- * <file>#report` prints the same list for one such file.
+ * report that fails while one is open. A package exports its `evidence`
+ * (`@doeixd/metakit/temporal`) from a file named `*.obligations.ts` in its
+ * `test` folder; this test imports each and reports all their evidence
+ * together. `foldkit-plus laws <file>#report` prints the list for one such file.
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-// By path: the repository root has no `metakit` of its own. The registry is one per process, whichever copy adds to it.
+// By path: the repository root has no `metakit` of its own. Evidence is plain data, so any copy reads it.
 import * as Temporal from '../../packages/metakit/src/temporal.js'
 
 const root = join(import.meta.dirname, '..', '..')
@@ -28,8 +28,13 @@ const obligationFiles = (): ReadonlyArray<string> =>
 
 test('no obligation is open and no decision is refuted, in any package of the repository', async () => {
   const files = obligationFiles()
-  for (const file of files) await import(/* @vite-ignore */ file)
-  const report = Temporal.registry.report()
+  const evidence: Array<Temporal.Evidence> = []
+  for (const file of files) {
+    const loaded: { readonly evidence?: Temporal.Evidence } = await import(/* @vite-ignore */ file)
+    expect(loaded.evidence, `${file} exports its evidence`).toBeDefined()
+    if (loaded.evidence !== undefined) evidence.push(loaded.evidence)
+  }
+  const report = Temporal.report(...evidence)
 
   expect(
     report.open.map(

@@ -6,7 +6,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Effect, Exit, Option, Schema, Scope } from 'effect'
+import { Effect, Exit, Option, Result, Schema, Scope } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
 import type * as Update from 'foldkit/update'
 import {
@@ -18,8 +18,11 @@ import {
   type Journal as JournalShape,
 } from 'foldkit-durable'
 import { MessageSet, Projection, Surface } from 'foldkit-surface'
-import { Arr, Eq, Expr, Num, Path, Transition } from 'metakit'
-import * as Machine from 'metakit/machine'
+import { Arr, Eq, Expr, Num, Path, Transition } from '@doeixd/metakit'
+import * as Artifact from '@doeixd/metakit/artifact'
+import * as Interpreter from '@doeixd/metakit/interpreter'
+import * as Language from '@doeixd/metakit/language'
+import * as Machine from '@doeixd/metakit/machine'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   Sync,
@@ -192,6 +195,63 @@ const exchange = async (
 
 const count = (journal: TodosJournal) =>
   run(journal.load(key)).then(loaded => loaded.snapshot.todos.length)
+
+/** `transition` as a page that is sent its definition holds it: with no Schema, and what it asks on record. */
+const loaded = async <S, I, Sup>(transition: Transition.Transition<S, I, never, Sup>) =>
+  Result.getOrThrow(
+    Interpreter.load(
+      await run(Artifact.encodeLoadable(transition, { profile: Language.safeIntK3 })),
+      [],
+    ),
+  )
+
+describe('a transition loaded from its definition', () => {
+  it('is checked against the laws, and keeps in the replay what it asks of the Message', async () => {
+    const Counted = Schema.Struct({ count: Schema.Int })
+    const By = Schema.Literals(['a', 'b', 'c'])
+    const Named = defineMessageUnion({ Set: { by: By } })
+    const Counting = Surface.application({
+      Model: Counted,
+      Message: Named,
+      initial: { count: 0 },
+      update: (model: typeof Counted.Type) => ({ model: { ...model, count: 1 } }),
+    })
+    const shared = Projection.pick(Counting.model.count)
+    const { model } = Path.forEnv({ model: shared.schema })
+    const setting = (count: number, by: Schema.Codec<typeof By.Type>) =>
+      Transition.make({
+        state: Schema.Struct({ model: shared.schema }),
+        input: Schema.TaggedStruct('Set', { by }),
+        apply: ({ state }) => [Transition.set(state.model.count, count)],
+      })
+    const make = (
+      transition: Transition.Transition<
+        { readonly model: { readonly count: number } },
+        { readonly _tag: 'Set'; readonly by: typeof By.Type }
+      >,
+    ) =>
+      Sync.forApplication(Counting).make({
+        documentId: documentId('counted'),
+        shared,
+        durable: MessageSet.make(Counting, [Named.Set]),
+        laws: {
+          low: { holds: SyncDeclared.holds(Num.lte(model.count, 9)), message: 'At most 9' },
+        },
+        transitions: { Set: SyncDeclared.transition(transition) },
+      })
+    // The Message's own Schema allows 'c': what refuses it is on the definition's record alone.
+    const asking = Schema.Literals(['a', 'b'])
+    for (const over of [setting(10, By), await loaded(setting(10, asking))])
+      expect(() => make(over)).toThrow('violates a shared-state invariant')
+    const document = make(await loaded(setting(1, asking)))
+    const replica = await run(document.openReplica(memoryStorage(), { replicaId: replicaId('r') }))
+    const submit = (by: typeof By.Type) => run(Effect.exit(replica.submit(Named.Set({ by }))))
+    expect(Exit.isFailure(await submit('c'))).toBe(true)
+    expect(await run(replica.shared)).toEqual({ count: 0 })
+    expect(Exit.isSuccess(await submit('a'))).toBe(true)
+    expect(await run(replica.shared)).toEqual({ count: 1 })
+  })
+})
 
 describe('a law', () => {
   it('rejects an unreachable transition and a transition that breaks an expression law', () => {
@@ -605,6 +665,37 @@ describe('SyncDeclared.fromMachine', () => {
     ['reads outside the shared slice', 'ReadsFilter', /reads "filter", outside the shared slice/],
   ] as const)('refuses, at definition, a tag that %s', (_, tag, reason) => {
     expect(() => fromMachine(tag)).toThrow(reason)
+  })
+
+  it('refuses supplied values a definition loaded without their Schema records', async () => {
+    const Supplied = await loaded(
+      Transition.make({
+        state: Model,
+        input: Schema.TaggedStruct('CreatedTodo', {}),
+        supplied: { filter: Schema.String },
+        apply: ({ state, supplied }) => [Transition.set(state.filter, supplied.filter)],
+      }),
+    )
+    expect(Option.isNone(Supplied.suppliedSchema)).toBe(true)
+    expect(() =>
+      SyncDeclared.fromMachine(
+        Machine.make({ state: Model, transitions: { Supplied } }),
+        ['Supplied'],
+        options.shared,
+        App.initial,
+      ),
+    ).toThrow('declares supplied values, and a replay passes none')
+  })
+
+  it('refuses a copy of a transition, which no step runs', () => {
+    const { transitions } = AppMachine
+    const copied = {
+      ...AppMachine,
+      transitions: { ...transitions, CreatedTodo: { ...transitions.CreatedTodo } },
+    }
+    expect(() =>
+      SyncDeclared.fromMachine(copied, ['CreatedTodo'], options.shared, App.initial),
+    ).toThrow(/not a transition of this Machine/)
   })
 
   it('refuses a tag the Machine does not declare', () => {

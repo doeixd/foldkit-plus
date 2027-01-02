@@ -29,6 +29,7 @@ import {
   type AnyEntityBinding,
   writer,
 } from '../src/index.js'
+import { idCursor } from '../src/cursor.js'
 
 const users = sqliteTable('users', {
   id: text('id').primaryKey(),
@@ -190,7 +191,9 @@ describe('RemoteDrizzle over D1', () => {
           .pipe(Effect.provide(databaseLayer(database()))),
       )
     expect((await run({ first: 2 })).edges.map(edge => edge.id)).toEqual(['p1', 'p2'])
-    expect((await run({ first: 2, after: 'p2' })).edges.map(edge => edge.id)).toEqual(['p3'])
+    expect((await run({ first: 2, after: idCursor('p2') })).edges.map(edge => edge.id)).toEqual([
+      'p3',
+    ])
     expect((await run({ last: 2 })).edges.map(edge => edge.id)).toEqual(['p2', 'p3'])
   }, 30_000)
 
@@ -288,6 +291,28 @@ describe('A declared write over D1', () => {
       { id: 'id', increment: { stock: 'quantity' } },
     ),
   )
+  // Gives the row another id, and adds to it.
+  const Renumber = Mutation.write(
+    'Renumber',
+    Write.update(
+      Entity.input(
+        Item,
+        Schema.Struct({ id: Schema.String, next: Schema.String, quantity: Schema.Int }),
+        { next: Item.fields.id, quantity: Entity.unmapped },
+      ),
+      { id: 'id', increment: { stock: 'quantity' } },
+    ),
+  )
+  const Note = Entity.define(
+    'Note',
+    Schema.Struct({ id: Schema.String, title: Schema.String, done: Schema.Boolean }),
+  )
+  const notes = sqliteTable('notes', {
+    id: text('id').primaryKey(),
+    title: text('title').notNull(),
+    done: integer('done', { mode: 'boolean' }).notNull(),
+  })
+  const NoteDb = bind({ Note }, { Note: { table: notes } })
   let requests = 0
   const send = (
     mutations: ReadonlyArray<MutationSource<string, DrizzleDatabase>>,
@@ -296,7 +321,10 @@ describe('A declared write over D1', () => {
     operation?: string,
   ) =>
     Effect.runPromise(
-      RemoteServer.handlers(RemoteServer.make({ entities: [], mutations }), 'ada')
+      RemoteServer.handlers(
+        RemoteServer.make({ entities: [source(ItemDb.Item), source(NoteDb.Note)], mutations }),
+        'ada',
+      )
         .FoldkitRemoteMutate({
           requestId: `r${++requests}`,
           mutation,
@@ -420,16 +448,6 @@ describe('A declared write over D1', () => {
   }, 30_000)
 
   describe('with a ledger, in one batch', () => {
-    const Note = Entity.define(
-      'Note',
-      Schema.Struct({ id: Schema.String, title: Schema.String, done: Schema.Boolean }),
-    )
-    const notes = sqliteTable('notes', {
-      id: text('id').primaryKey(),
-      title: text('title').notNull(),
-      done: integer('done', { mode: 'boolean' }).notNull(),
-    })
-    const NoteDb = bind({ Note }, { Note: { table: notes } })
     const CreateNote = Mutation.write(
       'CreateNote',
       Write.insert(
@@ -450,6 +468,7 @@ describe('A declared write over D1', () => {
     const ledgered = (retention?: number) => [
       RemoteServer.write(Take, writer<string>(ItemDb.Item, book(retention))),
       RemoteServer.write(Sell, writer<string>(ItemDb.Item, book(retention))),
+      RemoteServer.write(Renumber, writer<string>(ItemDb.Item, book(retention))),
       RemoteServer.write(CreateNote, writer<string>(NoteDb.Note, book(retention))),
     ]
     const records = async () =>
@@ -514,6 +533,20 @@ describe('A declared write over D1', () => {
       await db.prepare('DELETE FROM notes').run()
       // `done` is stored as 1: the record holds what the column held, read back as a boolean.
       expect(await send(ledgered(), 'CreateNote', note, 'op-c')).toEqual(first)
+    }, 30_000)
+
+    it('records a write that changes the id, and answers its retry with the row it changed', async () => {
+      const input = { id: 'i1', next: 'i9', quantity: 5 }
+      const first = await send(ledgered(), 'Renumber', input, 'op-n')
+      expect(first).toMatchObject({ _tag: 'Success' })
+      expect(await records()).toEqual([{ operation: 'op-n', target: 'Item:i1' }])
+      // Another row takes the id the first one left: a retry adds nothing to it.
+      await db.prepare("INSERT INTO items VALUES ('i1', 70, 1)").run()
+      expect(await send(ledgered(), 'Renumber', input, 'op-n')).toEqual(first)
+      expect((await db.prepare('SELECT id, stock FROM items ORDER BY id').all()).results).toEqual([
+        { id: 'i1', stock: 70 },
+        { id: 'i9', stock: 6 },
+      ])
     }, 30_000)
 
     it('records nothing for a write that misses, and judges its precondition in the statement', async () => {

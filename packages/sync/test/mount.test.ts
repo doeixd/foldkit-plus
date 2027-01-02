@@ -5,7 +5,7 @@ import { defineMessageUnion } from 'foldkit/message'
 import * as Command from 'foldkit/command'
 import type * as Update from 'foldkit/update'
 import { Closure, MessageSet, Projection, Surface } from 'foldkit-surface'
-import { Arr, Num, Transition } from 'metakit'
+import { Arr, Num, Transition } from '@doeixd/metakit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   documentId,
@@ -27,6 +27,7 @@ import {
 import { SyncDeclared } from '../src/metakit.js'
 import { unconfirmedEdits } from '../src/mount.js'
 import { memoryStorage } from './memoryStorage.js'
+import { within } from './within.js'
 
 const Todo = Schema.Struct({ id: Schema.String, title: Schema.String })
 const ModelSchema = Schema.Struct({
@@ -256,12 +257,12 @@ describe('Sync.mount', () => {
         }),
       })
       mounted.dispatch(Message.CreatedTodo({ id: 'app', title: 'From update' }))
-      await mounted.settled()
+      await within(mounted.settled())
       await vi.waitFor(() => expect(text()).toContain('From the transition'))
       expect(Effect.runSync(replica.snapshot).shared.todos).toEqual(replacement)
       expect(pending(replica)).toHaveLength(1)
       expect(reads).not.toHaveBeenCalled()
-      expect(sync.footprints?.CreatedTodo?.writes).toEqual([['model', 'todos']])
+      expect(sync.footprints?.CreatedTodo?.writes.must).toEqual([['state', 'model', 'todos']])
     } finally {
       reads.mockRestore()
     }
@@ -448,11 +449,11 @@ describe('Sync.mount', () => {
           Stream.flatMap(status => Stream.make(status, status)),
         ),
       )
-      await app.settled()
+      await within(app.settled())
       await exchange(replica, { operations: [committed('r', 'Remote', 1)], rejected: [] })
       // The replica has it now; the mount has not heard yet.
       expect(app.model().todos).toEqual([])
-      await app.settled()
+      await within(app.settled())
       expect(app.model().todos).toEqual([{ id: 'r', title: 'Remote' }])
     })
 
@@ -467,16 +468,16 @@ describe('Sync.mount', () => {
                 Effect.andThen(Effect.fail(new StorageError({ message: 'disk full' }))),
               ),
       })
-      await app.settled()
+      await within(app.settled())
       app.dispatch(Message.CreatedTodo({ id: 'a', title: 'Milk' }))
-      await app.settled()
+      await within(app.settled())
       expect(app.model().todos).toEqual([])
       expect(app.model().lastError).toBe('StorageError')
     })
 
     it('resolves at once when nothing is owed', async () => {
       const app = await open()
-      await app.settled()
+      await within(app.settled())
       let resolved = false
       void app.settled().then(() => (resolved = true))
       await Promise.resolve()
@@ -492,12 +493,12 @@ describe('Sync.mount', () => {
             ? base.save(state, revision)
             : Effect.sleep('50 millis').pipe(Effect.andThen(base.save(state, revision))),
       })
-      await app.settled()
+      await within(app.settled())
       app.dispatch(Message.CreatedTodo({ id: 'a', title: 'Milk' }))
       const waiting = app.settled()
       const disposing = app.dispose()
       mounted = undefined
-      await expect(waiting).rejects.toThrow(/disposed before it settled/)
+      await expect(within(waiting)).rejects.toThrow(/disposed before it settled/)
       await disposing
       await expect(app.settled()).rejects.toThrow(/after dispose/)
     })
@@ -912,7 +913,7 @@ describe('Sync.mount', () => {
     expect(pending(replica)).toHaveLength(1)
     expect(unloading()).toBe(true)
     releases[1]!()
-    await app.settled()
+    await within(app.settled())
     expect(pending(replica)).toHaveLength(2)
     expect(unloading()).toBe(false)
   })

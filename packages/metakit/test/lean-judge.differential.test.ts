@@ -9,16 +9,17 @@
  */
 import { Option, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { coreOps } from '../src/conformance.js'
+import { coreOps } from '../src/build.js'
 import * as Text from '../src/domain/text.js'
 import * as Node from '../src/node.js'
 import { judgeNode, Settled, settleNode } from '../src/ops/judge.js'
 import type { ForeignImplementations } from '../src/ops/eval.js'
 import { residualSettled, residualVerdict } from '../src/residualJudge.js'
-import { loadRows } from '../src/ops/rowsLoad.js'
+import { folds } from '../src/ops/folds.js'
+import { withPlaceReaders } from '../src/placeReaders.js'
 
-// The generator builds `Rows` nodes by hand, with no constructor to load their reading.
-loadRows()
+// Every path here is a node made by hand, and no Schema has been read yet, which is what brings the readers of one.
+withPlaceReaders()
 
 /** A small seeded generator (mulberry32), so a failing case is found again. */
 const random = (seed: number) => {
@@ -88,9 +89,11 @@ const item = (r: Random) =>
     itemFields.flatMap(([key]) => (r.chance(0.85) ? [[key, r.pick(values[key] ?? [null])]] : [])),
   )
 
+const rel = Node.relationRef('rel')
+
 /** A row some of whose fields are held, with its related rows held whole, in part, or not at all. */
 const partialEnv = (r: Random): unknown => {
-  const row: Record<string, unknown> = {}
+  const row: Record<PropertyKey, unknown> = {}
   for (const [key] of fields) {
     if (!r.chance(0.6)) continue
     row[key] =
@@ -101,7 +104,7 @@ const partialEnv = (r: Random): unknown => {
         : r.pick(values[key]!)
   }
   if (r.chance(0.6)) {
-    row[Node.relatedSegment('rel')] = r.chance(0.1)
+    row[rel.slot] = r.chance(0.1)
       ? 'not a slot'
       : {
           rows: Array.from({ length: Math.floor(r.next() * 3) }, () => item(r)),
@@ -115,20 +118,22 @@ const partialEnv = (r: Random): unknown => {
 
 import * as Operation from '../src/operation.js'
 
-const foreignNum = Operation.define({
+const foreignNumOperation = Operation.define({
   id: 'test.plus',
   version: 1,
   args: [Schema.Number, Schema.Number],
   returns: Schema.Number,
   nulls: 'strict',
-}).descriptor
-const foreignFlag = Operation.define({
+})
+const foreignNum = foreignNumOperation.descriptor
+const foreignFlagOperation = Operation.define({
   id: 'test.flag',
   version: 1,
   args: [Schema.Boolean],
   returns: Schema.Boolean,
   nulls: 'own',
-}).descriptor
+})
+const foreignFlag = foreignFlagOperation.descriptor
 const foreignMissing = Operation.define({
   id: 'test.none',
   version: 1,
@@ -136,17 +141,11 @@ const foreignMissing = Operation.define({
   returns: Schema.String,
   nulls: 'strict',
 }).descriptor
-const implementations: ForeignImplementations = {
-  'test.plus@1': {
-    run: ([a, b]) => (typeof a === 'number' && typeof b === 'number' ? a + b : 'not a number'),
-  },
-  'test.flag@1': {
-    run: ([a]) => {
-      if (a === 'a\u0000') throw new Error('boom')
-      return a === null ? null : a === true
-    },
-  },
-}
+const implementations = Operation.implementations(
+  'lean-judge.differential',
+  Operation.implement(foreignNumOperation, (a, b) => a + b),
+  Operation.implement(foreignFlagOperation, a => a),
+)
 
 const unary: ReadonlySet<Node.CoreOpId> = new Set([
   'bool.not',
@@ -161,14 +160,17 @@ const unary: ReadonlySet<Node.CoreOpId> = new Set([
 const ops = Object.values(coreOps)
 const opaqueRun = (env: unknown): unknown => (typeof env === 'object' && env !== null ? 1 : 0)
 
+const element = Node.binder()
+
 const read = (r: Random, scope: 'row' | 'each'): Node.Node => {
   if (scope === 'row' && r.chance(0.12)) {
     return Node.Path({ segments: ['input', r.pick(['v', 'w'])], ast: Option.none() })
   }
   const [key, schema] = r.pick(scope === 'row' ? fields : itemFields)
   return Node.Path({
-    segments: [scope, key],
+    segments: scope === 'row' ? [scope, key] : [key],
     ast: r.chance(0.9) ? Option.some(schema.ast) : Option.none(),
+    ...(scope === 'row' ? {} : { bound: element }),
   })
 }
 
@@ -207,6 +209,7 @@ const expression = (r: Random, depth: number, scope: 'row' | 'each' = 'row'): No
   }
   if (choice < 0.9 && scope === 'row') {
     return Node.Opaque({
+      gives: Node.termResult,
       name: 'probe',
       reads: r.chance(0.7) ? Option.some([['row', r.pick(fields)[0]]]) : Option.none(),
       run: opaqueRun,
@@ -215,17 +218,9 @@ const expression = (r: Random, depth: number, scope: 'row' | 'each' = 'row'): No
   if (scope === 'row') {
     const body = (): Node.Node => expression(r, depth - 1, 'each')
     return Node.Rows({
-      fold: r.pick([
-        'any',
-        'every',
-        'count',
-        'sum',
-        'min',
-        'max',
-        'find',
-        'keep',
-        'patch',
-      ] as const),
+      fold: folds[
+        r.pick(['any', 'every', 'count', 'sum', 'min', 'max', 'find', 'keep', 'patch'] as const)
+      ],
       over: r.chance(0.5)
         ? Node.RowsOver.List({
             list: r.chance(0.8)
@@ -234,11 +229,12 @@ const expression = (r: Random, depth: number, scope: 'row' | 'each' = 'row'): No
           })
         : Node.RowsOver.Related({
             of: Node.Path({ segments: ['row'], ast: Option.some(Row.ast) }),
-            relation: 'rel',
+            relation: rel,
           }),
       where: r.chance(0.8) ? Option.some(body()) : Option.none(),
       value: r.chance(0.5) ? Option.some(body()) : Option.none(),
       set: r.chance(0.3) ? [['x', body()]] : [],
+      binder: element,
     })
   }
   return sub()
@@ -262,6 +258,48 @@ describe('the lean judge answers as partial evaluation leaves it', () => {
       } catch (error) {
         throw new Error(`seed ${seed}, case ${index}: ${String(error)}`)
       }
+    }
+  })
+
+  it('keeps the list read when only an unvisited row refuses', () => {
+    const list = Node.Path({ segments: ['xs'], ast: Option.some(Schema.Array(Schema.Unknown).ast) })
+    const unreadable = {
+      get x(): number {
+        throw new Error('no reader runs an accessor')
+      },
+    }
+    const env = { xs: [1, unreadable] }
+    for (const node of [
+      call('arr.count', list),
+      call('arr.isEmpty', list),
+      call('arr.at', list, lit(0)),
+    ]) {
+      agree(node, env)
+      expect(settleNode(node, env)).toMatchObject({ _tag: 'Open', reads: Option.some([['xs']]) })
+    }
+  })
+
+  it('over an element picked from a list by a position not known', () => {
+    const n = Node.Path({ segments: ['n'], ast: Option.some(Schema.NullOr(Schema.Int).ast) })
+    const picked = (list: Node.Node) => Node.Call({ op: coreOps['arr.at'], args: [list, n] })
+    const nothing = Node.Lit({ value: null })
+    const beside = (list: Node.Node) =>
+      Node.Call({ op: coreOps['ord.lte'], args: [picked(list), nothing] })
+    const read = Node.Path({ segments: ['l'], ast: Option.some(Schema.Array(Schema.Int).ast) })
+    // A list none of whose elements an operation refuses: null beside it decides.
+    for (const list of [Node.Lit({ value: [] }), Node.Lit({ value: [1, 2] }), read]) {
+      expect(settleNode(beside(list), {})).toEqual(Settled.Known({ value: null }))
+      agree(beside(list), {})
+      agree(beside(list), { l: [1] })
+    }
+    // One that holds a text no operation takes, or a read of anything, may refuse.
+    const refusable = Node.Path({
+      segments: ['l'],
+      ast: Option.some(Schema.Array(Schema.Number).ast),
+    })
+    for (const list of [Node.Lit({ value: ['a\u0000'] }), refusable]) {
+      expect(settleNode(beside(list), {})._tag).toBe('Open')
+      agree(beside(list), {})
     }
   })
 

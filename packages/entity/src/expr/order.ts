@@ -5,9 +5,11 @@
  * rows without a value go, and how its text compares.
  */
 import { Match, Option, type Schema } from 'effect'
-import type { Node } from 'metakit'
-import type { Collation } from '../collation.js'
+import type { Node } from '@doeixd/metakit'
+import { nodeOf } from '@doeixd/metakit/build'
+import { checked, type Collation } from '../collation.js'
 import type { AnyEntity, EntityField } from '../index.js'
+import { asMade, enroll, isMade } from '../made.js'
 import {
   collationOf,
   exprOf,
@@ -15,6 +17,7 @@ import {
   fieldOrigin,
   fieldRead,
   folded,
+  inputKeyOf,
   originTagged,
   originOf,
   toNode,
@@ -91,9 +94,10 @@ export const term = (
   expr: AnyExpr,
   options: TermOptions = {},
 ): OrderTerm => {
+  const node = nodeOf(expr)
   // A client could not place a row by a value another row holds, and a cursor
   // over one would page by what can change under it.
-  const reaching = Option.flatMap(originOf(expr.node), origin =>
+  const reaching = Option.flatMap(originOf(node), origin =>
     Match.value(origin).pipe(
       Match.tags({
         Hop: () => Option.some('a path'),
@@ -108,12 +112,12 @@ export const term = (
       `[foldkit-entity] Order: ${show(expr)} is ${what}; a list orders by its own row's fields`,
     )
   })
-  const carried = Option.exists(fieldRead(expr.node), read => read.slice === 'next')
+  const carried = Option.exists(fieldRead(node), read => read.slice === 'next')
     ? Option.none<Collation>()
-    : collationOf(expr.node)
+    : collationOf(node)
   // A number orders alike everywhere, and Postgres refuses a collation on one: a
   // collation it would inherit from a call's text arguments is dropped.
-  const number = kindOf(expr.node) === 'number'
+  const number = kindOf(node) === 'number'
   if (number && options.collation !== undefined) {
     throw new Error(
       `[foldkit-entity] Order: ${show(expr)} is a number, which needs no collation; a collation orders text`,
@@ -121,10 +125,10 @@ export const term = (
   }
   const collation = number
     ? Option.none<Collation>()
-    : Option.orElse(Option.fromUndefinedOr(options.collation), () => carried)
-  if (isCall(expr.node)) orderableCall(expr.node, collation)
-  return Object.freeze({
-    _tag: 'Term',
+    : Option.orElse(Option.map(Option.fromUndefinedOr(options.collation), checked), () => carried)
+  if (isCall(node)) orderableCall(node, collation)
+  return enroll('term', {
+    _tag: 'Term' as const,
     direction,
     expr,
     nulls: options.nulls ?? (direction === 'asc' ? 'last' : 'first'),
@@ -134,9 +138,9 @@ export const term = (
 
 /** The key a term orders by: its expression, its text folded under its collation. */
 export const keyOf = (orderTerm: OrderTerm): Node.Node =>
-  Option.match(orderTerm.collation, {
-    onNone: () => orderTerm.expr.node,
-    onSome: each => folded(each, orderTerm.expr.node),
+  Option.match(asMade('term', 'an order', orderTerm).collation, {
+    onNone: () => nodeOf(orderTerm.expr),
+    onSome: each => folded(each, nodeOf(orderTerm.expr)),
   })
 
 /** How a list is sorted, as its input holds it: one of its named orders, which way, or none. */
@@ -164,8 +168,7 @@ export type Ordering = OrderTerm | ChosenOrder
  * ref, not the id it orders by, so it could not place a row there.
  */
 const orderOperand = (value: unknown, step: 'asc' | 'desc' | 'chosen'): AnyExpr => {
-  // tag-check: open, an operand is any value a caller passed
-  if ((value as { readonly _tag?: unknown } | null)?._tag === 'Relation') {
+  if (isMade('relation', value)) {
     throw new Error(
       `[foldkit-entity] Order.${step}: a list orders by its own fields, not by where a relation points`,
     )
@@ -205,16 +208,20 @@ export const chosen = <
   const fields: Record<string, AnyExpr> = Object.create(null)
   for (const [name, choice] of Object.entries<OwnOperand<any>>(choices)) {
     const expr = orderOperand(choice, 'chosen')
-    const field = Option.exists(fieldRead(expr.node), read => read.slice === 'row')
-    if (!field && !isCall(expr.node)) {
+    const node = nodeOf(expr)
+    const field = Option.exists(fieldRead(node), read => read.slice === 'row')
+    if (!field && !isCall(node)) {
       throw new Error(`[foldkit-entity] Order.chosen: "${name}" is neither a field nor a call`)
     }
     // Checked as a term now, so an alternative no input has chosen yet is refused where written.
-    if (!field) orderableCall(expr.node, collationOf(expr.node))
+    if (!field) orderableCall(node, collationOf(node))
     fields[name] = expr
   }
-  return Object.freeze({
-    _tag: 'Chosen',
+  if (Option.isNone(inputKeyOf(nodeOf(sort)))) {
+    throw new Error('[foldkit-entity] Order.chosen: the sort is an input')
+  }
+  return enroll('chosen', {
+    _tag: 'Chosen' as const,
     sort: sort as InputExpr<ChosenSort<string>>,
     choices: Object.freeze(fields),
   })
@@ -231,7 +238,7 @@ export const idTermOf = (entity: AnyEntity): OrderTerm => {
   if (id === undefined) {
     throw new Error(`[foldkit-entity] ${entity.name} has no id field to break an order's ties by`)
   }
-  const tieBreak = term('asc', exprOf(fieldNode(fieldOrigin(id), 'row')))
+  const tieBreak = term('asc', exprOf(fieldNode(fieldOrigin('an order', id), 'row')))
   idTerms.set(entity, tieBreak)
   return tieBreak
 }

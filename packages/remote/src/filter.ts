@@ -11,19 +11,19 @@ import type {
   QueryInput,
   QueryProjection,
   Registered,
-  RemoteDomain,
+  ClientDomain,
 } from './index.js'
 import { innerOf } from './inner.js'
 import { matching, type Judged, type Matched } from './matching.js'
 import type { QueryDescriptor } from './query.js'
-import { stableStringify } from './query.js'
+import { stableStringify } from './queryIdentity.js'
 import { assertRegistered, type QueryNames } from './registered.js'
 import { readRow } from './rowRead.js'
 import { relationOf } from './selection.js'
 import { entityKey } from './store.js'
 import { tableOf } from './table.js'
 
-type AnyDomain = RemoteDomain<any, any, any, any, any>
+type AnyDomain = ClientDomain<any, any, any, any, any>
 
 /**
  * The rows of a loaded list that a body matches, decoded as the list decodes

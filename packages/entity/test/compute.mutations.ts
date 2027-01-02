@@ -11,6 +11,17 @@ const edit = (name: string, find: string, replace: string) => ({
 })
 
 export default [
+  // ---- what it is computed from
+  edit(
+    'a computation no reader could follow is taken',
+    'if (Option.isNone(computedFields(node))) {',
+    'if (false) {',
+  ),
+  edit(
+    'only the first argument of a call is followed',
+    'Option.map(Option.all(args.map(computedFields)), read => [',
+    'Option.map(Option.all(args.slice(0, 1).map(computedFields)), read => [',
+  ),
   // ---- declaring
   edit(
     'a field the Entity lacks is computed',
@@ -31,7 +42,7 @@ export default [
   ),
   edit(
     'a value of any kind is stored',
-    "const comes = [...kindsOf(expr.node)].filter(kind => kind !== 'null' && !stored.has(kind))",
+    "const comes = [...kindsOf(node)].filter(kind => kind !== 'null' && !stored.has(kind))",
     'const comes: Array<string> = []',
   ),
   edit(
@@ -49,8 +60,8 @@ export default [
   ),
   edit(
     'it is not bound',
-    'put(assignments, field.key, computationOf(write, expr.node, input))',
-    'void computationOf(write, expr.node, input)',
+    'put(assignments, field.key, yield* computationOf(write, field.key, Path.nodeOf(expr), input))',
+    'void (yield* computationOf(write, field.key, Path.nodeOf(expr), input))',
   ),
 
   // ---- the row it leaves
@@ -61,8 +72,8 @@ export default [
   ),
   edit(
     'an amount is not added',
-    'args: [rowField(field), Node.Lit({ value: amount })]',
-    'args: [rowField(field), Node.Lit({ value: 0 })]',
+    'valueOf(field, movedBy(rowField(field), Node.Lit({ value: amount })))',
+    'valueOf(field, movedBy(rowField(field), Node.Lit({ value: 0 })))',
   ),
   edit(
     'a computation it cannot work out is not named',
@@ -91,7 +102,7 @@ export default [
   ),
   edit(
     'an assignment that may be null is let into a field storing none',
-    "if (!stored.has('null') && mayBeNull(expr.node)) {",
+    "if (!stored.has('null') && mayBeNull(node)) {",
     'if (false) {',
   ),
   edit(

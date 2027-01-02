@@ -4,7 +4,7 @@
  */
 const store = '../src/store.ts'
 const plan = '../src/plan.ts'
-const persistence = '../src/persistence.ts'
+const persistence = '../src/persistenceCore.ts'
 const resume = '../src/resume.ts'
 const tests = [
   'packages/remote/test/fieldFreshness.test.ts',

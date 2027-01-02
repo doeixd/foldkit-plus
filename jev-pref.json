@@ -87,6 +87,15 @@
       "guidance": "Look for `rows.map(row => other.indexOf(...))`, `items.filter(id => !after.some(...))`, or `map.set(key, [...(map.get(key) ?? []), x])` inside a loop, where both sides grow with the input. Do not count lookups into a fixed small list (a handful of literals, a Block's own few events), Map or Set lookups, or loops whose bound is a constant."
     },
     {
+      "id": "second_kernel_answer",
+      "name": "Second kernel answer",
+      "description": "A settled MetaKit concept is answered by its one kernel, never by a second copy.",
+      "scope": "hunk",
+      "gate": false,
+      "question": "Does this change, in packages/metakit/src outside the kernel modules named in the guidance, add code that answers one of the settled concepts listed in the guidance with logic of its own instead of importing and calling that concept's kernel export?",
+      "guidance": "The concepts and their kernels: how a field holds no value and what a written null stores (absenceOf, absentWriteOf, holdOptionAst, Absent, heldAt in absence.ts, absenceShape.ts, absent.ts, heldRead.ts); a step's stages and their order (StepOrder, WriteOrder, runsBefore in writeStepOrder.ts); the domain of an answer (covers in abstract/domain.ts, checkOfType and holdsOnlyDeclared in wholeCheck.ts, copyRead in readOnce.ts); equality (same and refusedForEquality in nodeText.ts); printing a value without a secret (valueScrub.ts, valueJson.ts, the marker in redactedMarker.ts). Count an added list or union of three or more stage names, a new Symbol or sentinel for a key left out, a new null-write policy ('fits', 'whereAbsent', 'refused') worked out from a Schema, a Schema.is used to decide whether a witness or replayed value counts, a new equality walk, or a new redaction marker or replacement. Do not count code that imports and calls those exports, a switch over the kernel's own list, the kernel modules themselves, tests, or a copy that the hunk's own comment ties to an open seams issue."
+    },
+    {
       "id": "nullable_absence",
       "name": "Nullable absence",
       "description": "A value that may be absent is an Effect Option, with null kept at boundaries that speak it.",

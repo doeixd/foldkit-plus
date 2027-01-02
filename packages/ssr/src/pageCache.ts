@@ -6,6 +6,7 @@
  * them; the names it read are its `Vary`.
  */
 import { Effect, Option, Schema } from 'effect'
+import { Hex } from 'effect/encoding'
 import type { RenderedApplication } from 'foldkit/experimental/server'
 import { watchedOf } from './requestContext.js'
 
@@ -97,18 +98,20 @@ export const samePage = (
   unstamped(JSON.stringify([a.application, a.status ?? 200]), now) ===
   unstamped(JSON.stringify([b.application, b.status ?? 200]), now)
 
-const hex = (bytes: ArrayBuffer): string =>
-  [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, '0')).join('')
-
 /**
  * Where a page is kept: by its build and its full URL, under the request's
  * origin, since the Workers Cache API keys by URL. A deploy's pages never
- * meet another build's.
+ * meet another build's. The digest is `crypto.subtle`, not Effect's `crypto/Digest`,
+ * which is unstable and needs a service every caller is given.
  */
 export const pageKey = (buildId: string, url: string): Effect.Effect<string> =>
   Effect.promise(() =>
     crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${buildId}\n${url}`)),
-  ).pipe(Effect.map(digest => `${new URL(url).origin}/__foldkit/cache/page/${hex(digest)}`))
+  ).pipe(
+    Effect.map(
+      digest => `${new URL(url).origin}/__foldkit/cache/page/${Hex.encode(new Uint8Array(digest))}`,
+    ),
+  )
 
 /** The value a `Rendered` result's `headers` gives, none when absent. */
 export const headerOf = (headers: HeadersInit | undefined, name: string): Option.Option<string> =>

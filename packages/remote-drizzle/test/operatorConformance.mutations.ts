@@ -12,9 +12,8 @@ export default [
     edits: [
       {
         file: compile,
-        find: 'if (!callsAnOperator(call)) {',
-        replace:
-          "if (!callsAnOperator(call) || (Node.$is('Call')(call.node) && call.node.op.returns === 'boolean')) {",
+        find: 'if (Option.isNone(operator)) {',
+        replace: "if (Option.isNone(operator) || operator.value.op.returns === 'boolean') {",
       },
     ],
     tests,
@@ -24,9 +23,8 @@ export default [
     edits: [
       {
         file: compile,
-        find: 'if (!callsAnOperator(call)) {',
-        replace:
-          "if (!callsAnOperator(call) || (Node.$is('Call')(call.node) && call.node.op.returns !== 'boolean')) {",
+        find: 'if (Option.isNone(operator)) {',
+        replace: "if (Option.isNone(operator) || operator.value.op.returns !== 'boolean') {",
       },
     ],
     tests,

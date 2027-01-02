@@ -14,6 +14,7 @@ import { Entity, Expr } from 'foldkit-entity'
 import { Form } from 'foldkit-form'
 import { Guards } from 'foldkit-guard'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { Diagnostics, Mutation, REMOTE_PROTOCOL_VERSION } from 'foldkit-remote'
 import { DrizzleDatabase, bind, databaseLayer } from 'foldkit-remote-drizzle'
 import { RemoteServer, RemoteServerError, type LiveHub } from 'foldkit-remote-server'
@@ -76,7 +77,7 @@ const G = Guards.declare(
   }),
   { key: author => author.name, unguarded: 'allow' },
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAuthor: (principal, { interaction }) =>
     Option.exists(
       principal,
@@ -109,27 +110,27 @@ const open = () => {
     create table articles (id text primary key, title text not null, slug text not null unique, published_at text);
     insert into articles values ('a1', 'Live', 'live', '2026-01-01'), ('a2', 'Hidden', 'hidden', null);
     insert into cms_entries values
-      ('published', 'articles', 'a1', 'Live', 'ada', '2026-01-01T00:00:00.000Z', null, 1),
-      ('unpublished', 'articles', 'a2', 'Hidden', 'ada', '2026-01-02T00:00:00.000Z', null, 1),
-      ('drafted', 'articles', null, 'Secret plan', 'ada', '2026-01-03T00:00:00.000Z', null, null),
-      ('archived', 'articles', null, 'Put away', 'ada', '2026-01-04T00:00:00.000Z', '2026-02-01T00:00:00.000Z', null),
-      ('memo', 'memos', null, 'A memo', 'ada', '2026-01-05T00:00:00.000Z', null, null),
-      ('clashing', 'articles', null, 'Clashing', 'ada', '2026-01-06T00:00:00.000Z', null, null),
-      ('unready', 'articles', null, 'Unready', 'ada', '2026-01-07T00:00:00.000Z', null, null),
-      ('scheduled', 'articles', null, 'Promised', 'ada', '2026-01-08T00:00:00.000Z', null, null),
-      ('locked', 'articles', null, 'Locked', 'ada', '2026-01-09T00:00:00.000Z', null, null),
-      ('broken', 'articles', null, 'Broken', 'ada', '2026-01-10T00:00:00.000Z', null, null),
-      ('expired', 'articles', null, 'Expired', 'ada', '2026-01-11T00:00:00.000Z', null, null);
+      ('published', 'articles', 'a1', 'Live', 'ada', '2026-01-01T00:00:00.000Z', null, 1, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('unpublished', 'articles', 'a2', 'Hidden', 'ada', '2026-01-02T00:00:00.000Z', null, 1, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('drafted', 'articles', null, 'Secret plan', 'ada', '2026-01-03T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('archived', 'articles', null, 'Put away', 'ada', '2026-01-04T00:00:00.000Z', '2026-02-01T00:00:00.000Z', null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('memo', 'memos', null, 'A memo', 'ada', '2026-01-05T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('clashing', 'articles', null, 'Clashing', 'ada', '2026-01-06T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('unready', 'articles', null, 'Unready', 'ada', '2026-01-07T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('scheduled', 'articles', null, 'Promised', 'ada', '2026-01-08T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('locked', 'articles', null, 'Locked', 'ada', '2026-01-09T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('broken', 'articles', null, 'Broken', 'ada', '2026-01-10T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('expired', 'articles', null, 'Expired', 'ada', '2026-01-11T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z');
     insert into cms_drafts values
-      ('drafted', '{"title":"Secret plan","slug":"secret-plan"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null, null),
-      ('archived', '{"title":"Put away","slug":"put-away"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null, null),
-      ('memo', '{"title":"A memo","slug":"a-memo"}', null, 'MemoForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null, null),
-      ('clashing', '{"title":"Clashing","slug":"hidden"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null, null),
-      ('unready', '{"title":"Unready"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null, null),
-      ('scheduled', '{"title":"Promised","slug":"promised"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, '2026-09-01T00:00:00.000Z', 'ada', null),
-      ('locked', '{"title":"Locked","slug":"locked"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null, null),
-      ('broken', '{"title":"Fails","slug":"fails"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null, null),
-      ('expired', '{"title":"Signed out","slug":"signed-out"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null, null);
+      ('drafted', '{"title":"Secret plan","slug":"secret-plan"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null),
+      ('archived', '{"title":"Put away","slug":"put-away"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null),
+      ('memo', '{"title":"A memo","slug":"a-memo"}', null, 'MemoForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null),
+      ('clashing', '{"title":"Clashing","slug":"hidden"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null),
+      ('unready', '{"title":"Unready"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null),
+      ('scheduled', '{"title":"Promised","slug":"promised"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', '2026-09-01T00:00:00.000Z', 'ada', null),
+      ('locked', '{"title":"Locked","slug":"locked"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null),
+      ('broken', '{"title":"Fails","slug":"fails"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null),
+      ('expired', '{"title":"Signed out","slug":"signed-out"}', null, 'ArticleForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null);
     insert into cms_revisions values
       ('published:1', 'published', 1, '{"title":"Live, as first written","slug":"live"}', '2026-01-01T00:00:00.000Z', 'ada'),
       ('unpublished:1', 'unpublished', 1, '{"title":"Hidden","slug":"hidden"}', '2026-01-02T00:00:00.000Z', 'ada');
@@ -255,7 +256,7 @@ const saved = (entry: string, over: object = {}) => ({
   model: null,
   form: 'ArticleForm@1',
   // A save that names what it was made from: of an entry that is not there, a conflict.
-  basedOn: '2026-01-01T00:00:00.000Z',
+  version: '1',
   ...over,
 })
 
@@ -264,7 +265,7 @@ const saved = (entry: string, over: object = {}) => ({
  * entry, and the fact. `author` is who reads the precise sentence, where it is
  * not ada: one the fact refuses.
  */
-const refusals: ReadonlyArray<{
+const facts: ReadonlyArray<{
   readonly mutation: string
   readonly fact: string
   readonly input: (entry: string) => object
@@ -275,17 +276,17 @@ const refusals: ReadonlyArray<{
 }> = [
   {
     mutation: 'CmsSaveDraft',
-    fact: 'it is of another type',
+    fact: 'its type is not served',
     input: saved,
     entry: 'memo',
-    precise: 'This entry is of \\"memos\\", not \\"articles\\"',
+    precise: '\\"memos\\" is not a type of content this server knows',
   },
   {
     mutation: 'CmsSaveDraft',
     fact: 'it is archived',
     input: saved,
     entry: 'archived',
-    precise: 'An archived entry takes no draft',
+    precise: 'This entry cannot be saved as it stands',
   },
   {
     mutation: 'CmsSaveDraft',
@@ -303,23 +304,16 @@ const refusals: ReadonlyArray<{
     precise: 'This draft is scheduled',
   },
   {
-    mutation: 'CmsSaveDraft',
-    fact: 'its draft was saved since',
-    input: saved,
-    entry: 'drafted',
-    precise: 'This draft was saved by someone else since',
-  },
-  {
     mutation: 'CmsDiscardDraft',
     fact: 'allow refuses it',
-    input: entry => ({ entry }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'locked',
     precise: 'This author may not discard this entry',
   },
   {
     mutation: 'CmsDiscardDraft',
     fact: 'its draft is scheduled',
-    input: entry => ({ entry }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'scheduled',
     junior: true,
     precise: 'This draft is scheduled',
@@ -327,112 +321,105 @@ const refusals: ReadonlyArray<{
   {
     mutation: 'CmsPublish',
     fact: 'its type is not served',
-    input: entry => ({ entry, basedOn: null }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'memo',
     precise: '\\"memos\\" is not a type of content this server knows',
   },
   {
     mutation: 'CmsPublish',
     fact: 'it is archived',
-    input: entry => ({ entry, basedOn: null }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'archived',
     precise: 'This entry cannot be published as it stands',
   },
   {
     mutation: 'CmsPublish',
     fact: 'it is published and has no draft',
-    input: entry => ({ entry, basedOn: 1 }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'published',
     precise: 'This entry cannot be published as it stands',
   },
   {
     mutation: 'CmsPublish',
-    fact: 'its revision is another',
-    input: entry => ({ entry, basedOn: 4 }),
-    entry: 'drafted',
-    precise: 'This entry was published by someone else since',
-  },
-  {
-    mutation: 'CmsPublish',
     fact: 'its draft is not ready',
-    input: entry => ({ entry, basedOn: null }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'unready',
     precise: 'This draft is not ready to publish: check slug',
   },
   {
     mutation: 'CmsPublish',
     fact: 'its draft’s address is another row’s',
-    input: entry => ({ entry, basedOn: null }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'clashing',
     precise: 'That address is taken: \\"hidden\\" is already used',
   },
   {
     mutation: 'CmsPublish',
     fact: 'allow refuses it',
-    input: entry => ({ entry, basedOn: null }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'locked',
     precise: 'This author may not publish this entry',
   },
   {
     mutation: 'CmsPublish',
     fact: 'the type’s own handler refuses its draft',
-    input: entry => ({ entry, basedOn: null }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'expired',
     precise: 'Your session ended',
   },
   {
     mutation: 'CmsUnpublish',
     fact: 'it was never published',
-    input: entry => ({ entry }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'drafted',
     precise: 'This entry cannot be unpublished as it stands',
   },
   {
     mutation: 'CmsUnpublish',
     fact: 'it is not on show',
-    input: entry => ({ entry }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'unpublished',
     precise: 'This entry cannot be unpublished as it stands',
   },
   {
     mutation: 'CmsSchedule',
     fact: 'it has no draft',
-    input: entry => ({ entry, at: '2026-07-01T09:00:00.000Z' }),
+    input: entry => ({ entry, version: '1', at: '2026-07-01T09:00:00.000Z' }),
     entry: 'published',
     precise: 'This entry cannot be scheduled as it stands',
   },
   {
     mutation: 'CmsSchedule',
     fact: 'it is scheduled already',
-    input: entry => ({ entry, at: '2026-07-01T09:00:00.000Z' }),
+    input: entry => ({ entry, version: '1', at: '2026-07-01T09:00:00.000Z' }),
     entry: 'scheduled',
     precise: 'This entry cannot be scheduled as it stands',
   },
   {
     mutation: 'CmsSchedule',
     fact: 'its draft is not ready',
-    input: entry => ({ entry, at: '2026-07-01T09:00:00.000Z' }),
+    input: entry => ({ entry, version: '1', at: '2026-07-01T09:00:00.000Z' }),
     entry: 'unready',
     precise: 'This draft is not ready to publish: check slug',
   },
   {
     mutation: 'CmsUnschedule',
     fact: 'it is not scheduled',
-    input: entry => ({ entry }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'drafted',
     precise: 'This entry cannot be unscheduled as it stands',
   },
   {
     mutation: 'CmsArchive',
     fact: 'it is archived already',
-    input: entry => ({ entry }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'archived',
     precise: 'This entry cannot be archived as it stands',
   },
   {
     mutation: 'CmsArchive',
     fact: 'it is on show',
-    input: entry => ({ entry }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'published',
     junior: true,
     precise: 'This author may not unpublish this entry',
@@ -440,24 +427,37 @@ const refusals: ReadonlyArray<{
   {
     mutation: 'CmsUnarchive',
     fact: 'it is not archived',
-    input: entry => ({ entry }),
+    input: entry => ({ entry, version: '1' }),
     entry: 'drafted',
     precise: 'This entry cannot be unarchived as it stands',
   },
   {
     mutation: 'CmsRestore',
     fact: 'it was never published',
-    input: entry => ({ entry, revision: 1 }),
+    input: entry => ({ entry, version: '1', revision: 1 }),
     entry: 'drafted',
     precise: 'This entry cannot be restored as it stands',
   },
   {
     mutation: 'CmsRestore',
     fact: 'it has no such revision',
-    input: entry => ({ entry, revision: 7 }),
+    input: entry => ({ entry, version: '1', revision: 7 }),
     entry: 'published',
     precise: 'This entry has no revision 7',
   },
+]
+/** And of every operation, that the entry has changed since the version it names. */
+const refusals: typeof facts = [
+  ...facts,
+  ...[...new Map(facts.map(refusal => [refusal.mutation, refusal])).values()].map(
+    ({ mutation, input }) => ({
+      mutation,
+      fact: 'it has changed since',
+      input: (entry: string) => ({ ...input(entry), version: '4' }),
+      entry: 'drafted',
+      precise: '"_tag":"Conflict","change":"save","by":"ada"',
+    }),
+  ),
 ]
 
 describe('a refusal that a stored fact shapes', () => {
@@ -509,7 +509,7 @@ describe('a refusal of what was sent alone', () => {
     },
     {
       mutation: 'CmsSchedule',
-      input: (entry: string) => ({ entry, at: 'the first of never' }),
+      input: (entry: string) => ({ entry, version: '1', at: 'the first of never' }),
       precise: '\\"the first of never\\" is not a time',
     },
   ])(
@@ -527,7 +527,7 @@ describe('a refusal of what was sent alone', () => {
 describe('a failure of this side', () => {
   it('stays one to one who may not read: reported, and answered with its incident', async () => {
     const { answered, reported } = open()
-    const failed = await answered(dot, 'CmsPublish', { entry: 'broken', basedOn: null })
+    const failed = await answered(dot, 'CmsPublish', { entry: 'broken', version: '1' })
     expect(failed).toMatch(/^500 \{"error":"Internal error","incident":"[0-9a-f]{16}"\}$/)
     expect(reported).toContainEqual(
       expect.objectContaining({
@@ -539,7 +539,7 @@ describe('a failure of this side', () => {
 })
 
 describe('a first save, by one who may not read', () => {
-  const first = (entry: string) => saved(entry, { basedOn: null })
+  const first = (entry: string) => saved(entry, { version: null })
 
   it('makes an entry under an id nobody has, and answers what was sent and no more', async () => {
     const { answered, count } = open()
@@ -547,7 +547,7 @@ describe('a first save, by one who may not read', () => {
     expect(made).toMatch(/^200 /)
     expect(count(`cms_drafts where id = 'mine'`)).toBe(1)
     expect(JSON.parse(made.slice(4)).result).toEqual({
-      output: { entry: 'mine', updatedAt: '2026-06-01T00:00:00.000Z' },
+      output: { entry: 'mine', version: expect.any(String) },
       entities: [],
       connections: [],
       deleted: [],
@@ -562,9 +562,8 @@ describe('a first save, by one who may not read', () => {
     expect([...answers]).toEqual([
       expect.stringContaining('This draft cannot be saved as this entry'),
     ])
-    // An author is told each: the fixture can tell them apart.
-    expect(await answered(ada, 'CmsSaveDraft', first('memo'))).toContain('This entry is of')
-    expect(await answered(ada, 'CmsSaveDraft', first('archived'))).toContain('An archived entry')
+    // An author is told what is there.
+    expect(await answered(ada, 'CmsSaveDraft', first('memo'))).toContain('"_tag":"Conflict"')
   })
 
   it('goes on saving a draft it made, from what its own save answered', async () => {
@@ -573,7 +572,7 @@ describe('a first save, by one who may not read', () => {
     const again = await answered(
       dot,
       'CmsSaveDraft',
-      saved('mine', { basedOn: made.output.updatedAt, label: 'Sent in, again' }),
+      saved('mine', { version: made.output.version, label: 'Sent in, again' }),
     )
     expect(again).toMatch(/^200 /)
     expect(count(`cms_entries where id = 'mine' and label = 'Sent in, again'`)).toBe(1)
@@ -581,20 +580,24 @@ describe('a first save, by one who may not read', () => {
 })
 
 describe('a write that is made, by one who may not read', () => {
-  // What each stored row holds that the caller never sent.
-  const stored = /Secret plan|secret-plan|Live, as first written|Hidden|ada|2026-0[1-3]/
+  // What each stored row holds that the caller never sent. The name is a word of its own: a random
+  // id may hold its letters.
+  const stored = /Secret plan|secret-plan|Live, as first written|Hidden|\bada\b|2026-0[1-3]/
 
   it.each([
     // The article is on show once published: the one row the server may answer.
-    { mutation: 'CmsPublish', input: { entry: 'drafted', basedOn: null }, onShow: ['Article'] },
-    { mutation: 'CmsSchedule', input: { entry: 'drafted', at: '2026-07-01T09:00:00.000Z' } },
-    { mutation: 'CmsUnschedule', input: { entry: 'scheduled' } },
-    { mutation: 'CmsRestore', input: { entry: 'published', revision: 1 } },
-    { mutation: 'CmsArchive', input: { entry: 'published' } },
-    { mutation: 'CmsUnarchive', input: { entry: 'archived' } },
-    { mutation: 'CmsUnpublish', input: { entry: 'published' } },
-    { mutation: 'CmsDiscardDraft', input: { entry: 'drafted' } },
-    { mutation: 'CmsSaveDraft', input: saved('published', { basedOn: null }) },
+    { mutation: 'CmsPublish', input: { entry: 'drafted', version: '1' }, onShow: ['Article'] },
+    {
+      mutation: 'CmsSchedule',
+      input: { entry: 'drafted', version: '1', at: '2026-07-01T09:00:00.000Z' },
+    },
+    { mutation: 'CmsUnschedule', input: { entry: 'scheduled', version: '1' } },
+    { mutation: 'CmsRestore', input: { entry: 'published', version: '1', revision: 1 } },
+    { mutation: 'CmsArchive', input: { entry: 'published', version: '1' } },
+    { mutation: 'CmsUnarchive', input: { entry: 'archived', version: '1' } },
+    { mutation: 'CmsUnpublish', input: { entry: 'published', version: '1' } },
+    { mutation: 'CmsDiscardDraft', input: { entry: 'drafted', version: '1' } },
+    { mutation: 'CmsSaveDraft', input: saved('published') },
   ])(
     '$mutation answers its output, and only the rows on show',
     async ({ mutation, input, onShow = [] }) => {
@@ -607,7 +610,8 @@ describe('a write that is made, by one who may not read', () => {
       const result = JSON.parse(answer.slice(4)).result
       expect(JSON.stringify({ ...result, entities: [] })).not.toMatch(stored)
       expect(result).toEqual({
-        output: read.output,
+        // Each write has a version of its own.
+        output: { ...read.output, version: read.output.version && expect.any(String) },
         entities: shown,
         connections: [],
         deleted: [],
@@ -616,7 +620,7 @@ describe('a write that is made, by one who may not read', () => {
   )
 
   it('is heard by the live hub, which reads each subscriber through their own rules', async () => {
-    const input = { entry: 'drafted', basedOn: null }
+    const input = { entry: 'drafted', version: '1' }
     const heard = await open().heard(dot, 'CmsPublish', input)
     expect(heard).toEqual(await open().heard(ada, 'CmsPublish', input))
     expect(heard).toContain('CmsEntry:drafted')
@@ -624,7 +628,7 @@ describe('a write that is made, by one who may not read', () => {
 
   it('is made: a publish by one who may not read is on show', async () => {
     const { answered, count } = open()
-    await answered(dot, 'CmsPublish', { entry: 'drafted', basedOn: null })
+    await answered(dot, 'CmsPublish', { entry: 'drafted', version: '1' })
     expect(count(`articles where slug = 'secret-plan' and published_at is not null`)).toBe(1)
     expect(count(`cms_revisions where entry_id = 'drafted'`)).toBe(1)
   })

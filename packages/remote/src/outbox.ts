@@ -8,17 +8,17 @@ import { KeyValueStore } from 'effect/persistence'
 import * as Subscription from 'foldkit/subscription'
 import type { EntryWithoutKeepAlive } from 'foldkit/subscription'
 import type { Wiring } from 'foldkit-surface'
+import { makeBackoff } from './backoff.js'
 import {
   defectAsFailure,
   mintOperation,
-  mutateRemote,
   remoteError,
+  sendMutation,
   type RemoteClient,
 } from './client.js'
 import { remoteMessageSchema, type RemoteMessage, type RemoteModel } from './model.js'
 import type { MutationDescriptor } from './mutationDescriptor.js'
 import {
-  backoff,
   channelFor,
   headOf,
   mergeStored,
@@ -34,6 +34,7 @@ import {
   moveLock,
   storeLock,
   storedChange,
+  encodeWrite,
   StoredWrite,
   emptyStoredOutbox,
   withLock,
@@ -110,6 +111,7 @@ export interface OutboxWiring<AppModel> extends Wiring<
  * sender sends the write again under the same operation id.
  */
 const storeWithin = '5 seconds'
+const decodeHead = Schema.decodeSync(Schema.fromJsonString(StoredWrite))
 
 /**
  * Keeps a domain's durable writes (`mutate`'s `durable`) across a reload and
@@ -350,10 +352,14 @@ export const outbox = <AppModel>(
           }
           const mutation = registered(write.mutation)
           const input = Schema.decodeUnknownSync(mutation.Input)(write.input)
+          const wait = yield* makeBackoff(
+            options.retry?.base ?? '1 second',
+            options.retry?.max ?? '30 seconds',
+          )
           for (let attempt = 1; ; attempt++) {
             const result = yield* Effect.result(
               defectAsFailure(
-                mutateRemote(mutation, input, operation, {
+                sendMutation(mutation, input, operation, {
                   keys: write.keys,
                   operation,
                   shown: write.shown,
@@ -373,6 +379,7 @@ export const outbox = <AppModel>(
                     entities: outcome.entities,
                     connections: outcome.connections,
                     deleted: outcome.deleted,
+                    ...(outcome.output === undefined ? {} : { output: outcome.output }),
                     ...(outcome.read === undefined ? {} : { read: outcome.read }),
                     ...(outcome.lists === undefined ? {} : { lists: outcome.lists }),
                     ...(outcome.after === undefined ? {} : { after: outcome.after }),
@@ -424,10 +431,7 @@ export const outbox = <AppModel>(
             // Nothing answered: kept waiting, and sent again after a wait.
             if (next === 'sendAgain') {
               yield* emit({ _tag: 'OutboxDelayed', requestId: operation, attempt, error })
-              yield* Effect.race(
-                Effect.flatMap(backoff(attempt, options.retry), Effect.sleep),
-                onlineAgain,
-              )
+              yield* Effect.race(wait, onlineAgain)
               continue
             }
             return yield* settle(
@@ -450,7 +454,10 @@ export const outbox = <AppModel>(
   } = { outbox: undefined, head: Option.none() }
   const headTextOf = (outbox: RemoteModel['outbox']): Option.Option<string> => {
     if (lastHead.outbox !== outbox) {
-      lastHead = { outbox, head: Option.map(headOf(outbox), write => JSON.stringify(write)) }
+      lastHead = {
+        outbox,
+        head: Option.map(headOf(outbox), write => JSON.stringify(encodeWrite(write))),
+      }
     }
     return lastHead.head
   }
@@ -487,8 +494,7 @@ export const outbox = <AppModel>(
     dependenciesToStream: ({ key, scope, head, generation }) =>
       Option.match(head, {
         onNone: () => Stream.empty,
-        onSome: text =>
-          sent(key, scope, Schema.decodeUnknownSync(StoredWrite)(JSON.parse(text)), generation),
+        onSome: text => sent(key, scope, decodeHead(text), generation),
       }),
   }
 

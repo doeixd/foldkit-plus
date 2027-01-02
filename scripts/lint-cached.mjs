@@ -13,6 +13,7 @@
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const code = ['packages', 'examples']
@@ -20,12 +21,51 @@ const config = ['package.json', 'tsconfig.json', 'tsconfig.base.json', 'pnpm-wor
 
 /** Name -> the package script it runs, and what it reads. */
 export const checks = {
-  paths: { script: 'paths:check', inputs: [...code, ...config, 'scripts/workspace-paths.mjs', '.oxfmtrc.jsonc'] },
-  icons: { script: 'icons:check', inputs: [...code, 'scripts/icons.mjs', '.oxfmtrc.jsonc', 'package.json'] },
-  tags: { script: 'tags:check', inputs: [...code, ...config, 'scripts/tags-check.mjs', 'scripts/programs.mjs'] },
+  paths: {
+    script: 'paths:check',
+    inputs: [
+      ...code,
+      ...config,
+      'scripts/workspace-paths.mjs',
+      'scripts/workspace-relative-references.mjs',
+      'scripts/flags.mjs',
+      '.oxfmtrc.jsonc',
+    ],
+  },
+  icons: {
+    script: 'icons:check',
+    inputs: [...code, 'scripts/icons.mjs', 'scripts/flags.mjs', '.oxfmtrc.jsonc', 'package.json'],
+  },
+  tags: {
+    script: 'tags:check',
+    inputs: [
+      ...code,
+      ...config,
+      'scripts/tags-check.mjs',
+      'scripts/programs.mjs',
+      'scripts/flags.mjs',
+    ],
+  },
   rtl: { script: 'rtl:check', inputs: [...code, 'scripts/rtl-check.mjs'] },
-  writes: { script: 'writes:check', inputs: [...code, ...config, 'scripts/writes-check.mjs', 'scripts/programs.mjs'] },
-  evidence: { script: 'evidence:check', inputs: [...code, 'scripts', 'scripts/evidence-check.mjs'] },
+  namespaces: { script: 'namespaces:check', inputs: [...code, 'scripts/namespaces-check.mjs'] },
+  comments: {
+    script: 'comments:check',
+    inputs: ['packages/metakit/src', 'scripts/comment-labels-check.mjs'],
+  },
+  writes: {
+    script: 'writes:check',
+    inputs: [
+      ...code,
+      ...config,
+      'scripts/writes-check.mjs',
+      'scripts/programs.mjs',
+      'scripts/flags.mjs',
+    ],
+  },
+  evidence: {
+    script: 'evidence:check',
+    inputs: [...code, 'scripts', 'scripts/evidence-check.mjs'],
+  },
   mutate: { script: 'mutate:check', inputs: [...code, 'scripts', ...config] },
   // Reads every document, builds against every package, and runs tsc.
   docs: { script: 'docs:check', inputs: ['.'] },
@@ -40,17 +80,23 @@ export const argumentsFor = name => {
 }
 
 const main = () => {
-  const named = process.argv.slice(2)
+  const named = takeArguments('lint:cached', args => readFlags(args, {})).names
   const unknown = named.filter(name => !Object.hasOwn(checks, name))
   if (unknown.length > 0) {
-    console.error(`lint:cached: no check named ${unknown.join(', ')}; known: ${Object.keys(checks).join(', ')}`)
+    console.error(
+      `lint:cached: no check named ${unknown.join(', ')}; known: ${Object.keys(checks).join(', ')}`,
+    )
     return 2
   }
   const names = named.length === 0 ? Object.keys(checks) : named
   const results = names.map(name => {
     console.log(`\n== ${name}`)
     const started = Date.now()
-    const result = spawnSync('node', argumentsFor(name), { cwd: root, encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'] })
+    const result = spawnSync('node', argumentsFor(name), {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['inherit', 'pipe', 'inherit'],
+    })
     process.stdout.write(result.stdout)
     const status = result.status ?? 1
     const ran = !/^skipped: /m.test(result.stdout)

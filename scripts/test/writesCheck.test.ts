@@ -19,7 +19,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 mkdirSync(join(dir, 'packages/surface/src'), { recursive: true })
 writeFileSync(
-  join(dir, 'packages/surface/src/index.ts'),
+  join(dir, 'packages/surface/src/core.ts'),
   `export interface Focus<Root, Value> {
   readonly get: (root: Root) => Value
   readonly set: (root: Root, value: Value) => Root
@@ -41,7 +41,7 @@ writeFileSync(
 )
 
 const prelude = `
-import type { Focus, WritableProjection } from './packages/surface/src/index.ts'
+import type { Focus, WritableProjection } from './packages/surface/src/core.ts'
 import type { Focus as Lookalike } from './lookalike.ts'
 declare const focus: Focus<{ n: number }, number>
 declare const projection: WritableProjection<{ n: number }, { n: number }>

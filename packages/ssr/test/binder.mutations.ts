@@ -2,6 +2,17 @@ const tests = ['packages/ssr/test/binder.test.ts']
 
 export default [
   {
+    name: 'binder: a transition that takes supplied values is answered with none',
+    edits: [
+      {
+        file: '../src/binder.ts',
+        find: '  if (Transition.declaresSupplied(transition)) return false',
+        replace: '',
+      },
+    ],
+    tests,
+  },
+  {
     name: 'binder: skipping emits check answers a Command-emitting transition locally',
     edits: [
       {

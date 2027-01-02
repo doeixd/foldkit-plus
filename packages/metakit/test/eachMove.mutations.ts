@@ -5,7 +5,7 @@ export default [
     name: 'Machine.each skips key field validation',
     edits: [
       {
-        file: '../src/machine.ts',
+        file: '../src/machineEach.ts',
         find: 'if (Option.isNone(keyProp)) {',
         replace: 'if (false) {',
       },
@@ -16,9 +16,9 @@ export default [
     name: 'arr.move allocates a new array when element is already at target index',
     edits: [
       {
-        file: '../src/ops/arr.ts',
-        find: 'if (next.length === list.length && next.every((item, i) => item === list[i])) {',
-        replace: 'if (false) {',
+        file: '../src/loweredTable.ts',
+        find: 'return every(order, (from, to) => from === to) ? undefined : order',
+        replace: 'return order',
       },
     ],
     tests,
@@ -30,6 +30,17 @@ export default [
         file: '../src/ops/ways.ts',
         find: "move: { commutes: {}, idempotent: 'always' },",
         replace: 'move: { commutes: {} },',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'each accepts a key field that carries a transformation',
+    edits: [
+      {
+        file: '../src/machineEach.ts',
+        find: 'if (unwrapped.encoding !== undefined) return false',
+        replace: '',
       },
     ],
     tests,

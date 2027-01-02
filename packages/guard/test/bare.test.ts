@@ -16,6 +16,7 @@ import { RemoteServer } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 import { GuardSync } from '../src/sync.js'
 
@@ -38,7 +39,7 @@ const G = Guards.declare(
 const Note = NoteFields.pipe(
   Guards.attach(G, { row: { Read: [Guards.anyone], Write: [G.isAuthor] } }),
 )
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 
 // Never guarded: its bare descriptor is the only one, and is served as it is.
 const Tag = Entity.define('Tag', Schema.Struct({ id: Schema.String, name: Schema.String }))

@@ -26,22 +26,31 @@ import { mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs'
 import { cpus, platform, release, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 import { chromium } from 'playwright'
 import { build, createBuilder, preview } from 'vite'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
-const option = (name, fallback) => {
-  const index = process.argv.indexOf(`--${name}`)
-  return index === -1 ? fallback : process.argv[index + 1]
-}
+// `phase6-baseline.mjs` imports this file and has flags of its own.
+const flags =
+  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href
+    ? takeArguments('render-baseline', args =>
+        readFlags(
+          args,
+          { reps: 'value', app: 'value', out: 'value', throttle: 'value', env: 'value', boot: 'switch' },
+          { most: 0 },
+        ),
+      ).flags
+    : {}
+const option = (name, fallback) => flags[name] ?? fallback
 const reps = Number(option('reps', '30'))
 const warmups = 3
 const only = option('app', undefined)
 const out = option('out', undefined)
 /** Chromium's CPU slowed by this factor (`Emulation.setCPUThrottlingRate`), as for a phone. */
 const throttle = Number(option('throttle', '1'))
-const boot = process.argv.includes('--boot')
+const boot = flags.boot === true
 
 /**
  * Adds `slow` to the runtime config the app's entry passes, by text: the

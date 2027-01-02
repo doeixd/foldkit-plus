@@ -16,12 +16,15 @@ import {
   type Scope,
 } from 'effect'
 import { SqlClient } from 'effect/sql'
-import type { SqlError } from 'effect/sql/SqlError'
+import { isSqlError, type SqlError } from 'effect/sql/SqlError'
+import type { Statement } from 'effect/sql/Statement'
 import { resolveCodec, type Codec, type CodecInput } from './codec.js'
 import {
   actorId as toActorId,
   cursor as toCursor,
+  LAST_POSITION,
   documentId as toDocumentId,
+  holdsNul,
   opId as toOpId,
   sequence as toSequence,
   type ActorId,
@@ -34,6 +37,7 @@ import {
   CompactedCursorError,
   EffectFailedError,
   IdentityConflictError,
+  JournalFullError,
   InvalidCompactionError,
   InvalidCursorError,
   InvalidOperationError,
@@ -255,6 +259,7 @@ export type AppendError =
   | InvalidOperationError
   | OperationRejectedError
   | IdentityConflictError
+  | JournalFullError
   | JournalError
 
 /**
@@ -352,7 +357,7 @@ export interface Cursors {
 
 /**
  * What the store under a journal guarantees of concurrent writes. It has the
- * shape of `StoreCapabilities` in `metakit/store`, which this package does not
+ * shape of `StoreCapabilities` in `@doeixd/metakit/store`, which this package does not
  * depend on: `isolation` is `'serializable'` (as if one at a time),
  * `'read-committed'` (each statement reads what has committed) or
  * `'eventual'` (replicas merge later); `isolates` is how far that reaches,
@@ -528,11 +533,75 @@ const describe = (cause: unknown): string =>
 // SHA-256 in plain JavaScript, so the journal runs where `node:crypto` does not.
 const hashPayload = (encoded: string): string => bytesToHex(sha256(utf8ToBytes(encoded)))
 
+/** An encoded value JSON would not keep. Where it is in the value is on the `cause`: keys are data. */
+class NotJsonError extends Error {
+  constructor(what: string, path: string) {
+    super(
+      `The value encodes to ${what}, which JSON does not keep; encode it as JSON, as Schema.toCodecJson(schema) does`,
+      { cause: new Error(`at "${path}"`) },
+    )
+    this.name = 'NotJsonError'
+  }
+}
+
+/** What `value` is, where `JSON.stringify` would write something else or nothing. */
+const unkept = (value: unknown): string | undefined => {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return undefined
+  if (typeof value === 'number') return Number.isFinite(value) ? undefined : String(value)
+  if (typeof value !== 'object') return `a ${typeof value}`
+  const tag = Object.prototype.toString.call(value).slice(8, -1)
+  if (tag !== (Array.isArray(value) ? 'Array' : 'Object')) return `a ${tag}`
+  return typeof (value as { readonly toJSON?: unknown }).toJSON === 'function'
+    ? `a ${value.constructor?.name ?? 'value'} with its own toJSON`
+    : undefined
+}
+
+/**
+ * Refuses, before anything is written, an encoded value that would be stored
+ * as another one: a `Set` is `{}`, and the log could not be read back (#1016).
+ * A key holding `undefined` is left out, as JSON reads it.
+ */
+const asJson = (value: unknown, path = '', within = new Set<unknown>()): unknown => {
+  const what = within.has(value) ? 'a value that holds itself' : unkept(value)
+  if (what !== undefined) throw new NotJsonError(what, path)
+  within.add(value)
+  if (Array.isArray(value)) {
+    // By index, so a hole is met: JSON writes one as `null`.
+    for (let at = 0; at < value.length; at++) asJson(value[at], `${path}[${at}]`, within)
+  } else if (value !== null && typeof value === 'object') {
+    for (const [key, held] of Object.entries(value))
+      if (held !== undefined) asJson(held, path === '' ? key : `${path}.${key}`, within)
+  }
+  // Only what holds this one counts: the same object twice side by side is not a cycle.
+  within.delete(value)
+  return value
+}
+
+/** Why a result of `runEffect` cannot be recorded as it is, where it cannot. */
+const lostResult = (value: unknown): Option.Option<string> => {
+  if (value === undefined) return Option.none()
+  try {
+    JSON.stringify(asJson(value))
+    return Option.none()
+  } catch (cause) {
+    return Option.some(
+      `The effect ran and is not run again, but its result cannot be recorded. ${describe(cause)}`,
+    )
+  }
+}
+
+/** A refusal for what JSON does not keep says which; any other says only that it is invalid. */
+const notEncoded = (cause: unknown): InvalidOperationError =>
+  new InvalidOperationError({
+    message: cause instanceof NotJsonError ? cause.message : 'Invalid operation',
+    cause,
+  })
+
 /**
  * Canonical JSON with sorted object keys. `append` compares encoded bytes for
  * idempotency, so two logically equal operations must encode identically;
  * otherwise a retry with a different key order looks like a conflicting reuse.
- * Non-plain objects are left to `JSON.stringify` (a `Date`'s `toJSON` still runs).
+ * What JSON does not keep is refused (`asJson`).
  */
 const canonicalJson = (value: unknown): string | undefined => {
   const build = (input: unknown): unknown => {
@@ -550,7 +619,7 @@ const canonicalJson = (value: unknown): string | undefined => {
     }
     return input
   }
-  const stable = build(value)
+  const stable = value === undefined ? undefined : build(asJson(value))
   return stable === undefined ? undefined : JSON.stringify(stable)
 }
 
@@ -575,6 +644,38 @@ const retriesFailed = (
 
 const journalError = (message: string, cause: unknown): JournalError =>
   new JournalError({ message, cause })
+
+/**
+ * Which entry of a log will not be read. The codec's words may quote the stored
+ * value, which is another sender's, so they stay on the error's `cause`.
+ */
+const unreadEntry = (sequence: unknown, opId: unknown): string =>
+  `Could not read the log: entry ${Number(sequence)} (operation ${JSON.stringify(String(opId))}); the error's cause says why`
+
+/** A position the database holds, or the failure of a journal that holds none there. */
+const positionOf = <Position>(
+  as: (value: number) => Position,
+  stored: unknown,
+): Effect.Effect<Position, JournalError> =>
+  Effect.try({
+    try: () => as(Number(stored)),
+    catch: cause => journalError(`The journal holds ${String(stored)} as a position`, cause),
+  })
+
+/** Fails for a name or key read back as another where it holds a NUL (`holdsNul`). */
+const refuseNul = (what: string, text: string): Effect.Effect<void, JournalError> =>
+  holdsNul(text)
+    ? Effect.fail(journalError(`${what} holds a NUL: ${JSON.stringify(text)}`, undefined))
+    : Effect.void
+
+/**
+ * `column` of a statement that reads an id back. A row stored before ids refused
+ * a NUL fails the statement, naming the id's bytes: some drivers would read it as another.
+ */
+const wholeId = (sql: SqlClient.SqlClient, column: string) =>
+  sql.literal(
+    `CASE WHEN instr(${column}, char(0)) > 0 THEN json_extract('{}', 'an id with a NUL, in hex ' || hex(${column})) ELSE ${column} END AS ${column}`,
+  )
 
 const asJournalError =
   (message: string) =>
@@ -619,6 +720,13 @@ const makeShapeEffect = <
 > =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
+    if (options.d1 === true && !isD1Client(sql))
+      return yield* Effect.fail(
+        journalError(
+          'd1: true needs the client of @effect/sql-d1 (D1Client.layer): over another, an append is not written whole',
+          undefined,
+        ),
+      )
     yield* migrate(sql, options.d1 === true)
     if (options.replicaId !== undefined) {
       const decode = resolveCodec(options.operation).decode
@@ -631,7 +739,7 @@ const makeShapeEffect = <
             readonly op_id: string
             readonly actor_id: string
             readonly input: string | null
-          }>`SELECT key, op_id, actor_id, input FROM operations WHERE replica_id IS NULL`
+          }>`SELECT ${wholeId(sql, 'key')}, ${wholeId(sql, 'op_id')}, ${wholeId(sql, 'actor_id')}, input FROM operations WHERE replica_id IS NULL`
           for (const row of legacy) {
             const replica = yield* Effect.try({
               try: () => {
@@ -644,7 +752,7 @@ const makeShapeEffect = <
             })
             const bound = yield* sql<{
               readonly actor_id: string
-            }>`SELECT actor_id FROM replicas WHERE key = ${row.key} AND replica_id = ${replica}`
+            }>`SELECT ${wholeId(sql, 'actor_id')} FROM replicas WHERE key = ${row.key} AND replica_id = ${replica}`
             if (bound.length > 0 && bound[0]!.actor_id !== row.actor_id)
               return yield* Effect.fail(
                 journalError(`Replica "${replica}" has operations from different actors`, row),
@@ -850,6 +958,42 @@ const atomically = <A, E, R>(
   unit: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | SqlError, R> => (d1 ? unit : sql.withTransaction(unit))
 
+/** How `@effect/sql-d1` marks its client, in every version since 4.0.0. */
+const D1_CLIENT = '~@effect/sql-d1/D1Client'
+
+/** The rows each of `Statements` answers. */
+type Answers<Statements extends ReadonlyArray<Statement<any>>> = {
+  readonly [At in keyof Statements]: Effect.Success<Statements[At]>
+}
+
+/**
+ * D1's client, whose `batch` D1 runs whole. Another client's may run its
+ * statements one by one, where a refusal between two would leave the first: it
+ * is refused, never fallen back to.
+ */
+const isD1Client = (
+  sql: SqlClient.SqlClient,
+): sql is SqlClient.SqlClient & {
+  readonly batch: (
+    statements: ReadonlyArray<Statement<any>>,
+  ) => Effect.Effect<ReadonlyArray<unknown>, SqlError>
+} => D1_CLIENT in sql
+
+/**
+ * Runs `statements` as one: D1's batch, or one by one in the transaction the
+ * caller is in (`atomically`). What is read so is what was stored at one
+ * moment, so a decision reads all it asks in one call.
+ */
+const together = <const Statements extends ReadonlyArray<Statement<any>>>(
+  sql: SqlClient.SqlClient,
+  statements: Statements,
+): Effect.Effect<Answers<Statements>, SqlError> =>
+  // cast: both answer each statement's rows in the statements' order, which neither's type says of a tuple not yet known.
+  (isD1Client(sql) ? sql.batch(statements) : Effect.all(statements)) as Effect.Effect<
+    Answers<Statements>,
+    SqlError
+  >
+
 /**
  * Serializable: every append, and every unit that reads and writes, runs in
  * `sql.withTransaction` (`atomically`, `commitDurably`), and SQLite lets one
@@ -962,7 +1106,7 @@ const makeShape = <
 
   /**
    * A document's state at its cursor, the sequence its stored snapshot was written at, and
-   * the operation committed at the cursor.
+   * the operation committed at the cursor. The epoch may be one asked for before the first commit.
    */
   interface Current {
     readonly snapshot: Snapshot
@@ -978,109 +1122,101 @@ const makeShape = <
    * reuses the same cursor and operation id.
    */
   const current = new Map<string, Current>()
-  const remember = (key: string, state: Current): void => {
-    current.delete(key)
-    current.set(key, state)
-    if (current.size > CACHED_DOCUMENTS) current.delete(current.keys().next().value!)
-  }
+  // A caller's transaction may still roll back our savepoint.
+  const remember = (key: string, state: Current) =>
+    sql.afterCommit(
+      Effect.sync(() => {
+        current.delete(key)
+        current.set(key, state)
+        if (current.size > CACHED_DOCUMENTS) current.delete(current.keys().next().value!)
+      }),
+    )
 
   /**
-   * The document's state at its cursor: from `working` (commits of the transaction in
-   * progress), the cache, or the stored snapshot with the operations since replayed.
-   * Compaction never removes an operation the stored snapshot has not folded in.
+   * What says the state of `key`, for a caller to ask in one `together` with whatever else it
+   * decides by: read in several round trips on D1, a reset or a compaction between two of them
+   * would give a state that never was. The snapshot and the operations since are answered only
+   * where `cached` is not that state.
    */
-  const materialize = (key: DocumentId, working?: ReadonlyMap<string, Current>) =>
-    Effect.gen(function* () {
-      const pending = working?.get(key)
-      if (pending !== undefined) return pending
-      const rows = yield* sql<{
+  const stateStatements = (key: DocumentId, cached: Current | undefined) => {
+    const isCached =
+      cached === undefined
+        ? sql.literal('0')
+        : sql`(d.cursor = ${cached.cursor} AND d.snapshot_cursor = ${cached.snapshotCursor} AND (SELECT op_id FROM operations WHERE key = d.key AND sequence = d.cursor) IS ${cached.last} AND (SELECT epoch FROM epochs WHERE key = d.key) IS ${cached.epoch})`
+    return [
+      sql<{ readonly epoch: string }>`SELECT epoch FROM epochs WHERE key = ${key}`,
+      sql<{
         readonly cursor: number
         readonly snapshot_cursor: number
+        readonly compact_before: number
         readonly last: string | null
-        readonly epoch: string | null
-      }>`SELECT d.cursor, d.snapshot_cursor, o.op_id AS last, e.epoch FROM documents d LEFT JOIN operations o ON o.key = d.key AND o.sequence = d.cursor LEFT JOIN epochs e ON e.key = d.key WHERE d.key = ${key}`
-      const row = rows[0]
-      if (row === undefined)
-        return {
-          snapshot: options.empty(),
-          cursor: toCursor(0),
-          snapshotCursor: 0,
-          last: null,
-          epoch: null,
-        }
-      let cursor = toCursor(Number(row.cursor))
-      let snapshotCursor = Number(row.snapshot_cursor)
-      let last = row.last === null ? null : String(row.last)
-      let epoch = row.epoch === null ? null : String(row.epoch)
-      const cached = current.get(key)
-      if (
-        cached !== undefined &&
-        cached.cursor === cursor &&
-        cached.snapshotCursor === snapshotCursor &&
-        cached.last === last &&
-        cached.epoch === epoch
-      )
-        return cached
-      // Guard the snapshot read against a concurrent compaction advancing snapshot_cursor
-      // between the two round trips (e.g. on D1); if it moved, re-read all fields in one SELECT.
-      const stored = yield* sql<{
+      }>`SELECT d.cursor, d.snapshot_cursor, d.compact_before, o.op_id AS last FROM documents d LEFT JOIN operations o ON o.key = d.key AND o.sequence = d.cursor WHERE d.key = ${key}`,
+      sql<{
         readonly snapshot: string
-      }>`SELECT snapshot FROM documents WHERE key = ${key} AND snapshot_cursor = ${snapshotCursor}`
-      let rawSnapshot: string
-      if (stored[0] !== undefined) {
-        rawSnapshot = String(stored[0].snapshot)
-      } else {
-        const fresh = yield* sql<{
-          readonly cursor: number
-          readonly snapshot_cursor: number
-          readonly snapshot: string
-          readonly last: string | null
-          readonly epoch: string | null
-        }>`SELECT d.cursor, d.snapshot_cursor, d.snapshot, o.op_id AS last, e.epoch FROM documents d LEFT JOIN operations o ON o.key = d.key AND o.sequence = d.cursor LEFT JOIN epochs e ON e.key = d.key WHERE d.key = ${key}`
-        const latest = fresh[0]
-        if (latest === undefined)
-          return {
-            snapshot: options.empty(),
-            cursor: toCursor(0),
-            snapshotCursor: 0,
-            last: null,
-            epoch: null,
-          }
-        cursor = toCursor(Number(latest.cursor))
-        snapshotCursor = Number(latest.snapshot_cursor)
-        last = latest.last === null ? null : String(latest.last)
-        epoch = latest.epoch === null ? null : String(latest.epoch)
-        rawSnapshot = String(latest.snapshot)
-      }
-      const since =
-        // Bounded above by the cursor read with the snapshot: without a
-        // transaction a concurrent commit could otherwise land between the
-        // two reads and be replayed twice, once here and once on the next
-        // materialize.
-        snapshotCursor < cursor
-          ? yield* sql<{
-              readonly input: string
-            }>`SELECT input FROM operations WHERE key = ${key} AND sequence > ${snapshotCursor} AND sequence <= ${cursor} ORDER BY sequence`
-          : []
-      const snapshot = yield* Effect.try({
-        try: () =>
-          since.reduce(
-            (state, operation) =>
-              options.reduce(state, operationCodec.decode(JSON.parse(String(operation.input)))),
-            snapshotCodec.decode(JSON.parse(rawSnapshot)),
-          ),
-        catch: cause => journalError('Could not load the snapshot', cause),
+      }>`SELECT d.snapshot FROM documents d WHERE d.key = ${key} AND NOT ${isCached}`,
+      sql<{
+        readonly input: string
+      }>`SELECT o.input FROM documents d JOIN operations o ON o.key = d.key AND o.sequence > d.snapshot_cursor AND o.sequence <= d.cursor WHERE d.key = ${key} AND NOT ${isCached} ORDER BY o.sequence`,
+    ] as const
+  }
+  type StateRows = Answers<ReturnType<typeof stateStatements>>
+
+  /**
+   * The document's state at its cursor, of what `stateStatements` answered: the remembered
+   * one, or the stored snapshot with the operations since replayed. Compaction never removes
+   * an operation the stored snapshot has not folded in.
+   */
+  const stateOf = (
+    cached: Current | undefined,
+    [epochs, documents, snapshots, since]: StateRows,
+  ): Effect.Effect<Current, JournalError> => {
+    const epoch = epochs[0] === undefined ? null : String(epochs[0].epoch)
+    const document = documents[0]
+    if (document === undefined)
+      return Effect.succeed({
+        snapshot: options.empty(),
+        cursor: toCursor(0),
+        snapshotCursor: 0,
+        last: null,
+        epoch,
       })
-      const found = { snapshot, cursor, snapshotCursor, last, epoch }
-      remember(key, found)
-      return found
+    const stored = snapshots[0]
+    if (stored === undefined && cached !== undefined) return Effect.succeed(cached)
+    return Effect.try({
+      try: (): Current => ({
+        snapshot: since.reduce(
+          (state, operation) =>
+            options.reduce(state, operationCodec.decode(JSON.parse(String(operation.input)))),
+          snapshotCodec.decode(JSON.parse(String(stored!.snapshot))),
+        ),
+        cursor: toCursor(Number(document.cursor)),
+        snapshotCursor: Number(document.snapshot_cursor),
+        last: document.last === null ? null : String(document.last),
+        epoch,
+      }),
+      catch: cause => journalError('Could not load the snapshot', cause),
     })
+  }
+
+  /** The document's state, with the epoch it is of. */
+  const stateNow = (key: DocumentId) =>
+    atomically(
+      sql,
+      d1,
+      Effect.suspend(() => {
+        const cached = current.get(key)
+        return Effect.flatMap(together(sql, stateStatements(key, cached)), rows =>
+          stateOf(cached, rows),
+        )
+      }),
+    ).pipe(
+      Effect.tap(state => (state.cursor > 0 ? remember(key, state) : Effect.void)),
+      Effect.catchTag('SqlError', asJournalError('Could not load the snapshot')),
+    )
 
   const load: Shape['load'] = Effect.fn('Journal.load')(function* (key: DocumentId) {
     yield* Effect.annotateCurrentSpan({ key })
-    const { snapshot, cursor } = yield* atomically(sql, d1, materialize(key)).pipe(
-      Effect.catchTag('SqlError', asJournalError('Could not load the snapshot')),
-    )
+    const { snapshot, cursor } = yield* stateNow(key)
     return { snapshot, cursor }
   })
 
@@ -1091,7 +1227,7 @@ const makeShape = <
     }>`SELECT cursor FROM documents WHERE key = ${key}`.pipe(
       Effect.catchTag('SqlError', asJournalError('Could not read the cursor')),
     )
-    return toCursor(rows[0]?.cursor ?? 0)
+    return yield* positionOf(toCursor, rows[0]?.cursor ?? 0)
   })
 
   const epoch: Shape['epoch'] = Effect.fn('Journal.epoch')(function* (key: DocumentId) {
@@ -1122,7 +1258,7 @@ const makeShape = <
     }>`SELECT compact_before FROM documents WHERE key = ${key}`.pipe(
       Effect.catchTag('SqlError', asJournalError('Could not read the compaction floor')),
     )
-    return toSequence(rows[0]?.compact_before ?? 0)
+    return yield* positionOf(toSequence, rows[0]?.compact_before ?? 0)
   })
 
   const read: Shape['read'] = Effect.fn('Journal.read')(function* (
@@ -1134,19 +1270,21 @@ const makeShape = <
     if (limit !== -1 && (!Number.isSafeInteger(limit) || limit < 1))
       return yield* Effect.die(new Error('Journal.read: limit must be a positive integer'))
     yield* Effect.annotateCurrentSpan({ key, after })
-    // One transaction, so a compaction cannot land between the floor check and the read
-    // and leave a tail that starts late. Without one (D1), the floor is
-    // checked again after the page: a compaction that landed between is
-    // refused rather than returned as a silently short tail.
+    // As one, so neither a compaction nor a reset lands between the floor check and the
+    // read and leaves a tail that starts late. Below the floor no page is asked.
     const rows = yield* atomically(
       sql,
       d1,
       Effect.gen(function* () {
-        const documents = yield* sql<{
-          readonly cursor: number
-          readonly compact_before: number
-        }>`SELECT cursor, compact_before FROM documents WHERE key = ${key}`
-        const cursor = toCursor(documents[0]?.cursor ?? 0)
+        const from = Number.isSafeInteger(after) ? after : 0
+        const [documents, page] = yield* together(sql, [
+          sql<{
+            readonly cursor: number
+            readonly compact_before: number
+          }>`SELECT cursor, compact_before FROM documents WHERE key = ${key}`,
+          sql<OperationRow>`SELECT ${wholeId(sql, 'actor_id')}, ${wholeId(sql, 'op_id')}, sequence, input FROM operations WHERE key = ${key} AND sequence > ${from} AND input IS NOT NULL AND ${from} >= (SELECT compact_before FROM documents WHERE key = ${key}) ORDER BY sequence LIMIT ${limit}`,
+        ])
+        const cursor = yield* positionOf(toCursor, documents[0]?.cursor ?? 0)
         if (!Number.isSafeInteger(after) || after < 0 || after > cursor)
           return yield* Effect.fail(
             new InvalidCursorError({
@@ -1157,7 +1295,7 @@ const makeShape = <
           )
         // Compaction removes the payloads a cursor below the floor would need. Fail
         // closed rather than returning a tail that silently starts late.
-        const floor = toSequence(documents[0]?.compact_before ?? 0)
+        const floor = yield* positionOf(toSequence, documents[0]?.compact_before ?? 0)
         if (after < floor)
           return yield* Effect.fail(
             new CompactedCursorError({
@@ -1167,36 +1305,20 @@ const makeShape = <
               message: `Cursor ${after} is below the compaction floor ${floor}`,
             }),
           )
-        const page =
-          yield* sql<OperationRow>`SELECT actor_id, op_id, sequence, input FROM operations WHERE key = ${key} AND sequence > ${after} AND input IS NOT NULL ORDER BY sequence LIMIT ${limit}`
-        if (d1) {
-          const reread = yield* sql<{
-            readonly compact_before: number
-          }>`SELECT compact_before FROM documents WHERE key = ${key}`
-          const floorAgain = toSequence(reread[0]?.compact_before ?? 0)
-          if (after < floorAgain)
-            return yield* Effect.fail(
-              new CompactedCursorError({
-                after,
-                floor: floorAgain,
-                cursor,
-                message: `Cursor ${after} is below the compaction floor ${floorAgain}`,
-              }),
-            )
-        }
         return page
       }),
     ).pipe(Effect.catchTag('SqlError', asJournalError('Could not read the log')))
-    return yield* Effect.try({
-      try: () =>
-        rows.map(row => ({
+    return yield* Effect.forEach(rows, row =>
+      Effect.try({
+        try: () => ({
           operation: operationCodec.decode(JSON.parse(String(row.input))),
           opId: toOpId(String(row.op_id)),
           sequence: toSequence(Number(row.sequence)),
           actorId: toActorId(String(row.actor_id)),
-        })),
-      catch: cause => journalError('Could not read the log', cause),
-    })
+        }),
+        catch: cause => journalError(unreadEntry(row.sequence, row.op_id), cause),
+      }),
+    )
   })
 
   /** An operation as stored: canonical JSON, so equal operations are equal text. */
@@ -1207,7 +1329,7 @@ const makeShape = <
         if (json === undefined) throw new Error('operation encoded to no JSON value')
         return json
       },
-      catch: cause => new InvalidOperationError({ message: 'Invalid operation', cause }),
+      catch: notEncoded,
     })
 
   /** What a payload is compared by: `encode(decode(input))` unless the codec says otherwise. */
@@ -1223,6 +1345,25 @@ const makeShape = <
     readonly compared: string
     readonly payloadHash: string
   }
+
+  /**
+   * Breaks a constraint, and so the batch it is in, where a `reset` ended `epoch`
+   * after the state was read: what was decided over that history is not written
+   * into the next. Inside a transaction it never does.
+   */
+  const stillIn = (key: DocumentId, epoch: string) =>
+    sql`INSERT INTO epochs (key, epoch) SELECT ${key}, NULL WHERE NOT EXISTS (SELECT 1 FROM epochs WHERE key = ${key} AND epoch = ${epoch})`
+
+  /** On D1, runs `unit` again where another writer landed first: it reads, and decides, afresh. */
+  const retryingConflicts = <A, E extends { readonly _tag: string }>(
+    unit: Effect.Effect<A, E | SqlError>,
+  ) =>
+    Effect.retry(unit, {
+      while: error => isSqlError(error) && isConstraintViolation(error),
+      times: MAX_COMMIT_RETRIES,
+      // Spaced and jittered, so the losers of one round do not all meet again.
+      schedule: Schedule.jittered(Schedule.spaced('5 millis')),
+    })
 
   interface AppendOutcome {
     readonly result: AppendResult<Operation>
@@ -1277,7 +1418,7 @@ const makeShape = <
     key: DocumentId,
     prepared: PreparedOperation,
     principal: Principal,
-    working: Map<string, Current>,
+    working: { state?: Current },
   ) =>
     Effect.gen(function* () {
       const { operation, opId, actorId, encoded, payloadHash } = prepared
@@ -1286,11 +1427,25 @@ const makeShape = <
           opId,
           message: `Operation "${opId}" was reused with different data or actor`,
         })
-      const prior =
-        yield* sql<OperationRow>`SELECT actor_id, op_id, sequence, input, payload_hash FROM operations WHERE key = ${key} AND op_id = ${opId}`
+      const named = Result.try({
+        try: () => options.replicaId?.(operation) ?? null,
+        catch: cause => new InvalidOperationError({ message: 'Invalid operation', cause }),
+      })
+      const replica = Result.getOrElse(named, () => null)
+      const pending = working.state
+      const cached = pending ?? current.get(key)
+      // All the decision reads, as one: whatever is answered, refusals too, is the answer
+      // over what the document held at one moment.
+      const [prior, bound, ...rows] = yield* together(sql, [
+        sql<OperationRow>`SELECT ${wholeId(sql, 'actor_id')}, ${wholeId(sql, 'op_id')}, sequence, input, payload_hash FROM operations WHERE key = ${key} AND op_id = ${opId}`,
+        sql<{
+          readonly actor_id: string
+        }>`SELECT ${wholeId(sql, 'actor_id')} FROM replicas WHERE key = ${key} AND replica_id = ${replica}`,
+        ...stateStatements(key, cached),
+      ])
       if (prior.length > 0) {
         const row = prior[0]!
-        const sequence = toSequence(Number(row.sequence))
+        const sequence = yield* positionOf(toSequence, row.sequence)
         const priorActor = toActorId(String(row.actor_id))
         if (row.input !== null) {
           // Compare what was sent, by its canonical hash: the stored input is the
@@ -1334,36 +1489,19 @@ const makeShape = <
           changed: false,
         }
       }
-      let replica: string | null = null
-      if (options.replicaId !== undefined) {
-        replica = yield* Effect.try({
-          try: () => options.replicaId!(operation),
-          catch: cause => new InvalidOperationError({ message: 'Invalid operation', cause }),
-        })
-        const bound = yield* sql<{
-          readonly actor_id: string
-        }>`SELECT actor_id FROM replicas WHERE key = ${key} AND replica_id = ${replica}`
-        if (bound.length === 0)
-          yield* sql`INSERT INTO replicas (key, replica_id, actor_id) VALUES (${key}, ${replica}, ${actorId})`
-        else if (String(bound[0]!.actor_id) !== actorId)
-          return yield* Effect.fail(
-            new OperationRejectedError({
-              opId,
-              message: `Operation "${opId}" names a replica another actor holds`,
-            }),
-          )
-      }
+      if (Result.isFailure(named)) return yield* Effect.fail(named.failure)
+      // Written with the operation: a refused one must leave nothing behind.
+      const binds = replica !== null && bound.length === 0
+      if (bound.length > 0 && String(bound[0]!.actor_id) !== actorId)
+        return yield* Effect.fail(
+          new OperationRejectedError({
+            opId,
+            message: `Operation "${opId}" names a replica another actor holds`,
+          }),
+        )
       // A stored state that no longer loads is the server's failure, not this operation's:
       // it stays a `JournalError`, which a caller retries rather than rejecting the edit.
-      const state = yield* materialize(key, working)
-      let epoch = state.epoch
-      if (epoch === null) {
-        yield* sql`INSERT OR IGNORE INTO epochs (key, epoch) VALUES (${key}, ${globalThis.crypto.randomUUID()})`
-        const rows = yield* sql<{
-          readonly epoch: string
-        }>`SELECT epoch FROM epochs WHERE key = ${key}`
-        epoch = rows[0]!.epoch
-      }
+      const state = pending ?? (yield* stateOf(cached, rows))
       const { snapshot, cursor, snapshotCursor } = state
       const validation = yield* Effect.try({
         try: () => options.validate?.({ key, principal, operation, snapshot, cursor }),
@@ -1391,6 +1529,14 @@ const makeShape = <
           }),
         )
       }
+      if (cursor === LAST_POSITION)
+        return yield* Effect.fail(
+          new JournalFullError({
+            opId,
+            cursor,
+            message: `Operation "${opId}" has no place: the document is at ${cursor}, the last there is`,
+          }),
+        )
       const sequence = toSequence(cursor + 1)
       const stamped =
         options.stamp === undefined
@@ -1434,26 +1580,43 @@ const makeShape = <
       }
       const encodeSnapshot = (value: Snapshot) =>
         Effect.try({
-          try: () => JSON.stringify(snapshotCodec.encode(value)),
-          catch: cause => new InvalidOperationError({ message: 'Invalid operation', cause }),
+          try: () => JSON.stringify(asJson(snapshotCodec.encode(value))),
+          catch: notEncoded,
         })
-      yield* sql`INSERT INTO operations (key, op_id, sequence, actor_id, input, payload_hash, replica_id) VALUES (${key}, ${opId}, ${sequence}, ${actorId}, ${input}, ${payloadHash}, ${replica})`
       const writes = sequence - snapshotCursor >= snapshotEvery
-      if (writes) {
-        const encodedSnapshot = yield* encodeSnapshot(reduced)
-        yield* sql`INSERT INTO documents (key, cursor, snapshot, snapshot_cursor) VALUES (${key}, ${sequence}, ${encodedSnapshot}, ${sequence}) ON CONFLICT(key) DO UPDATE SET cursor = excluded.cursor, snapshot = excluded.snapshot, snapshot_cursor = excluded.snapshot_cursor`
-      } else if (cursor === 0) {
-        // A first commit that does not write its snapshot starts the row from the empty one.
-        const encodedEmpty = yield* encodeSnapshot(snapshot)
-        yield* sql`INSERT INTO documents (key, cursor, snapshot, snapshot_cursor) VALUES (${key}, ${sequence}, ${encodedEmpty}, 0)`
-      } else yield* sql`UPDATE documents SET cursor = ${sequence} WHERE key = ${key}`
-      working.set(key, {
+      // Encoded before anything is written: a snapshot that will not encode refuses the operation.
+      // A first commit that does not write its snapshot starts the row from the empty one.
+      const stored = writes
+        ? { snapshot: yield* encodeSnapshot(reduced), at: Number(sequence) }
+        : cursor === 0
+          ? { snapshot: yield* encodeSnapshot(snapshot), at: 0 }
+          : undefined
+      const epoch = state.epoch ?? globalThis.crypto.randomUUID()
+      // Every rule has passed: from here nothing refuses, and what is written lands
+      // together, in the append's transaction or, on D1, as the one batch it runs whole.
+      // Another actor who bound the replica meanwhile fails the insert, and so all of it;
+      // the retry reads that binding and refuses.
+      yield* together(sql, [
+        state.epoch === null
+          ? sql`INSERT INTO epochs (key, epoch) VALUES (${key}, ${epoch})`
+          : stillIn(key, epoch),
+        ...(binds
+          ? [
+              sql`INSERT INTO replicas (key, replica_id, actor_id) VALUES (${key}, ${replica}, ${actorId})`,
+            ]
+          : []),
+        sql`INSERT INTO operations (key, op_id, sequence, actor_id, input, payload_hash, replica_id) VALUES (${key}, ${opId}, ${sequence}, ${actorId}, ${input}, ${payloadHash}, ${replica})`,
+        stored === undefined
+          ? sql`UPDATE documents SET cursor = ${sequence} WHERE key = ${key}`
+          : sql`INSERT INTO documents (key, cursor, snapshot, snapshot_cursor) VALUES (${key}, ${sequence}, ${stored.snapshot}, ${stored.at}) ON CONFLICT(key) DO UPDATE SET cursor = excluded.cursor, snapshot = excluded.snapshot, snapshot_cursor = excluded.snapshot_cursor`,
+      ])
+      working.state = {
         snapshot: reduced,
         cursor: toCursor(sequence),
         snapshotCursor: writes ? sequence : snapshotCursor,
         last: opId,
         epoch,
-      })
+      }
       return {
         result: {
           _tag: 'Committed' as const,
@@ -1463,45 +1626,20 @@ const makeShape = <
       }
     })
 
-  /**
-   * One prepared operation committed, with the state it committed for the
-   * cache once the commit stands. Fresh per attempt: a retried commit
-   * re-reads everything rather than reusing what a conflict invalidated.
-   */
-  const commitOnce = (
+  // A rolled-back prefix can be retried with the same epoch, cursors and last id
+  // but different contents. Only the transaction that wrote it may reuse it.
+  const committing = <A>(
     key: DocumentId,
-    prepared: PreparedOperation,
-    principal: Principal,
-  ): Effect.Effect<
-    { readonly outcome: AppendOutcome; readonly working: Map<string, Current> },
-    InvalidOperationError | OperationRejectedError | IdentityConflictError | SqlError | JournalError
-  > =>
-    Effect.gen(function* () {
-      const working = new Map<string, Current>()
-      const outcome = yield* commitPrepared(key, prepared, principal, working)
-      return { outcome, working }
+    run: (working: { state?: Current }) => Effect.Effect<A, AppendError | SqlError>,
+  ) =>
+    Effect.suspend(() => {
+      const working: { state?: Current } = {}
+      return atomically(sql, d1, run(working)).pipe(
+        Effect.tap(() =>
+          working.state === undefined ? Effect.void : remember(key, working.state),
+        ),
+      )
     })
-
-  /** Remembers what a stood commit decided, for the cache. Runs after the commit. */
-  const settleCommit = (committed: {
-    readonly outcome: AppendOutcome
-    readonly working: Map<string, Current>
-  }): AppendOutcome => {
-    for (const [document, state] of committed.working) remember(document, state)
-    return committed.outcome
-  }
-
-  /** Remembers what a stood batch decided, for the cache. Runs after the commit. */
-  const settleBatch = (
-    committed: ReadonlyArray<{
-      readonly outcome: AppendOutcome
-      readonly working: Map<string, Current>
-    }>,
-  ): ReadonlyArray<AppendOutcome> => {
-    for (const { working } of committed)
-      for (const [document, state] of working) remember(document, state)
-    return committed.map(entry => entry.outcome)
-  }
 
   /**
    * Commits durably: one transaction everywhere, whole-commit retries on D1.
@@ -1514,13 +1652,10 @@ const makeShape = <
     key: DocumentId,
     prepared: PreparedOperation,
     principal: Principal,
-  ): Effect.Effect<
-    AppendOutcome,
-    InvalidOperationError | OperationRejectedError | IdentityConflictError | SqlError | JournalError
-  > => {
-    const unit = commitOnce(key, prepared, principal).pipe(Effect.map(settleCommit))
-    // On D1 a crash between INSERT INTO operations and UPDATE documents can leave
-    // documents.cursor behind MAX(operations.sequence); heal it before retrying.
+  ): Effect.Effect<AppendOutcome, AppendError | SqlError> => {
+    const unit = committing(key, working => commitPrepared(key, prepared, principal, working))
+    // Before a commit was one batch, a crash on D1 between its statements could leave
+    // documents.cursor behind MAX(operations.sequence); heal such a database before retrying.
     const healCursor =
       sql`UPDATE documents SET cursor = (SELECT COALESCE(MAX(sequence), 0) FROM operations WHERE key = ${key}) WHERE key = ${key} AND cursor < (SELECT COALESCE(MAX(sequence), 0) FROM operations WHERE key = ${key})`.pipe(
         Effect.asVoid,
@@ -1531,29 +1666,26 @@ const makeShape = <
           Effect.tapErrorTag('SqlError', error =>
             isConstraintViolation(error) ? healCursor : Effect.void,
           ),
-          Effect.retry({
-            while: error => error._tag === 'SqlError' && isConstraintViolation(error),
-            times: MAX_COMMIT_RETRIES,
-            // Spaced and jittered, so the losers of one round do not all meet again.
-            schedule: Schedule.jittered(Schedule.spaced('5 millis')),
-          }),
+          retryingConflicts,
         )
-      : sql.withTransaction(unit)
+      : unit
   }
 
   // Publish and observe only after the transaction committed, so a subscriber
   // never sees a change that could still roll back.
   const announce = (key: DocumentId, outcome: AppendOutcome): Effect.Effect<void> => {
     if (!outcome.changed || outcome.result._tag !== 'Committed') return Effect.void
-    return Effect.all([
-      Metric.update(journalMetrics.appends, 1),
-      Effect.logDebug('journal append', {
-        key,
-        opId: outcome.result.committed.opId,
-        sequence: outcome.result.committed.sequence,
-      }),
-      PubSub.publish(changes, key),
-    ]).pipe(Effect.asVoid)
+    return sql.afterCommit(
+      Effect.all([
+        Metric.update(journalMetrics.appends, 1),
+        Effect.logDebug('journal append', {
+          key,
+          opId: outcome.result.committed.opId,
+          sequence: outcome.result.committed.sequence,
+        }),
+        PubSub.publish(changes, key),
+      ]).pipe(Effect.asVoid),
+    )
   }
 
   const append: Shape['append'] = Effect.fn('Journal.append')(function* (
@@ -1584,13 +1716,11 @@ const makeShape = <
         ? Effect.forEach(prepared, entry => commitDurably(key, entry, principal), {
             concurrency: 1,
           })
-        : sql
-            .withTransaction(
-              Effect.forEach(prepared, entry => commitOnce(key, entry, principal), {
-                concurrency: 1,
-              }),
-            )
-            .pipe(Effect.map(settleBatch))
+        : committing(key, working =>
+            Effect.forEach(prepared, entry => commitPrepared(key, entry, principal, working), {
+              concurrency: 1,
+            }),
+          )
     ).pipe(Effect.catchTag('SqlError', asJournalError('Could not append the operations')))
     yield* Effect.forEach(outcomes, outcome => announce(key, outcome), { discard: true })
     return outcomes.map(outcome => outcome.result)
@@ -1601,44 +1731,65 @@ const makeShape = <
     through: Sequence,
   ) {
     yield* Effect.annotateCurrentSpan({ key, through })
-    yield* Effect.gen(function* () {
-      const documents = yield* sql<{
-        readonly cursor: number
-        readonly compact_before: number
-      }>`SELECT cursor, compact_before FROM documents WHERE key = ${key}`
-      const cursor = toCursor(documents[0]?.cursor ?? 0)
-      const compactBefore = toSequence(documents[0]?.compact_before ?? 0)
-      if (!Number.isSafeInteger(through) || through < compactBefore || through > cursor)
-        return yield* Effect.fail(
-          new InvalidCompactionError({
-            through,
-            cursor,
-            floor: compactBefore,
-            message: `Cannot compact "${key}" through ${through}`,
-          }),
-        )
-      yield* atomically(
-        sql,
-        d1,
-        Effect.gen(function* () {
-          // The stored snapshot must hold everything compacted away, so a lagging one
-          // is written at the cursor first.
-          const state = yield* materialize(key)
-          if (state.snapshotCursor < through) {
-            const encoded = yield* Effect.try({
-              try: () => JSON.stringify(snapshotCodec.encode(state.snapshot)),
-              catch: cause => journalError('Could not compact', cause),
-            })
-            yield* sql`UPDATE documents SET snapshot = ${encoded}, snapshot_cursor = ${state.cursor} WHERE key = ${key}`
-            remember(key, { ...state, snapshotCursor: state.cursor })
-          }
-          yield* sql`UPDATE operations SET input = NULL WHERE key = ${key} AND sequence <= ${through}`
-          yield* sql`UPDATE documents SET compact_before = ${through} WHERE key = ${key}`
-        }),
-      )
-    }).pipe(Effect.catchTag('SqlError', asJournalError('Could not compact')))
-    yield* Metric.update(journalMetrics.compactions, 1)
-    yield* Effect.logDebug('journal compact', { key, through })
+    const compacted = yield* atomically(
+      sql,
+      d1,
+      Effect.gen(function* () {
+        const cached = current.get(key)
+        const rows = yield* together(sql, stateStatements(key, cached))
+        const [epochs, documents] = rows
+        const cursor = yield* positionOf(toCursor, documents[0]?.cursor ?? 0)
+        const compactBefore = yield* positionOf(toSequence, documents[0]?.compact_before ?? 0)
+        if (!Number.isSafeInteger(through) || through < compactBefore || through > cursor)
+          return yield* Effect.fail(
+            new InvalidCompactionError({
+              through,
+              cursor,
+              floor: compactBefore,
+              message: `Cannot compact "${key}" through ${through}`,
+            }),
+          )
+        // The stored snapshot must hold everything compacted away, so a lagging one
+        // is written at the cursor first.
+        const lagging =
+          Number(documents[0]?.snapshot_cursor ?? 0) < through
+            ? yield* stateOf(cached, rows)
+            : undefined
+        const encoded =
+          lagging === undefined
+            ? undefined
+            : yield* Effect.try({
+                try: () => JSON.stringify(asJson(snapshotCodec.encode(lagging.snapshot))),
+                catch: cause => journalError('Could not compact', cause),
+              })
+        // Another compaction may land first, on D1: neither the snapshot nor the floor goes back
+        // over payloads it removed.
+        yield* together(sql, [
+          ...epochs.map(({ epoch }) => stillIn(key, String(epoch))),
+          ...(encoded === undefined
+            ? []
+            : [
+                sql`UPDATE documents SET snapshot = ${encoded}, snapshot_cursor = ${cursor} WHERE key = ${key} AND snapshot_cursor < ${cursor}`,
+              ]),
+          sql`UPDATE operations SET input = NULL WHERE key = ${key} AND sequence <= ${through}`,
+          sql`UPDATE documents SET compact_before = MAX(compact_before, ${through}) WHERE key = ${key}`,
+        ])
+        if (lagging !== undefined) return { ...lagging, snapshotCursor: cursor }
+      }),
+    ).pipe(
+      unit => (d1 ? retryingConflicts(unit) : unit),
+      Effect.catchTag('SqlError', asJournalError('Could not compact')),
+    )
+    if (compacted !== undefined) yield* remember(key, compacted)
+    yield* sql.afterCommit(
+      Effect.all(
+        [
+          Metric.update(journalMetrics.compactions, 1),
+          Effect.logDebug('journal compact', { key, through }),
+        ],
+        { discard: true },
+      ),
+    )
   })
 
   const vacuum: Shape['vacuum'] = Effect.fn('Journal.vacuum')(function* () {
@@ -1670,7 +1821,7 @@ const makeShape = <
   const effect: Shape['effect'] = Effect.fn('Journal.effect')(function* (key: string) {
     yield* Effect.annotateCurrentSpan({ key })
     const rows =
-      yield* sql<EffectRow>`SELECT key, status, result, error FROM effects WHERE key = ${key}`.pipe(
+      yield* sql<EffectRow>`SELECT ${wholeId(sql, 'key')}, status, result, error FROM effects WHERE key = ${key}`.pipe(
         Effect.catchTag('SqlError', asJournalError('Could not read the effect record')),
       )
     const row = rows[0]
@@ -1684,7 +1835,7 @@ const makeShape = <
   const keys: Shape['keys'] = Effect.fn('Journal.keys')(function* () {
     const rows = yield* sql<{
       readonly key: string
-    }>`SELECT key FROM documents UNION SELECT key FROM operations ORDER BY key`.pipe(
+    }>`SELECT ${wholeId(sql, 'key')} FROM documents UNION SELECT ${wholeId(sql, 'key')} FROM operations ORDER BY key`.pipe(
       Effect.catchTag('SqlError', asJournalError('Could not list journal keys')),
     )
     return yield* Effect.try({
@@ -1695,7 +1846,7 @@ const makeShape = <
 
   const unfinished: Shape['unfinished'] = Effect.fn('Journal.unfinished')(function* () {
     const rows =
-      yield* sql<EffectRow>`SELECT key, status, result, error FROM effects WHERE status != 'succeeded' ORDER BY key`.pipe(
+      yield* sql<EffectRow>`SELECT ${wholeId(sql, 'key')}, status, result, error FROM effects WHERE status != 'succeeded' ORDER BY effects.key`.pipe(
         Effect.catchTag('SqlError', asJournalError('Could not read unfinished effects')),
       )
     return yield* Effect.try({
@@ -1719,13 +1870,17 @@ const makeShape = <
     yield* atomically(
       sql,
       d1,
-      Effect.gen(function* () {
-        yield* sql`DELETE FROM operations WHERE key = ${key}`
-        yield* sql`DELETE FROM documents WHERE key = ${key}`
-        yield* sql`DELETE FROM epochs WHERE key = ${key}`
-      }),
+      together(sql, [
+        sql`DELETE FROM operations WHERE key = ${key}`,
+        sql`DELETE FROM documents WHERE key = ${key}`,
+        sql`DELETE FROM epochs WHERE key = ${key}`,
+      ]),
     ).pipe(Effect.catchTag('SqlError', asJournalError('Could not reset the document')))
-    current.delete(key)
+    yield* sql.afterCommit(
+      Effect.sync(() => {
+        current.delete(key)
+      }),
+    )
   })
 
   const record = (
@@ -1753,6 +1908,7 @@ const makeShape = <
   ) =>
     Effect.gen(function* () {
       yield* Effect.annotateCurrentSpan({ key })
+      yield* refuseNul('An effect key', key)
       // Check-and-reserve is one atomic step, so a concurrent call joins the
       // run already in flight instead of starting a second one.
       const entry = yield* SynchronizedRef.modify(
@@ -1780,6 +1936,9 @@ const makeShape = <
         const recorded = yield* effect(key)
         if (Option.isSome(recorded) && recorded.value.status === 'succeeded') {
           yield* Metric.update(journalMetrics.effectRunsCoalesced, 1)
+          // It ran, and its result could not be kept: no other value answers for it.
+          if (recorded.value.error !== undefined)
+            return yield* Effect.fail(new EffectFailedError({ key, message: recorded.value.error }))
           return recorded.value.result as Result
         }
         if (
@@ -1798,8 +1957,22 @@ const makeShape = <
         yield* Metric.update(journalMetrics.effectRuns, 1)
         yield* record(key, 'pending', undefined, undefined)
         return yield* run.pipe(
-          Effect.tap(value => record(key, 'succeeded', value, undefined)),
+          Effect.map(value => ({ value, lost: lostResult(value) })),
+          // A result that cannot be kept is recorded as a success, with why:
+          // the effect ran, so no retry may run it again.
+          Effect.tap(({ value, lost }) =>
+            Option.match(lost, {
+              onNone: () => record(key, 'succeeded', value, undefined),
+              onSome: why => record(key, 'succeeded', undefined, why),
+            }),
+          ),
           Effect.tapError(error => record(key, 'failed', undefined, describe(error))),
+          Effect.flatMap(({ value, lost }) =>
+            Option.match(lost, {
+              onNone: () => Effect.succeed(value),
+              onSome: message => Effect.fail(new EffectFailedError({ key, message })),
+            }),
+          ),
         )
       }).pipe(
         Effect.onExit(exit =>
@@ -1847,6 +2020,7 @@ const makeShape = <
   const cursors: Cursors = {
     track: Effect.fn('Journal.cursors.track')(function* (key, name, trackOptions) {
       yield* Effect.annotateCurrentSpan({ key, name })
+      yield* refuseNul('A cursor name', name)
       const before = yield* epoch(key)
       const start =
         trackOptions?.from === 'floor' ? Number(yield* floor(key)) : Number(yield* cursor(key))
@@ -1882,7 +2056,7 @@ const makeShape = <
         })
       return Option.some<TrackedCursor>({
         epoch: now,
-        cursor: toCursor(Number(row.cursor)),
+        cursor: yield* positionOf(toCursor, row.cursor),
         attempts: Number(row.attempts),
         firstFailedAt: Option.map(Option.fromNullOr(row.first_failed_at), Number),
         failedAt: Option.map(Option.fromNullOr(row.failed_at), Number),
@@ -1920,6 +2094,7 @@ const makeShape = <
     // parked now would be recorded nowhere once its cursor moved past it.
     park: Effect.fn('Journal.cursors.park')(function* (key, run) {
       yield* Effect.annotateCurrentSpan({ key, name: run.name, opId: run.opId })
+      yield* refuseNul('A cursor name', run.name)
       const input = yield* Effect.try({
         try: () => {
           const json = canonicalJson(run.input)
@@ -1941,7 +2116,7 @@ const makeShape = <
         readonly sequence: number
         readonly input: string
         readonly error: string
-      }>`SELECT name, op_id, epoch, sequence, input, error FROM foldkit_durable_parked WHERE key = ${key} ORDER BY name, sequence, op_id`.pipe(
+      }>`SELECT ${wholeId(sql, 'name')}, ${wholeId(sql, 'op_id')}, epoch, sequence, input, error FROM foldkit_durable_parked WHERE key = ${key} ORDER BY foldkit_durable_parked.name, sequence, foldkit_durable_parked.op_id`.pipe(
         Effect.catchTag('SqlError', asJournalError('Could not read the parked runs')),
       )
       return yield* Effect.try({
@@ -1993,28 +2168,17 @@ const makeShape = <
       reason: 'epoch-changed' | 'compacted' | 'cursor-ahead',
     ): Effect.Effect<ReplayResult<Operation, Snapshot>, JournalError> =>
       Effect.gen(function* () {
-        for (let attempt = 0; attempt < 4; attempt++) {
-          const beforeEpoch = yield* epoch(key)
-          const loaded = yield* load(key)
-          const afterEpoch = yield* epoch(key)
-          if (beforeEpoch === afterEpoch) {
-            return {
-              _tag: 'Snapshot',
-              epoch: afterEpoch,
-              cursor: loaded.cursor,
-              snapshot: loaded.snapshot,
-              reason,
-            } satisfies ReplayResult<Operation, Snapshot>
-          }
-        }
-        const finalEpoch = yield* epoch(key)
-        const loaded = yield* load(key)
+        // Asked first, which gives a document without an epoch one.
+        yield* epoch(key)
+        const state = yield* stateNow(key)
+        // None only where a reset landed between the two.
+        if (state.epoch === null) return yield* loadSnapshot(reason)
         return {
           _tag: 'Snapshot',
-          epoch: finalEpoch,
-          cursor: loaded.cursor,
-          snapshot: loaded.snapshot,
-          reason: 'epoch-changed',
+          epoch: state.epoch,
+          cursor: state.cursor,
+          snapshot: state.snapshot,
+          reason,
         } satisfies ReplayResult<Operation, Snapshot>
       })
 

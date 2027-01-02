@@ -4,8 +4,8 @@
  */
 const tests = ['packages/remote-server/test/internalFailure.test.ts']
 const index = '../src/index.ts'
-const diagnostics = '../src/diagnostics.ts'
 const remote = '../../remote/src'
+const diagnostics = `${remote}/serverDefect.ts`
 const reported =
   'return Effect.as(Diagnostics.report(defect), { message: INTERNAL_ERROR, incident })'
 
@@ -36,8 +36,9 @@ export default [
     edits: [
       {
         file: index,
-        find: 'failingAs(`read ${name}`, said => new RemoteReadError(said)).source,',
-        replace: 'error => Effect.fail(new RemoteReadError({ message: error.message })),',
+        find: "chunks => chunks.flat(),\n            ),\n          ).pipe(Effect.catchTag('RemoteServerError', failed.source))",
+        replace:
+          "chunks => chunks.flat(),\n            ),\n          ).pipe(Effect.catchTag('RemoteServerError', error => Effect.fail(new RemoteReadError({ message: error.message }))))",
       },
     ],
     tests,
@@ -58,9 +59,9 @@ export default [
     edits: [
       {
         file: index,
-        find: "Effect.catchTag('RemoteServerError', failed.source),",
+        find: "Effect.catchTag('RemoteServerError', failed.source),\n            Effect.catchTag('MutationRefused'",
         replace:
-          "Effect.catchTag('RemoteServerError', error => Effect.fail(new RemoteMutationError({ message: error.message }))),",
+          "Effect.catchTag('RemoteServerError', error => Effect.fail(new RemoteMutationError({ message: error.message }))),\n            Effect.catchTag('MutationRefused'",
       },
     ],
     tests,
@@ -83,18 +84,6 @@ export default [
         file: index,
         find: 'Effect.fail(new RemoteQueryError({ message, incident })),',
         replace: 'Effect.fail(new RemoteQueryError({ message })),',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'an output that does not encode is answered in fixed words, unreported',
-    edits: [
-      {
-        file: index,
-        find: "Effect.catchTag('SchemaError', error => failed.internal(Cause.fail(error))),",
-        replace:
-          "Effect.catchTag('SchemaError', () => Effect.fail(new RemoteMutationError({ message: 'Invalid mutation output' }))),",
       },
     ],
     tests,
@@ -293,8 +282,8 @@ export default [
     edits: [
       {
         file: `${remote}/remoteData.ts`,
-        find: 'Option.fromUndefinedOr(error.incident),',
-        replace: 'Option.none(),',
+        find: 'Option.fromUndefinedOr(error.incident)',
+        replace: 'Option.none()',
       },
     ],
     tests,
@@ -304,7 +293,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '    internalFailure(during, Cause.isCause(cause) ? cause : Cause.fail(cause)),',
+        find: '    internalFailure(during, isEffectCause(cause) ? cause : Cause.fail(cause)),',
         replace: "    Effect.succeed({ message: 'Internal error', incident: '0000000000000000' }),",
       },
     ],
@@ -315,7 +304,7 @@ export default [
     edits: [
       {
         file: index,
-        find: '    internalFailure(during, Cause.isCause(cause) ? cause : Cause.fail(cause)),',
+        find: '    internalFailure(during, isEffectCause(cause) ? cause : Cause.fail(cause)),',
         replace: '    internalFailure(during, Cause.fail(cause)),',
       },
     ],

@@ -290,7 +290,11 @@ describe.each(backends.filter(([name]) => name !== 'Postgres'))(
       // A fixed walk of head starts, so a failure names its round: each write waits a
       // few turns of the event loop before it is sent, and the others run meanwhile.
       let seed = 7
-      const turns = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % 6
+      const turns = () => {
+        seed = (seed * 1103515245 + 12345) % 2 ** 31
+        // The whole number, scaled: its low bits repeat within a few draws.
+        return Math.floor((seed / 2 ** 31) * 6)
+      }
       const later = async (wait: number, write: () => ReturnType<typeof send>) => {
         for (let turn = 0; turn < wait; turn++) await new Promise(setImmediate)
         return write()
@@ -314,8 +318,8 @@ describe.each(backends.filter(([name]) => name !== 'Postgres'))(
         expect(await backend.ids(ORPHANS), `round ${round}`).toEqual([])
       }
       // Both orders were met: the walk reached the delete landing first, and last.
-      expect(outcomes.deleted).toBeGreaterThan(0)
-      expect(outcomes.kept).toBeGreaterThan(0)
+      expect(outcomes.deleted).toBeGreaterThanOrEqual(5)
+      expect(outcomes.kept).toBeGreaterThanOrEqual(10)
     }, 120_000)
   },
 )

@@ -24,12 +24,10 @@
  * operator through, and none of it is what the conformance suite is asking
  * about — which is whether the query means the same thing.
  */
+import { type Node, Path } from '@doeixd/metakit'
 import { absurd } from 'effect/Function'
 import { Query as Relational } from 'foldkit-entity'
-import type { AnyExpr, AnyQuery, Operation } from 'foldkit-entity'
-
-/** An expression's node: what this engine reads. */
-type ExprNode = AnyExpr['node']
+import type { AnyQuery, Operation } from 'foldkit-entity'
 
 export class LiveStoreCompileError extends Error {
   constructor(message: string) {
@@ -54,7 +52,7 @@ export const supported: ReadonlyArray<Operation> = ['eq']
 
 /** A column name, or the value an operand stands for at this request. */
 const operand = (
-  node: ExprNode,
+  node: Node.Node,
   input: Readonly<Record<string, unknown>>,
 ): { readonly column: string } | { readonly value: unknown } => {
   switch (node._tag) {
@@ -87,7 +85,7 @@ const operand = (
 }
 
 /** Whether `node` is a predicate (a call that gives a truth), which `where` has no place for as an operand. */
-const isPredicateNode = (node: ExprNode): boolean =>
+const isPredicateNode = (node: Node.Node): boolean =>
   node._tag === 'Call' && node.op.returns === 'boolean'
 
 /**
@@ -109,7 +107,7 @@ export const compile = (
 
   let built = table
   for (const written of body.where) {
-    const node = written.node
+    const node = Path.nodeOf(written)
     if (node._tag !== 'Call' || node.op.id !== 'eq.equals') {
       throw new LiveStoreCompileError('only equality is compiled here')
     }
@@ -143,7 +141,7 @@ export const compile = (
   }
 
   for (const term of Relational.orderFor(body, input)) {
-    const termNode = term.expr.node
+    const termNode = Path.nodeOf(term.expr)
     if (
       termNode._tag !== 'Path' ||
       termNode.segments[0] !== 'row' ||

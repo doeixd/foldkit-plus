@@ -32,15 +32,13 @@ import {
   type HeldPageState,
   type KeptField,
 } from './keep.js'
-import { listen, listening, type DecodedBinding } from './listen.js'
+import { listening, type DecodedBinding } from './listen.js'
 import {
   BINDING_ATTRIBUTE,
   FALLBACK_DEPTH_FIELD,
   FALLBACK_FIELD,
   KEEP_ATTRIBUTE,
   SLOT_ATTRIBUTE,
-  builder,
-  view,
 } from './resumable.js'
 import {
   FOLDKIT_APP_ATTRIBUTE,
@@ -50,17 +48,12 @@ import {
   HEAD_MARKER,
   STYLES_MARKER,
   arrival,
-  bindings,
   bindingsAndEvents,
   lazyFor,
   metaEntry,
-  plan,
   resume,
   routeOf,
-  serving,
   startingFrom,
-  staticRegion,
-  unbound,
   type Loadable,
   type ResumableConfig,
   type ResumePlan,
@@ -100,7 +93,7 @@ const BUILD_ATTRIBUTE = 'data-foldkit-build'
  * (the loader followed it), and answers each event the loader held from the
  * markers, once. A page that does not resume releases them to the browser.
  */
-const hydrate = <Model, Fields extends Schema.Struct.Fields, Message = any>(
+export const hydrate = <Model, Fields extends Schema.Struct.Fields, Message = any>(
   config: ResumableConfig<Model, Message>,
   plan: ResumePlan<Model, Fields>,
   options: {
@@ -651,18 +644,22 @@ const deferBoot = (
   }
 }
 
-/** The resumable track: bindings the server's markup names, so a page can answer before it boots. */
-export const Resume = { builder, view, bindings, listen }
+// The resumable track: bindings the server's markup names, so a page can answer
+// before it boots. A namespace, not an object, so a page keeps only the members it
+// reads (rule 29).
+export * as Resume from './resumeMembers.js'
 
-/** The browser's part of `SSR`: the same functions, without the server's. */
-export const SSR = { plan, resume, hydrate, static: staticRegion, unbound, serving }
+// The browser's part of `SSR`: the same functions, without the server's.
+export * as SSR from './clientSsrMembers.js'
 
+export { builder as resumeBuilder } from './resumable.js'
 export {
   META_ATTRIBUTE,
   RESUME_ATTRIBUTE,
   STATIC_ATTRIBUTE,
   ResumeRefused,
   metaMarkup,
+  plan,
   type Loadable,
   type Meta,
   type PlanSurface,

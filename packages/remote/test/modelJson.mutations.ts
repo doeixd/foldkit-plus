@@ -43,8 +43,8 @@ export default [
     edits: [
       {
         file,
-        find: '  throw new TypeError(\n    `a Remote Model holds a',
-        replace: '  return null\n  throw new TypeError(\n    `a Remote Model holds a',
+        find: '  return refuse(\n',
+        replace: '  return null\n  return refuse(\n',
       },
     ],
     tests,

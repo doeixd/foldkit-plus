@@ -37,6 +37,11 @@
       "types": "./dist/writes.d.ts",
       "import": "./dist/writes.js"
     },
+    "./json-form": {
+      "foldkit-plus:source": "./src/jsonForm.ts",
+      "types": "./dist/jsonForm.d.ts",
+      "import": "./dist/jsonForm.js"
+    },
     "./declared": {
       "foldkit-plus:source": "./src/declared.ts",
       "types": "./dist/declared.d.ts",
@@ -54,18 +59,19 @@
   },
   "dependencies": {
     "foldkit-entity": "workspace:*",
-    "foldkit-metadata": "workspace:*",
-    "metakit": "workspace:*"
+    "foldkit-metadata": "workspace:*"
   },
   "peerDependencies": {
+    "@doeixd/metakit": ">=0.1.0 <1",
     "effect": "^4.1.0",
     "foldkit": "^0.170.0"
   },
   "devDependencies": {
-    "@effect/platform-browser": "4.1.4",
-    "effect": "4.1.4",
+    "@doeixd/metakit": "workspace:*",
+    "@effect/platform-browser": "4.2.0",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typescript": "7.0.2"
   }
 }

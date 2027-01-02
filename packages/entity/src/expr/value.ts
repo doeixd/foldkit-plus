@@ -1,8 +1,9 @@
 /** The plain operands an expression starts from: a constant, an input, a field, a field after a write. */
-import { Match, type Schema } from 'effect'
-import { Node } from 'metakit'
-import { wrap } from 'metakit/build'
+import type { Schema } from 'effect'
+import { Node } from '@doeixd/metakit'
+import { wrap } from '@doeixd/metakit/build'
 import type { AnyEntity, EntityField, EntityRelation } from '../index.js'
+import { isMade } from '../made.js'
 import {
   asOne,
   exprOf,
@@ -21,18 +22,14 @@ import {
 
 /** A constant. Comparisons coerce a plain value, so this is rarely written. */
 export const literal = <T>(value: T): LiteralExpr<T> =>
-  Object.freeze({ ...wrap<EntityEnv, T>(Node.Lit({ value })), term: 'literal' as const })
+  wrap(Node.Lit({ value }), { term: 'literal' as const })
 
 /**
  * A value the query is given when it runs. A definition builds these from its
  * `Input` schema; written by hand only when constructing a body directly.
  */
 export const input = <T>(key: string, schema: Schema.Codec<T, unknown>): InputExpr<T> =>
-  Object.freeze({
-    ...wrap<EntityEnv, T>(read(['input', key], schema)),
-    term: 'input' as const,
-    key,
-  })
+  wrap(read(['input', key], schema), { term: 'input' as const, key })
 
 /** `Expr.field`: an Entity field, or an expression refused with what to write instead. */
 interface FieldOf {
@@ -52,7 +49,7 @@ interface FieldOf {
  */
 // The second signature only refuses, at compile time: nothing but a field reaches here.
 export const field = ((member: EntityField<string, string, Schema.Constraint>) =>
-  exprOf(fieldNode(fieldOrigin(member), 'row'))) as FieldOf
+  exprOf(fieldNode(fieldOrigin('Expr.field', member), 'row'))) as FieldOf
 
 interface NextOf {
   <Name extends string, Key extends string, S extends Schema.Constraint>(
@@ -71,11 +68,9 @@ interface NextOf {
 export const next = ((member: EntityField<string, string, Schema.Constraint> | OneRelation) =>
   exprOf(
     fieldNode(
-      Match.valueTags(member, {
-        Field: fieldOrigin,
-        Relation: relation =>
-          linkOrigin(asOne('Expr.next', relation, ', which holds no one value')),
-      }),
+      isMade('field', member)
+        ? fieldOrigin('Expr.next', member)
+        : linkOrigin(asOne('Expr.next', member, ', which holds no one value')),
       'next',
     ),
   )) as NextOf

@@ -3,9 +3,8 @@
  * `pnpm mutate packages/entity/test/unportable.mutations.ts` checks that a
  * test fails for every one.
  */
-const evaluate = '../src/evaluate.ts'
 const unportable = ['packages/entity/test/unportable.test.ts']
-const sql = ['packages/remote-drizzle/test/conformance.test.ts']
+const sql = ['packages/remote-drizzle/test/operators.test.ts']
 
 export default [
   {
@@ -23,20 +22,20 @@ export default [
     name: 'a given NaN refuses each row, not the run',
     edits: [
       {
-        file: evaluate,
-        find: " ||\n      (typeof each === 'number' && Number.isNaN(each))",
-        replace: '',
+        file: '../src/given.ts',
+        find: 'if (isUnportable(value))',
+        replace: 'if (false)',
       },
     ],
     tests: unportable,
   },
   {
-    name: 'SQL binds a NaN parameter',
+    name: 'SQL writes a NaN of a computed member',
     edits: [
       {
-        file: '../../metakit/src/sqlLowering.ts',
-        find: "if (typeof value === 'number' && !Number.isFinite(value)) {",
-        replace: 'if (false) {',
+        file: '../../metakit/src/sqlPieces.ts',
+        find: 'if (!Number.isFinite(value))',
+        replace: 'if (false)',
       },
     ],
     tests: sql,

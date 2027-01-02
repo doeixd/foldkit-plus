@@ -9,7 +9,7 @@ import {
   RemoteRpc,
   type ReadRequest,
 } from 'foldkit-remote'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { RemoteServer, RemoteServerError, type EntityWriter, type LiveHub } from '../src/index.js'
 
 const User = Entity.make(
@@ -17,10 +17,13 @@ const User = Entity.make(
   Schema.Struct({ id: Schema.String, name: Schema.String, email: Schema.String }),
 )
 
-const rows: Record<string, Record<string, unknown>> = {
-  u1: { name: 'ada', email: 'ada@x' },
-  u2: { name: 'grace', email: 'grace@x' },
-}
+const rows: Record<string, Record<string, unknown>> = {}
+beforeEach(() => {
+  rows.u1 = { name: 'ada', email: 'ada@x' }
+  rows.u2 = { name: 'grace', email: 'grace@x' }
+})
+/** What `u1` holds once a write has changed both its fields. */
+const renamed = { name: 'Ada L.', email: 'ada@y' }
 const reads: Array<{
   ids: ReadonlyArray<string>
   fields: ReadonlyArray<string>
@@ -47,7 +50,10 @@ const server = RemoteServer.make({ entities })
 
 type Request = Schema.Schema.Type<typeof ReadRequest>
 
-/** Subscribes through the RPC handlers and collects `count` events, then leaves. */
+/**
+ * Subscribes to one row through the RPC handlers and collects `count` events after the
+ * one that opens the stream, which is the row as it is; then leaves.
+ */
 const subscribe = (
   hub: LiveHub<string>,
   principal: string,
@@ -59,7 +65,7 @@ const subscribe = (
     const client = yield* RpcTest.makeClient(RemoteRpc)
     return yield* client
       .FoldkitRemoteLive({ version: REMOTE_PROTOCOL_VERSION, requirements, after })
-      .pipe(Stream.take(count), Stream.runCollect)
+      .pipe(Stream.drop(1), Stream.take(count), Stream.runCollect)
   }).pipe(
     Effect.scoped,
     Effect.provide(RemoteRpc.toLayer(RemoteServer.handlers(server, principal, { live: hub }))),
@@ -68,6 +74,19 @@ const subscribe = (
 const settle = Effect.gen(function* () {
   for (let i = 0; i < 5; i++) yield* Effect.yieldNow
 })
+
+/**
+ * What a subscriber took, once a change was made. The hub hands an event on before
+ * `changed`, `deleted` or a mutation returns, so one not there after some scheduler
+ * turns never comes: said here, where a join would wait for good.
+ */
+const heard = <A, E>(subscriber: Fiber.Fiber<A, E>) =>
+  Effect.gen(function* () {
+    for (let turn = 0; turn < 100 && subscriber.pollUnsafe() === undefined; turn++)
+      yield* Effect.yieldNow
+    expect(subscriber.pollUnsafe(), 'the subscriber still waits for an event').toBeDefined()
+    return yield* Fiber.join(subscriber)
+  })
 
 describe('RemoteServer.liveHub', () => {
   it('re-reads the changed fields a subscriber selects and streams them from its cursor', async () => {
@@ -79,17 +98,19 @@ describe('RemoteServer.liveHub', () => {
           subscribe(hub, 'admin', [{ entity: 'User', id: 'u1', fields: ['name'] }], 4, 1),
         )
         yield* settle
+        rows.u1 = renamed
+        reads.length = 0
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name', 'email'])
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
     )
     expect(events).toEqual([
       {
         _tag: 'EntityPatched',
-        cursor: 5,
+        cursor: 6,
         entity: 'User',
         id: 'u1',
-        values: { name: 'ada' },
+        values: { name: 'Ada L.' },
         changed: ['name'],
       },
     ])
@@ -105,11 +126,13 @@ describe('RemoteServer.liveHub', () => {
           subscribe(hub, 'admin', [{ entity: 'User', id: 'u1', fields: ['name'] }], 0, 1),
         )
         yield* settle
+        rows.u1 = renamed
+        reads.length = 0
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['email'])
         yield* hub.changed({ entity: 'User', id: 'u2' }, ['name'])
         expect(reads).toEqual([])
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
     )
     expect(events.map(event => event._tag)).toEqual(['EntityPatched'])
@@ -127,13 +150,14 @@ describe('RemoteServer.liveHub', () => {
           subscribe(hub, 'admin', [{ entity: 'User', id: 'u1', fields: ['name', 'email'] }], 0, 1),
         )
         yield* settle
+        rows.u1 = renamed
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['email', 'name'])
-        return { member: [...(yield* Fiber.join(member))], admin: [...(yield* Fiber.join(admin))] }
+        return { member: [...(yield* heard(member))], admin: [...(yield* heard(admin))] }
       }),
     )
-    expect(events.member[0]).toMatchObject({ values: { name: 'ada' }, changed: ['name'] })
+    expect(events.member[0]).toMatchObject({ values: { name: 'Ada L.' }, changed: ['name'] })
     expect(events.admin[0]).toMatchObject({
-      values: { email: 'ada@x', name: 'ada' },
+      values: { email: 'ada@y', name: 'Ada L.' },
       changed: ['email', 'name'],
     })
   })
@@ -167,17 +191,18 @@ describe('RemoteServer.liveHub', () => {
           subscribe(hub, 'admin', [{ entity: 'User', id: 'u1', fields: ['email'] }], 0, 1),
         )
         yield* settle
+        rows.u1 = renamed
+        reads.length = 0
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name', 'email'])
-        const [first, second] = [[...(yield* Fiber.join(a))][0], [...(yield* Fiber.join(b))][0]]
-        expect(first).toMatchObject({ values: { name: 'ada' } })
-        expect(second).toMatchObject({ values: { email: 'ada@x' } })
+        const [first, second] = [[...(yield* heard(a))][0], [...(yield* heard(b))][0]]
+        expect(first).toMatchObject({ values: { name: 'Ada L.' } })
+        expect(second).toMatchObject({ values: { email: 'ada@y' } })
       }),
     )
     expect(reads).toEqual([{ ids: ['u1'], fields: ['name', 'email'], principal: 'admin' }])
   })
 
   it('deleted reaches every subscriber of the entity, with the next cursor', async () => {
-    const kept = rows.u1!
     const events = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub(entities)
@@ -187,17 +212,16 @@ describe('RemoteServer.liveHub', () => {
         yield* settle
         // u2's deletion is not this subscriber's; it must not consume a cursor.
         yield* hub.deleted({ entity: 'User', id: 'u2' })
+        rows.u1 = renamed
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
         delete rows.u1
         yield* hub.deleted({ entity: 'User', id: 'u1' })
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
-    ).finally(() => {
-      rows.u1 = kept
-    })
+    )
     expect(events.map(event => [event._tag, event.cursor])).toEqual([
-      ['EntityPatched', 10],
-      ['EntityDeleted', 11],
+      ['EntityPatched', 11],
+      ['EntityDeleted', 12],
     ])
   })
 
@@ -210,8 +234,9 @@ describe('RemoteServer.liveHub', () => {
         )
         yield* settle
         const during = yield* hub.size
+        rows.u1 = renamed
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
-        yield* Fiber.join(fiber)
+        yield* heard(fiber)
         yield* settle
         return { during, after: yield* hub.size }
       }),
@@ -220,10 +245,12 @@ describe('RemoteServer.liveHub', () => {
   })
 
   it('a source failure surfaces to the caller of changed', async () => {
+    let down = false
     const failing = RemoteServer.make({
       entities: [
         RemoteServer.entity<string>(User, {
-          read: () => Effect.fail(new RemoteServerError({ message: 'db down' })),
+          read: () =>
+            down ? Effect.fail(new RemoteServerError({ message: 'db down' })) : Effect.succeed([]),
         }),
       ],
     })
@@ -240,7 +267,7 @@ describe('RemoteServer.liveHub', () => {
                   requirements: [{ entity: 'User', id: 'u1', fields: ['name'] }],
                   after: 0,
                 })
-                .pipe(Stream.take(1), Stream.runCollect)
+                .pipe(Stream.runCollect)
             }),
           ).pipe(
             Effect.provide(
@@ -249,6 +276,7 @@ describe('RemoteServer.liveHub', () => {
           ),
         )
         yield* settle
+        down = true
         const outcome = yield* Effect.result(hub.changed({ entity: 'User', id: 'u1' }, ['name']))
         yield* Fiber.interrupt(fiber)
         return outcome
@@ -259,27 +287,39 @@ describe('RemoteServer.liveHub', () => {
 })
 
 describe('RemoteServer.liveHub guards', () => {
-  it('a change of a row the source no longer returns is its deletion', async () => {
+  it('a change of a row the source no longer returns is its deletion, once', async () => {
     const events = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub(entities)
         const fiber = yield* Effect.forkChild(
-          subscribe(hub, 'admin', [{ entity: 'User', id: 'gone', fields: ['name'] }], 0, 1),
+          subscribe(hub, 'admin', [{ entity: 'User', id: 'u1', fields: ['name'] }], 0, 2),
         )
         yield* settle
-        yield* hub.changed({ entity: 'User', id: 'gone' }, ['name'])
-        return [...(yield* Fiber.join(fiber))]
+        delete rows.u1
+        yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
+        yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
+        yield* hub.deleted({ entity: 'User', id: 'u1' })
+        rows.u1 = renamed
+        yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
+        return [...(yield* heard(fiber))]
       }),
     )
-    expect(events).toEqual([{ _tag: 'EntityDeleted', cursor: 1, entity: 'User', id: 'gone' }])
+    expect(events).toMatchObject([
+      { _tag: 'EntityDeleted', cursor: 2, id: 'u1' },
+      { _tag: 'EntityPatched', cursor: 3, values: { name: 'Ada L.' } },
+    ])
   })
 
   it('a record the source returns for another id reaches nobody', async () => {
+    let wrong = false
     const wrongId = [
       RemoteServer.entity<string>(User, {
         read: ({ fields }) =>
           Effect.succeed([
-            { id: 'u2', values: Object.fromEntries(fields.map(field => [field, 'x'])) },
+            {
+              id: wrong ? 'u2' : 'u1',
+              values: Object.fromEntries(fields.map(field => [field, 'x'])),
+            },
           ]),
       }),
     ]
@@ -290,9 +330,10 @@ describe('RemoteServer.liveHub guards', () => {
           subscribe(hub, 'admin', [{ entity: 'User', id: 'u1', fields: ['name'] }], 0, 1),
         )
         yield* settle
+        wrong = true
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
         yield* hub.deleted({ entity: 'User', id: 'u1' })
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
     )
     expect(events.map(event => event._tag)).toEqual(['EntityDeleted'])
@@ -307,6 +348,7 @@ describe('RemoteServer.liveHub guards', () => {
           subscribe(hub, 'admin', [{ entity: 'User', id: 'u1', fields: ['name'] }], 0, 1),
         )
         yield* settle
+        reads.length = 0
         yield* hub.changed({ entity: 'User', id: 'u1' }, [])
         yield* hub.changed({ entity: 'Unknown', id: 'u1' }, ['name'])
         expect(reads).toEqual([])
@@ -331,17 +373,18 @@ describe('RemoteServer.liveHub guards', () => {
           subscribe(hub, 'member', [{ entity: 'User', id: 'u1', fields: ['name', 'email'] }], 0, 1),
         )
         yield* settle
+        rows.u1 = renamed
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name', 'email', 'secret'])
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
     )
     expect(events).toEqual([
       {
         _tag: 'EntityPatched',
-        cursor: 1,
+        cursor: 2,
         entity: 'User',
         id: 'u1',
-        values: { name: 'ada' },
+        values: { name: 'Ada L.' },
         changed: ['name'],
       },
     ])
@@ -403,12 +446,14 @@ describe('RemoteServer.liveHub guards', () => {
           Effect.forkChild(
             hub
               .subscribe({ requirements, after: 0, principal })
-              .pipe(Stream.take(1), Stream.runCollect),
+              .pipe(Stream.drop(1), Stream.take(1), Stream.runCollect),
           ),
         )
         yield* settle
+        rows.u1 = renamed
+        seen.length = 0
         yield* hub.changed({ entity: 'User', id: 'u1' }, ['name'])
-        for (const fiber of fibers) yield* Fiber.join(fiber)
+        for (const fiber of fibers) yield* heard(fiber)
         return seen
       }),
     )
@@ -438,6 +483,8 @@ describe('RemoteServer.liveHub windows', () => {
     Schema.Struct({ id: Schema.String, title: Schema.String, comments: Schema.String }),
   )
   const windowed: Array<unknown> = []
+  /** Which of the row's writes a read answers. */
+  let written = 0
   const paged = RemoteServer.make({
     entities: [
       RemoteServer.entity<string>(Post, {
@@ -447,7 +494,10 @@ describe('RemoteServer.liveHub windows', () => {
             return ids.map(id => ({
               id,
               values: Object.fromEntries(
-                fields.map(field => [field, windows?.comments === undefined ? 'all' : 'page']),
+                fields.map(field => [
+                  field,
+                  `${windows?.comments === undefined ? 'all' : 'page'} ${written}`,
+                ]),
               ),
             }))
           }),
@@ -477,19 +527,23 @@ describe('RemoteServer.liveHub windows', () => {
                   ],
                   after: 0,
                 })
-                .pipe(Stream.take(1), Stream.runCollect)
+                .pipe(Stream.drop(1), Stream.take(1), Stream.runCollect)
             }),
           ).pipe(
             Effect.provide(RemoteRpc.toLayer(RemoteServer.handlers(paged, 'u', { live: hub }))),
           ),
         )
         yield* settle
+        windowed.length = 0
+        written += 1
         yield* hub.changed({ entity: 'Post', id: 'p1' }, ['comments', 'title'])
-        return [...(yield* Fiber.join(fiber))]
+        return [...(yield* heard(fiber))]
       }),
     )
     expect(windowed).toEqual([{ comments: { first: 2 } }])
-    expect(events[0]).toMatchObject({ values: { comments: 'page', title: 'page' } })
+    expect(events[0]).toMatchObject({
+      values: { comments: `page ${written}`, title: `page ${written}` },
+    })
   })
 
   it('subscribers paging a field differently get separate reads, each with its window', async () => {
@@ -508,7 +562,7 @@ describe('RemoteServer.liveHub windows', () => {
           Effect.forkChild(
             hub
               .subscribe({ requirements: [requirement(window)], after: 0, principal: 'u' })
-              .pipe(Stream.take(1), Stream.runCollect),
+              .pipe(Stream.drop(1), Stream.take(1), Stream.runCollect),
           )
         const fibers = [
           yield* listen({ first: 2 }),
@@ -516,8 +570,10 @@ describe('RemoteServer.liveHub windows', () => {
           yield* listen(undefined),
         ]
         yield* settle
+        windowed.length = 0
+        written += 1
         yield* hub.changed({ entity: 'Post', id: 'p1' }, ['comments'])
-        for (const fiber of fibers) yield* Fiber.join(fiber)
+        for (const fiber of fibers) yield* heard(fiber)
       }),
     )
     expect(windowed).toEqual([{ comments: { first: 2 } }, { comments: { first: 5 } }, undefined])
@@ -560,7 +616,7 @@ describe('A mutation’s outcome reaches live subscribers', () => {
   ]
 
   /**
-   * One subscriber taking `count` events, while a mutation runs through the same
+   * One subscriber taking `count` events after the one that opens its stream, while a mutation runs through the same
    * handlers. With `count` 0 it stays subscribed until the mutation has answered.
    */
   const observe = (
@@ -585,7 +641,7 @@ describe('A mutation’s outcome reaches live subscribers', () => {
                   requirements: [{ entity: 'User', id: 'u1', fields: ['name'] }],
                   after: 0,
                 })
-                .pipe(Stream.take(Math.max(count, 1)), Stream.runCollect)
+                .pipe(Stream.drop(1), Stream.take(Math.max(count, 1)), Stream.runCollect)
             }),
           ).pipe(Effect.provide(layer)),
         )
@@ -595,7 +651,7 @@ describe('A mutation’s outcome reaches live subscribers', () => {
             client.FoldkitRemoteMutate(request),
           ),
         ).pipe(Effect.provide(layer), Effect.result)
-        const events = count === 0 ? [] : [...(yield* Fiber.join(fiber))]
+        const events = count === 0 ? [] : [...(yield* heard(fiber))]
         if (count === 0) yield* Fiber.interrupt(fiber)
         return { answered, events, reported: collected.reported }
       }).pipe(Effect.provideService(Diagnostics.Reporter, collected.report)),
@@ -627,8 +683,12 @@ describe('A mutation’s outcome reaches live subscribers', () => {
 
   it('answers the mutation though its publish failed, since the write has committed', async () => {
     people.u1 = { name: 'ada' }
+    let reads = 0
     const { answered, reported } = await observe(
-      () => Effect.fail(new RemoteServerError({ message: 'db down' })),
+      request =>
+        (reads += 1) === 1
+          ? fromPeople(request)
+          : Effect.fail(new RemoteServerError({ message: 'db down' })),
       0,
       { requestId: 'r3', mutation: 'Rename', input: { id: 'u1', name: 'Ada' } },
     )
@@ -709,15 +769,20 @@ describe('Shared fields on the live hub', () => {
     ],
   })
 
-  /** Each principal's first event after `act`, subscribed to both of u1's fields. */
+  /**
+   * Each principal's first event after `act`, subscribed to both of u1's fields as they
+   * are before `written`.
+   */
   const observe = (
     principals: ReadonlyArray<string>,
+    written: Readonly<Record<string, unknown>>,
     act: (hub: LiveHub<string>) => Effect.Effect<unknown, unknown>,
     windows?: Readonly<Record<string, { readonly first: number }>>,
+    source = personSource,
   ) =>
     Effect.runPromise(
       Effect.gen(function* () {
-        const hub = yield* RemoteServer.liveHub([personSource])
+        const hub = yield* RemoteServer.liveHub([source])
         const fibers = yield* Effect.forEach(principals, principal =>
           Effect.forkChild(
             Effect.scoped(
@@ -736,7 +801,7 @@ describe('Shared fields on the live hub', () => {
                     ],
                     after: 0,
                   })
-                  .pipe(Stream.take(1), Stream.runCollect)
+                  .pipe(Stream.drop(1), Stream.take(1), Stream.runCollect)
               }),
             ).pipe(
               Effect.provide(
@@ -747,45 +812,75 @@ describe('Shared fields on the live hub', () => {
         )
         yield* settle
         sourceReads.length = 0
+        people.u1 = { ...people.u1, ...written }
         yield* act(hub)
         return yield* Effect.forEach(fibers, fiber =>
-          Effect.map(Fiber.join(fiber), events => [...events][0]),
+          Effect.map(heard(fiber), events => [...events][0]),
         )
       }),
     )
 
   it('sends a shared field’s written value with no read, and re-reads the rest per principal', async () => {
     people.u1 = { name: 'Ada', email: 'ada@x' }
-    const [member, admin] = await observe(['member', 'admin'], hub =>
-      hub.changed({ entity: 'Person', id: 'u1' }, ['name'], { name: 'Ada' }),
+    const [member, admin] = await observe(['member', 'admin'], { name: 'Grace' }, hub =>
+      hub.changed({ entity: 'Person', id: 'u1' }, ['name'], { name: 'Grace' }),
     )
-    expect(member).toMatchObject({ values: { name: 'Ada' }, changed: ['name'] })
-    expect(admin).toMatchObject({ values: { name: 'Ada' }, changed: ['name'] })
+    expect(member).toMatchObject({ values: { name: 'Grace' }, changed: ['name'] })
+    expect(admin).toMatchObject({ values: { name: 'Grace' }, changed: ['name'] })
     expect(sourceReads).toEqual([])
   })
 
   it('re-reads a field that is not shared, though its value was given', async () => {
-    people.u1 = { name: 'Ada', email: 'ada@y' }
-    const [member, admin] = await observe(['member', 'admin'], hub =>
+    people.u1 = { name: 'Ada', email: 'ada@x' }
+    const written = { name: 'Grace', email: 'ada@y' }
+    const [member, admin] = await observe(['member', 'admin'], written, hub =>
       Effect.andThen(
         hub.changed({ entity: 'Person', id: 'u1' }, ['email'], { email: 'ada@y' }),
-        hub.changed({ entity: 'Person', id: 'u1' }, ['name'], { name: 'Ada' }),
+        hub.changed({ entity: 'Person', id: 'u1' }, ['name'], { name: 'Grace' }),
       ),
     )
     // The member may not read `email`: its first event is the name.
-    expect(member).toMatchObject({ values: { name: 'Ada' }, changed: ['name'] })
+    expect(member).toMatchObject({ values: { name: 'Grace' }, changed: ['name'] })
     expect(admin).toMatchObject({ values: { email: 'ada@y' }, changed: ['email'] })
     expect(sourceReads).toEqual([['email']])
+  })
+
+  it.each([
+    ['does not serve', { ...personSource, fields: new Set(['id', 'email']) }],
+    [
+      'keeps from the subscriber',
+      {
+        ...personSource,
+        authorize: (_: string, fields: ReadonlyArray<string>) =>
+          fields.filter(field => field !== 'name'),
+      },
+    ],
+  ])('sends no written value of a shared field its source %s (#946)', async (_, source) => {
+    people.u1 = { name: 'Ada', email: 'ada@x' }
+    const [admin] = await observe(
+      ['admin'],
+      { name: 'HIDDEN', email: 'ada@y' },
+      hub =>
+        Effect.andThen(
+          hub.changed({ entity: 'Person', id: 'u1' }, ['name'], { name: 'HIDDEN' }),
+          hub.changed({ entity: 'Person', id: 'u1' }, ['email'], { email: 'ada@y' }),
+        ),
+      undefined,
+      source,
+    )
+    // The first event is the email's: the name said nothing.
+    expect(admin).toMatchObject({ values: { email: 'ada@y' }, changed: ['email'] })
   })
 
   it('re-reads a shared field its subscriber selected with a window', async () => {
     people.u1 = { name: 'Ada', email: 'ada@x' }
     const [member] = await observe(
       ['member'],
-      hub => hub.changed({ entity: 'Person', id: 'u1' }, ['name'], { name: 'Ada' }),
+      { name: 'Grace' },
+      hub => hub.changed({ entity: 'Person', id: 'u1' }, ['name'], { name: 'Grace' }),
       { name: { first: 1 } },
     )
-    expect(member).toMatchObject({ values: { name: 'Ada' } })
+    expect(member).toMatchObject({ values: { name: 'Grace' } })
     expect(sourceReads).toEqual([['name']])
   })
 
@@ -799,12 +894,12 @@ describe('Shared fields on the live hub', () => {
         Effect.provide(RemoteRpc.toLayer(RemoteServer.handlers(served, 'admin', { live: hub }))),
       )
     people.u1 = { name: 'Ada', email: 'ada@x' }
-    expect(await observe(['member'], mutate('RenamePerson', 'Grace'))).toMatchObject([
+    expect(await observe(['member'], {}, mutate('RenamePerson', 'Grace'))).toMatchObject([
       { values: { name: 'Grace' } },
     ])
     // The one read is the mutation's own answer, cut to what its caller may read.
     expect(sourceReads).toEqual([['name']])
-    expect(await observe(['member'], mutate('RenameByHand', 'Hedy'))).toMatchObject([
+    expect(await observe(['member'], {}, mutate('RenameByHand', 'Hedy'))).toMatchObject([
       { values: { name: 'Hedy' } },
     ])
     // That read and the hub's, which re-reads what a handler only claimed.
@@ -819,13 +914,13 @@ describe('Shared fields on the live hub', () => {
 })
 
 describe('The live hub asks each subscriber again', () => {
-  // `ada` reads every row; `bo` only rows that are not secret; `broken` makes the read fail.
+  // `ada` reads every row; `bo` only rows that are not secret; `broken`'s reads fail once the database is `down`.
   const notes: Record<string, { readonly body: string; readonly secret: boolean }> = {}
   const Note = Entity.make('Note', Schema.Struct({ id: Schema.String, body: Schema.String }))
   const noteSources = [
     RemoteServer.entity<string>(Note, {
       read: ({ ids, fields, principal }) =>
-        principal === 'broken'
+        principal === 'broken' && down
           ? Effect.fail(new RemoteServerError({ message: 'db down' }))
           : Effect.succeed(
               ids.flatMap(id => {
@@ -838,6 +933,8 @@ describe('The live hub asks each subscriber again', () => {
     }),
   ]
   const noteServer = RemoteServer.make({ entities: noteSources })
+  let down = false
+  /** The first event after the one that opens the stream. */
   const first = (hub: LiveHub<string>, principal: string) =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -848,7 +945,7 @@ describe('The live hub asks each subscriber again', () => {
             requirements: [{ entity: 'Note', id: 'n1', fields: ['body'] }],
             after: 0,
           })
-          .pipe(Stream.take(1), Stream.runCollect)
+          .pipe(Stream.drop(1), Stream.take(1), Stream.runCollect)
       }),
     ).pipe(
       Effect.provide(
@@ -858,7 +955,7 @@ describe('The live hub asks each subscriber again', () => {
     )
 
   it('sends a deletion only to whom the row is gone, and the rest what they now see', async () => {
-    notes.n1 = { body: 'Hidden now', secret: true }
+    notes.n1 = { body: 'Open', secret: false }
     const [ada, bo] = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub(noteSources)
@@ -866,8 +963,9 @@ describe('The live hub asks each subscriber again', () => {
           Effect.forkChild(first(hub, principal)),
         )
         yield* settle
+        notes.n1 = { body: 'Hidden now', secret: true }
         yield* hub.deleted({ entity: 'Note', id: 'n1' })
-        return yield* Effect.forEach(fibers, Fiber.join)
+        return yield* Effect.forEach(fibers, heard)
       }),
     )
     expect(ada).toMatchObject({ _tag: 'EntityPatched', values: { body: 'Hidden now' } })
@@ -875,7 +973,7 @@ describe('The live hub asks each subscriber again', () => {
   })
 
   it('sends the rest their change though one principal’s read failed, then fails', async () => {
-    notes.n1 = { body: 'Changed', secret: false }
+    notes.n1 = { body: 'Open', secret: false }
     const { failed, ada } = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub(noteSources)
@@ -883,9 +981,11 @@ describe('The live hub asks each subscriber again', () => {
         const broken = yield* Effect.forkChild(first(hub, 'broken'))
         const ada = yield* Effect.forkChild(first(hub, 'ada'))
         yield* settle
+        notes.n1 = { body: 'Changed', secret: false }
+        down = true
         const failed = yield* Effect.result(hub.changed({ entity: 'Note', id: 'n1' }, ['body']))
         yield* Fiber.interrupt(broken)
-        return { failed, ada: yield* Fiber.join(ada) }
+        return { failed, ada: yield* heard(ada) }
       }),
     )
     expect(failed._tag).toBe('Failure')

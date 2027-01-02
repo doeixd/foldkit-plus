@@ -19,20 +19,20 @@ export default [
   edit(
     'the statement does not judge the row',
     drizzle,
-    '...(yield* holdingInvariants(\n            judged,',
-    '...(yield* holdingInvariants(\n            [],',
+    'yield* holdingInvariants(ownRules,',
+    'yield* holdingInvariants([],',
   ),
   edit(
     'the statement judges the row before the write',
     drizzle,
-    '[wrap<EntityEnv, boolean | null>(setValues(held.predicate.node))],',
-    '[held.predicate],',
+    'if (Object.hasOwn(values, name)) next[name] = asColumn(column, values[name])',
+    '{ void column; void name }',
   ),
   edit(
     'an increment is judged unmoved',
     drizzle,
-    'next[field] = sql`(${binding.columns[field]} + ${amount})`',
-    '',
+    'const next: Record<string, SQL> = Object.assign(Object.create(null), moved)',
+    'const next: Record<string, SQL> = Object.create(null)',
   ),
   edit(
     'a miss is never classified as invalid',
@@ -44,21 +44,28 @@ export default [
   edit(
     'a miss judges the row without its amounts',
     drizzle,
-    'proposedOf(before, { values: written, increments, assignments })',
-    'proposedOf(before, { values: written, increments: {}, assignments })',
+    '            increments,\n            assignments,\n          })',
+    '            increments: {},\n            assignments,\n          })',
   ),
   edit(
     'a miss judges no transition',
     drizzle,
-    'brokenIn(judged, retried ? { after } : { before, after })',
-    'brokenIn(judged, { after })',
+    'brokenIn(ownRules, retried ? { after } : { before, after })',
+    'brokenIn(ownRules, { after })',
   ),
-  edit(
-    'a miss reads no field an invariant reads',
-    drizzle,
-    '...judged.flatMap(held => [...held.before, ...held.after]),',
-    '',
-  ),
+  {
+    // The stored Schema's fields are the invariants' too: either list alone reads them.
+    name: 'a miss reads no field an invariant reads',
+    edits: [
+      {
+        file: drizzle,
+        find: '...judged.flatMap(held => [...held.before, ...held.after]),',
+        replace: '',
+      },
+      { file: drizzle, find: '...Object.keys(of.stored),', replace: '' },
+    ],
+    tests,
+  },
   edit(
     'an insert is not judged',
     drizzle,
@@ -68,8 +75,8 @@ export default [
   edit(
     'an invariant the database cannot run is found at the first write',
     drizzle,
-    '    compilePredicates([held.predicate], binding, {}, invariantName(held))\n',
-    '    void held\n',
+    'else compilePredicates([held.predicate], binding, {}, named)',
+    '',
   ),
   edit(
     'a binding keeps no invariant',
@@ -114,8 +121,8 @@ export default [
   {
     ...edit(
       'an invariant over a hidden member is named',
-      '../../guard/src/server.ts',
-      '[...held.before, ...held.after].some(key => readRuled(ruled, key)),',
+      '../../guard/src/serverMembers.ts',
+      '[...held.before, ...held.after].some(key => valueRuled(ruled, named, key)),',
       'false,',
     ),
     tests: ['packages/guard/test/invariant.test.ts'],
@@ -125,8 +132,8 @@ export default [
     edits: [
       {
         file: '../src/index.ts',
-        find: 'brokenIn(judged, retried ? { after } : { before, after })',
-        replace: 'brokenIn(judged, { before, after })',
+        find: 'brokenIn(ownRules, retried ? { after } : { before, after })',
+        replace: 'brokenIn(ownRules, { before, after })',
       },
     ],
     tests: ['packages/remote-drizzle/test/transition.test.ts'],

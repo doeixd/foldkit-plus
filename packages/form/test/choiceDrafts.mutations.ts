@@ -9,7 +9,7 @@ export default [
     name: 'a filled list keeps its values as they are',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/form.ts',
         find: "  if (plan.kind === 'list' && Array.isArray(value)) return value.map(item => String(item))\n",
         replace: '',
       },

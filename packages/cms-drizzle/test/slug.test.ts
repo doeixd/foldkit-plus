@@ -11,6 +11,7 @@ import { Cms } from 'foldkit-cms'
 import { Entity, Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { Form } from 'foldkit-form'
 import { Diagnostics, Mutation } from 'foldkit-remote'
 import { DrizzleDatabase, bind, databaseLayer } from 'foldkit-remote-drizzle'
@@ -72,7 +73,7 @@ const G = Guards.declare(
   }),
   { key: author => author.name, unguarded: 'allow' },
 )
-const Policy = G.implement({ isAuthor: Option.isSome })
+const Policy = GuardPolicy.implement(G, { isAuthor: Option.isSome })
 const GuardedArticle = Article.pipe(
   Guards.attach(G, { row: { Read: [G.isPublished, G.isAuthor] } }),
 )
@@ -81,15 +82,16 @@ const Db = bind(
   { Article: { table: articles, visible: GuardDrizzle.visible(Policy, [GuardedArticle]).Article } },
 )
 
-const open = () => {
+const open = (ids = 'id text primary key', more = '') => {
   const sqlite = new DatabaseSync(':memory:')
   sqlite.exec(`
     ${sqliteSchema}
-    create table articles (id text primary key, title text not null, slug text not null unique, published_at text);
+    create table articles (${ids}, title text not null, slug text not null unique, published_at text);
     insert into articles values ('a1', 'Live', 'live', '2026-01-01'), ('a2', 'Hidden', 'hidden', null);
     insert into cms_entries values
-      ('e1', 'articles', 'a1', 'Live', null, '2026-01-01T00:00:00.000Z', null, null),
-      ('e5', 'articles', null, 'New', null, '2026-01-05T00:00:00.000Z', null, null);
+      ('e1', 'articles', 'a1', 'Live', null, '2026-01-01T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z'),
+      ('e5', 'articles', null, 'New', null, '2026-01-05T00:00:00.000Z', null, null, 1, 'save', 'ada', '2026-01-01T00:00:00.000Z');
+    ${more}
   `)
   let made = 0
   const cms = CmsServer.make({
@@ -135,12 +137,21 @@ const open = () => {
   const layer = databaseLayer(drizzle({ client: sqlite }))
   const collected = Diagnostics.collect()
   let requests = 0
+  /** An operation as somebody asks it who was just shown the entry, unless it names a version. */
+  const shown = (input: object) => ({
+    version: versionOf((input as { entry: string }).entry),
+    ...input,
+  })
+  const versionOf = (entry: string) => {
+    const held = sqlite.prepare('select version from cms_entries where id = ?').get(entry)
+    return held === undefined ? null : String(held['version'])
+  }
   const as = (principal: Principal) => {
     const handlers = RemoteServer.handlers(server, principal)
-    const mutate = (mutation: string, input: unknown) =>
+    const mutate = (mutation: string, input: object) =>
       Effect.runPromise(
         handlers
-          .FoldkitRemoteMutate({ requestId: `r${++requests}`, mutation, input })
+          .FoldkitRemoteMutate({ requestId: `r${++requests}`, mutation, input: shown(input) })
           .pipe(
             Effect.provide(layer),
             Effect.provideService(Diagnostics.Reporter, collected.report),
@@ -149,17 +160,19 @@ const open = () => {
     return {
       mutate,
       /** The error a mutation is refused with, as the client receives it. */
-      refused: (mutation: string, input: unknown) =>
+      refused: (mutation: string, input: object) =>
         Effect.runPromise(
-          handlers.FoldkitRemoteMutate({ requestId: `r${++requests}`, mutation, input }).pipe(
-            Effect.catchTags({
-              Forbidden: Effect.die,
-              Unauthenticated: Effect.die,
-              PrincipalChanged: Effect.die,
-            }),
-            Effect.flip,
-            Effect.provide(layer),
-          ),
+          handlers
+            .FoldkitRemoteMutate({ requestId: `r${++requests}`, mutation, input: shown(input) })
+            .pipe(
+              Effect.catchTags({
+                Forbidden: Effect.die,
+                Unauthenticated: Effect.die,
+                PrincipalChanged: Effect.die,
+              }),
+              Effect.flip,
+              Effect.provide(layer),
+            ),
         ),
       bySlug: (slug: string) =>
         Effect.runPromise(
@@ -175,7 +188,6 @@ const open = () => {
           values,
           model: null,
           form: 'ArticleForm@1',
-          basedOn: null,
         }),
     }
   }
@@ -214,7 +226,7 @@ describe('publishing to a slug that is taken', () => {
   it('is refused by name, on the slug’s key, and nothing is published', async () => {
     const { as, count } = open()
     await as(author).draft('e5', { title: 'New', slug: 'hidden' })
-    const refused = await as(author).refused('CmsPublish', { entry: 'e5', basedOn: null })
+    const refused = await as(author).refused('CmsPublish', { entry: 'e5' })
     expect(refused.refusal).toEqual({
       _tag: 'Field',
       key: 'slug',
@@ -227,7 +239,7 @@ describe('publishing to a slug that is taken', () => {
   it('is the same news when the check passed and the unique index refused', async () => {
     const { as, count } = open()
     await as(author).draft('e5', { title: 'Raced', slug: 'fresh' })
-    const refused = await as(author).refused('CmsPublish', { entry: 'e5', basedOn: null })
+    const refused = await as(author).refused('CmsPublish', { entry: 'e5' })
     expect(refused.refusal).toMatchObject({ _tag: 'Field', key: 'slug' })
     // The transaction took the other writer's row with it: in a real race that
     // row is another connection's, and stays.
@@ -239,7 +251,7 @@ describe('publishing to a slug that is taken', () => {
     const { as, reported } = open()
     await as(author).draft('e5', { title: 'Collides', slug: 'fresh' })
     // A defect, not a refusal: nothing is said about the slug, or of the statement.
-    const failed = as(author).mutate('CmsPublish', { entry: 'e5', basedOn: null })
+    const failed = as(author).mutate('CmsPublish', { entry: 'e5' })
     await expect(failed).rejects.toMatchObject({
       message: 'Internal error',
       incident: expect.stringMatching(/^[0-9a-f]{16}$/),
@@ -261,10 +273,33 @@ describe('publishing to a slug that is taken', () => {
     const { as } = open()
     await as(author).draft('e1', { title: 'Live', slug: 'live' })
     // The update handler here always dies: reaching it means the check let the slug by.
-    await expect(as(author).mutate('CmsPublish', { entry: 'e1', basedOn: null })).rejects.toThrow()
+    await expect(as(author).mutate('CmsPublish', { entry: 'e1' })).rejects.toThrow()
     const refused = await as(author)
-      .mutate('CmsPublish', { entry: 'e1', basedOn: null })
+      .mutate('CmsPublish', { entry: 'e1' })
       .catch((error: unknown) => String(error))
     expect(refused).not.toContain('That address is taken')
+  })
+})
+
+describe('a content row whose id differs from another’s by its letters alone', () => {
+  // The column finds "A1" by "a1"; the index keeps them two rows.
+  const twins = () =>
+    open(
+      'id text collate nocase not null',
+      `create unique index articles_id on articles (id collate binary);
+       insert into articles values ('A1', 'Twin', 'twin', '2026-01-01');`,
+    )
+  it('stays on show when the other is taken off it', async () => {
+    const { as, count } = twins()
+    await as(author).mutate('CmsUnpublish', { entry: 'e1' })
+    expect(count("articles where published_at is not null and slug = 'twin'")).toBe(1)
+    expect(count("articles where published_at is not null and slug = 'live'")).toBe(0)
+  })
+  it('holds its address against the other', async () => {
+    const { as } = twins()
+    await as(author).draft('e1', { title: 'Live', slug: 'twin' })
+    expect(await as(author).refused('CmsPublish', { entry: 'e1' })).toMatchObject({
+      refusal: { _tag: 'Field', key: 'slug' },
+    })
   })
 })

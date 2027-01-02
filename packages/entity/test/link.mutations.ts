@@ -12,19 +12,19 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
-  edit('a relation is read as a literal', operand, "if (tag === 'Relation') {", 'if (false) {'),
+  edit(
+    'a relation is read as a literal',
+    operand,
+    "if (isMade('relation', value)) {",
+    'if (false) {',
+  ),
   edit(
     'a many relation is read as a link',
     operand,
     "  if (relation.cardinality !== 'one') {\n    throw new Error(\n      `[foldkit-entity] ${step}:",
     '  if (false) {\n    throw new Error(\n      `[foldkit-entity] ${step}:',
   ),
-  edit(
-    'a list orders by a link',
-    order,
-    "if ((value as { readonly _tag?: unknown } | null)?._tag === 'Relation') {",
-    'if (false) {',
-  ),
+  edit('a list orders by a link', order, "if (isMade('relation', value)) {", 'if (false) {'),
   edit(
     'a chosen order takes a link',
     order,

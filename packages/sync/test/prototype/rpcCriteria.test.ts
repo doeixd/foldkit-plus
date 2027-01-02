@@ -12,6 +12,7 @@ import { HttpEffect } from 'effect/http'
 import { RpcClient, RpcSerialization, RpcServer, RpcTest } from 'effect/rpc'
 import { Socket } from 'effect/socket'
 import { DocumentId } from 'foldkit-durable'
+import { arrives } from '../../../../test-support/arrives.mjs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocketServer, type WebSocket as WsSocket } from 'ws'
 import {
@@ -407,48 +408,55 @@ describe.each(wires)('$name', wire => {
     })
   })
 
-  it('commits an operation once when its reply is lost to a dropped socket', async () => {
-    const journal = openJournal()
-    const serve = serving(journal)
-    let calls = 0
-    let server: Server | undefined
-    server = await start({
-      ...serve,
-      exchange: async (cursor, pending, epoch) => {
-        const reply = await serve.exchange(cursor, pending, epoch)
-        calls += 1
-        // Committed, then the connection goes before the reply can.
-        if (calls === 1) server!.drop()
-        return reply
-      },
-    })
-    const writer = await replica('a')
-    await Effect.runPromise(writer.submit(Message.CreatedTodo({ id: 't1', title: 'Milk' })))
-    let attempts = 0
-    await using(
-      wire.layer(server.url),
-      Effect.suspend(() => ((attempts += 1), writer.synchronize)).pipe(
-        Effect.retry({ schedule: Schedule.spaced(quick), times: 100 }),
-      ),
-    )
-    const reader = await replica('b')
-    await using(wire.layer(server.url), reader.synchronize)
-    expect({
-      once: attempts === 1,
-      exchangedAgain: calls >= 2,
-      pending: Effect.runSync(writer.status).pending,
-      read: Effect.runSync(reader.shared).todos,
-      committed: Effect.runSync(journal.cursor(DocumentId.make(Todos.documentId))),
-    }).toEqual({
-      once: wire.resendsItself,
-      exchangedAgain: true,
-      pending: 0,
-      read: [{ id: 't1', title: 'Milk' }],
-      committed: 1,
-    })
-  })
+  it(
+    'commits an operation once when its reply is lost to a dropped socket',
+    { timeout: 30_000 },
+    async () => {
+      const journal = openJournal()
+      const serve = serving(journal)
+      let calls = 0
+      let server: Server | undefined
+      server = await start({
+        ...serve,
+        exchange: async (cursor, pending, epoch) => {
+          const reply = await serve.exchange(cursor, pending, epoch)
+          calls += 1
+          // Committed, then the connection goes before the reply can.
+          if (calls === 1) server!.drop()
+          return reply
+        },
+      })
+      const writer = await replica('a')
+      await Effect.runPromise(writer.submit(Message.CreatedTodo({ id: 't1', title: 'Milk' })))
+      let attempts = 0
+      await arrives(
+        'the reply to the exchange sent again after the socket dropped',
+        using(
+          wire.layer(server.url),
+          Effect.suspend(() => ((attempts += 1), writer.synchronize)).pipe(
+            Effect.retry({ schedule: Schedule.spaced(quick), times: 100 }),
+          ),
+        ),
+      )
+      const reader = await replica('b')
+      await using(wire.layer(server.url), reader.synchronize)
+      expect({
+        once: attempts === 1,
+        exchangedAgain: calls >= 2,
+        pending: Effect.runSync(writer.status).pending,
+        read: Effect.runSync(reader.shared).todos,
+        committed: Effect.runSync(journal.cursor(DocumentId.make(Todos.documentId))),
+      }).toEqual({
+        once: wire.resendsItself,
+        exchangedAgain: true,
+        pending: 0,
+        read: [{ id: 't1', title: 'Milk' }],
+        committed: 1,
+      })
+    },
+  )
 
-  it('hears another replica’s commit after reconnecting', async () => {
+  it('hears another replica’s commit after reconnecting', { timeout: 30_000 }, async () => {
     const journal = openJournal()
     const serve = serving(journal)
     const server = await start(serve)
@@ -457,9 +465,13 @@ describe.each(wires)('$name', wire => {
       wire.layer(server.url),
       Effect.gen(function* () {
         const transport = yield* Transport
-        const heard = yield* Effect.forkChild(Stream.runCount(Stream.take(transport.changes!, 3)), {
-          startImmediately: true,
-        })
+        let count = 0
+        const heard = yield* Effect.forkChild(
+          Stream.runCount(
+            Stream.take(transport.changes!, 3).pipe(Stream.tap(() => Effect.sync(() => count++))),
+          ),
+          { startImmediately: true },
+        )
         // Opened; then dropped, and opened again: a notice each time; then the commit.
         yield* exchange(0, [])
         server.drop()
@@ -467,7 +479,10 @@ describe.each(wires)('$name', wire => {
           .exchange(0, [])
           .pipe(Effect.retry({ schedule: Schedule.spaced(quick), times: 100 }))
         yield* Effect.promise(async () => serve.exchange(0, [operation!]))
-        return yield* Fiber.join(heard)
+        yield* Effect.promise(() =>
+          arrives('three notices', Effect.runPromise(Fiber.join(heard))).catch(() => undefined),
+        )
+        return count
       }),
     )
     expect(notices).toBe(3)

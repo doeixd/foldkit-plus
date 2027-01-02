@@ -9,7 +9,7 @@ Instead, a view can declare named extension points once—such as `root`, `label
 ## Install
 
 ```bash
-pnpm add foldkit-mixins
+pnpm add foldkit-mixins @doeixd/metakit
 ```
 
 `foldkit` and `effect` are peer dependencies. `foldkit-mixins-surface` bridges a Surface projection, and `foldkit-mixins-ui` provides styled widgets and `@foldkit/ui` adapters.

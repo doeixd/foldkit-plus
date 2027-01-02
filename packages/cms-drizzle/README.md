@@ -19,7 +19,7 @@ See the server and editor running together in the
 ## Install
 
 ```sh
-pnpm add effect drizzle-orm foldkit-cms foldkit-cms-drizzle foldkit-guard foldkit-remote-drizzle foldkit-remote-server
+pnpm add effect drizzle-orm foldkit-cms foldkit-cms-drizzle foldkit-guard foldkit-remote-drizzle foldkit-remote-server @doeixd/metakit
 ```
 
 ## A first guarded blog server
@@ -78,13 +78,14 @@ import { CmsServer, Transaction, sqliteTables } from 'foldkit-cms-drizzle'
 import { Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 
 const G = Guards.declare('Cms', User, guard => ({
   isAuthor: guard.principal(),
   isPublished: guard.row(Blog.Post, () => Expr.isNotNull(Blog.Post.fields.publishedAt)),
 }), { key: user => user.id, unguarded: 'allow' })
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAuthor: principal => Option.exists(principal, user => user.role !== 'reader'),
 })
 const Post = Blog.Post.pipe(Guards.attach(G, { row: { Read: [G.isPublished, G.isAuthor] } }))
@@ -158,14 +159,14 @@ unpublish: [isEditor] }`) to restrict who may publish or unpublish.
   which the server cuts to what the caller may read (a row on show, such as
   the article a publish put there, is still answered). One that is refused answers what an entry that is
   not there answers (`There is no such entry`; for a save that names a
-  `basedOn`, the `Cms.refusal.conflict` of a discarded draft), whatever
+  `version`, the `Cms.refusal.conflict` of a discarded entry), whatever
   refused it: the entry's type, its state, its revisions, a taken address,
   `transitions`, `allow`, or your handler's own refusal. What was sent is
   still refused in its own words (an unknown type, a draft too large, a time
   that is not one), before any entry is looked up, and a failure on the
   server's side still reads `Internal error` with an incident. Such a caller
   can still tell two things. A write that was made was made. And a first save
-  (`basedOn: null`) of an id an entry already has reads `This draft cannot be
+  (`version: null`) of an id an entry already has reads `This draft cannot be
   saved as this entry`, whatever the entry is, since an id cannot be given
   twice; ids are random (`Cms.newEntryId()`), so that lists nothing. A live
   hub is told of no row by such a caller's write.
@@ -211,24 +212,55 @@ nothing; your host must call `cms.due` as described below.
 `CmsSaveDraft` writes the working copy, valid or not. The client names something
 new (`Cms.newEntryId()`), and the first save of an id nobody has makes the entry.
 
-- **A save names what it was made from** (`basedOn`, the draft's `updatedAt`). A
-  newer one on the server means someone else saved in between, and the save is
-  refused with `Cms.refusal.conflict` instead of undoing their work. It is one
-  statement, compare and set, so two saves cannot both win.
+- **A save names the version of the entry it was made from**, as every operation
+  does: see [Two authors on one entry](#two-authors-on-one-entry).
 - A draft is bounded: `maxDraftSize` characters of JSON, values and Model
   together, one million by default. More is refused, and nothing is written.
-- Two saves in the same instant still get different `updatedAt`s, so the next
-  save can tell them apart.
 - It answers with the entry and the draft as patches, so the client holds both
-  with no refetch. Every operation patches the entry with its `state` and its
-  `revision`, so what is on screen follows what was done.
+  with no refetch. Every operation patches the entry with its `state`, `revision`
+  and `version`, so what is on screen follows what was done.
 - Refused: a type the server does not know, an entry that is not there or is of
-  another type, an archived entry, and, as `Forbidden`, a principal that is not
+  another type, an archived entry (`This entry cannot be saved as it stands`), and, as `Forbidden`, a principal that is not
   an author and an author your `transitions` or `allow` refuse.
 
 `CmsDiscardDraft` removes the working copy. A published entry is left as it was
 published. An entry that was never published has nothing left, so it is removed
 too, and the client is told both are gone.
+
+## Two authors on one entry
+
+An entry has a `version`, a random text every operation writes anew, and every
+operation names the one its author was shown. Bo has a post open; Ada saves a new
+draft of it, and Bo presses Publish. Without the version Bo would publish Ada's
+draft, unread, under Bo's name. With it Bo is told `This entry was saved by ada
+since`, and nothing is written.
+
+- The refusal is `Cms.refusal.conflict({ change, by, at })`: the last change, who
+  made it (as your `nameOf` names them) and when. The columns `last_change`,
+  `changed_by` and `changed_at` hold it.
+- A version never comes back. Of an entry that was discarded and saved anew under
+  its id, an editor still open from before is told of a conflict too.
+- An operation sent again because its answer was lost is refused as well: the
+  first sending moved the version. Nothing is done twice.
+- An operation's first statement is an update of the entry `where version = ?`, and
+  the rest follows in the same transaction. That update holds the row, so of two
+  operations asked of one version one is made and the other is a conflict, on
+  Postgres as on SQLite.
+- `cms.due` publishes only the version it found promised. An entry somebody changes
+  in between is passed over, and the next call finds it as it then is.
+
+### Adding the version to tables you have
+
+`version`, `last_change` and `changed_at` admit no null, so give the rows you have
+a value; `base_revision` was read by nothing and is gone:
+
+```sql
+alter table cms_entries add column version text not null default '1';
+alter table cms_entries add column last_change text not null default 'save';
+alter table cms_entries add column changed_by text;
+alter table cms_entries add column changed_at text not null default '1970-01-01T00:00:00.000Z';
+alter table cms_drafts drop column base_revision;
+```
 
 ## Publishing
 
@@ -251,10 +283,8 @@ fails after writing leaves nothing behind.
   while a publish is failing would be rolled back with it, after it was reported
   done. A write of your own on the same connection does not take a turn unless
   you make it inside `Transaction.statements` too.
-- **A publish names the revision it was made from** (`basedOn`, the entry's
-  `revision`, or `null`). A newer one is refused with `Cms.refusal.conflict`, not a publish over
-  someone else's. The entry's `revision` is compared and set first, inside the
-  transaction, so of two publishes made from one revision one writes nothing.
+- **It publishes the draft its author was shown.** One somebody saved in between is
+  not published under this author's name: the publish is refused as a conflict.
 - A draft your mutation's Input refuses is not published, and the error names
   the fields it would not take (`This draft is not ready to publish: check
   title`), not the Schema's own message, which quotes values. The draft is kept.
@@ -265,7 +295,7 @@ fails after writing leaves nothing behind.
   [When the server fails](../remote-server/README.md#when-the-server-fails)).
   Fail your handler with `RemoteServer.tell('…')` for words the author should
   read. The CMS's own refusals (`There is no such entry`, `This entry cannot be
-  published as it stands`, `An archived entry takes no draft`) are told that
+  published as it stands`) are told that
   way, and only to an author who may read unpublished work.
 - A row that is already shown keeps the date it was first published on.
 - The row as your handler left it goes to the client with the entry and the

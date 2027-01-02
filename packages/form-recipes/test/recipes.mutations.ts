@@ -59,7 +59,8 @@ export default [
       {
         file: index,
         find: 'Option.as(readWall(draft), draft)',
-        replace: 'Option.map(readWall(draft), writeWall)',
+        replace:
+          'Option.map(readWall(draft), wall => new Date(utcOf(wall)).toISOString().slice(0, 16))',
       },
     ],
     tests: dateTime,

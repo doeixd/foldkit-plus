@@ -9,10 +9,10 @@ Browse every widget and its live variants in the [component gallery](https://fol
 ## Install
 
 ```bash
-pnpm add foldkit-mixins-ui
+pnpm add foldkit-mixins-ui @doeixd/metakit
 ```
 
-`foldkit`, `effect`, `foldkit-mixins`, `foldkit-primitives`, and `@foldkit/ui` are peer dependencies. Add `foldkit-bundle` when you place stateful widgets with `Bundles` ([State: fold it by hand, or place a Bundle](#state-fold-it-by-hand-or-place-a-bundle)).
+`foldkit`, `effect`, `@doeixd/metakit`, `foldkit-mixins`, `foldkit-primitives`, and `@foldkit/ui` are peer dependencies. Add `foldkit-bundle` when you place stateful widgets with `Bundles` ([State: fold it by hand, or place a Bundle](#state-fold-it-by-hand-or-place-a-bundle)).
 
 ## A first button
 

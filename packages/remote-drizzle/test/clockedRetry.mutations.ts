@@ -8,12 +8,14 @@ const tests = ['packages/remote-drizzle/test/clockedRetry.test.ts']
 export default [
   {
     name: 'a retry is compared on the time it was stamped with',
-    edits: [{ file: '../src/index.ts', find: 'clocked.has(key) || ', replace: '' }],
+    edits: [{ file: '../src/index.ts', find: 'of.clocked.has(key) || ', replace: '' }],
     tests,
   },
   {
-    name: 'a binding names no field set from the clock',
-    edits: [{ file: '../src/bind.ts', find: "set.value.term === 'now'", replace: 'false' }],
+    name: 'a writer knows no field the Entity sets from the clock',
+    edits: [
+      { file: '../src/index.ts', find: "set.value.term === 'now' ? [field] : [],", replace: '[],' },
+    ],
     tests,
   },
 ]

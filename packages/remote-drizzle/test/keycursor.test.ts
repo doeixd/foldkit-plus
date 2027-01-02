@@ -4,6 +4,7 @@
  * not a row to look up: "load more" still works after the last row read is
  * deleted, stops matching, or moves.
  */
+import { sql } from 'drizzle-orm'
 import { Effect, Option, Schema } from 'effect'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
@@ -11,8 +12,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { Entity as DomainEntity, Expr, Order } from 'foldkit-entity'
 import { Query } from 'foldkit-remote'
 import { describe, expect, it } from 'vitest'
-import { CursorRead, keyCursor, readCursor } from '../src/cursor.js'
-import { databaseLayer, entity, query } from '../src/index.js'
+import { CursorRead, idCursor, keyCursor, readCursor } from '../src/cursor.js'
+import { databaseLayer, entity, query, type OrderTerm } from '../src/index.js'
 
 const items = sqliteTable('items', {
   id: text('id').primaryKey(),
@@ -30,6 +31,13 @@ const Active = Query.define('Active', {}, () =>
   ),
 )
 const source = query(Active, { entity: entity('Item', items) })
+
+/** An order of this many keys this package knows no type of, so each is as the cursor says. */
+const terms = (count: number) =>
+  Array.from({ length: count }, (_, at): OrderTerm => ({
+    key: sql.raw(`k${at}`),
+    direction: 'asc',
+  }))
 
 const seeded = () => {
   const sqlite = new DatabaseSync(':memory:')
@@ -99,27 +107,30 @@ describe('a cursor is client input, read as one', () => {
   it('carries a date and a bigint back as themselves', () => {
     const at = new Date('2026-01-02T03:04:05.000Z')
     const cursor = Option.getOrThrow(keyCursor([at, 12n, 'a', null]))
-    expect(readCursor(cursor, 4)).toEqual(CursorRead.Keys({ values: [at, 12n, 'a', null] }))
+    expect(readCursor(cursor, terms(4))).toEqual(CursorRead.Keys({ values: [at, 12n, 'a', null] }))
   })
 
   it('carries a number JSON has no word for back as itself, not as null', () => {
     const cursor = Option.getOrThrow(keyCursor([Infinity, -Infinity, NaN, null]))
-    expect(readCursor(cursor, 4)).toEqual(
+    expect(readCursor(cursor, terms(4))).toEqual(
       CursorRead.Keys({ values: [Infinity, -Infinity, NaN, null] }),
     )
-    expect(readCursor('k:[{"$number":"1e400"}]', 1)._tag).toBe('Invalid')
+    expect(readCursor('k:[{"$number":"1e400"}]', terms(1))._tag).toBe('Invalid')
   })
 
   it('is refused when it is not JSON, holds other than key values, or counts other terms', () => {
-    expect(readCursor('k:{nope', 2)._tag).toBe('Invalid')
-    expect(readCursor('k:[1]', 2)._tag).toBe('Invalid')
-    expect(readCursor('k:[{"constructor":1},"a"]', 2)._tag).toBe('Invalid')
-    expect(readCursor('k:[{"$date":"not a date"},"a"]', 2)._tag).toBe('Invalid')
-    expect(readCursor('k:[{"$bigint":"1e3"},"a"]', 2)._tag).toBe('Invalid')
+    expect(readCursor('k:{nope', terms(2))._tag).toBe('Invalid')
+    expect(readCursor('k:[1]', terms(2))._tag).toBe('Invalid')
+    expect(readCursor('k:[{"constructor":1},"a"]', terms(2))._tag).toBe('Invalid')
+    expect(readCursor('k:[{"$date":"not a date"},"a"]', terms(2))._tag).toBe('Invalid')
+    expect(readCursor('k:[{"$bigint":"1e3"},"a"]', terms(2))._tag).toBe('Invalid')
   })
 
-  it('reads one from before keys as an id', () => {
-    expect(readCursor('p2', 2)).toEqual(CursorRead.Id({ id: 'p2' }))
+  it('reads an id only where the cursor says it is one', () => {
+    for (const id of ['k:[1,"a"]', 'b', '{"id":1}']) {
+      expect(readCursor(idCursor(id), terms(2))).toEqual(CursorRead.Id({ id }))
+    }
+    expect(readCursor('b', terms(2))).toEqual(CursorRead.Invalid())
   })
 
   it('fails a page asked for after a forged cursor, as the request’s mistake', async () => {
@@ -131,10 +142,19 @@ describe('a cursor is client input, read as one', () => {
     }
   })
 
-  it('still pages after a cursor from before keys, by its row', async () => {
+  it('pages from where the page ended, though a row has the cursor as its id', async () => {
+    // The first page ends at rank 2, id b. The row added is past every other.
+    const added = (sqlite: DatabaseSync) =>
+      sqlite.prepare('insert into items values (?, ?, ?)').run('k:[2,"b"]', 'active', 9)
+    expect(await secondAfter(added)).toEqual(['c', 'd'])
+  })
+
+  it('pages after the row an id cursor names, and refuses a bare id', async () => {
     const sqlite = seeded()
     try {
-      expect((await page(sqlite, 'b')).edges.map(edge => edge.id)).toEqual(['c', 'd'])
+      expect((await page(sqlite, idCursor('b'))).edges.map(edge => edge.id)).toEqual(['c', 'd'])
+      await expect(page(sqlite, 'b')).rejects.toThrow(/not one this server minted/)
+      await expect(page(sqlite, idCursor('gone'))).rejects.toThrow('no longer resolves')
     } finally {
       sqlite.close()
     }
@@ -170,7 +190,10 @@ describe('a keyed cursor over an id column of another name', () => {
     )
     expect(first.end).toMatchObject({ _tag: 'Cursor' })
     if (first.end._tag !== 'Cursor') return
-    expect(readCursor(first.end.cursor, 2)).toMatchObject({ _tag: 'Keys', values: [2, 't2'] })
+    expect(readCursor(first.end.cursor, terms(2))).toMatchObject({
+      _tag: 'Keys',
+      values: [2, 't2'],
+    })
     sqlite.close()
   })
 })

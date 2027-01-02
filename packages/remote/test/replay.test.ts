@@ -225,6 +225,21 @@ describe('an add pending under a newer value', () => {
     expect(settle(during, [answered({ likes: 11 }, 2)])).toMatchObject({ value: { likes: 13 } })
   })
 
+  it('keeps the other add counted as included in the read after the first one settles on a newer count', () => {
+    const both = Posts.mutate(
+      liked,
+      Edit,
+      { id: 'p1' },
+      {
+        requestId: 'b',
+        optimistic: [{ entity: 'Post', id: 'p1', values: {}, adds: { likes: 1 } }],
+      },
+    ).model
+    const during = Posts.reduce(both, read({ likes: 13 }, 3, 4))
+    // The first's answer is newer than the read; the second add was in the read, so it is not added again.
+    expect(settle(during, [answered({ likes: 14 }, 5)])).toMatchObject({ value: { likes: 14 } })
+  })
+
   it('is undone by dropping it when it fails: the newer value shows, and nothing is read', () => {
     expect(settle(liked, [patched({ likes: 11 }, 1, 2), failed])).toEqual({
       tag: 'Ready',

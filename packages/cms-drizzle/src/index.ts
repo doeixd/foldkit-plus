@@ -15,25 +15,40 @@
 import {
   and,
   eq,
-  inArray,
   isNotNull,
   isNull,
   lte,
-  ne,
   sql,
   type AnyColumn,
+  type InferInsertModel,
   type SQL,
 } from 'drizzle-orm'
-import { Cause, Effect, Exit, Match, Option, Schema, SchemaIssue, Semaphore } from 'effect'
-import { Cms, type Content, type Facts, type Transition } from 'foldkit-cms'
+import { Cause, Data, Effect, Exit, Match, Option, Schema, SchemaIssue, Semaphore } from 'effect'
+import {
+  Cms,
+  EntryId,
+  type Change,
+  type Conflict,
+  type Content,
+  type Facts,
+  type Transition,
+} from 'foldkit-cms'
 import { Entity, type AnyEntity } from 'foldkit-entity'
+import { heldValue } from 'foldkit-entity/lowering'
 import { Guards, type Policy, type PrincipalGuard } from 'foldkit-guard'
 import { GuardServer } from 'foldkit-guard/server'
-import type { MutationDescriptor, RemoteForbidden, RemoteUnauthenticated } from 'foldkit-remote'
+import {
+  Refusal,
+  type MutationDescriptor,
+  type RemoteForbidden,
+  type RemoteUnauthenticated,
+} from 'foldkit-remote'
 import {
   DrizzleDatabase,
+  among,
   drizzleWrites,
   bind,
+  isRow,
   query,
   returning,
   runStatement,
@@ -200,6 +215,8 @@ export interface EntryRow {
   readonly label: string
   readonly archivedAt: string | null
   readonly revision: number | null
+  /** Another with every operation done to the entry: what the next one must name. */
+  readonly version: string
 }
 
 /**
@@ -260,6 +277,25 @@ const refusedAsDuplicate = (defect: unknown, column: string): boolean => {
   const text = said.join(' ')
   const named = new RegExp(`(^|[^a-zA-Z0-9])${column.replace(/[^\w]/g, '.')}([^a-zA-Z0-9]|$)`)
   return /unique|duplicate/i.test(text) && named.test(text)
+}
+
+type Since = Omit<Conflict, '_tag'>
+
+/** How a draft whose time had come was met: its publish failed, or somebody changed it first. */
+type DueOutcome = Data.TaggedEnum<{
+  Published: {}
+  Moved: {}
+  Failed: { readonly own: string; readonly shown: string }
+}>
+const DueOutcome = Data.taggedEnum<DueOutcome>()
+
+/**
+ * A time as the text it is stored and compared as, none where text would not sort
+ * as time does: ISO-8601 writes a year before 0 or after 9999 with a sign.
+ */
+const instant = (at: Date): Option.Option<string> => {
+  const year = at.getUTCFullYear()
+  return year >= 0 && year <= 9999 ? Option.some(at.toISOString()) : Option.none()
 }
 
 export const CmsServer = {
@@ -363,7 +399,7 @@ export const CmsServer = {
                       scheduleError: tables.drafts.scheduleError,
                     })
                     .from(tables.drafts)
-                    .where(inArray(tables.drafts.id, ids)),
+                    .where(among(tables.drafts.id, ids)),
                 'Database query failed',
               )
         const draftOf = new Map(drafts.map(draft => [String(draft.id), draft]))
@@ -388,7 +424,7 @@ export const CmsServer = {
                   ...(publishedColumn === undefined ? {} : { shown: publishedColumn }),
                 })
                 .from(binding.table)
-                .where(inArray(id, targets)),
+                .where(among(id, targets)),
             'Database query failed',
           )
           for (const row of found)
@@ -429,6 +465,7 @@ export const CmsServer = {
       label: tables.entries.label,
       archivedAt: tables.entries.archivedAt,
       revision: tables.entries.revision,
+      version: tables.entries.version,
     }
     const findEntry = (id: string) =>
       Effect.gen(function* () {
@@ -467,7 +504,7 @@ export const CmsServer = {
                       'type',
                       'targetId',
                       'archivedAt',
-                      ...(wantsMay ? ['label', 'revision'] : []),
+                      ...(wantsMay ? ['label', 'revision', 'version'] : []),
                     ]),
                   ]
                 : fields,
@@ -480,6 +517,7 @@ export const CmsServer = {
             label: String(record.values.label ?? ''),
             archivedAt: (record.values.archivedAt as string | null) ?? null,
             revision: (record.values.revision as number | null) ?? null,
+            version: String(record.values.version ?? ''),
           }))
           const facts = yield* factsOf(rows)
           const at = now()
@@ -596,30 +634,6 @@ export const CmsServer = {
             : unread(made, steps.missing(context.input))
         }),
       )
-
-    /**
-     * A scheduled draft is published, when its time comes, as whoever scheduled it.
-     * So changing it, replacing it or removing it is for someone who could have
-     * scheduled it: otherwise an author who may not publish would publish through
-     * someone who may.
-     */
-    const promised = (principal: P, entry: EntryRow) =>
-      Effect.gen(function* () {
-        const [draft] = yield* readRows(
-          Db.Draft,
-          { scheduledFor: tables.drafts.scheduledFor },
-          entry.id,
-        )
-        if (draft?.scheduledFor == null) return
-        if (
-          !(yield* transitionLets(principal, 'schedule')) ||
-          config.allow?.(principal, 'schedule', entry) === false
-        )
-          return yield* RemoteServer.forbid(
-            'This draft is scheduled, and only someone who may schedule it may change it',
-          )
-      })
-
     /**
      * Whether this author may make this transition: its `transitions`, and `allow`
      * of the entry once there is one.
@@ -630,9 +644,188 @@ export const CmsServer = {
           ? Effect.fail(RemoteServer.forbid(`This author may not ${transition} this entry`))
           : Effect.void,
       )
+    /**
+     * A scheduled draft is published, when its time comes, as whoever scheduled it.
+     * So changing it, replacing it or removing it is for someone who could have
+     * scheduled it: otherwise an author who may not publish would publish through
+     * someone who may.
+     */
+    const promised: ReadonlyArray<Transition> = ['save', 'discard', 'restore']
 
-    const draftFields = ['values', 'model', 'form', 'updatedAt', 'updatedBy', 'baseRevision']
-    const draftPatch = returning(Db.Draft, draftFields)
+    /** The refusal of what was asked of `id` as it no longer is: what changed it last, and who. */
+    const conflictOf = <Refused>(
+      descriptor: MutationDescriptor<string, any, any, Refused | Conflict>,
+      id: string,
+    ) =>
+      Effect.gen(function* () {
+        const database = yield* DrizzleDatabase
+        const [last] = yield* runStatement(
+          () =>
+            database
+              .select({
+                change: tables.entries.lastChange,
+                by: tables.entries.changedBy,
+                at: tables.entries.changedAt,
+              })
+              .from(tables.entries)
+              .where(eq(tables.entries.id, id))
+              .limit(1),
+          'Database query failed',
+        )
+        return last === undefined ? discarded(descriptor) : conflicted(descriptor, last as Since)
+      })
+    const conflicted = <Refused>(
+      descriptor: MutationDescriptor<string, any, any, Refused | Conflict>,
+      since: Since,
+    ) =>
+      RemoteServer.refuse(
+        descriptor,
+        Cms.refusal.conflict(since),
+        since.change === 'miss'
+          ? 'A scheduled publish of this entry failed since'
+          : `This entry was ${Cms.rules[since.change].done}${since.by === null ? '' : ` by ${since.by}`} since`,
+      )
+    /** An entry goes when a draft never published is discarded, and nothing is kept of who did it. */
+    const discarded = <Refused>(
+      descriptor: MutationDescriptor<string, any, any, Refused | Conflict>,
+    ) => conflicted(descriptor, { change: 'discard', by: null, at: null })
+
+    /**
+     * What an entry's row holds after a change: a version of its own, and what the
+     * change was. The version is random and made here, so no two states of an entry
+     * share one, whatever was deleted between them.
+     */
+    const stamped = (change: Change, by: string | null) => ({
+      version: globalThis.crypto.randomUUID() as string,
+      lastChange: change,
+      changedBy: by,
+      changedAt: now().toISOString(),
+    })
+    /**
+     * Takes the entry from the version given to one of its own, with `set`, and says
+     * which; none where it is at another by now. It is the first write of every operation: from it to
+     * the end of the transaction the row is held, so of two operations asked of one
+     * version one finds it moved and writes nothing, and what is read after it of the
+     * entry and its draft stays so.
+     */
+    const claim = (
+      { id, version }: Pick<EntryRow, 'id' | 'version'>,
+      change: Change,
+      by: string | null,
+      set: { readonly label?: string; readonly archivedAt?: string | null } = {},
+    ) =>
+      Effect.gen(function* () {
+        const writes = yield* drizzleWrites
+        const stamp = stamped(change, by)
+        const moved = yield* runStatement(
+          () =>
+            writes
+              .update(tables.entries)
+              .set({ ...set, ...stamp })
+              .where(and(eq(tables.entries.id, id), eq(tables.entries.version, version)))
+              .returning({ id: tables.entries.id }),
+          'Database write failed',
+        )
+        return moved.length > 0 ? Option.some(stamp.version) : Option.none()
+      })
+
+    /**
+     * Every change of an entry that is there: claimed at the version named, or
+     * refused as a conflict; then refused, and the claim undone with it, where its
+     * state does not offer the transition (`Cms.offers`) or this author may not make
+     * it. What the transition writes besides comes after, in the same transaction.
+     */
+    const changing = <Refused>(
+      descriptor: MutationDescriptor<string, any, any, Refused | Conflict>,
+      transition: Transition,
+      asked: { readonly entry: string; readonly version: string },
+      principal: P,
+      options: {
+        readonly missing?: Failure
+        readonly set?: Parameters<typeof claim>[3]
+      } = {},
+    ) =>
+      Effect.gen(function* () {
+        const entry = yield* findEntry(asked.entry)
+        if (entry === undefined) return yield* Effect.fail(options.missing ?? noEntry())
+        if (entry.version !== asked.version) return yield* yield* conflictOf(descriptor, entry.id)
+        const served = byType.get(entry.type)
+        if (served === undefined)
+          return yield* RemoteServer.tell(
+            `"${entry.type}" is not a type of content this server knows`,
+          )
+        // Claimed before its draft and its row are read, so what is judged is what is written over.
+        const claimed = yield* claim(entry, transition, nameOf(principal), options.set)
+        if (Option.isNone(claimed)) return yield* yield* conflictOf(descriptor, entry.id)
+        const facts = (yield* factsOf([entry])).get(entry.id)!
+        if (!Cms.offers(facts, now(), served.type).includes(transition))
+          return yield* RemoteServer.tell(
+            `This entry cannot be ${Cms.rules[transition].done} as it stands`,
+          )
+        yield* asking(principal, transition, entry)
+        if (
+          promised.includes(transition) &&
+          facts.draft !== null &&
+          facts.draft.scheduledFor !== null &&
+          (!(yield* transitionLets(principal, 'schedule')) ||
+            config.allow?.(principal, 'schedule', entry) === false)
+        )
+          return yield* RemoteServer.forbid(
+            'This draft is scheduled, and only someone who may schedule it may change it',
+          )
+        return { entry, served, facts, version: claimed.value }
+      })
+    /** An entry an operation has claimed: as it was, and the version it is at now. */
+    type Found = Effect.Success<ReturnType<typeof changing>>
+
+    /** An operation on an entry that is there: `changing`, then what it writes besides. */
+    const transitioning = <
+      Name extends string,
+      Input extends { readonly entry: string; readonly version: string },
+      Output,
+      Refused,
+    >(
+      descriptor: MutationDescriptor<Name, Input, Output, Refused | Conflict>,
+      transition: Transition,
+      steps: {
+        readonly accepts?: (input: Input) => Effect.Effect<void, RemoteServerError>
+        readonly set?: () => Parameters<typeof claim>[3]
+        readonly run: (
+          found: Found,
+          input: Input,
+          principal: P,
+        ) => Effect.Effect<MutationOutcome<Output>, Failure, DrizzleDatabase>
+      },
+    ) =>
+      operation(descriptor, {
+        ...(steps.accepts === undefined ? {} : { accepts: steps.accepts }),
+        missing: noEntry,
+        run: ({ input, principal }) =>
+          Effect.flatMap(
+            changing(descriptor, transition, input, principal, { set: steps.set?.() }),
+            found => steps.run(found, input, principal),
+          ),
+      })
+
+    const readRows = (binding: AnyEntityBinding, columns: Record<string, AnyColumn>, id: string) =>
+      Effect.gen(function* () {
+        const database = yield* DrizzleDatabase
+        return yield* runStatement(
+          () => database.select(columns).from(binding.table).where(isRow(binding.columns.id!, id)),
+          'Database query failed',
+        )
+      })
+    const draftPatch = returning(Db.Draft, [
+      'values',
+      'model',
+      'form',
+      'updatedAt',
+      'updatedBy',
+      'scheduledFor',
+      'scheduleError',
+    ])
+    const draftPatches = (id: string) =>
+      Effect.map(readRows(Db.Draft, draftPatch.columns, id), draftPatch.patches)
     const entryPatch = returning(Db.Entry, [
       'type',
       'targetId',
@@ -640,6 +833,7 @@ export const CmsServer = {
       'createdAt',
       'archivedAt',
       'revision',
+      'version',
     ])
     /**
      * The entry as the client should now hold it, its state with it: an operation
@@ -656,21 +850,27 @@ export const CmsServer = {
           values: { ...patch.values, state: Cms.state(facts, now()) },
         }))
       })
-    const readRows = (binding: AnyEntityBinding, columns: Record<string, AnyColumn>, id: string) =>
+
+    /** Writes an entry's draft: the one it has, or its first. */
+    const drafting = (
+      { entry, facts }: Pick<Found, 'entry' | 'facts'>,
+      written: Omit<InferInsertModel<CmsTables['drafts']>, 'id'>,
+    ) =>
       Effect.gen(function* () {
-        const database = yield* DrizzleDatabase
-        return yield* runStatement(
-          () => database.select(columns).from(binding.table).where(eq(binding.columns.id!, id)),
-          'Database query failed',
+        const writes = yield* drizzleWrites
+        yield* runStatement(
+          () =>
+            facts.draft === null
+              ? writes.insert(tables.drafts).values({ id: entry.id, ...written })
+              : writes
+                  .update(tables.drafts)
+                  .set(written)
+                  .where(eq(tables.drafts.id, entry.id))
+                  .returning({ id: tables.drafts.id }),
+          'Database write failed',
         )
       })
 
-    const discarded = () =>
-      RemoteServer.refuse(
-        Cms.Operations.SaveDraft,
-        Cms.refusal.conflict,
-        'This draft was discarded',
-      )
     const SaveDraft = operation(Cms.Operations.SaveDraft, {
       accepts: input =>
         Effect.gen(function* () {
@@ -687,157 +887,121 @@ export const CmsServer = {
       // A first save of an id nobody has is made, so there is no refusal of one to
       // repeat: of an id that is taken, only that the draft was not saved as it.
       missing: input =>
-        input.basedOn === null
+        input.version === null
           ? RemoteServer.tell('This draft cannot be saved as this entry')
-          : discarded(),
+          : discarded(Cms.Operations.SaveDraft),
       run: ({ input, principal }) =>
         Effect.gen(function* () {
-          // An id nobody has is something new: the client named it, and this makes it.
-          const existing = yield* findEntry(input.entry)
-          if (existing !== undefined && existing.type !== input.type)
+          const { entry: id, label } = input
+          const by = nameOf(principal)
+          // Both are JSON columns, which would keep a text no text column can, or refuse the row for it.
+          const held = Option.all([heldValue(input.values), heldValue(input.model)])
+          if (Option.isNone(held))
             return yield* RemoteServer.tell(
-              `This entry is of "${existing.type}", not "${input.type}"`,
+              'This draft cannot be saved: two of its keys are the same text once stored',
             )
-          if (existing?.archivedAt != null)
-            return yield* RemoteServer.tell('An archived entry takes no draft')
-          yield* asking(principal, 'save', existing)
-          if (existing !== undefined) yield* promised(principal, existing)
-
-          const database = yield* drizzleWrites
-          const who = nameOf(principal)
-          const id = existing?.id ?? input.entry
-          const [held] = yield* readRows(Db.Draft, { updatedAt: tables.drafts.updatedAt }, id)
-          const previous = held === undefined ? null : String(held.updatedAt)
-          // Two saves in one millisecond must still be told apart by the next one.
-          const at = now().toISOString()
-          const updatedAt =
-            previous !== null && at <= previous
-              ? new Date(new Date(previous).getTime() + 1).toISOString()
-              : at
+          const [values, model] = held.value
           const written = {
-            values: input.values,
-            model: input.model,
+            values,
+            model,
             form: input.form,
-            updatedAt,
-            updatedBy: who,
+            updatedAt: now().toISOString(),
+            updatedBy: by,
             // A draft that changed is worth trying again when its time comes.
             scheduleError: null,
           }
-
-          // The first draft of an entry has nothing to have been based on. Asked before
-          // anything is written, so a refusal leaves no entry behind.
-          if (previous === null && input.basedOn !== null) return yield* discarded()
-          if (existing === undefined) {
-            yield* runStatement(
-              () =>
-                database.insert(tables.entries).values({
-                  id,
-                  type: input.type,
-                  targetId: null,
-                  label: input.label,
-                  createdBy: who,
-                  createdAt: at,
-                  archivedAt: null,
-                  revision: null,
-                }),
-              'Database write failed',
-            )
-          }
-          if (previous === null) {
-            yield* runStatement(
-              () => database.insert(tables.drafts).values({ id, ...written, baseRevision: null }),
-              'Database write failed',
-            )
+          let version: string
+          if (input.version === null) {
+            // The client named something new, and this makes it, unless the id is taken.
+            yield* asking(principal, 'save', undefined)
+            const made = yield* adding({ id, type: input.type, label, by, change: 'save' })
+            if (!made) return yield* yield* conflictOf(Cms.Operations.SaveDraft, id)
+            yield* drafting(made, written)
+            version = made.version
           } else {
-            // Compare and set: the save names what it was made from, and a newer one
-            // on the server means someone else saved in between.
-            const changed = yield* runStatement(
-              () =>
-                database
-                  .update(tables.drafts)
-                  .set(written)
-                  .where(
-                    and(eq(tables.drafts.id, id), eq(tables.drafts.updatedAt, input.basedOn ?? '')),
-                  )
-                  .returning({ id: tables.drafts.id }),
-              'Database write failed',
+            const found = yield* changing(
+              Cms.Operations.SaveDraft,
+              'save',
+              { entry: id, version: input.version },
+              principal,
+              { missing: discarded(Cms.Operations.SaveDraft), set: { label } },
             )
-            if (changed.length === 0)
-              return yield* RemoteServer.refuse(
-                Cms.Operations.SaveDraft,
-                Cms.refusal.conflict,
-                'This draft was saved by someone else since',
+            if (found.entry.type !== input.type)
+              return yield* RemoteServer.tell(
+                `This entry is of "${found.entry.type}", not "${input.type}"`,
               )
+            yield* drafting(found, written)
+            version = found.version
           }
-          if (existing !== undefined && existing.label !== input.label) {
-            yield* runStatement(
-              () =>
-                database
-                  .update(tables.entries)
-                  .set({ label: input.label })
-                  .where(eq(tables.entries.id, id))
-                  .returning({ id: tables.entries.id }),
-              'Database write failed',
-            )
+          return {
+            output: { entry: id, version },
+            entities: [...(yield* entryPatches(id)), ...(yield* draftPatches(id))],
           }
-
-          const entities = [
-            ...(yield* entryPatches(id)),
-            ...draftPatch.patches(yield* readRows(Db.Draft, draftPatch.columns, id)),
-          ]
-          return { output: { entry: id as never, updatedAt }, entities }
         }),
     })
+    /** Makes an entry with no draft yet; false where its id is taken. */
+    const adding = (made: {
+      readonly id: string
+      readonly type: string
+      readonly label: string
+      readonly by: string | null
+      readonly change: Change
+      readonly at?: Date
+    }) =>
+      Effect.gen(function* () {
+        const { id, type, label, by, change } = made
+        const stamp = stamped(change, by)
+        const { version } = stamp
+        const entry: EntryRow = {
+          id,
+          type,
+          targetId: null,
+          label,
+          archivedAt: null,
+          revision: null,
+          version,
+        }
+        const writes = yield* drizzleWrites
+        const inserted = yield* runStatement(
+          () =>
+            writes
+              .insert(tables.entries)
+              .values({
+                ...entry,
+                createdBy: by,
+                createdAt: (made.at ?? now()).toISOString(),
+                ...stamp,
+              })
+              .onConflictDoNothing()
+              .returning({ id: tables.entries.id }),
+          'Database write failed',
+        )
+        const facts: Facts = { archivedAt: null, row: 'none', draft: null }
+        return inserted.length > 0 && { entry, facts, version }
+      })
 
-    const DiscardDraft = operation(Cms.Operations.DiscardDraft, {
-      missing: noEntry,
-      run: ({ input, principal }) =>
+    const DiscardDraft = transitioning(Cms.Operations.DiscardDraft, 'discard', {
+      run: ({ entry, version }) =>
         Effect.gen(function* () {
-          const entry = yield* findEntry(input.entry)
-          if (entry === undefined) return yield* noEntry()
-          yield* asking(principal, 'discard', entry)
-          yield* promised(principal, entry)
-          const database = yield* drizzleWrites
+          const writes = yield* drizzleWrites
           yield* runStatement(
-            () => database.delete(tables.drafts).where(eq(tables.drafts.id, entry.id)),
+            () => writes.delete(tables.drafts).where(eq(tables.drafts.id, entry.id)),
             'Database write failed',
           )
           const gone = [{ entity: 'CmsDraft', id: entry.id }]
           // Never published, and now with nothing entered: there is nothing left of it.
           if (entry.targetId !== null)
-            return { output: {}, deleted: gone, entities: yield* entryPatches(entry.id) }
+            return { output: { version }, deleted: gone, entities: yield* entryPatches(entry.id) }
           yield* runStatement(
-            () => database.delete(tables.entries).where(eq(tables.entries.id, entry.id)),
+            () => writes.delete(tables.entries).where(eq(tables.entries.id, entry.id)),
             'Database write failed',
           )
-          return { output: {}, deleted: [...gone, { entity: 'CmsEntry', id: entry.id }] }
+          return {
+            output: { version: null },
+            deleted: [...gone, { entity: 'CmsEntry', id: entry.id }],
+          }
         }),
     })
-
-    const done: Readonly<Record<Exclude<Transition, 'save' | 'discard'>, string>> = {
-      publish: 'published',
-      unpublish: 'unpublished',
-      schedule: 'scheduled',
-      unschedule: 'unscheduled',
-      archive: 'archived',
-      unarchive: 'unarchived',
-      restore: 'restored',
-    }
-    /** The entry, if its state offers this transition now. */
-    const offering = (id: string, transition: Exclude<Transition, 'save' | 'discard'>) =>
-      Effect.gen(function* () {
-        const entry = yield* findEntry(id)
-        if (entry === undefined) return yield* noEntry()
-        const served = byType.get(entry.type)
-        if (served === undefined)
-          return yield* RemoteServer.tell(
-            `"${entry.type}" is not a type of content this server knows`,
-          )
-        const facts = (yield* factsOf([entry])).get(entry.id)!
-        if (!Cms.offers(facts, now(), served.type).includes(transition))
-          return yield* RemoteServer.tell(`This entry cannot be ${done[transition]} as it stands`)
-        return { entry, served, facts }
-      })
 
     /** What the `published` role's column holds for "now". */
     const stamp = (column: AnyColumn, at: Date) => {
@@ -845,10 +1009,7 @@ export const CmsServer = {
       return kind === 'string' ? at.toISOString() : kind === 'number' ? at.getTime() : at
     }
 
-    const scheduledPatch = returning(Db.Draft, ['scheduledFor', 'scheduleError'])
     const revisionPatch = returning(Db.Revision, ['n', 'values', 'publishedAt', 'publishedBy'])
-
-    type Found = Effect.Success<ReturnType<typeof offering>>
 
     /** The draft as the publish mutation would take it, or why it would not. */
     const readied = ({ entry, served, facts }: Found) =>
@@ -867,18 +1028,14 @@ export const CmsServer = {
         return { draft, creating, handler, decoded }
       })
 
-    /** A publish, for the operation that asks for one, the schedule that comes due, and an import. */
-    const publishing = (found: Found, principal: P, basedOn: number | null, at: Date = now()) =>
+    /**
+     * A publish of an entry already claimed, for the operation that asks for one,
+     * the schedule that comes due, and an import.
+     */
+    const publishing = (found: Found, principal: P, at: Date = now()) =>
       Effect.gen(function* () {
-        const { entry, served } = found
+        const { entry, served, version } = found
         const database = yield* DrizzleDatabase
-        const held = entry.revision
-        const conflict = RemoteServer.refuse(
-          Cms.Operations.Publish,
-          Cms.refusal.conflict,
-          'This entry was published by someone else since',
-        )
-        if (held !== basedOn) return yield* conflict
         const { draft, creating, handler, decoded } = yield* readied(found)
 
         // A taken slug is refused by name, on its key. This is advice: two publishes
@@ -901,7 +1058,12 @@ export const CmsServer = {
               database
                 .select({ id })
                 .from(served.binding.table)
-                .where(and(eq(column, slug), creating ? undefined : ne(id, entry.targetId!)))
+                .where(
+                  and(
+                    eq(column, slug),
+                    creating ? undefined : sql`not ${isRow(id, entry.targetId!)}`,
+                  ),
+                )
                 .limit(1),
             'Database query failed',
           )
@@ -910,41 +1072,25 @@ export const CmsServer = {
 
         return yield* Effect.gen(function* () {
           const writes = yield* drizzleWrites
-          const n = (held ?? 0) + 1
-          // Compare and set, first: of two publishes made from one revision, one
-          // finds the number already moved, and nothing of it is written.
-          const moved = yield* runStatement(
-            () =>
-              writes
-                .update(tables.entries)
-                .set({ revision: n })
-                .where(
-                  and(
-                    eq(tables.entries.id, entry.id),
-                    held === null
-                      ? isNull(tables.entries.revision)
-                      : eq(tables.entries.revision, held),
-                  ),
-                )
-                .returning({ id: tables.entries.id }),
-            'Database write failed',
-          )
-          if (moved.length === 0) return yield* conflict
-          // Scheduled publishing has no client request, so the id names this
-          // publish of this entry: the same on a retry, another on the next.
+          const n = (entry.revision ?? 0) + 1
+          // Scheduled publishing has no client request, so the id names the version
+          // published: the same on a retry, another on the next.
           const ran = yield* handler.run({
             input: decoded,
             principal,
             // The CMS names no viewer: a type's write that sets one is refused as a visitor's.
             viewer: Option.none(),
-            requestId: `publish:${entry.id}:${held ?? 'new'}`,
-            operation: Option.some(`publish:${entry.id}:${held ?? 'new'}`),
+            requestId: `publish:${entry.version}`,
+            operation: Option.some(`publish:${entry.version}`),
             now: at.getTime(),
             // With no viewer, a path from one reaches no row and reads nothing.
             read: () =>
               Effect.fail(
                 new RemoteServerError({ message: 'Scheduled publishing reads no other row' }),
               ),
+            // No one asks, and no Source answers.
+            serves: () => [],
+            shows: () => Effect.succeed([]),
           })
           const targetId = creating
             ? String((ran.output as { readonly id: unknown }).id)
@@ -958,7 +1104,7 @@ export const CmsServer = {
                 writes
                   .update(served.binding.table)
                   .set({ [shown.key]: stamp(column, at) })
-                  .where(and(eq(served.binding.columns.id!, targetId), isNull(column)))
+                  .where(and(isRow(served.binding.columns.id!, targetId), isNull(column)))
                   .returning({ id: served.binding.columns.id! }),
               'Database write failed',
             )
@@ -984,13 +1130,13 @@ export const CmsServer = {
             () =>
               writes
                 .update(tables.entries)
-                .set({ targetId })
+                .set({ targetId, revision: n })
                 .where(eq(tables.entries.id, entry.id))
                 .returning({ id: tables.entries.id }),
             'Database write failed',
           )
           return {
-            output: { entry: entry.id as never, targetId, revision: n },
+            output: { entry: EntryId.make(entry.id), targetId, revision: n, version },
             entities: [
               ...ran.entities,
               // The row as the handler left it, every column: a handler need not patch what it wrote.
@@ -1014,52 +1160,49 @@ export const CmsServer = {
           ),
         )
       })
-
-    const Publish = operation(Cms.Operations.Publish, {
-      missing: noEntry,
-      run: ({ input, principal }) =>
-        Effect.gen(function* () {
-          const found = yield* offering(input.entry, 'publish')
-          yield* asking(principal, 'publish', found.entry)
-          return yield* publishing(found, principal, input.basedOn)
-        }),
+    const Publish = transitioning(Cms.Operations.Publish, 'publish', {
+      run: (found, _input, principal) => publishing(found, principal),
     })
 
-    /** Writes to an entry's draft, and answers with both as the client should now hold them. */
-    const drafted = (id: string, values: object) =>
+    /** An entry as an operation leaves it: its id, at the version it is at now. */
+    const leaving = ({ entry, version }: Found) => ({ id: entry.id, version })
+
+    /** Writes what is promised of an entry's draft, and answers with both as the client should now hold them. */
+    const promising = (
+      { id, version }: Pick<EntryRow, 'id' | 'version'>,
+      promise: {
+        readonly scheduledFor?: string | null
+        readonly scheduledBy?: string | null
+        readonly scheduleError: string | null
+      },
+    ) =>
       Effect.gen(function* () {
         const writes = yield* drizzleWrites
         yield* runStatement(
           () =>
             writes
               .update(tables.drafts)
-              .set(values)
+              .set(promise)
               .where(eq(tables.drafts.id, id))
               .returning({ id: tables.drafts.id }),
           'Database write failed',
         )
         return {
-          output: {},
-          entities: [
-            ...(yield* entryPatches(id)),
-            ...scheduledPatch.patches(yield* readRows(Db.Draft, scheduledPatch.columns, id)),
-          ],
+          output: { version },
+          entities: [...(yield* entryPatches(id)), ...(yield* draftPatches(id))],
         }
       })
 
-    const Schedule = operation(Cms.Operations.Schedule, {
+    const Schedule = transitioning(Cms.Operations.Schedule, 'schedule', {
       accepts: input =>
-        Number.isNaN(new Date(input.at).getTime())
-          ? Effect.fail(RemoteServer.tell(`"${input.at}" is not a time`))
+        Option.isNone(instant(new Date(input.at)))
+          ? Effect.fail(RemoteServer.tell(`"${input.at}" is not a time to publish at`))
           : Effect.void,
-      missing: noEntry,
-      run: ({ input, principal }) =>
+      run: (found, input, principal) =>
         Effect.gen(function* () {
-          const found = yield* offering(input.entry, 'schedule')
-          yield* asking(principal, 'schedule', found.entry)
           // What cannot be published now is not promised for later.
           yield* readied(found)
-          return yield* drafted(found.entry.id, {
+          return yield* promising(leaving(found), {
             scheduledFor: new Date(input.at).toISOString(),
             scheduledBy: nameOf(principal),
             scheduleError: null,
@@ -1067,73 +1210,58 @@ export const CmsServer = {
         }),
     })
 
-    const Unschedule = operation(Cms.Operations.Unschedule, {
-      missing: noEntry,
-      run: ({ input, principal }) =>
-        Effect.gen(function* () {
-          const found = yield* offering(input.entry, 'unschedule')
-          yield* asking(principal, 'unschedule', found.entry)
-          return yield* drafted(found.entry.id, {
-            scheduledFor: null,
-            scheduledBy: null,
-            scheduleError: null,
-          })
-        }),
+    const Unschedule = transitioning(Cms.Operations.Unschedule, 'unschedule', {
+      run: found =>
+        promising(leaving(found), { scheduledFor: null, scheduledBy: null, scheduleError: null }),
     })
 
-    /** Archiving and its undoing: a fact about the entry, and for what can be hidden, the row. */
-    const archiving = (transition: 'archive' | 'unarchive') =>
-      operation(transition === 'archive' ? Cms.Operations.Archive : Cms.Operations.Unarchive, {
-        missing: noEntry,
-        run: ({ input, principal }) =>
-          Effect.gen(function* () {
-            const { entry, served } = yield* offering(input.entry, transition)
-            yield* asking(principal, transition, entry)
-            const shown = served.type.roles.published
-            // Archiving what is on show takes it off: that is unpublishing, and asks as it does.
-            if (transition === 'archive' && shown !== undefined && entry.targetId !== null) {
-              const published = returning(served.binding, [shown.key])
-              const [row] = published.patches(
-                yield* readRows(served.binding, published.columns, entry.targetId),
-              )
-              const onShow =
-                row !== undefined && Option.isSome(Option.fromNullishOr(row.values[shown.key]))
-              if (onShow) yield* asking(principal, 'unpublish', entry)
-            }
-            const writes = yield* drizzleWrites
-            yield* runStatement(
-              () =>
-                writes
-                  .update(tables.entries)
-                  .set({ archivedAt: transition === 'archive' ? now().toISOString() : null })
-                  .where(eq(tables.entries.id, entry.id))
-                  .returning({ id: tables.entries.id }),
-              'Database write failed',
-            )
-            if (transition === 'unarchive' || shown === undefined || entry.targetId === null)
-              return { output: {}, entities: yield* entryPatches(entry.id) }
-            // What is put away is not left on show. It comes back as unpublished work.
-            yield* runStatement(
-              () =>
-                writes
-                  .update(served.binding.table)
-                  .set({ [shown.key]: null })
-                  .where(eq(served.binding.columns.id!, entry.targetId!))
-                  .returning({ id: served.binding.columns.id! }),
-              'Database write failed',
-            )
-            const content = returning(served.binding, [shown.key])
-            return {
-              output: {},
-              entities: [
-                ...content.patches(
-                  yield* readRows(served.binding, content.columns, entry.targetId),
-                ),
-                ...(yield* entryPatches(entry.id)),
-              ],
-            }
-          }),
+    /** Takes a content row off show, where its type can and it has one; the patches of it. */
+    const hiding = ({ entry, served }: Found) =>
+      Effect.gen(function* () {
+        const shown = served.type.roles.published
+        if (shown === undefined || entry.targetId === null) return []
+        const { targetId } = entry
+        const writes = yield* drizzleWrites
+        yield* runStatement(
+          () =>
+            writes
+              .update(served.binding.table)
+              .set({ [shown.key]: null })
+              .where(isRow(served.binding.columns.id!, targetId))
+              .returning({ id: served.binding.columns.id! }),
+          'Database write failed',
+        )
+        const content = returning(served.binding, [shown.key])
+        return content.patches(yield* readRows(served.binding, content.columns, targetId))
       })
+    const hidden = (found: Found) =>
+      Effect.gen(function* () {
+        const row = yield* hiding(found)
+        return {
+          output: { version: found.version },
+          entities: [...row, ...(yield* entryPatches(found.entry.id))],
+        }
+      })
+
+    const Unpublish = transitioning(Cms.Operations.Unpublish, 'unpublish', { run: hidden })
+
+    /** Put away: a fact about the entry, and for what can be hidden, the row, which comes back as unpublished work. */
+    const Archive = transitioning(Cms.Operations.Archive, 'archive', {
+      set: () => ({ archivedAt: now().toISOString() }),
+      run: (found, _input, principal) =>
+        Effect.gen(function* () {
+          const { entry, served, facts } = found
+          // Archiving what is on show takes it off: that is unpublishing, and asks as it does.
+          if (served.type.roles.published !== undefined && facts.row === 'visible')
+            yield* asking(principal, 'unpublish', entry)
+          return yield* hidden(found)
+        }),
+    })
+    const Unarchive = transitioning(Cms.Operations.Unarchive, 'unarchive', {
+      set: () => ({ archivedAt: null }),
+      run: ({ entry, version }) =>
+        Effect.map(entryPatches(entry.id), entities => ({ output: { version }, entities })),
+    })
 
     /**
      * A revision's value becomes the working copy, and nothing is published. It
@@ -1141,13 +1269,10 @@ export const CmsServer = {
      * was scheduled is not what is there now. The saved Model goes too, so an
      * editor fills its form from the values, key by key.
      */
-    const Restore = operation(Cms.Operations.Restore, {
-      missing: noEntry,
-      run: ({ input, principal }) =>
+    const Restore = transitioning(Cms.Operations.Restore, 'restore', {
+      run: (found, input, principal) =>
         Effect.gen(function* () {
-          const { entry } = yield* offering(input.entry, 'restore')
-          yield* asking(principal, 'restore', entry)
-          yield* promised(principal, entry)
+          const { entry, version } = found
           const database = yield* DrizzleDatabase
           const [revision] = yield* runStatement(
             () =>
@@ -1165,45 +1290,19 @@ export const CmsServer = {
           )
           if (revision === undefined)
             return yield* RemoteServer.tell(`This entry has no revision ${input.revision}`)
-
-          const writes = yield* drizzleWrites
-          const [held] = yield* readRows(Db.Draft, { updatedAt: tables.drafts.updatedAt }, entry.id)
-          const at = now().toISOString()
-          const updatedAt =
-            held !== undefined && at <= String(held.updatedAt)
-              ? new Date(new Date(String(held.updatedAt)).getTime() + 1).toISOString()
-              : at
-          const restored = {
+          yield* drafting(found, {
             values: revision.values,
             model: null,
             form: `restored@${input.revision}`,
-            updatedAt,
+            updatedAt: now().toISOString(),
             updatedBy: nameOf(principal),
-            baseRevision: entry.revision,
             scheduledFor: null,
             scheduledBy: null,
             scheduleError: null,
-          }
-          yield* runStatement(
-            () =>
-              held === undefined
-                ? writes.insert(tables.drafts).values({ id: entry.id, ...restored })
-                : writes
-                    .update(tables.drafts)
-                    .set(restored)
-                    .where(eq(tables.drafts.id, entry.id))
-                    .returning({ id: tables.drafts.id }),
-            'Database write failed',
-          )
+          })
           return {
-            output: { updatedAt },
-            entities: [
-              ...(yield* entryPatches(entry.id)),
-              ...draftPatch.patches(yield* readRows(Db.Draft, draftPatch.columns, entry.id)),
-              ...scheduledPatch.patches(
-                yield* readRows(Db.Draft, scheduledPatch.columns, entry.id),
-              ),
-            ],
+            output: { version },
+            entities: [...(yield* entryPatches(entry.id)), ...(yield* draftPatches(entry.id))],
           }
         }),
     })
@@ -1223,10 +1322,7 @@ export const CmsServer = {
      * where it was written for a reader (a denial, a refusal,
      * `RemoteServer.tell`), and of any other failure only `withheld`.
      */
-    const shownOf = (
-      entry: string,
-      failure: RemoteServerError | MutationRefused | RemoteForbidden | RemoteUnauthenticated,
-    ): Effect.Effect<string> =>
+    const shownOf = (entry: string, failure: Failure): Effect.Effect<string> =>
       Match.valueTags(failure, {
         RemoteServerError: error =>
           error.told === true ? Effect.succeed(error.message) : withheld(entry, Cause.fail(error)),
@@ -1239,10 +1335,12 @@ export const CmsServer = {
      * Publishes every draft whose time has come, each in its own transaction, as
      * whoever scheduled it: `as` says who a stored name is. One that fails stays
      * scheduled with the reason, and is left alone until its draft changes, so a
-     * fault the author must fix is not tried again every minute. An outcome's
-     * `error` is the failure in its own words, for the host that called this;
-     * the draft keeps `shownOf` it, which authors read. The package owns no
-     * timer: a cron trigger, an interval or a queue calls this.
+     * fault the author must fix is not tried again every minute. One that somebody
+     * changed after it was found due is passed over, with no outcome: the next call
+     * finds it as it then is. An outcome's `error` is the failure in its own words,
+     * for the host that called this; the draft keeps `shownOf` it, which authors
+     * read. The package owns no timer: a cron trigger, an interval or a queue calls
+     * this.
      */
     const due = (at: Date, options: { readonly as: (scheduledBy: string | null) => P }) =>
       Effect.gen(function* () {
@@ -1250,15 +1348,21 @@ export const CmsServer = {
         const waiting = yield* runStatement(
           () =>
             database
-              .select({ id: tables.drafts.id, scheduledBy: tables.drafts.scheduledBy })
+              .select({
+                id: tables.drafts.id,
+                scheduledBy: tables.drafts.scheduledBy,
+                // Read with the promise, and named by the publish: one taken back since is not kept.
+                version: tables.entries.version,
+              })
               .from(tables.drafts)
+              .innerJoin(tables.entries, eq(tables.entries.id, tables.drafts.id))
               .where(
                 and(
                   isNotNull(tables.drafts.scheduledFor),
                   lte(tables.drafts.scheduledFor, at.toISOString()),
                   isNull(tables.drafts.scheduleError),
                   // What is put away keeps its promise, and keeps it waiting.
-                  sql`${tables.drafts.id} in (select ${tables.entries.id} from ${tables.entries} where ${tables.entries.archivedAt} is null)`,
+                  isNull(tables.entries.archivedAt),
                 ),
               ),
           'Database query failed',
@@ -1266,37 +1370,51 @@ export const CmsServer = {
         const outcomes: Array<{ readonly entry: string; readonly error: string | null }> = []
         for (const draft of waiting) {
           const id = String(draft.id)
+          const version = String(draft.version)
           const principal = options.as((draft.scheduledBy as string | null) ?? null)
-          const failed = yield* config
+          const met = yield* config
             .transaction(
               Effect.gen(function* () {
                 if (!(yield* isAuthor(principal, 'Update')))
                   return yield* RemoteServer.forbid('Whoever scheduled this is no longer an author')
-                const found = yield* offering(id, 'publish')
-                yield* asking(principal, 'publish', found.entry)
-                yield* publishing(found, principal, found.entry.revision)
-                return Option.none<{ readonly own: string; readonly shown: string }>()
+                const asked = { entry: id, version }
+                const found = yield* changing(Cms.Operations.Publish, 'publish', asked, principal)
+                yield* publishing(found, principal)
+                return DueOutcome.Published()
               }),
             )
             .pipe(
-              Effect.catch(failure =>
+              Effect.catchIf(
+                failure =>
+                  failure._tag === 'MutationRefused' && Refusal.isConflict(failure.refusal),
+                () => Effect.succeed(DueOutcome.Moved()),
+              ),
+              Effect.catch((failure): Effect.Effect<DueOutcome> =>
                 Effect.map(shownOf(id, failure), shown =>
-                  Option.some({ own: failure.message, shown }),
+                  DueOutcome.Failed({ own: failure.message, shown }),
                 ),
               ),
               // A defect's words are a driver's or a bug's: the host's, never an author's.
-              Effect.catchDefect(defect =>
+              Effect.catchDefect((defect): Effect.Effect<DueOutcome> =>
                 Effect.map(withheld(id, Cause.die(defect)), shown =>
-                  Option.some({ own: String(defect), shown }),
+                  DueOutcome.Failed({ own: String(defect), shown }),
                 ),
               ),
             )
-          // Recorded after the failed publish was undone, or it would be undone with it.
-          if (Option.isSome(failed))
-            yield* config.transaction(drafted(id, { scheduleError: failed.value.shown }))
-          outcomes.push({
-            entry: id,
-            error: Option.getOrNull(Option.map(failed, ({ own }) => own)),
+          yield* DueOutcome.$match(met, {
+            Moved: () => Effect.void,
+            Published: () => Effect.sync(() => outcomes.push({ entry: id, error: null })),
+            // Recorded after the failed publish was undone, or it would be undone with it.
+            Failed: ({ own, shown }) =>
+              config
+                .transaction(
+                  Effect.gen(function* () {
+                    const claimed = yield* claim({ id, version }, 'miss', null)
+                    if (Option.isSome(claimed))
+                      yield* promising({ id, version: claimed.value }, { scheduleError: shown })
+                  }),
+                )
+                .pipe(Effect.andThen(Effect.sync(() => outcomes.push({ entry: id, error: own })))),
           })
         }
         return outcomes
@@ -1318,81 +1436,30 @@ export const CmsServer = {
             return yield* RemoteServer.tell(
               `"${item.type}" is not a type of content this server knows`,
             )
-          const writes = yield* drizzleWrites
           const id = item.entry ?? Cms.newEntryId()
           const at = item.at ?? now()
+          if (Option.isNone(instant(at)))
+            return yield* RemoteServer.tell(`"${id}" is not given a time it can be published at`)
           const labelKey = served.type.roles.label?.key
           const named =
             labelKey === undefined
               ? undefined
               : (item.values as Readonly<Record<string, unknown>> | null)?.[labelKey]
-          const entry: EntryRow = {
-            id,
-            type: item.type,
-            targetId: null,
-            label: typeof named === 'string' ? named : '',
-            archivedAt: null,
-            revision: null,
-          }
-          yield* runStatement(
-            () =>
-              writes.insert(tables.entries).values({
-                ...entry,
-                createdBy: nameOf(item.as),
-                createdAt: at.toISOString(),
-              }),
-            'Database write failed',
-          )
-          yield* runStatement(
-            () =>
-              writes.insert(tables.drafts).values({
-                id,
-                values: item.values,
-                model: null,
-                form: '',
-                updatedAt: at.toISOString(),
-                updatedBy: nameOf(item.as),
-                baseRevision: null,
-              }),
-            'Database write failed',
-          )
-          const facts: Facts = {
-            archivedAt: null,
-            row: 'none',
-            draft: { scheduledFor: null, scheduleError: null },
-          }
-          const published = yield* publishing({ entry, served, facts }, item.as, null, at)
+          const by = nameOf(item.as)
+          const label = typeof named === 'string' ? named : ''
+          const made = yield* adding({ id, type: item.type, label, by, change: 'publish', at })
+          if (!made) return yield* RemoteServer.tell(`There is already an entry "${id}"`)
+          yield* drafting(made, {
+            values: item.values,
+            model: null,
+            form: '',
+            updatedAt: at.toISOString(),
+            updatedBy: by,
+          })
+          const published = yield* publishing({ ...made, served }, item.as, at)
           return { entry: id, targetId: published.output.targetId }
         }),
       )
-
-    const Unpublish = operation(Cms.Operations.Unpublish, {
-      missing: noEntry,
-      run: ({ input, principal }) =>
-        Effect.gen(function* () {
-          const { entry, served } = yield* offering(input.entry, 'unpublish')
-          yield* asking(principal, 'unpublish', entry)
-          const shown = served.type.roles.published!
-          const writes = yield* drizzleWrites
-          yield* runStatement(
-            () =>
-              writes
-                .update(served.binding.table)
-                .set({ [shown.key]: null })
-                .where(eq(served.binding.columns.id!, entry.targetId!))
-                .returning({ id: served.binding.columns.id! }),
-            'Database write failed',
-          )
-          const content = returning(served.binding, [shown.key])
-          return {
-            output: {},
-            entities: [
-              ...content.patches(yield* readRows(served.binding, content.columns, entry.targetId!)),
-              ...(yield* entryPatches(entry.id)),
-            ],
-          }
-        }),
-    })
 
     const sources: ReadonlyArray<EntitySource<P, DrizzleDatabase>> = [
       entries,
@@ -1410,8 +1477,8 @@ export const CmsServer = {
       Unpublish,
       Schedule,
       Unschedule,
-      archiving('archive'),
-      archiving('unarchive'),
+      Archive,
+      Unarchive,
       Restore,
     ]
 
@@ -1432,6 +1499,7 @@ export const CmsServer = {
       entities: config.content.map(served => served.entity),
       domain: {
         registry: {
+          declared: new Map(config.content.map(({ entity }) => [entity.name, entity])),
           queries: new Map(slugQueries.map(({ descriptor }) => [descriptor.name, descriptor])),
         },
       },

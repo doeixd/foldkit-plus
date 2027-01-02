@@ -40,19 +40,24 @@ import { brotliCompressSync } from 'node:zlib'
 import { chromium } from 'playwright'
 import { createBuilder } from 'vite'
 import { bootProbe, environment, probe, recorder, spread, writeTo } from './render-baseline.mjs'
+import { readFlags, takeArguments } from './flags.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const appRoot = join(root, 'examples', 'foldkit', 'domains-plus')
-const phases = process.argv.includes('--phases')
+const { flags } = takeArguments('phase6-baseline', args =>
+  readFlags(
+    args,
+    { phases: 'switch', 'no-build': 'switch', reps: 'value', throttle: 'value', out: 'value' },
+    { most: 0 },
+  ),
+)
+const phases = flags.phases === true
 // Inside the app's own node_modules: the built Worker's bare imports resolve from where it is written.
 const outDir = join(appRoot, 'node_modules', phases ? '.phase6-phases' : '.phase6-baseline')
 const PAGE = '/?q=acme'
 const PRESS = 'the first press of "Add … to cart" on the first result'
 
-const option = (name, fallback) => {
-  const index = process.argv.indexOf(`--${name}`)
-  return index === -1 ? fallback : process.argv[index + 1]
-}
+const option = (name, fallback) => flags[name] ?? fallback
 const reps = Number(option('reps', '7'))
 const throttle = Number(option('throttle', '4'))
 const warmups = 2
@@ -291,7 +296,7 @@ const summary = values => {
 const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout.trim()
 
 const main = async () => {
-  if (!process.argv.includes('--no-build')) await buildApp()
+  if (flags['no-build'] !== true) await buildApp()
   const server = await serve()
   const browser = await chromium.launch()
   try {

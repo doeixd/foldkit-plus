@@ -46,6 +46,7 @@ import {
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFlags, takeArguments } from './flags.mjs'
 
 /** Documents whose blocks do not all compile yet (#229). Remove one once it does. */
 const pending = new Set([
@@ -65,7 +66,14 @@ const tracked = spawnSync('git', ['ls-files', '-z', '--', '*.md'], { cwd: root, 
       /^docs\/(?:blog\/)?[^/]+\.md$/.test(file) ||
       file.startsWith('skills/foldkit-plus/'),
   )
-const only = process.argv.slice(2).map(file => posix(relative(root, resolve(file))))
+const only = takeArguments('docs-check', args => readFlags(args, {})).names.map(file =>
+  posix(relative(root, resolve(file))),
+)
+const unread = only.filter(file => !tracked.includes(file))
+if (unread.length > 0) {
+  console.error(`docs-check: no document this checks: ${unread.join(', ')}`)
+  process.exit(2)
+}
 const documents = only.length === 0 ? tracked : tracked.filter(file => only.includes(file))
 const isPending = document => only.length === 0 && pending.has(document)
 
@@ -293,17 +301,21 @@ for (const [name, members] of projects)
   )
 
 const started = Date.now()
-const tsc = spawnSync(
-  process.execPath,
-  [
-    join(root, 'node_modules', 'typescript', 'bin', 'tsc'),
-    '-b',
-    ...projects.map(([name]) => join(check, name)),
-    '--pretty',
-    'false',
-  ],
-  { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 },
-)
+// Named no project, `tsc -b` builds the whole repository.
+const nothing = { status: 0, stdout: '', stderr: '' }
+const built = () =>
+  spawnSync(
+    process.execPath,
+    [
+      join(root, 'node_modules', 'typescript', 'bin', 'tsc'),
+      '-b',
+      ...projects.map(([name]) => join(check, name)),
+      '--pretty',
+      'false',
+    ],
+    { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 },
+  )
+const tsc = projects.length === 0 ? nothing : built()
 const seconds = ((Date.now() - started) / 1000).toFixed(1)
 rmSync(check, { recursive: true, force: true })
 

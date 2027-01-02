@@ -3,7 +3,7 @@
  * `pnpm mutate packages/sync/test/remote.mutations.ts`.
  */
 const tests = ['packages/sync/test/remote.test.ts']
-const file = '../src/remote.ts'
+const file = '../src/remoteEdits.ts'
 const remote = '../../remote/src/model.ts'
 
 export default [

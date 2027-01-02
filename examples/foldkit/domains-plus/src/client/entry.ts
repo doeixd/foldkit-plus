@@ -3,7 +3,7 @@
  * starting from the Model the page carries.
  */
 import { Remote } from 'foldkit-remote'
-import { FOLDKIT_APP_ATTRIBUTE, SSR } from 'foldkit-ssr/client'
+import { FOLDKIT_APP_ATTRIBUTE, hydrate } from 'foldkit-ssr/client'
 import { MAX_BODY_BYTES, MAX_IDS_PER_READ } from '../shared/entity'
 import { Message, Model, init, plan, routing, subscriptions, update } from './app.js'
 import { view } from './view.js'
@@ -20,7 +20,7 @@ if (container === null)
 // the production bundle carries neither.
 if (import.meta.env.DEV) await import('virtual:foldkit-devtools-overlay')
 
-SSR.hydrate(
+hydrate(
   {
     Model,
     init,

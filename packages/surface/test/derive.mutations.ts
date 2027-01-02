@@ -5,7 +5,7 @@ const tests = ['packages/surface/test/derive.test.ts', 'packages/mixins/test/reg
 
 const edit = (name: string, find: string, replace: string) => ({
   name,
-  edits: [{ file: '../src/index.ts', find, replace }],
+  edits: [{ file: '../src/core.ts', find, replace }],
   tests,
 })
 

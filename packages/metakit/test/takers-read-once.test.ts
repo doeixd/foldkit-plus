@@ -1,0 +1,98 @@
+/**
+ * Every published function that takes a caller's value meets one that answers
+ * otherwise when it is read again. What the function says must be what it says
+ * of a value that holds still: a place read twice, with both readings acted
+ * on, is two values (rule 35, row 298).
+ *
+ * The functions are the ones the checker finds a caller's value in the
+ * parameters of (`valueTakers`), so a new export is asked with no edit here.
+ * One no call reads a value of is in `UNREACHED` with why, compared exactly: a
+ * new export no call reaches fails, and the list may only shrink. The functions a
+ * function gives back (`intent(...).can`) are asked by `methods-read-once.test.ts`.
+ */
+import { tried } from './support/lyingValue.js'
+import { describe, expect, it } from 'vitest'
+import { calls, drawn, loaded } from './support/takersCalls.js'
+import { readOnceFindings } from './support/readOnce.js'
+import { UNREACHED } from './support/takersUnreached.js'
+import { valueTakers } from './support/valueTakers.js'
+
+/**
+ * The functions that read a place twice and act on both readings, each with
+ * why that decides nothing. Compared exactly.
+ */
+const READS_TWICE: Readonly<Record<string, string>> = {
+  '/#Node.textIdentity':
+    'gives back the value it was given where nothing in it changes, so its parts keep their identity; it is run on values a reader has copied',
+  '/journal#encodePending':
+    'reads the command again to check that its text reads back as it, and refuses where the two differ',
+  '/lowered#among': 'called by emitted code, on the copy its step made of what a caller gave',
+  '/lowered#equals': 'as `among`',
+  '/lowered#is': 'as `among`',
+  '/lowered#isIn': 'as `among`',
+  '/history#segmentsToWire': 'given a place a step of MetaKit’s wrote, whose list is its own',
+  '/history#stopWirePlaceAtRedacted': 'given the place `segmentsToWire` wrote',
+}
+
+const takers = valueTakers()
+
+describe('a published function that takes a value', () => {
+  it('says of one that answers otherwise what it says of one that holds still', async () => {
+    const tries = async (name: string) => {
+      const taker = takers.find(each => each.name === name)
+      if (taker === undefined) return []
+      const run = await loaded(taker)
+      const own = calls[name]
+      return [
+        ...(own === undefined ? [] : [own]),
+        ...taker.calls.flatMap(params => drawn(run, params)),
+      ]
+    }
+    const files = {
+      test: 'test/takers-read-once.test.ts',
+      calls: 'test/support/takersCalls.ts',
+      unreached: 'test/support/takersUnreached.ts',
+    }
+    expect(
+      await readOnceFindings({
+        names: takers.map(each => each.name),
+        tries,
+        readsTwice: READS_TWICE,
+        unreached: UNREACHED,
+        files,
+      }),
+    ).toEqual([])
+  }, 180_000)
+
+  it('is what each call here is of', () => {
+    const names = new Set(takers.map(each => each.name))
+    expect(Object.keys(calls).filter(name => !names.has(name))).toEqual([])
+  })
+})
+
+/** What the question itself must tell apart. */
+describe('a value read again', () => {
+  type N = { readonly n: number }
+  it.each<readonly [string, boolean, (given: N) => unknown]>([
+    ['is read once', false, ({ n }) => [n, n]],
+    ['is spread', false, given => ({ ...given })],
+    [
+      'is tested for a key, then read',
+      false,
+      given => ('n' in given && Object.hasOwn(given, 'n') ? given.n : 0),
+    ],
+    ['is checked in one reading and used in another', true, given => (given.n === 1 ? given.n : 0)],
+    [
+      'is checked by its descriptor and used by a get',
+      true,
+      given => [Object.getOwnPropertyDescriptor(given, 'n')?.value, given.n],
+    ],
+  ])('%s', async (_, caught, run) => {
+    const { read, twice } = await tried(lie => run(lie({ n: 1 })))
+    expect([read, twice !== undefined]).toEqual([true, caught])
+  })
+  it('is one argument of two', async () => {
+    const same = (a: N, b: N) => a.n === b.n && a.n === b.n
+    expect((await tried(lie => same(lie({ n: 1 }), lie({ n: 1 })))).twice).toBeDefined()
+  })
+})

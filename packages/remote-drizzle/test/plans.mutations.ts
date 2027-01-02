@@ -12,13 +12,13 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
-  edit('a Postgres sort is not seen', plans, 'plan.some(line => /\\bSort\\b/.test(line))', 'false'),
   edit(
-    'a SQLite sort is not seen',
+    'a Postgres sort is not seen',
     plans,
-    "plan.some(step => step.includes('TEMP B-TREE'))",
-    'false',
+    'if (!/\\bIncremental Sort\\b/.test(line)) return true',
+    'return false',
   ),
+  edit('a SQLite sort is not seen', plans, "step.includes('TEMP B-TREE') &&", 'false &&'),
   edit(
     'a body with no order chosen is not planned',
     plans,

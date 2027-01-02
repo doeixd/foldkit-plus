@@ -23,13 +23,13 @@ export default [
   ),
   edit(
     'an update predicts nothing the context sets',
-    '        const bound = contextBound(write, input, keys, context, store)',
-    '        const bound = DomainWrite.bind(write, input as never, keys)',
+    'const own = shownOf(write, bound)',
+    'const own = shownOf(write, Result.getOrThrow(DomainWrite.bind(write, input as never, keys)))',
   ),
   edit(
     'the derived members do not see a link the context sets',
-    '        contextBound(\n          write,\n          input,\n',
-    '        DomainWrite.bind(\n          write,\n          input as never,\n',
+    '...derivedOfWrite(\n      write,\n      bound,',
+    '...derivedOfWrite(\n      write,\n      Result.getOrThrow(DomainWrite.bind(write, input as never)),',
   ),
   edit(
     'the time is predicted from nothing',
@@ -50,7 +50,7 @@ export default [
   edit("a new row's exists is not predicted", 'Exists: () => null })', "Exists: () => 'l0' })"),
   edit(
     'a new row shows no derived members',
-    '        Insert: () => freshDerived(write, input, context.derived),',
+    '        Insert: () => freshDerived(write, bound.id, context.derived),',
     '        Insert: () => [],',
   ),
   {
@@ -135,7 +135,7 @@ export default [
     name: 'a trace answers at the real time',
     edits: [
       {
-        file: '../src/testing.ts',
+        file: '../src/testingCore.ts',
         find: '}).pipe(Effect.provideService(Clock.Clock, clock)),',
         replace: '}),',
       },
@@ -146,7 +146,7 @@ export default [
     name: "a trace's Commands read the real time",
     edits: [
       {
-        file: '../src/testing.ts',
+        file: '../src/testingCore.ts',
         find: 'Effect.provideService(Clock.Clock, clock),',
         replace: '',
       },

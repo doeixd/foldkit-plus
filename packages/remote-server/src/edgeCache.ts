@@ -14,6 +14,7 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import {
+  aliasedField,
   CachedRead,
   MutationResult,
   PageReads,
@@ -33,29 +34,65 @@ import type { EntitySource, ServerDefinition } from './index.js'
 type Batch = Schema.Schema.Type<typeof ReadBatch>
 type QueryAsked = Schema.Schema.Type<typeof QueryRequest>
 
-/** A source's freshness, where nothing it runs is a rule about who asks. */
-const sourcePolicy = <P, R>(source: EntitySource<P, R> | undefined): Option.Option<CachePolicy> =>
-  source === undefined ||
+/** Whether a source runs a rule about who asks. */
+const readerRuled = <P, R>(source: EntitySource<P, R>): boolean =>
   source.authorize !== undefined ||
   source.filter !== undefined ||
   source.visible !== undefined ||
   (source.perViewer ?? []).length > 0
-    ? Option.none()
-    : Option.fromUndefinedOr(source.cache)
+
+/** A source's freshness, where nothing it runs is a rule about who asks. */
+const sourcePolicy = <P, R>(source: EntitySource<P, R> | undefined): Option.Option<CachePolicy> =>
+  source === undefined || readerRuled(source) ? Option.none() : Option.fromUndefinedOr(source.cache)
+
+/**
+ * Whether the rows of any of `entities` are read by a rule about who asks, so an answer that
+ * tells of them is the asker's. One with no source here may have a rule nobody can see.
+ */
+const anyRuled = <P, R>(server: ServerDefinition<P, R>, entities: ReadonlyArray<string>): boolean =>
+  entities.some(entity => {
+    const source = server.entities.get(entity)
+    return source === undefined || readerRuled(source)
+  })
 
 /** Two policies' shorter, none when either is none. */
 const both = (a: Option.Option<CachePolicy>, b: Option.Option<CachePolicy>) =>
   Option.flatMap(a, left => Option.map(b, right => shorterPolicy(left, right)))
 
-/** A slice's policy: its entity's, and every relation's it reaches. */
+/** The other Entities whose rows `fields` of `source` tell of: none where one is not known. */
+const toldOf = <P, R>(
+  source: EntitySource<P, R> | undefined,
+  fields: ReadonlyArray<string>,
+): Option.Option<ReadonlyArray<string>> =>
+  Option.map(
+    Option.all(
+      fields
+        .map(aliasedField)
+        .map(field =>
+          Option.map(Option.fromUndefinedOr(source?.tellsOf?.get(field)), told => [
+            ...told,
+            ...(source?.asks?.get(field) ?? []).map(({ entity }) => entity),
+          ]),
+        ),
+    ),
+    told => told.flat(),
+  )
+
+/**
+ * A slice's policy: its entity's, and every relation's it reaches. A ref, a list or a count it
+ * names tells of the other Entity's rows, whether or not it selects any of them.
+ */
 const slicePolicy = <P, R>(
   server: ServerDefinition<P, R>,
   slice: RelationRequirement,
-): Option.Option<CachePolicy> =>
-  Object.values(slice.relations ?? {}).reduce(
+): Option.Option<CachePolicy> => {
+  const source = server.entities.get(slice.entity)
+  const isPublic = Option.exists(toldOf(source, slice.fields), told => !anyRuled(server, told))
+  return Object.values(slice.relations ?? {}).reduce(
     (policy, relation) => both(policy, slicePolicy(server, relation)),
-    sourcePolicy(server.entities.get(slice.entity)),
+    isPublic ? sourcePolicy(source) : Option.none(),
   )
+}
 
 /** A read batch's policy: none for an empty one, which keeps nothing worth a key. */
 export const readPolicy = <P, R>(
@@ -72,11 +109,15 @@ export const queryPolicy = <P, R>(
   request: QueryAsked,
 ): Option.Option<CachePolicy> => {
   const source = server.queries.get(request.query)
-  if (source === undefined || source.visible !== undefined) return Option.none()
+  if (source === undefined || source.visible !== undefined || source.tellsOf === undefined)
+    return Option.none()
   const own = both(
     Option.fromUndefinedOr(source.cache),
     sourcePolicy(server.entities.get(source.entity)),
   )
+  // Whether they may ask it, and what a row it reaches says, can turn on who asks.
+  const asked = (source.asks?.members ?? []).map(({ entity }) => entity)
+  if (anyRuled(server, [...source.tellsOf, ...asked])) return Option.none()
   return request.select === undefined ? own : both(own, slicePolicy(server, request.select))
 }
 
@@ -149,12 +190,18 @@ const hex = (bytes: ArrayBuffer): string =>
 /**
  * The key a request's answer is kept under: the SHA-256 of `text` (the
  * request as stable JSON), under the request's own origin, since the Workers
- * Cache API keys by URL.
+ * Cache API keys by URL. The digest is `crypto.subtle`, not Effect's `crypto/Digest`,
+ * which is unstable and needs a service every caller is given.
  */
 export const cacheKey = (url: string, kind: string, text: string): Effect.Effect<string> =>
   Effect.promise(() => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).pipe(
-    Effect.map(digest => `${new URL(url).origin}/__foldkit/cache/${kind}/${hex(digest)}`),
+    Effect.map(
+      digest => `${new URL(url).origin}/__foldkit/cache/${kind}/${ANSWER_FORM}/${hex(digest)}`,
+    ),
   )
+
+/** The form answers are kept in: moved when it changes, so none kept in the form before is served. */
+const ANSWER_FORM = 2
 
 /** The most rows a private read names: a batch can ask for hundreds. */
 const NAMED_ROWS = 3

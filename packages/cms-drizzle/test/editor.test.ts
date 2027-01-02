@@ -13,6 +13,7 @@ import { Cms, type Transition } from 'foldkit-cms'
 import { Entity, Expr } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { Form } from 'foldkit-form'
 import { Mutation, Remote, RemoteClient } from 'foldkit-remote'
 import { DrizzleDatabase, bind, databaseLayer } from 'foldkit-remote-drizzle'
@@ -119,7 +120,7 @@ const G = Guards.declare(
   }),
   { key: author => author.name, unguarded: 'allow' },
 )
-const Policy = G.implement({ isAuthor: Option.isSome })
+const Policy = GuardPolicy.implement(G, { isAuthor: Option.isSome })
 const GuardedPost = Post.pipe(Guards.attach(G, { row: { Read: [G.isPublished, G.isAuthor] } }))
 type Writes = {
   insert: (table: unknown) => { values: (values: object) => unknown }
@@ -141,7 +142,8 @@ const world = () => {
     ${sqliteSchema}
     create table posts (id text primary key, title text not null, body text not null, published_at text);
     insert into posts values ('p1', 'Live', 'As published', '2026-01-01');
-    insert into cms_entries values ('e1', 'posts', 'p1', 'Live', 'ada', '2026-01-01T00:00:00.000Z', null, 1);
+    insert into cms_entries values ('e1', 'posts', 'p1', 'Live', 'ada', '2026-01-01T00:00:00.000Z', null, 1,
+      1, 'publish', 'ada', '2026-01-01T00:00:00.000Z');
   `)
   let made = 0
   const cms = CmsServer.make({
@@ -630,7 +632,7 @@ describe('opening an entry', () => {
   it('keeps the keys of a draft the form still accepts, and drops the rest', async () => {
     const { author, sqlite } = world()
     sqlite.exec(`insert into cms_drafts values
-      ('e1', '{"title":7,"body":"Still fits","gone":"a key of an older form"}', null, 'OlderForm@1', '2026-03-01T00:00:00.000Z', 'ada', 1, null, null, null)`)
+      ('e1', '{"title":7,"body":"Still fits","gone":"a key of an older form"}', null, 'OlderForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null)`)
     const ada = author('ada')
     await ada.open('e1')
     expect(ada.resumed()).toBe('Values')
@@ -641,7 +643,7 @@ describe('opening an entry', () => {
   it('never fails to open: a draft nothing of which fits shows what is published, and says so', async () => {
     const { author, rows, sqlite } = world()
     sqlite.exec(`insert into cms_drafts values
-      ('e1', '"not even an object"', '{"nonsense":true}', 'PostForm@1', '2026-03-01T00:00:00.000Z', 'ada', 1, null, null, null)`)
+      ('e1', '"not even an object"', '{"nonsense":true}', 'PostForm@1', '2026-03-01T00:00:00.000Z', 'ada', null, null, null)`)
     const ada = author('ada')
     await ada.open('e1')
     expect(ada.resumed()).toBe('Lost')
@@ -703,6 +705,22 @@ describe('two authors on one entry', () => {
     ])
   })
 
+  it.each(['its row there', 'its row gone'])(
+    'shows a draft made since to one who opened the entry when it had none, %s',
+    async row => {
+      const { author, sqlite } = world()
+      if (row === 'its row gone') sqlite.exec(`delete from posts where id = 'p1'`)
+      const [ada, bo] = [author('ada'), author('bo')]
+      await bo.open('e1')
+      expect(bo.resumed()).toBe('Published')
+      await ada.open('e1')
+      await ada.send(ada.type('body', 'Ada was here'))
+      await bo.open('e1')
+      expect(bo.resumed()).toBe('Model')
+      expect(bo.field('body').value).toBe('Ada was here')
+    },
+  )
+
   it('shows the other author’s copy on a reload', async () => {
     const { bo } = await both()
     await bo.send(bo.form(Editor.Message.ReloadAsked()))
@@ -740,6 +758,31 @@ describe('two authors on one entry', () => {
     expect(bo.status()).toBe('Saved')
     expect(rows(`select "values", updated_by from cms_drafts where id = 'e1'`)).toEqual([
       { values: '{"title":"Live","body":"Bo was here"}', updated_by: 'bo' },
+    ])
+  })
+
+  it('is a conflict to one who had it open before it was discarded and saved anew', async () => {
+    const { author, rows, sqlite } = world()
+    sqlite.exec(`
+      insert into cms_entries values ('n1', 'posts', null, 'New', 'ada', '2026-01-02T00:00:00.000Z',
+        null, null, '1', 'save', 'ada', '2026-01-02T00:00:00.000Z');
+      insert into cms_drafts values ('n1', '{"title":"New","body":"First"}', null, 'f',
+        '2026-01-02T00:00:00.000Z', 'ada', null, null, null);
+    `)
+    const [ada, bo, cy] = [author('ada'), author('bo'), author('cy')]
+    for (const each of [ada, bo, cy]) await each.open('n1')
+    await bo.send(bo.form(Editor.Message.DiscardAsked()))
+    expect(rows(`select id from cms_entries where id = 'n1'`)).toEqual([])
+    await cy.send(cy.type('body', 'Anew'))
+    expect(cy.status()).toBe('Conflict')
+    await cy.send(cy.form(Editor.Message.OverwriteAsked()))
+    await cy.load()
+    expect(cy.status()).toBe('Saved')
+
+    await ada.send(ada.type('body', 'Over what I opened'))
+    expect(ada.status()).toBe('Conflict')
+    expect(rows(`select updated_by from cms_drafts where id = 'n1'`)).toEqual([
+      { updated_by: 'cy' },
     ])
   })
 })

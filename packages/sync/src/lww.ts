@@ -1,15 +1,11 @@
 import { Effect, Exit, Ref, Schema, SynchronizedRef } from 'effect'
 import { StorageError, UnsupportedClockVersionError } from './errors.js'
-import { DocumentId, ReplicaId } from './ids.js'
+import { counterFrom, DocumentId, ReplicaId } from './ids.js'
 import type { Storage } from './indexedDb.js'
 
 /** A logical write time; replica ids break concurrent ties using UTF-16 order. */
 const Stamp = Schema.Struct({
-  counter: Schema.Number.check(
-    Schema.isInt(),
-    Schema.isGreaterThanOrEqualTo(0),
-    Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER),
-  ),
+  counter: counterFrom(0),
   replicaId: ReplicaId,
 })
 
@@ -95,24 +91,26 @@ export const openLwwClock = Effect.fn('Lww.openClock')(
     const stateRef = yield* SynchronizedRef.make(state)
     const closed = yield* Ref.make(false)
 
+    const allocate = Effect.fnUntraced(function* (current: LwwClockState, observedCounter: number) {
+      // Re-check under the lock: a `close` that set the flag while this
+      // allocation was queued must not save to a closed connection.
+      if (yield* Ref.get(closed)) return yield* new StorageError({ message: 'Clock is closed' })
+      const allocated = yield* Effect.try({
+        try: () =>
+          decodeClock({
+            ...current,
+            revision: Math.max(current.revision, decodeCounter(observedCounter)) + 1,
+          }),
+        catch: cause => clockError('Invalid clock allocation', cause),
+      })
+      yield* storage.save(allocated, current.revision)
+      return [{ counter: allocated.revision, replicaId }, allocated] as const
+    })
+
     const next = Effect.fn('Lww.next')(function* (observedCounter = 0) {
       if (yield* Ref.get(closed)) return yield* new StorageError({ message: 'Clock is closed' })
       return yield* SynchronizedRef.modifyEffect(stateRef, current =>
-        Effect.gen(function* () {
-          // Re-check under the lock: a `close` that set the flag while this
-          // allocation was queued must not save to a closed connection.
-          if (yield* Ref.get(closed)) return yield* new StorageError({ message: 'Clock is closed' })
-          const allocated = yield* Effect.try({
-            try: () =>
-              decodeClock({
-                ...current,
-                revision: Math.max(current.revision, decodeCounter(observedCounter)) + 1,
-              }),
-            catch: cause => clockError('Invalid clock allocation', cause),
-          })
-          yield* storage.save(allocated, current.revision)
-          return [{ counter: allocated.revision, replicaId }, allocated] as const
-        }),
+        allocate(current, observedCounter),
       )
     })
 

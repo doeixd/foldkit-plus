@@ -2,7 +2,7 @@
  * When a key's failure shows (#192), broken in turn:
  * `pnpm mutate packages/form/test/timing.mutations.ts`.
  */
-const file = '../src/index.ts'
+const file = '../src/form.ts'
 const tests = ['packages/form/test/form.test.ts']
 
 export default [
@@ -11,11 +11,11 @@ export default [
     edits: [
       {
         file,
-        find: `          case 'Blurred':
-          case 'FollowedIssue':`,
-        replace: `          case 'Blurred':
-            return validateKey(model, message.key, drafts(model)[message.key].value)
-          case 'FollowedIssue':`,
+        find: `        case 'Blurred':
+        case 'FollowedIssue':`,
+        replace: `        case 'Blurred':
+          return validateKey(model, message.key, drafts(model)[message.key].value)
+        case 'FollowedIssue':`,
       },
     ],
     tests,
@@ -25,11 +25,11 @@ export default [
     edits: [
       {
         file,
-        find: `          case 'Blurred':
-          case 'FollowedIssue':`,
-        replace: `          case 'Blurred':
-            return validateKey(model, message.key, drafts(model)[message.key].value)
-          case 'FollowedIssue':`,
+        find: `        case 'Blurred':
+        case 'FollowedIssue':`,
+        replace: `        case 'Blurred':
+          return validateKey(model, message.key, drafts(model)[message.key].value)
+        case 'FollowedIssue':`,
       },
     ],
     tests: ['examples/cloudflare/test/addForm.browser.test.ts'],
@@ -39,11 +39,11 @@ export default [
     edits: [
       {
         file,
-        find: `          case 'Validated': {
-            const state = drafts(model)[message.key]`,
-        replace: `          case 'Validated': {
-            return { model }
-            const state = drafts(model)[message.key]`,
+        find: `        case 'Validated': {
+          const state = drafts(model)[message.key]`,
+        replace: `        case 'Validated': {
+          return { model }
+          const state = drafts(model)[message.key]`,
       },
     ],
     tests,
@@ -53,11 +53,11 @@ export default [
     edits: [
       {
         file,
-        find: `              submitPending: false,
-              attempted: true,
-            },`,
-        replace: `              submitPending: false,
-            },`,
+        find: `            submitPending: false,
+            attempted: true,
+          },`,
+        replace: `            submitPending: false,
+          },`,
       },
     ],
     tests,
@@ -79,8 +79,8 @@ export default [
     edits: [
       {
         file,
-        find: `        // Another value to edit, with nothing submitted yet.
-        attempted: false,`,
+        find: `      // Another value to edit, with nothing submitted yet.
+      attempted: false,`,
         replace: '',
       },
     ],
@@ -91,13 +91,13 @@ export default [
     edits: [
       {
         file,
-        find: `      marks: {},
-      submitPending: false,
-    })`,
-        replace: `      marks: {},
-      submitPending: false,
-      attempted: false,
-    })`,
+        find: `    marks: {},
+    submitPending: false,
+  })`,
+        replace: `    marks: {},
+    submitPending: false,
+    attempted: false,
+  })`,
       },
     ],
     tests,

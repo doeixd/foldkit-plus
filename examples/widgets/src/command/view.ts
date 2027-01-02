@@ -6,7 +6,7 @@
  * (clicks and `aria-selected`). Typing narrows; keys and clicks choose.
  */
 import { Behavior, Behaviors, Capability, Slot, Slots, SlotView, Style } from 'foldkit-mixins'
-import { ListNavigation, Placing, Selection } from 'foldkit-primitives/interaction'
+import { ListNavigation, Selection } from 'foldkit-primitives/interaction'
 import { commandStyle } from '../style.js'
 import {
   Nav,
@@ -93,7 +93,6 @@ export const Command = SlotView.forMessages<Message>()
     Behavior.attach(Ids),
     Behavior.attach(Keys),
     Behavior.attach(Picks),
-    Behavior.attach(Placing.keepWithin(CommandSlots)({ panel: 'list' })),
     Style.attach(commandStyle(CommandSlots)),
   )
 

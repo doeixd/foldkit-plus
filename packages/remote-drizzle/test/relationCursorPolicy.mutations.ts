@@ -11,8 +11,30 @@ export default [
     edits: [
       {
         file: source,
-        find: 'where: and(eq(targetId, cursorId(shape.cursor)), policyWhere),',
-        replace: 'where: and(eq(targetId, cursorId(shape.cursor)), targetVisible),',
+        find: 'pointsAny(side.parent, parentKeys), ...shown)',
+        replace: 'pointsAny(side.parent, parentKeys), shown[0], shown[2])',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a relation cursor is placed by any parent that has the child',
+    edits: [
+      {
+        file: source,
+        find: 'pointsAny(side.parent, parentKeys), ...shown)',
+        replace: '...shown)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a relation cursor is placed by a child the relation leaves out',
+    edits: [
+      {
+        file: source,
+        find: 'pointsAny(side.parent, parentKeys), ...shown)',
+        replace: 'pointsAny(side.parent, parentKeys), shown[1], shown[2])',
       },
     ],
     tests,
@@ -22,8 +44,8 @@ export default [
     edits: [
       {
         file: source,
-        find: 'policyWhere),\n                innerJoin: side.join,',
-        replace: 'policyWhere),',
+        find: 'parentKeys), ...shown),\n                innerJoin: side.join,',
+        replace: 'parentKeys), ...shown),',
       },
     ],
     tests,

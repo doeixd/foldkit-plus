@@ -10,6 +10,17 @@ const tests = [
 ]
 
 export default [
+  ...[
+    ['the drafts of a page', '.where(among(tables.drafts.id, ids))', 'tables.drafts.id, ids'],
+    ['the rows of a page', '.where(among(id, targets))', 'id, targets'],
+  ].map(([name, find, of]) => ({
+    name: `${name} are asked for with a parameter each`,
+    edits: [
+      { file, find: '  and,\n  eq,', replace: '  and,\n  inArray,\n  eq,' },
+      { file, find, replace: `.where(inArray(${of}))` },
+    ],
+    tests,
+  })),
   {
     name: 'a visitor reads unpublished work',
     edits: [
@@ -97,9 +108,7 @@ export default [
   },
   {
     name: 'an archive of a row on show is not checked as an unpublish',
-    edits: [
-      { file, find: "if (onShow) yield* asking(principal, 'unpublish', entry)", replace: '' },
-    ],
+    edits: [{ file, find: "yield* asking(principal, 'unpublish', entry)", replace: '{}' }],
     tests,
   },
   {
@@ -107,8 +116,8 @@ export default [
     edits: [
       {
         file,
-        find: "if (onShow) yield* asking(principal, 'unpublish', entry)",
-        replace: "yield* asking(principal, 'unpublish', entry)",
+        find: "if (served.type.roles.published !== undefined && facts.row === 'visible')",
+        replace: 'if (true)',
       },
     ],
     tests,

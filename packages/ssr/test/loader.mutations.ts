@@ -7,7 +7,7 @@ const loader = '../src/loader.ts'
 const client = '../src/client.ts'
 const keep = '../src/keep.ts'
 const resumable = '../src/resumable.ts'
-const index = '../src/index.ts'
+const index = '../src/ssr.ts'
 const chunk = '../src/runtimeChunk.ts'
 const browser = ['packages/ssr/test/loader.browser.test.ts']
 const checked = ['packages/ssr/test/keepChecked.test.ts']
@@ -172,7 +172,7 @@ export default [
       {
         file: keep,
         find: 'const sentChange = (field: KeptField): boolean =>\n',
-        replace: 'const sentChange = (_field: KeptField): boolean => true || ',
+        replace: 'const sentChange = (field: KeptField): boolean => true || ',
       },
     ],
     tests: checked,

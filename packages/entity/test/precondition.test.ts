@@ -4,7 +4,7 @@
  * stand.
  */
 import { Option, Schema } from 'effect'
-import { Node } from 'metakit'
+import { Node, Path } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import { Entity, Expr, Query, Write, truthOver } from '../src/index.js'
 
@@ -70,7 +70,7 @@ describe('A precondition over the row and the input', () => {
       when: ({ row, input }) => Expr.lte(input.amount, row.balance),
     })
     const conditions = (write: typeof over) =>
-      Option.map(write.when, query => query.where.map(each => Node.key(each.node)))
+      Option.map(write.when, query => query.where.map(each => Node.key(Path.nodeOf(each))))
     expect(conditions(byRow)).toEqual(conditions(over))
   })
 

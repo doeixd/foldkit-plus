@@ -148,3 +148,99 @@ describe('replacements', () => {
     })
   })
 })
+
+describe('structured ids (#765)', () => {
+  const StructKey = Schema.Struct({ org: Schema.String, n: Schema.Number })
+  const StructItem = {
+    fields: {
+      id: { schema: StructKey },
+      price: { schema: Schema.Number },
+      status: { schema: Status },
+    },
+  }
+  const StructEdits = EditableEntity.make(StructItem, { members: ['price', 'status'] })
+  const TupleItem = {
+    fields: {
+      id: { schema: Schema.Tuple([Schema.String, Schema.Number]) },
+      price: { schema: Schema.Number },
+    },
+  }
+  const TupleEdits = EditableEntity.make(TupleItem, { members: ['price'] })
+  const ben: Author = { actor: 'ben', replica: 'ben-tab' }
+
+  test('replaced finds a cell with a struct id decoded separately, as editOf and merge do', () => {
+    const mineEdit = {
+      id: Object.freeze({ org: 'o', n: 1 }),
+      member: 'price' as const,
+      value: 3,
+      at: Option.some(1),
+      by: Option.some(ada),
+    }
+    const mineStatus = {
+      id: { org: 'o', n: 1 },
+      member: 'status' as const,
+      value: 'Active' as const,
+      at: Option.some(1),
+      by: Option.some(ada),
+    }
+    const previous = [mineEdit, mineStatus]
+    const next = [
+      // Distinct object with different property order: structurally equal to mineEdit.id.
+      {
+        id: Object.freeze({ n: 1, org: 'o' }),
+        member: 'price' as const,
+        value: 9,
+        at: Option.some(2),
+        by: Option.some(ben),
+      },
+      // Distinct row: must not match `{ org: 'o', n: 1 }`.
+      {
+        id: { org: 'o', n: 2 },
+        member: 'status' as const,
+        value: 'Paused' as const,
+        at: Option.some(3),
+        by: Option.some(ben),
+      },
+    ]
+    expect(Option.isSome(StructEdits.editOf(previous, next[0]!.id, 'price'))).toBe(true)
+    expect(StructEdits.replaced(previous, next, 'ada-tab')).toEqual([
+      { edit: mineEdit, by: Option.some(ben) },
+    ])
+    const merged = StructEdits.merge(
+      previous,
+      [{ id: { org: 'o', n: 1 }, member: 'price', value: 7 }],
+      Option.some(4),
+      Option.some(ada),
+    )
+    expect(merged).toHaveLength(2)
+  })
+
+  test('replaced matches separately constructed tuple ids and keeps distinct tuples apart', () => {
+    const mineEdit = {
+      id: ['o', 1] as const,
+      member: 'price' as const,
+      value: 3,
+      at: Option.some(1),
+      by: Option.some(ada),
+    }
+    const next = [
+      {
+        id: ['o', 1] as const,
+        member: 'price' as const,
+        value: 8,
+        at: Option.some(2),
+        by: Option.some(ben),
+      },
+      {
+        id: ['o', 2] as const,
+        member: 'price' as const,
+        value: 9,
+        at: Option.some(3),
+        by: Option.some(ben),
+      },
+    ]
+    expect(TupleEdits.replaced([mineEdit], next, 'ada-tab')).toEqual([
+      { edit: mineEdit, by: Option.some(ben) },
+    ])
+  })
+})

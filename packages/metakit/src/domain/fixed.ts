@@ -2,25 +2,36 @@
  * The one implementation behind `Decimal` and `Money`: an integer count of
  * units of `10^-scale`, with exact parsing, formatting, half-even rounding and
  * multiplication in integers, and the symbolic operations both modules export
- * under their own brand. Internal: `metakit/domain` does not export it.
+ * under their own brand. Internal: `@doeixd/metakit/domain` does not export it.
  */
-import { Data, Option, Result, SchemaAST } from 'effect'
+import {
+  BigDecimal,
+  Data,
+  Effect,
+  Option,
+  Result,
+  Schema,
+  SchemaAST,
+  SchemaIssue,
+  SchemaTransformation,
+} from 'effect'
 import * as Node from '../node.js'
 import * as Bool from '../ops/bool.js'
-import { call, toNode, type EnvOfInput, type ExprInput, type ValueOfInput } from '../ops/core.js'
+import { scalarCall, scalarNode, type ExprInput } from '../ops/core.js'
+import { readBigDecimal } from '../heldForms.js'
 import * as Eq from '../ops/eq.js'
 import { mulScaledOp, roundHalfEvenBig } from '../ops/mulScaled.js'
 import * as Num from '../ops/num.js'
 import * as Ord from '../ops/ord.js'
 import type { Expr } from '../path.js'
-import { domainOfAst } from './annotation.js'
+import { DOMAIN_ANNOTATION_KEY, domainOfAst, type DomainMetadata } from './annotation.js'
 
 export class InvalidDecimalError extends Data.TaggedError('InvalidDecimalError')<{
   readonly input: string
   readonly reason: string
 }> {}
 
-export const MAX_SCALE = 12
+const MAX_SCALE = 12
 
 export const assertScale = (scale: number, who: string): void => {
   if (!Number.isInteger(scale) || scale < 0 || scale > MAX_SCALE) {
@@ -37,6 +48,9 @@ export const assertUnits = (amount: number, who: string): number => {
   }
   return amount === 0 ? 0 : amount
 }
+
+/** The digits of the largest safe integer. */
+const MAX_UNIT_DIGITS = String(Number.MAX_SAFE_INTEGER).length
 
 const DECIMAL_RE = /^(-)?(\d+)(?:\.(\d+))?$/
 
@@ -58,8 +72,10 @@ export const parseUnits = (
       }),
     )
   }
-  const magnitude = BigInt(`${match[2]!}${frac.padEnd(scale, '0')}`)
-  const num = Number(match[1] === '-' ? -magnitude : magnitude)
+  const digits = `${match[2]!}${frac.padEnd(scale, '0')}`.replace(/^0+(?=\d)/, '')
+  // Read exactly only where it may be a safe integer: a `BigInt` of a long text costs more than its length.
+  const magnitude = digits.length > MAX_UNIT_DIGITS ? Infinity : Number(BigInt(digits))
+  const num = match[1] === '-' ? -magnitude : magnitude
   if (!Number.isSafeInteger(num)) {
     return Result.fail(
       new InvalidDecimalError({ input: text, reason: 'decimal value exceeds safe integer range' }),
@@ -126,8 +142,8 @@ export const mulExpr = <Env, A>(
   right: Operand,
   shift: number,
 ): Expr<Env, A> => {
-  const leftNode = toNode(left.value)
-  const rightNode = toNode(right.value)
+  const leftNode = scalarNode(left.value)
+  const rightNode = scalarNode(right.value)
   for (const [node, stated] of [
     [leftNode, left.scale],
     [rightNode, right.scale],
@@ -139,67 +155,41 @@ export const mulExpr = <Env, A>(
       )
     }
   }
-  return call(mulScaledOp, [left.value, right.value, shift])
+  return scalarCall(mulScaledOp, [left.value, right.value, shift])
 }
 
-/** `null` when some input may be null, else `never`. */
-export type NullIn<I> = null extends ValueOfInput<I> ? null : never
-
-type Same<L> = ExprInput<never, ValueOfInput<L>>
-type Env2<L, R> = EnvOfInput<L> & EnvOfInput<R>
+// Two operands of one brand `A` (one currency and scale): `A` from the left, the right held to it.
+type Arithmetic<V extends number> = <E1, E2, A extends V>(
+  left: ExprInput<E1, A>,
+  right: ExprInput<E2, NoInfer<A>>,
+) => Expr<E1 & E2, A>
+type Comparison<V extends number> = <E1, E2, A extends V>(
+  left: ExprInput<E1, A>,
+  right: ExprInput<E2, NoInfer<A>>,
+) => Expr<E1 & E2, boolean>
 
 /** The symbolic operations `Decimal` and `Money` share, typed by their brand `V`. */
-export interface FixedOps<V extends number> {
-  readonly add: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, ValueOfInput<L>>
-  readonly sub: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, ValueOfInput<L>>
-  readonly neg: <X extends ExprInput<never, V>>(value: X) => Expr<EnvOfInput<X>, ValueOfInput<X>>
-  readonly mulInt: <L extends ExprInput<never, V>, F extends ExprInput<never, number>>(
-    amount: L,
-    factor: F,
-  ) => Expr<Env2<L, F>, ValueOfInput<L>>
-  readonly min: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, ValueOfInput<L>>
-  readonly max: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, ValueOfInput<L>>
-  readonly lt: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, boolean>
-  readonly lte: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, boolean>
-  readonly gt: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, boolean>
-  readonly gte: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, boolean>
-  readonly is: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, boolean>
-  readonly isNot: <L extends ExprInput<never, V>, R extends Same<L>>(
-    left: L,
-    right: R,
-  ) => Expr<Env2<L, R>, boolean>
-  readonly between: <X extends ExprInput<never, V>, Lo extends Same<X>, Hi extends Same<X>>(
-    value: X,
-    lo: Lo,
-    hi: Hi,
-  ) => Expr<EnvOfInput<X> & EnvOfInput<Lo> & EnvOfInput<Hi>, boolean>
+interface FixedOps<V extends number> {
+  readonly add: Arithmetic<V>
+  readonly sub: Arithmetic<V>
+  readonly neg: <E, A extends V>(value: ExprInput<E, A>) => Expr<E, A>
+  readonly mulInt: <E1, E2, A extends V>(
+    amount: ExprInput<E1, A>,
+    factor: ExprInput<E2, number>,
+  ) => Expr<E1 & E2, A>
+  readonly min: Arithmetic<V>
+  readonly max: Arithmetic<V>
+  readonly lt: Comparison<V>
+  readonly lte: Comparison<V>
+  readonly gt: Comparison<V>
+  readonly gte: Comparison<V>
+  readonly is: Comparison<V>
+  readonly isNot: Comparison<V>
+  readonly between: <E1, E2, E3, A extends V>(
+    value: ExprInput<E1, A>,
+    lo: ExprInput<E2, NoInfer<A>>,
+    hi: ExprInput<E3, NoInfer<A>>,
+  ) => Expr<E1 & E2 & E3, boolean>
 }
 
 type AnyNum = ExprInput<never, number>
@@ -217,11 +207,47 @@ const untyped = {
   lte: (left: AnyNum, right: AnyNum) => Ord.lte(left, right),
   gt: (left: AnyNum, right: AnyNum) => Ord.gt(left, right),
   gte: (left: AnyNum, right: AnyNum) => Ord.gte(left, right),
-  is: (left: AnyNum, right: AnyNum) => call(Eq.isOp, [left, right]),
-  isNot: (left: AnyNum, right: AnyNum) => call(Eq.isNotOp, [left, right]),
+  is: (left: AnyNum, right: AnyNum) => scalarCall(Eq.isOp, [left, right]),
+  isNot: (left: AnyNum, right: AnyNum) =>
+    Bool.not(scalarCall<never, boolean>(Eq.isOp, [left, right])),
   between: (value: AnyNum, lo: AnyNum, hi: AnyNum) =>
     Bool.and(Ord.gte(value, lo), Ord.lte(value, hi)),
 }
 
 /** The shared operations, typed by the brand `V` of the module that exports them. */
-export const ops = <V extends number>(): FixedOps<V> => untyped as unknown as FixedOps<V>
+export const ops = <V extends number>(): FixedOps<V> => untyped as FixedOps<V>
+
+/**
+ * Build a zero-rounding codec between exact safe integer minor units (matching
+ * `Decimal.make` / `Money.make`) and Effect's `BigDecimal.BigDecimal`.
+ */
+export const fromBigDecimalCodec = (
+  scale: number,
+  meta: Extract<DomainMetadata, { readonly kind: 'decimal' | 'money' }>,
+): Schema.Codec<BigDecimal.BigDecimal, number> => {
+  const normalizedScale = scale === 0 ? 0 : scale
+  const annotations = { [DOMAIN_ANNOTATION_KEY]: meta } as Schema.Annotations.Annotations
+  const encoded = Schema.Int.annotate(annotations)
+  const decoded = Schema.BigDecimal.annotate(annotations)
+  const declaredScale = Option.some(normalizedScale)
+  return encoded.pipe(
+    Schema.decodeTo(
+      decoded,
+      SchemaTransformation.transformEffect({
+        decode: units => Effect.succeed(BigDecimal.make(BigInt(units), normalizedScale)),
+        encode: value => {
+          const res = readBigDecimal(declaredScale, value)
+          if (Result.isFailure(res)) {
+            return Effect.fail(
+              new SchemaIssue.InvalidValue(
+                { message: res.failure.detail ?? res.failure.reason },
+                value,
+              ),
+            )
+          }
+          return Effect.succeed(res.success)
+        },
+      }),
+    ),
+  )
+}

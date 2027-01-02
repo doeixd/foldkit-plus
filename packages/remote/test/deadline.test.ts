@@ -76,6 +76,8 @@ const after = <A>(
       const fiber = yield* Effect.forkChild(effect)
       for (let turn = 0; turn < 100 && asked.length === 0; turn++) yield* Effect.yieldNow
       yield* TestClock.adjust(by)
+      // Past the client's own, so a call that kept that one answers with it and is not waited for.
+      yield* TestClock.adjust('1 minute')
       return yield* Fiber.join(fiber)
     }).pipe(Effect.provide(layer), Effect.provide(TestClock.layer())),
   )

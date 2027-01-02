@@ -7,12 +7,12 @@
 import { Effect, Fiber } from 'effect'
 import {
   exchange,
-  firstChange,
   pause,
   queryTodos,
   readTodo,
   remoteClient,
   syncOp,
+  takeChanges,
   upgradeSync,
   type ClientSocket,
 } from './client.js'
@@ -50,7 +50,7 @@ const main = async (): Promise<void> => {
     if (read.entities.length !== 1) throw new Error('expected Remote to read the row')
 
     const live = Effect.runFork(
-      firstChange(remote, [{ entity: 'Todo', id: 't1', fields: ['done'] }]),
+      takeChanges(remote, { requirements: [{ entity: 'Todo', id: 't1', fields: ['done'] }] }, 2),
     )
     await pause(300)
     await exchange(writer.socket, {
@@ -58,9 +58,11 @@ const main = async (): Promise<void> => {
       cursor: 1,
       pending: [syncOp('demo', 2, { _tag: 'ToggledTodo', id: 't1' })],
     })
-    const [change] = await Effect.runPromise(Fiber.join(live))
+    const [opening, change] = await Effect.runPromise(Fiber.join(live))
+    console.log('live stream opens with:', JSON.stringify(opening))
     console.log('live change:', JSON.stringify(change))
-    if (change === undefined || change._tag !== 'EntityPatched') throw new Error('expected a patch')
+    if (change?._tag !== 'EntityPatched' || change.values['done'] !== 1)
+      throw new Error('expected the toggle as a patch')
 
     const flipped = await readTodo(remote, 't1', ['done'])
     console.log('remote read after toggle:', JSON.stringify(flipped.entities))

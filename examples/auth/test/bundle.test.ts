@@ -49,7 +49,16 @@ import { clientBudget } from '../../../scripts/bundle-budget.mjs'
 // +2,359 on 2026-11-26 (CI read 236,063): metakit's core evaluator and judge grew with Sets,
 // Domain.Id/Ordinal and Pipeable/Inspectable, and foldkit-remote/sync gained IVM and Effect
 // integration. Ceiling: CI's reading plus ~400, rounded up.
-const CEILING = 236_500
+// +375 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
+// +75 bytes over the last ceiling: MetaKit W3 step 4 and decision 3 (2026-11-28: readiness in its own module, Language.complete).
+// +500 bytes on 2026-11-30: CI and a local build both read 237,102 (+102 over 237,000), from the MetaKit
+// commits since 2026-11-28 that reach a page evaluating (the Money/Id Schema-first signatures, Machine start,
+// the SQL conformance fixes). Ceiling: the reading plus about 400.
+// +300 bytes on 2026-12-01: CI read 237,517 at 877078997 (+17), the day's MetaKit work on a page that
+// evaluates (union variant writes 697c7dff3/f2d138224, phases' machineStart 50cf591ca). Ceiling: the
+// reading plus about 300.
+// 2026-12-04: 237,800 to 238,100 (238,072 measured): W12 items 25(b), 25(d), 28(b) and two soundness fixes in the kernel; see ledger P21.
+const CEILING = 238_100
 
 clientBudget({
   name: 'auth',

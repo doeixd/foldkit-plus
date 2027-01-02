@@ -22,7 +22,7 @@ export default [
     name: 'coverage drops the instance rows',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/ssr.ts',
         find: '  if (!own.active) return [own]',
         replace: '  return [own]',
       },
@@ -33,7 +33,7 @@ export default [
     name: 'an instance row loses its key',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/ssr.ts',
         find: '{ name: family.name, key: instance.key, via }',
         replace: '{ name: family.name, via }',
       },
@@ -43,7 +43,7 @@ export default [
   {
     name: 'coverage repeats a shared parent',
     edits: [
-      { file: '../src/index.ts', find: '      if (shown.has(surface)) return []', replace: '' },
+      { file: '../src/ssr.ts', find: '      if (shown.has(surface)) return []', replace: '' },
     ],
     tests,
   },
@@ -51,7 +51,7 @@ export default [
     name: 'a parent covers only its last family',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/ssr.ts',
         find: '    else siblings.push(family)',
         replace: '    else families.set(family.from, [family])',
       },
@@ -62,7 +62,7 @@ export default [
     name: 'shortfalls name the Surface alone',
     edits: [
       {
-        file: '../src/index.ts',
+        file: '../src/ssr.ts',
         find: '  surface.key === undefined ? surface.name : `${surface.name}[${surface.key}]`',
         replace: '  surface.name',
       },

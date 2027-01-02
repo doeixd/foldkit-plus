@@ -5,8 +5,10 @@
  */
 import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr, Operators, Relation, type AnyEntity } from 'foldkit-entity'
+import { StoredRow } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { Condition, Guards, Interaction } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 
 const User = Schema.Struct({
   id: Schema.String,
@@ -57,7 +59,7 @@ const Todo = TodoFields.pipe(
 )
 
 let asked = 0
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => {
     asked += 1
     return Option.exists(principal, user => user.role === 'admin')
@@ -78,7 +80,13 @@ const rowsFor = (user: Option.Option<User>, entity = Todo) => {
   const condition = readable(entity, user)
   return [own, shared, other]
     .filter(row =>
-      Condition.holds(condition, row, Policy.inputOf(user), () => false, Policy.operators),
+      Condition.holds(
+        condition,
+        StoredRow.of(row),
+        Policy.inputOf(user),
+        () => false,
+        Policy.operators,
+      ),
     )
     .map(row => row.id)
 }
@@ -91,7 +99,7 @@ describe('a row its rules cannot judge', () => {
     expect(
       Condition.holds(
         readable(Todo, user),
-        row,
+        StoredRow.of(row),
         Policy.inputOf(user),
         () => false,
         Policy.operators,
@@ -102,7 +110,7 @@ describe('a row its rules cannot judge', () => {
 
 describe('a body that refuses with a reason', () => {
   // `{ allowed: false, reason }` is an object, and so truthy: it must still refuse.
-  const Refusing = G.implement({
+  const Refusing = GuardPolicy.implement(G, {
     isAdmin: () => ({ allowed: false, reason: 'Only an admin.' }),
     signedIn: () => true,
   })
@@ -139,7 +147,7 @@ describe('Policy.readable', () => {
       unguarded: 'deny',
     })
     const Locked = Project.pipe(Guards.attach(Closed, { always: [Closed.signedIn] }))
-    const policy = Closed.implement({ signedIn: Option.isSome })
+    const policy = GuardPolicy.implement(Closed, { signedIn: Option.isSome })
     expect(Effect.runSync(policy.readable(Locked, Option.some(ada)))).toBe(Condition.never)
     const Open = Project.pipe(Guards.attach(G, { always: [G.signedIn] }))
     expect(readable(Open, Option.some(ada))).toBe(Condition.always)
@@ -163,14 +171,14 @@ describe('Policy.readable', () => {
       { key: user => user.id, unguarded: 'allow' },
     )
     const Shared = TodoFields.pipe(Guards.attach(Open, { row: { Read: [Open.isShared] } }))
-    const Opened = Open.implement({})
+    const Opened = GuardPolicy.implement(Open, {})
     const condition = Effect.runSync(Opened.readable(Shared, Option.none()))
     expect(
       [own, shared, other]
         .filter(row =>
           Condition.holds(
             condition,
-            row,
+            StoredRow.of(row),
             Opened.inputOf(Option.none()),
             () => false,
             Opened.operators,
@@ -180,7 +188,11 @@ describe('Policy.readable', () => {
     ).toEqual(['t2', 't3'])
     const decided = (row: typeof own) =>
       Effect.runSync(
-        Opened.decide(Open.isShared, { principal: Option.none(), interaction: 'Read', row }),
+        Opened.decide(Open.isShared, {
+          principal: Option.none(),
+          interaction: 'Read',
+          row: StoredRow.of(row),
+        }),
       )
     expect([decided(own), decided(shared)]).toEqual([false, true])
   })
@@ -193,7 +205,7 @@ describe('Policy.readable', () => {
     const followed: Array<string> = []
     const holds = Condition.holds(
       condition,
-      own,
+      StoredRow.of(own),
       {},
       relation => {
         followed.push(relation)
@@ -227,6 +239,10 @@ describe('Condition.unsetting', () => {
         unclaimed: guard.row(TodoFields, () => Expr.isNull(TodoFields.fields.notes)),
         mentions: guard.row(TodoFields, () => Expr.contains(TodoFields.fields.notes, 'x')),
         owned: guard.row(TodoFields, p => Expr.eq(TodoFields.fields.ownerId, p.id)),
+        // Decided by the owner alone, whatever the notes: only that the create leaves them unset refuses it.
+        ownedOrBare: guard.row(TodoFields, p =>
+          Expr.or(Expr.eq(TodoFields.fields.ownerId, p.id), Expr.isNull(TodoFields.fields.notes)),
+        ),
       }),
       { key: user => user.id, unguarded: 'allow' },
     )
@@ -236,12 +252,12 @@ describe('Condition.unsetting', () => {
     const holds = (condition: Condition) =>
       Condition.holds(
         Condition.unsetting(condition, unset),
-        { ownerId: 'ada' },
+        StoredRow.of({ ownerId: 'ada' }),
         { 'principal.id': 'ada' },
         () => true,
         Operators.kernel,
       )
-    for (const guard of [D.claimed, D.unclaimed, D.mentions]) {
+    for (const guard of [D.claimed, D.unclaimed, D.mentions, D.ownedOrBare]) {
       expect(holds({ _tag: 'Row', guard, context: asked })).toBe(false)
     }
     // A guard over set fields still decides; a disjunction keeps it.
@@ -270,8 +286,12 @@ describe('Policy.readMembers', () => {
     const [email, notes] = members
     const input = Policy.inputOf(Option.some(ada))
     const { operators } = Policy
-    expect(Condition.holds(email!.condition, own, input, () => false, operators)).toBe(true)
-    expect(Condition.holds(email!.condition, shared, input, () => false, operators)).toBe(false)
+    expect(
+      Condition.holds(email!.condition, StoredRow.of(own), input, () => false, operators),
+    ).toBe(true)
+    expect(
+      Condition.holds(email!.condition, StoredRow.of(shared), input, () => false, operators),
+    ).toBe(false)
     expect(notes!.condition).toBe(Condition.never)
   })
 })
@@ -292,7 +312,7 @@ describe('write rules', () => {
     }),
   )
   const told: Array<string> = []
-  const Telling = G.implement({
+  const Telling = GuardPolicy.implement(G, {
     isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
     signedIn: (principal, { interaction }) => {
       told.push(interaction)
@@ -302,7 +322,7 @@ describe('write rules', () => {
   const holds = (condition: Condition, user: User, row: Readonly<Record<string, unknown>>) =>
     Condition.holds(
       condition,
-      row,
+      StoredRow.of(row),
       Telling.inputOf(Option.some(user)),
       () => false,
       Telling.operators,

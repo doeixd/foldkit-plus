@@ -25,19 +25,19 @@ export default [
   edit(
     'a member the context sets shares with itself',
     '../src/columns.ts',
-    '.filter(([member, other]) => other === column && !Object.hasOwn(sets, member))',
-    '.filter(([, other]) => other === column)',
+    '.filter(other => other.column === column && !Object.hasOwn(sets, other.name))',
+    '.filter(other => other.column === column)',
   ),
   edit(
     'a relation’s foreign key is no column',
-    '../src/columns.ts',
-    "relation.kind === 'one' ? [[key, relation.field] as const] : [],",
+    '../src/members.ts',
+    "relation.kind === 'one' ? [{ name, column: relation.field, link: true }] : [],",
     '[],',
   ),
   edit(
     'a write’s links are not what it writes',
-    '../src/columns.ts',
-    '    ...write.links.map(link => link.relation.key),\n',
+    '../src/members.ts',
+    '  ...write.links.map(link => link.relation.key),\n',
     '',
   ),
 ]

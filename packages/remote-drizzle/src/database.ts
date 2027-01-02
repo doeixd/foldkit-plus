@@ -17,13 +17,13 @@ import { Context, Effect, Layer } from 'effect'
 export interface DrizzleStatement extends PromiseLike<ReadonlyArray<Record<string, unknown>>> {
   where(condition: SQL | undefined): DrizzleStatement
   innerJoin(table: Table, on: SQL): DrizzleStatement
-  groupBy(...columns: AnyColumn[]): DrizzleStatement
+  groupBy(...columns: (AnyColumn | SQL)[]): DrizzleStatement
   orderBy(...order: SQL[]): DrizzleStatement
   limit(count: number): DrizzleStatement
 }
 
 export interface DrizzleSelect {
-  from(table: Table): DrizzleStatement
+  from(table: Table | SQL): DrizzleStatement
 }
 
 export interface DrizzleDatabaseService {

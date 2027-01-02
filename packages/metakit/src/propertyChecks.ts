@@ -1,15 +1,17 @@
 /**
- * One check per declared property, generated from `opProperties` and run
+ * One check per declared property, generated from an operator's `properties` and run
  * against the evaluator over the values that trip readers up: null, a
  * refusal, NaN and the infinities, zero, the ends of the safe range, a
  * fraction, the empty text, an astral character, a lone surrogate and a NUL.
  * A property whose check fails must not be declared.
  */
-import { Equal } from 'effect'
+import { Result, Struct } from 'effect'
+import { claimOf, passes, type ClaimCount } from './comparedCases.js'
+import { sameLawAnswer } from './ops/sameAnswer.js'
 import * as Node from './node.js'
-import { isSafeNumber } from './ops/kind.js'
-import { wellFormed } from './ops/str.js'
+import { isPortableValue, isSafeNumber } from './ops/admitted.js'
 import { EARLIEST_DAY, LATEST_DAY } from './ops/time.js'
+import { hasNul, holdsLoneSurrogate } from './portable.js'
 import type { Domain, OpProperties, Side } from './properties.js'
 
 const MAX = Number.MAX_SAFE_INTEGER
@@ -64,17 +66,9 @@ const within = (
         )
       : domain === 'portableText'
         ? values.filter(
-            value => typeof value !== 'string' || (!holdsNul(value) && wellFormed(value) === value),
+            value => typeof value !== 'string' || (!hasNul(value) && !holdsLoneSurrogate(value)),
           )
         : values.filter(value => typeof value !== 'number' || Number.isSafeInteger(value))
-
-const holdsNul = (value: unknown): boolean => typeof value === 'string' && value.includes('\u0000')
-
-/** Two answers that are one: equal values, or refusals for one reason. */
-export const sameAnswer = (left: unknown, right: unknown): boolean =>
-  Node.isRefusal(left) || Node.isRefusal(right)
-    ? Node.isRefusal(left) && Node.isRefusal(right) && left.reason === right.reason
-    : Object.is(left, right) || (left === 0 && right === 0) || Equal.equals(left, right)
 
 const label = (value: unknown): string => {
   if (Node.isRefusal(value)) return 'a refusal'
@@ -88,6 +82,60 @@ export interface PropertyFailure {
   readonly claim: string
 }
 
+/** The one part of a property that has no more. */
+const EVERY_CASE = ['every case']
+
+/** What the cases of each claimed property are counted by, and the failures of the ones compared on none. */
+interface PropertyCounts<Property> {
+  /** Count a case that compared the part of `property` at `at`. */
+  readonly compared: (property: Property, at: number) => void
+  /** A failure for each part of a claimed property that no case compared: it was not shown to hold. */
+  readonly untested: () => ReadonlyArray<{
+    readonly property: Property
+    readonly operands: ReadonlyArray<string>
+    readonly claim: string
+  }>
+  readonly claims: ReadonlyArray<ClaimCount<string>>
+}
+
+/**
+ * A count for each property `properties` claims, over the parts `partsOf`
+ * breaks it into (one part where it names none).
+ */
+export const countProperties = <Property extends string>(
+  properties: { readonly [Claimed in Property]?: unknown },
+  partsOf?: { readonly [Claimed in Property]?: ReadonlyArray<string> },
+): PropertyCounts<Property> => {
+  const counts = new Map(
+    Struct.keys(properties)
+      .filter(property => properties[property] !== undefined)
+      .map(property => [property, claimOf(partsOf?.[property] ?? EVERY_CASE)] as const),
+  )
+  return {
+    compared: (property, at) => {
+      const count = counts.get(property)
+      if (count === undefined) {
+        throw new Error(`[metakit] countProperties: ${property} is not claimed`)
+      }
+      count.compared(at)
+    },
+    untested: () =>
+      [...counts].flatMap(([property, count]) =>
+        Result.match(count.settle(), {
+          onSuccess: () => [],
+          onFailure: untested =>
+            untested.map(({ part }) => ({
+              property,
+              operands: [],
+              claim: `was compared on no case (${part})`,
+            })),
+        }),
+      ),
+    claims: [...counts.values()],
+  }
+}
+
+/** `ok` when each property claimed held on every case and was compared on at least one. */
 export interface PropertyReport {
   readonly op: string
   readonly ok: boolean
@@ -98,6 +146,10 @@ export interface PropertyReport {
 const pairs = <A>(values: ReadonlyArray<A>): ReadonlyArray<readonly [A, A]> =>
   values.flatMap(a => values.map(b => [a, b] as const))
 
+/** The sides a law of `side` is claimed on, in the order `placed` gives their arguments. */
+const sidesOf = (side: Side): ReadonlyArray<string> =>
+  side === 'both' ? ['the left side', 'the right side'] : [`the ${side} side`]
+
 /** The arguments with `value` on `side` and `x` on the other. */
 const placed = (side: Side, x: unknown, value: unknown): ReadonlyArray<ReadonlyArray<unknown>> => {
   const left = [value, x]
@@ -107,7 +159,7 @@ const placed = (side: Side, x: unknown, value: unknown): ReadonlyArray<ReadonlyA
 
 /**
  * Check each property `properties` declares of `op` against `op`'s evaluator.
- * `opProperties[op.id]` is the table's declaration; a test passes another to
+ * `op.properties` is the descriptor's declaration; a test passes another to
  * show that a false one is caught.
  */
 export const checkProperties = (
@@ -121,6 +173,15 @@ export const checkProperties = (
   },
 ): PropertyReport => {
   const { arity, resolve } = context
+  const counts = countProperties(properties, {
+    ...(properties.identity === undefined ? {} : { identity: sidesOf(properties.identity.side) }),
+    ...(properties.absorbing === undefined
+      ? {}
+      : { absorbing: sidesOf(properties.absorbing.side) }),
+    ...(properties.monotone === undefined
+      ? {}
+      : { monotone: properties.monotone.map((_, index) => `argument ${index}`) }),
+  })
   const failures: Array<PropertyFailure> = []
   let checked = 0
   const run = (args: ReadonlyArray<unknown>): unknown => Node.apply(op, args)
@@ -129,8 +190,10 @@ export const checkProperties = (
     operands: ReadonlyArray<unknown>,
     holds: boolean,
     claim: string,
+    part = 0,
   ): void => {
     checked++
+    counts.compared(property, part)
     if (!holds) failures.push({ property, operands: operands.map(label), claim })
   }
 
@@ -141,17 +204,18 @@ export const checkProperties = (
   )
   if (identity !== undefined) {
     for (const x of within(identity.over ?? 'all', returned)) {
-      for (const args of placed(identity.side, x, identity.value)) {
-        expect('identity', args, sameAnswer(run(args), x), `gives ${label(x)}`)
+      for (const [side, args] of placed(identity.side, x, identity.value).entries()) {
+        expect('identity', args, sameLawAnswer(run(args), x), `gives ${label(x)}`, side)
       }
     }
   }
   if (absorbing !== undefined) {
-    const over =
-      absorbing.unlessRefused === true ? awkward.filter(x => !Node.isRefusal(x)) : awkward
+    const base = ofKind(op)
+    const over = absorbing.unlessRefused === true ? base.filter(x => !Node.isRefusal(x)) : base
     for (const x of over) {
-      for (const args of placed(absorbing.side, x, absorbing.value)) {
-        expect('absorbing', args, sameAnswer(run(args), absorbing.result), 'gives its result')
+      for (const [side, args] of placed(absorbing.side, x, absorbing.value).entries()) {
+        const holds = sameLawAnswer(run(args), absorbing.result)
+        expect('absorbing', args, holds, 'gives its result', side)
       }
     }
   }
@@ -159,22 +223,23 @@ export const checkProperties = (
     for (const x of arity === 1 ? awkward : ofKind(op)) {
       const once = run([x])
       const twice = arity === 1 ? run([once]) : run([x, x])
-      expect('idempotent', [x], sameAnswer(twice, arity === 1 ? once : x), 'twice is once')
+      expect('idempotent', [x], sameLawAnswer(twice, arity === 1 ? once : x), 'twice is once')
     }
   }
   if (properties.involution === true) {
     for (const x of returned) {
-      expect('involution', [x], sameAnswer(run([run([x])]), x), 'undoes itself')
+      expect('involution', [x], sameLawAnswer(run([run([x])]), x), 'undoes itself')
     }
   }
   if (reflexive !== undefined) {
-    for (const x of awkward.filter(value => !Node.isRefusal(value) && !holdsNul(value))) {
-      expect('reflexive', [x, x], sameAnswer(run([x, x]), reflexive.value), 'of one read')
+    // The reflexive law applies to a read no equality refuses (`isPortableRead`): no NUL text, no NaN.
+    for (const x of awkward.filter(isPortableValue)) {
+      expect('reflexive', [x, x], sameLawAnswer(run([x, x]), reflexive.value), 'of one read')
     }
   }
   if (properties.commutative === true) {
     for (const [x, y] of pairs(awkward)) {
-      expect('commutative', [x, y], sameAnswer(run([x, y]), run([y, x])), 'in either order')
+      expect('commutative', [x, y], sameLawAnswer(run([x, y]), run([y, x])), 'in either order')
     }
   }
   if (associative !== undefined) {
@@ -187,7 +252,12 @@ export const checkProperties = (
         const skip =
           associative.unlessRefused && (Node.isRefusal(leftFirst) || Node.isRefusal(rightFirst))
         if (!skip) {
-          expect('associative', [x, y, z], sameAnswer(leftFirst, rightFirst), 'in either grouping')
+          expect(
+            'associative',
+            [x, y, z],
+            sameLawAnswer(leftFirst, rightFirst),
+            'in either grouping',
+          )
         }
       }
     }
@@ -197,7 +267,7 @@ export const checkProperties = (
     for (const [x, y] of pairs(within(invertible.over, ofKind(op)))) {
       const result = run([x, y])
       if (result === null || Node.isRefusal(result)) continue
-      expect('invertible', [x, y], sameAnswer(Node.apply(inverse, [result, y]), x), 'is undone')
+      expect('invertible', [x, y], sameLawAnswer(Node.apply(inverse, [result, y]), x), 'is undone')
     }
   }
   if (monotone !== undefined) {
@@ -208,17 +278,20 @@ export const checkProperties = (
           const at = (value: number): ReadonlyArray<unknown> =>
             arity === 1 ? [value] : index === 0 ? [value, other] : [other, value]
           const [a, b] = [run(at(low)), run(at(high))]
-          // A refused result has no value to order.
-          if (typeof a !== 'number' || typeof b !== 'number') continue
+          // A refused result has no value to order; a boolean one is ordered `false` below `true`.
+          const kind = typeof a
+          if ((kind !== 'number' && kind !== 'boolean') || typeof b !== kind) continue
           expect(
             'monotone',
             at(low),
-            direction === 'up' ? a <= b : a >= b,
+            direction === 'up' ? Number(a) <= Number(b) : Number(a) >= Number(b),
             `${direction} in argument ${index}, against ${label(high)}`,
+            index,
           )
         }
       }
     })
   }
-  return { op: op.id, ok: failures.length === 0, checked, failures }
+  const ok = passes(failures, counts.claims)
+  return { op: op.id, ok, checked, failures: [...failures, ...counts.untested()] }
 }

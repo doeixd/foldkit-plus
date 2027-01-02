@@ -1,9 +1,15 @@
 /**
- * Kleene three-valued logic ($K_3$) for every analyzer in MetaKit.
+ * A reader's answer to "does it hold", for a reader that does not run the
+ * term. A predicate holds only where it evaluates to `true`.
  *
- * Strictly separate from object-level `null` / `Option`: `Unknown` means the
- * analyzer lacks facts (missing environment slice, opaque term, or iteration
- * budget), never that a runtime column holds `NULL`.
+ * - `True`: it holds in every environment the reader was asked about.
+ * - `False`: the reader knows one where it does not, because it is false,
+ *   null or refused there; `witness` is its evidence where the reader has one
+ *   (the judge's refusal, the prover's counterexample).
+ * - `Unknown`: the reader cannot tell, and only that.
+ *
+ * What a term evaluates to is not a verdict: `Unknown` is never `null`, and
+ * `False` does not say the value was `false`.
  */
 import { Data, Option } from 'effect'
 
@@ -15,23 +21,56 @@ export interface SolverEvidence {
   readonly encoding: string
 }
 
+/** An assumption a `True` proof verdict rests on. */
+export interface AssumedFact {
+  readonly kind: 'whole-slot' | 'declared' | 'trusted'
+  readonly detail: string
+}
+
 /** Evidence attached to a `True` verdict from a static checker or prover. */
 export interface ProofEvidence {
   readonly _tag: 'Proved'
   readonly tier: ProofTier
   readonly solver?: SolverEvidence
+  readonly assumptions?: ReadonlyArray<AssumedFact>
+  /**
+   * The goal holds because no step it is asked about can commit: the Schemas,
+   * the guard and the writes' own checks contradict. True, and almost always
+   * a mistake in the guard, so a reader reports it apart from a proof.
+   */
+  readonly vacuous?: true
 }
 
-export const Proved = (tier: ProofTier, solver?: SolverEvidence): ProofEvidence => ({
+export const Proved = (
+  tier: ProofTier,
+  solver?: SolverEvidence,
+  assumptions?: ReadonlyArray<AssumedFact>,
+): ProofEvidence => ({
   _tag: 'Proved',
   tier,
   ...(solver === undefined ? {} : { solver }),
+  ...(assumptions === undefined || assumptions.length === 0 ? {} : { assumptions }),
 })
 
 /**
  * A goal left to something else: a higher tier when a lower one returns
  * `Unknown`, or, for `walk`, a test that runs steps in several orders
- * (`metakit/temporal`).
+ * (`@doeixd/metakit/temporal`). `kind` says why the reader left it:
+ *
+ * - `missing-env`: a value the goal reads is not in the environment.
+ * - `opaque`: the goal reads a term the reader cannot see into.
+ * - `nonlinear`: the solver could not decide the arithmetic.
+ * - `budget`: the reader ran out of time.
+ * - `unsupported`: the reader does not model an operator, a construct or a
+ *   Schema check the goal reads.
+ * - `refused`: evaluation may give no value or refuse where the goal reads
+ *   (null, absent, NaN, past the safe range, text holding a NUL), and the
+ *   reader cannot tell whether it does.
+ * - `imprecise`: the reader models everything the goal reads, but what it
+ *   keeps of the values (intervals, the cases it splits) cannot tell.
+ * - `unreplayed`: the checker or solver refuted a goal in its model but
+ *   replayed no counterexample in an environment the Schemas accept.
+ * - `walk`: a test must run steps in several orders.
  */
 export interface Obligation {
   readonly kind:
@@ -41,6 +80,8 @@ export interface Obligation {
     | 'budget'
     | 'unsupported'
     | 'refused'
+    | 'imprecise'
+    | 'unreplayed'
     | 'walk'
   readonly detail: string
 }
@@ -93,37 +134,3 @@ export const match = <W, A>(
     readonly Unknown: (v: Extract<Verdict<W>, { readonly _tag: 'Unknown' }>) => A
   },
 ): A => Constructors.$match(verdict, cases) as A
-
-/** Kleene $K_3$ negation: `not(Unknown) = Unknown`. */
-export const not = <W>(verdict: Verdict<W>): Verdict<W> =>
-  match<W, Verdict<W>>(verdict, {
-    True: () => False<W>(),
-    False: () => True<W>(),
-    Unknown: u => u,
-  })
-
-/** Kleene $K_3$ conjunction: `False && Unknown = False`. */
-export const and = <W>(left: Verdict<W>, right: Verdict<W>): Verdict<W> =>
-  match<W, Verdict<W>>(left, {
-    False: f => f,
-    True: () => right,
-    Unknown: u =>
-      match<W, Verdict<W>>(right, {
-        False: f => f,
-        True: () => u,
-        Unknown: () => u,
-      }),
-  })
-
-/** Kleene $K_3$ disjunction: `True || Unknown = True`. */
-export const or = <W>(left: Verdict<W>, right: Verdict<W>): Verdict<W> =>
-  match<W, Verdict<W>>(left, {
-    True: t => t,
-    False: () => right,
-    Unknown: u =>
-      match<W, Verdict<W>>(right, {
-        True: t => t,
-        False: () => u,
-        Unknown: () => u,
-      }),
-  })

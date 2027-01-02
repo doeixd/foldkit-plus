@@ -7,8 +7,8 @@
 import { brotliCompressSync } from 'node:zlib'
 import { Style } from 'foldkit-mixins'
 import { Inert } from 'foldkit-mixins/testing'
-import { expect, test } from 'vitest'
-import { record } from '../../../../scripts/perf-report.mjs'
+import { test } from 'vitest'
+import { holdBudget, record } from '../../../../scripts/perf-report.mjs'
 import { stylesheet } from '../src/server/sheet.js'
 
 // Brotli bytes. 10.6 kB measured on 2026-11-08 from a `vite build`, against
@@ -24,7 +24,5 @@ test('the pages link at most the budgeted brotli CSS', () => {
   const shipped = Inert.prune(Style.complete(stylesheet))
   const brotli = brotliCompressSync(shipped).length
   record({ kind: 'size', name: 'domains-plus CSS, brotli', value: brotli, budget: CEILING })
-  expect(brotli).toBeLessThanOrEqual(CEILING)
-  // A drop of more than 10% means the ceiling is stale: lower it.
-  expect(brotli).toBeGreaterThan(CEILING * 0.9)
+  holdBudget({ name: 'domains-plus CSS, brotli', reading: brotli, ceiling: CEILING })
 })

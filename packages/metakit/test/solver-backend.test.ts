@@ -1,7 +1,8 @@
 import { Deferred, Effect, Exit, Fiber, Layer, Option, Schema } from 'effect'
-import { Expr, Num, Verdict } from 'metakit'
-import * as Prove from 'metakit/prove'
+import { Expr, Num, Verdict } from '@doeixd/metakit'
+import * as Prove from '@doeixd/metakit/prove'
 import { expect, it } from 'vitest'
+import { expectUnknown } from './support/unknownVerdict.js'
 
 const Row = Schema.Struct({ count: Schema.Int })
 const goal = Expr.in({ row: Row }, ({ row }) => Num.gte(row.count, 0))
@@ -55,17 +56,18 @@ it.each([
     ),
   )
   if (refutes) expect(solved).toEqual(Verdict.False(Option.some({ 'row.count': count })))
-  else expect(Verdict.isUnknown(solved)).toBe(true)
+  else
+    expectUnknown(solved, 'could not be reproduced on a valid environment', { kind: 'unreplayed' })
 })
 
 it('keeps logical unknown, a spent budget and backend unavailability separate', async () => {
   for (const kind of ['nonlinear', 'budget'] as const) {
-    const expected = { reason: kind, obligation: Option.some({ kind, detail: kind }) }
+    const expected = { reason: kind, obligation: { kind, detail: kind } }
     const proof = Prove.policy({ row: Row }, goal).pipe(
       Effect.provide(layer(() => Effect.succeed(Prove.SolverAnswer.Undecided(expected)))),
     )
     expect(await Effect.runPromise(proof)).toEqual(
-      Verdict.Unknown(expected.reason, expected.obligation),
+      Verdict.Unknown(expected.reason, Option.some(expected.obligation)),
     )
   }
   const unavailable = new Prove.SolverUnavailableError({ cause: 'offline' })

@@ -15,7 +15,7 @@ export default [
     edits: [
       {
         file: expr,
-        find: '    : collationOf(expr.node)\n  // A number orders',
+        find: '    : collationOf(node)\n  // A number orders',
         replace: '    : Option.none<Collation>()\n  // A number orders',
       },
     ],
@@ -26,7 +26,7 @@ export default [
     edits: [
       {
         file: expr,
-        find: '  if (isCall(expr.node)) orderableCall(expr.node, collation)\n',
+        find: '  if (isCall(node)) orderableCall(node, collation)\n',
         replace: '',
       },
     ],
@@ -47,7 +47,7 @@ export default [
     edits: [
       {
         file: expr,
-        find: '    if (!field) orderableCall(expr.node, collationOf(expr.node))\n',
+        find: '    if (!field) orderableCall(node, collationOf(node))\n',
         replace: '',
       },
     ],
@@ -58,7 +58,7 @@ export default [
     edits: [
       {
         file: expr,
-        find: 'if (!field && !isCall(expr.node)) {',
+        find: 'if (!field && !isCall(node)) {',
         replace: 'if (!field) {',
       },
     ],
@@ -132,7 +132,7 @@ export default [
     edits: [
       {
         file: rowOrder,
-        find: "if (!field && Option.isNone(originTagged(term.expr.node, 'Call'))) {",
+        find: "if (!field && Option.isNone(originTagged(node, 'Call'))) {",
         replace: 'if (!field) {',
       },
     ],

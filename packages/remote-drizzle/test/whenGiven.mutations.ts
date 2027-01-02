@@ -18,8 +18,8 @@ export default [
     edits: [
       {
         file: compiler,
-        find: "(node.op.id === 'eq.among' && isNull(node.args[1]))",
-        replace: 'false',
+        find: 'return rewrite(residual, absentList)',
+        replace: 'return residual',
       },
     ],
     tests,

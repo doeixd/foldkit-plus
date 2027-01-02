@@ -9,7 +9,7 @@
  */
 import { Schema } from 'effect'
 import { Collation, Entity, Expr, Order, Query } from 'foldkit-entity'
-import type { Predicate } from 'foldkit-entity'
+import { type Node, Path } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import { DatabaseSync } from 'node:sqlite'
 import { QueryEvaluateError, assertSupported, evaluate, supported, type Row } from '../src/index.js'
@@ -54,8 +54,6 @@ const column: Readonly<Record<string, string>> = {
   archivedAt: 'archived_at',
 }
 
-type ExprNode = Predicate['node']
-
 const symbols = {
   'ord.lt': '<',
   'ord.lte': '<=',
@@ -71,20 +69,20 @@ const symbols = {
 const asSql = (body: ReturnType<typeof Query.from>, input: Row) => {
   const params: unknown[] = []
   const escapeLike = (value: string) => value.replace(/[\\%_]/g, found => `\\${found}`)
-  const isField = (node: ExprNode): boolean =>
+  const isField = (node: Node.Node): boolean =>
     node._tag === 'Path' && node.segments[0] === 'row' && node.segments.length === 2
   /** The text a folded side holds: `str.lowerAscii` is how a node says it was folded. */
-  const unfolded = (node: ExprNode): ExprNode | undefined =>
+  const unfolded = (node: Node.Node): Node.Node | undefined =>
     node._tag === 'Call' && node.op.id === 'str.lowerAscii' ? node.args[0] : undefined
   /** A literal, or an input, as the value it stands for. */
-  const valueOf = (node: ExprNode): unknown => {
+  const valueOf = (node: Node.Node): unknown => {
     if (node._tag === 'Lit') return node.value
     if (node._tag === 'Path' && node.segments[0] === 'input' && node.segments.length === 2) {
       return input[node.segments[1]!]
     }
     throw new Error('unsupported')
   }
-  const side = (operand: ExprNode): string => {
+  const side = (operand: Node.Node): string => {
     if (operand._tag === 'Lit') {
       params.push(operand.value)
       return '?'
@@ -106,7 +104,7 @@ const asSql = (body: ReturnType<typeof Query.from>, input: Row) => {
     }
     throw new Error('unsupported')
   }
-  const predicate = (node: ExprNode): string => {
+  const predicate = (node: Node.Node): string => {
     if (node._tag !== 'Call') throw new Error('unsupported')
     const [left, right] = node.args
     switch (node.op.id) {
@@ -156,9 +154,9 @@ const asSql = (body: ReturnType<typeof Query.from>, input: Row) => {
         throw new Error('unsupported')
     }
   }
-  const where = body.where.map(each => predicate(each.node))
+  const where = body.where.map(each => predicate(Path.nodeOf(each)))
   const order = Query.orderFor(body, input).map(term => {
-    const termNode = term.expr.node
+    const termNode = Path.nodeOf(term.expr)
     if (termNode._tag !== 'Path' || !isField(termNode)) throw new Error('unsupported')
     return `"${column[termNode.segments[1]!]}" ${term.direction} nulls ${term.nulls}`
   })
@@ -381,7 +379,10 @@ describe('One body, two interpreters, the same rows', () => {
     const body = Query.from(Post).pipe(
       Query.where(
         Expr.eq(
-          Expr.in(Post.fields.slug, Expr.input('slugs', Schema.Array(Schema.String))),
+          Expr.in(
+            Post.fields.slug,
+            Expr.input('slugs', Schema.Array(Schema.NullOr(Schema.String))),
+          ),
           Expr.input('present', Schema.Boolean),
         ),
       ),

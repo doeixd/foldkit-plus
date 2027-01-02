@@ -1,5 +1,5 @@
 /**
- * An overwrite waits for the server's answer about the draft, broken in turn:
+ * An overwrite waits for the server's answer about the entry, broken in turn:
  * `pnpm mutate packages/cms-drizzle/test/editorSettling.mutations.ts`.
  */
 const file = '../../cms/src/editor.ts'
@@ -7,18 +7,18 @@ const tests = ['packages/cms-drizzle/test/editor.test.ts']
 
 export default [
   {
-    name: 'an overwrite takes the old absence of a draft for the answer',
+    name: 'an overwrite does not wait for the entry it writes over',
     edits: [
       {
         file,
-        find: "editor().settling === 'overwrite' && answered(root, 'draft')",
-        replace: "editor().settling === 'overwrite' && fresh(read(root, 'draft'))",
+        find: "editor().settling === 'overwrite' &&\n            answered(root, 'entry')",
+        replace: "editor().settling === 'overwrite'",
       },
     ],
     tests,
   },
   {
-    name: 'an overwrite does not wait for what is still asked',
+    name: 'a draft known to be none is not asked for again',
     edits: [
       {
         file,

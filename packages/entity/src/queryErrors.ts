@@ -3,12 +3,16 @@
  * gave, an operator the table lacks, a context or rows the run was not given.
  */
 import { Option } from 'effect'
-import type { Node } from 'metakit'
+import type { Node } from '@doeixd/metakit'
 import type { OperatorDescriptor } from './expr/operator.js'
 import { missingName, noOperators, type OperatorTable } from './expr/table.js'
 import { show } from './expr/show.js'
 import type { NowExpr, ViewerExpr } from './context.js'
 
+/**
+ * A plain `Error`, not a `Schema.TaggedError`: evaluation throws it synchronously
+ * and the run catches it nearby, so the Effect channel never carries it.
+ */
 export class QueryEvaluateError extends Error {
   /** What metakit's evaluator refused, when it is what refused the run. */
   readonly refusal: Option.Option<Node.Refusal>
@@ -22,6 +26,24 @@ export class QueryEvaluateError extends Error {
 /** A refusal of metakit's evaluator, as the failure of the run that met it. */
 export const refusedBy = (refusal: Node.Refusal): QueryEvaluateError =>
   new QueryEvaluateError(`evaluation refused: ${refusal.message}`, Option.some(refusal))
+
+/**
+ * A write works `field` out by a number no store holds exactly, past
+ * ±(2^53 − 1). The row and what it was asked cause it, so a
+ * writer refuses the write by that field, where another refusal is its own error.
+ */
+export class OutOfRangeError extends QueryEvaluateError {
+  readonly field: string
+  constructor(field: string, refusal: Node.Refusal) {
+    super(`evaluation refused: ${refusal.message}`, Option.some(refusal))
+    this.name = 'OutOfRangeError'
+    this.field = field
+  }
+}
+
+/** The failure of a write whose `field` metakit's evaluator refused to work out. */
+export const refusedFor = (field: string, refusal: Node.Refusal): QueryEvaluateError =>
+  refusal.reason === 'unsafe-integer' ? new OutOfRangeError(field, refusal) : refusedBy(refusal)
 
 /** An operator by its id, and its version when that is not the first. */
 const operatorName = (operator: OperatorDescriptor): string =>

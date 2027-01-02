@@ -20,8 +20,6 @@ import { markdownInputRules } from 'foldkit-richtext-markdown'
 import { fact as durableFact } from 'foldkit-sync'
 import { pageSlashEntries, rendering, vocabulary } from './vocabulary.js'
 
-const { Replicated } = RichText
-
 /**
  * A page: its title, and its body as a replicated document, whose characters keep their
  * identity so that two people's edits to it both land where they were made.
@@ -29,7 +27,7 @@ const { Replicated } = RichText
 export const Page = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
-  body: Replicated.ReplicatedState,
+  body: RichText.Replicated.ReplicatedState,
   /**
    * In the trash: hidden, but still edited by what arrives for it, so an edit made offline
    * to a page someone else deleted is kept, and restoring the page shows it. Optional, so
@@ -50,7 +48,7 @@ export type Shared = typeof Shared.Type
 export const PeerPresence = Schema.Struct({
   name: Schema.String,
   page: Schema.NullOr(Schema.String),
-  selection: Schema.NullOr(Replicated.AnchoredSelection),
+  selection: Schema.NullOr(RichText.Replicated.AnchoredSelection),
 })
 export type PeerPresence = typeof PeerPresence.Type
 export const Peer = Schema.Struct({ id: Schema.String, ...PeerPresence.fields })
@@ -65,7 +63,10 @@ const Exchange = Schema.Struct({
 })
 
 /** One of this tab's edits, as the ops that take it back. */
-const UndoStep = Schema.Struct({ page: Schema.String, ops: Schema.Array(Replicated.ReplicatedOp) })
+const UndoStep = Schema.Struct({
+  page: Schema.String,
+  ops: Schema.Array(RichText.Replicated.ReplicatedOp),
+})
 type UndoStep = typeof UndoStep.Type
 
 /** How many steps undo keeps. */
@@ -98,7 +99,7 @@ export const Model = Schema.Struct({
   session: Schema.String,
   minted: Schema.Number,
   /** The caret, held by the characters around it rather than an offset another edit moves. */
-  selection: Schema.NullOr(Replicated.AnchoredSelection),
+  selection: Schema.NullOr(RichText.Replicated.AnchoredSelection),
   storedMarks: Schema.NullOr(Schema.Array(Schema.String)),
   /** The slash menu's highlighted entry, and the query Escape closed it on. */
   menuIndex: Schema.Number,
@@ -138,7 +139,7 @@ export const Message = defineMessageUnion({
   RenamedPage: { id: Schema.String, title: Schema.String },
   DeletedPage: { id: Schema.String },
   RestoredPage: { id: Schema.String },
-  EditedPage: { id: Schema.String, ops: Schema.Array(Replicated.ReplicatedOp) },
+  EditedPage: { id: Schema.String, ops: Schema.Array(RichText.Replicated.ReplicatedOp) },
   // Local: what this tab asked for.
   AddedPage: { title: Schema.String },
   OpenedPage: { id: Schema.String },
@@ -355,8 +356,8 @@ const withPage = (model: Model, id: string, change: (page: Page) => Page): Model
 
 /** The editor's view of the open page: the projected document, and the caret placed in it. */
 export const editorViewOf = (model: Model, page: Page): EditorView => ({
-  document: Replicated.project(page.body),
-  selection: Replicated.resolve(page.body, model.selection),
+  document: RichText.Replicated.project(page.body),
+  selection: RichText.Replicated.resolve(page.body, model.selection),
   // The editor's own ids are placeholders: `translate` names what an edit made.
   nextId: 0,
   history: RichText.emptyHistory,
@@ -378,7 +379,7 @@ const peerCarets = (
 ): RichText.DecorationSet =>
   model.peers.flatMap(peer => {
     if (peer.page !== page || peer.selection === null) return []
-    const resolved = Replicated.resolve(body, peer.selection)
+    const resolved = RichText.Replicated.resolve(body, peer.selection)
     if (resolved?.type !== 'Range') return []
     const at = resolved.focus
     const [from, to] = at.offset > 0 ? [at.offset - 1, at.offset] : [0, 1]
@@ -422,7 +423,7 @@ const applyEdit = (
   // A Message's constructor copies its arrays, so the ops drawn here are the fact's own: the
   // fact's update then applies the same array to the same body and gets back this state.
   const fact = Message.EditedPage({ id: page.id, ops })
-  const body = Replicated.applyOps(page.body, fact.ops)
+  const body = RichText.Replicated.applyOps(page.body, fact.ops)
   return {
     model,
     commands: [
@@ -431,8 +432,8 @@ const applyEdit = (
       // the editor's answer, among the rest, must follow the draw.
       toApp(
         patchTo(hostId, keyed, {
-          document: Replicated.project(body),
-          selection: Replicated.resolve(body, model.selection),
+          document: RichText.Replicated.project(body),
+          selection: RichText.Replicated.resolve(body, model.selection),
         }),
       ),
       ...commands.filter(command => command.name !== 'RichText.patch'),
@@ -456,9 +457,14 @@ const commit = (
   group: Option.Option<string>,
 ): Return => {
   // Only this tab's session mints under its prefix, so only this tab extends those inserts.
-  const translated = Replicated.translate(page.body, edit, `${model.session}:${model.minted}`, {
-    continues: id => id.startsWith(`${model.session}:`),
-  })
+  const translated = RichText.Replicated.translate(
+    page.body,
+    edit,
+    `${model.session}:${model.minted}`,
+    {
+      continues: id => id.startsWith(`${model.session}:`),
+    },
+  )
   // A caret move translates to no ops and mints nothing, so its key is not spent. A caret
   // put elsewhere ends a run of typing; the report of where typing left it does not.
   if (translated.ops.length === 0) {
@@ -474,7 +480,7 @@ const commit = (
       commands,
     }
   }
-  const inverse = Replicated.invert(page.body, translated.ops)
+  const inverse = RichText.Replicated.invert(page.body, translated.ops)
   const last = model.undo[model.undo.length - 1]
   // Opening a page starts a new group, so a run of typing is always on one page.
   const joins = last !== undefined && Option.isSome(group) && Equal.equals(group, model.undoGroup)
@@ -507,7 +513,7 @@ const replay = (model: Model, page: Page, direction: 'undo' | 'redo'): Return =>
   while (at >= 0 && from[at]!.page !== page.id) at--
   const step = from[at]
   if (step === undefined) return { model }
-  const back: UndoStep = { page: page.id, ops: Replicated.invert(page.body, step.ops) }
+  const back: UndoStep = { page: page.id, ops: RichText.Replicated.invert(page.body, step.ops) }
   const other = direction === 'undo' ? 'redo' : 'undo'
   return applyEdit(
     {
@@ -518,7 +524,7 @@ const replay = (model: Model, page: Page, direction: 'undo' | 'redo'): Return =>
     },
     page,
     step.ops,
-    Replicated.project(page.body),
+    RichText.Replicated.project(page.body),
     [],
   )
 }
@@ -572,7 +578,7 @@ const blockOf = (model: Model, node: RichText.NodeId): RichText.Block | undefine
   const page = Option.getOrUndefined(pageInEditor(model))
   return page === undefined
     ? undefined
-    : RichText.locateBlock(Replicated.project(page.body), node)?.block
+    : RichText.locateBlock(RichText.Replicated.project(page.body), node)?.block
 }
 
 const caretAtStart = (block: RichText.Block): RichText.Selection | undefined => {
@@ -613,7 +619,10 @@ export const update = (model: Model, message: Message): Return =>
         ? model
         : {
             ...model,
-            pages: [...model.pages, { id, title, body: Replicated.fromDocument(blank, key) }],
+            pages: [
+              ...model.pages,
+              { id, title, body: RichText.Replicated.fromDocument(blank, key) },
+            ],
           },
     }),
     RenamedPage: ({ id, title }) => ({
@@ -634,7 +643,7 @@ export const update = (model: Model, message: Message): Return =>
     }),
     EditedPage: ({ id, ops }) => ({
       model: withPage(model, id, page => {
-        const body = Replicated.applyOps(page.body, ops)
+        const body = RichText.Replicated.applyOps(page.body, ops)
         return body === page.body ? page : { ...page, body }
       }),
     }),
@@ -812,9 +821,9 @@ export const reinstalled = (next: Model, previous: Model): Return => {
     model: next,
     commands: [
       toApp(
-        patchTo(hostId, Replicated.project(before.body), {
-          document: Replicated.project(after.body),
-          selection: Replicated.resolve(after.body, next.selection),
+        patchTo(hostId, RichText.Replicated.project(before.body), {
+          document: RichText.Replicated.project(after.body),
+          selection: RichText.Replicated.resolve(after.body, next.selection),
         }),
       ),
       carets(next, after.id, after.body),

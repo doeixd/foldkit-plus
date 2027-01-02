@@ -6,6 +6,7 @@
  */
 import { Duration, Option } from 'effect'
 import { Metadata } from 'foldkit-metadata'
+import { entityKey } from './storeKey.js'
 import { cachePolicy, type CacheOptions, type CachePolicy } from 'foldkit-surface'
 
 export {
@@ -33,22 +34,23 @@ const key = Metadata.key<CachePolicy>('foldkit-remote/cache', {
 })
 
 /** The tag of one row, as a store keys what a write names. */
-export const rowTag = (entity: string, id: string): string => `row:${entity}:${id}`
+export const rowTag = (entity: string, id: string): string => `row:${entityKey(entity, id)}`
 
 /** The tag of every list of an entity's rows: a write to any of them can move one in or out. */
 export const listTag = (entity: string): string => `list:${entity}`
 
-export const EdgeCache = {
-  /**
-   * Entity metadata: its rows stay fresh for `maxAge` wherever a server
-   * proves a read of them public. `Entity.annotate(EdgeCache.of({ maxAge:
-   * '60 seconds' }))`. It says nothing of who may share an answer.
-   */
-  of: (options: CacheOptions): Metadata => key.of(cachePolicy(options)),
+/**
+ * `EdgeCache.of`: Entity metadata, its rows stay fresh for `maxAge` wherever a
+ * server proves a read of them public. `Entity.annotate(EdgeCache.of({ maxAge:
+ * '60 seconds' }))`. It says nothing of who may share an answer.
+ */
+export const cacheOf = (options: CacheOptions): Metadata => key.of(cachePolicy(options))
 
-  /** The policy an Entity declares (`EdgeCache.of`), none when it declares none. */
-  policyOf: (entity: object): Option.Option<CachePolicy> => {
-    const metadata = 'metadata' in entity ? entity.metadata : undefined
-    return Metadata.is(metadata) ? Option.fromUndefinedOr(key.get(metadata)[0]) : Option.none()
-  },
+/** The policy an Entity declares (`EdgeCache.of`), none when it declares none. */
+export const policyOf = (entity: object): Option.Option<CachePolicy> => {
+  const metadata = 'metadata' in entity ? entity.metadata : undefined
+  return Metadata.is(metadata) ? Option.fromUndefinedOr(key.get(metadata)[0]) : Option.none()
 }
+
+// A namespace, not an object, so a page keeps only the members it reads (rule 29).
+export * as EdgeCache from './edgeCacheMembers.js'

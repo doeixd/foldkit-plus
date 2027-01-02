@@ -7,7 +7,7 @@ Rebuilding a `contenteditable` element on every keystroke through a virtual DOM 
 ## Install
 
 ```bash
-pnpm add foldkit-richtext-dom foldkit-richtext foldkit-bundle foldkit effect
+pnpm add foldkit-richtext-dom foldkit-richtext foldkit-bundle foldkit effect @doeixd/metakit
 ```
 
 ## A first editor on a page

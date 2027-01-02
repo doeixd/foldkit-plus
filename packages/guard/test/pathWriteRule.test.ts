@@ -4,8 +4,8 @@
  * (operations-phase7-DESIGN §12): a row's Update and Delete rule may read
  * another row, and the drizzle writer holds the row to it in the UPDATE or
  * DELETE that writes it, so the rule reads that other row as the statement
- * runs. A write that would change what such a rule reads of its own row is
- * refused; `may` leaves such an interaction unanswered. On SQLite and Postgres.
+ * runs. An Update rule is judged again over the rows the write left, and one
+ * that fails then is undone; `may` leaves such an interaction unanswered. On SQLite and Postgres.
  */
 import { DatabaseSync } from 'node:sqlite'
 import { PGlite } from '@electric-sql/pglite'
@@ -23,10 +23,14 @@ import { RemoteServer } from 'foldkit-remote-server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { Condition } from '../src/condition.js'
 
 postgres()
 import { GuardServer } from '../src/server.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.mjs'
+
+const postgresOnDemand = pgliteOnDemand(PGlite)
 
 const Fields = {
   Team: Entity.define('Team', Schema.Struct({ id: Schema.String, orgId: Schema.String })),
@@ -66,7 +70,7 @@ const Note = Related.Note.pipe(
   }),
   Guards.may,
 )
-const Policy = G.implement({})
+const Policy = GuardPolicy.implement(G, {})
 
 const Retitle = Mutation.write(
   'Retitle',
@@ -91,7 +95,7 @@ const create = [
   'create table notes (id text primary key, org_id text not null, title text not null, author_id text not null)',
   "insert into teams values ('t1', 'acme'), ('t2', 'globex')",
   "insert into members values ('ada', 't1'), ('bo', null)",
-  "insert into notes values ('n1', 'acme', 'Plans', 'ada'), ('n2', 'globex', 'Notes', 'bo')",
+  "insert into notes values ('n1', 'acme', 'Plans', 'ada'), ('n2', 'globex', 'Notes', 'bo'), ('n3', 'globex', 'Theirs', 'ada')",
 ]
 
 const sqliteTables = (() => {
@@ -180,6 +184,8 @@ const dialects = [
       return {
         layer: databaseLayer(drizzle({ client })),
         run: (statement: string) => void client.exec(statement),
+        orgOf: async (id: string) =>
+          client.prepare('select org_id from notes where id = ?').get(id)?.['org_id'],
         close: async () => client.close(),
       }
     },
@@ -188,7 +194,7 @@ const dialects = [
     name: 'Postgres',
     Db: pgTables,
     open: async () => {
-      const client = new PGlite()
+      const client = postgresOnDemand()
       const db = drizzlePg({ client })
       // What the writer is said to run at: a rule reading another row needs it there.
       await db.execute(sql.raw(serializable))
@@ -196,6 +202,9 @@ const dialects = [
       return {
         layer: databaseLayer(db),
         run: (statement: string) => db.execute(sql.raw(statement)).then(() => undefined),
+        orgOf: async (id: string) =>
+          (await client.query<{ org_id: string }>('select org_id from notes where id = $1', [id]))
+            .rows[0]?.org_id,
         close: () => client.close(),
       }
     },
@@ -258,6 +267,15 @@ describe.each(dialects)('a write rule over a path, on $name', ({ Db, open }) => 
     })
   })
 
+  it('refuses to bring in a row it does not take, though it would take what the write leaves', async () => {
+    // ada wrote n3 and reads it, and it is another organisation's.
+    expect(failure(await mutate(as('ada'), 'Move', { id: 'n3', orgId: 'acme' }))).toMatchObject({
+      _tag: 'Forbidden',
+      reason: 'Only its organisation may change it.',
+    })
+    expect(await database.orgOf('n3')).toBe('globex')
+  })
+
   it('does not answer may for an interaction one row cannot decide', async () => {
     const read = await Effect.runPromise(
       RemoteServer.handlers(server, as('ada'))
@@ -279,14 +297,14 @@ describe('a write rule over a path, over a writer that cannot judge it', () => {
   it('is refused when the guarded writer is made', () => {
     const { requires: _, ...blind } = writer(sqliteTables.Note)
     expect(() => GuardServer.writer(Note, Policy, blind)).toThrow(
-      'inOrg reads another row, which only a writer judging rules in its statement can hold it to',
+      'inOrg reads another row, which only a writer judging rules where it writes, before and after, can hold it to',
     )
   })
 
   it('refuses RemoteServer.memoryWriter, which judges no rule in a statement', () => {
     const store = { rows: () => [], write: () => undefined, remove: () => undefined }
     expect(() => GuardServer.writer(Note, Policy, RemoteServer.memoryWriter(store, Note))).toThrow(
-      'inOrg reads another row, which only a writer judging rules in its statement can hold it to',
+      'inOrg reads another row, which only a writer judging rules where it writes, before and after, can hold it to',
     )
   })
 })
@@ -321,7 +339,7 @@ describe('a write rule over a path ending in an exists', () => {
     { key: user => user.id, unguarded: 'allow', viewer: Linked.Member },
   )
   const Doc = Linked.Doc.pipe(Guards.attach(D, { row: { Update: [D.seated] } }))
-  const DocPolicy = D.implement({})
+  const DocPolicy = GuardPolicy.implement(D, {})
   const Rehome = Mutation.write(
     'Rehome',
     Write.update(
@@ -402,6 +420,13 @@ describe('a write rule over a path ending in an exists', () => {
     expect(outcome(await mutate('Rename', { id: 'd2', title: 'Mine now' }))).toBe('Forbidden')
   })
 
+  it("refuses moving another team's to a team the writer has a seat on", async () => {
+    expect(outcome(await mutate('Rehome', { id: 'd2', teamId: 'red' }))).toBe('Forbidden')
+    expect(client.prepare("select team_id from docs where id = 'd2'").get()).toEqual({
+      team_id: 'blue',
+    })
+  })
+
   it('refuses moving it to a team the writer has no seat on', async () => {
     expect(outcome(await mutate('Rehome', { id: 'd1', teamId: 'blue' }))).toBe('Forbidden')
     expect(client.prepare("select team_id from docs where id = 'd1'").get()).toEqual({
@@ -445,7 +470,7 @@ describe.each(['SQLite', 'Postgres'])('a write rule over a path from the viewer,
   )
   // Only a lead whose team is in acme changes a member, themselves included.
   const Member = Linked.Member.pipe(Guards.attach(M, { row: { Update: [M.leadInAcme] } }))
-  const MemberPolicy = M.implement({})
+  const MemberPolicy = GuardPolicy.implement(M, {})
   const Transfer = Mutation.write(
     'Transfer',
     Write.update(
@@ -577,18 +602,6 @@ describe.each(['SQLite', 'Postgres'])('a write rule over a path from the viewer,
     )
   const outcome = (result: Result.Result<unknown, { readonly _tag: string }>) =>
     Result.match(result, { onSuccess: () => 'applied', onFailure: error => error._tag })
-
-  it("names what the rule reads of the viewer's own row, and nothing of another's", () => {
-    const { condition } = Effect.runSync(MemberPolicy.writable(Member, as('ada'), 'Update'))
-    expect(
-      [
-        { entity: 'Member', id: 'ada' },
-        { entity: 'Member', id: 'bo' },
-        // Another Entity's row of the same id is not the viewer.
-        { entity: 'Team', id: 'ada' },
-      ].map(written => Condition.reachedFrom(condition, written)),
-    ).toEqual([['team', 'role'], [], []])
-  })
 
   it('lets a lead change themselves where the change keeps what the rule reads', async () => {
     expect(outcome(await mutate('ada', 'Rename', { id: 'ada', name: 'Ada L.' }))).toBe('applied')

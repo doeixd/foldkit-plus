@@ -10,11 +10,12 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Effect, Option, Schema } from 'effect'
 import { Entity, Expr, Write } from 'foldkit-entity'
 import { Mutation } from 'foldkit-remote'
-import { bind, databaseLayer, writer, type DrizzleDatabase } from 'foldkit-remote-drizzle'
+import { bind, databaseLayer, source, writer, type DrizzleDatabase } from 'foldkit-remote-drizzle'
 import { RemoteServer } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
 import { Guards } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({ id: Schema.String, role: Schema.Literals(['member', 'manager']) })
@@ -67,7 +68,7 @@ const Item = Fields.pipe(
     { message: 'The cost must stay above the reserved count' },
   ),
 )
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isManager: principal => Option.exists(principal, user => user.role === 'manager'),
 })
 const Db = bind(
@@ -118,7 +119,7 @@ const open = () => {
   `)
   const guarded = GuardServer.writer(Item, Policy, writer(Db.Item), { revision: 'revision' })
   const server = RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
-    entities: [],
+    entities: [source(Db.Item, { filter: GuardServer.filter(Item, Policy) })],
     mutations: [
       RemoteServer.write(SetStock, guarded),
       RemoteServer.write(SetCost, guarded),

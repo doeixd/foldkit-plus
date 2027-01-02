@@ -1,6 +1,6 @@
 import { Schema } from 'effect'
-import { Expr } from 'metakit'
-import { CalendarDay, Decimal, Money, OrderedEnum } from 'metakit/domain'
+import { Expr } from '@doeixd/metakit'
+import { CalendarDay, Decimal, Money, OrderedEnum } from '@doeixd/metakit/domain'
 
 const Usd = Money.make('USD')
 const Eur = Money.make('EUR')
@@ -14,7 +14,7 @@ const Ledger = Schema.Struct({
 })
 
 // Same currency + same scale succeeds
-Expr.in({ row: Ledger }, ({ row }) => Money.add(row.usd, Money.minor('USD', 100)))
+Expr.in({ row: Ledger }, ({ row }) => Money.add(row.usd, Money.minor(Usd, 100)))
 
 // Currency mismatch is a compile-time error
 Expr.in({ row: Ledger }, ({ row }) =>

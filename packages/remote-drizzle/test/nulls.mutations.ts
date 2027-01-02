@@ -63,7 +63,7 @@ export default [
     edits: [
       {
         file: cursor,
-        find: 'return forward === last ? or(beyond, isNull(key))! : beyond',
+        find: 'return forward === last && mayBeNull(term) ? or(beyond, isNull(readOf(term)))! : beyond',
         replace: 'return beyond',
       },
     ],
@@ -74,8 +74,8 @@ export default [
     edits: [
       {
         file: cursor,
-        find: 'if (value === null) return forward === last ? sql`false` : isNotNull(key)',
-        replace: 'if (value === null) return isNotNull(key)',
+        find: 'if (value === null) return forward === last ? sql`false` : isNotNull(readOf(term))',
+        replace: 'if (value === null) return isNotNull(readOf(term))',
       },
     ],
     tests,

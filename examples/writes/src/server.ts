@@ -6,6 +6,7 @@
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Option } from 'effect'
 import { GuardDrizzle } from 'foldkit-guard/drizzle'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import { GuardServer } from 'foldkit-guard/server'
 import { Remote } from 'foldkit-remote'
 import {
@@ -43,7 +44,7 @@ export const ledger = sqliteTable(
 )
 
 // Every guard is a row guard, decided in SQL: there is no principal guard to implement.
-export const Policy = Shop.implement({})
+export const Policy = GuardPolicy.implement(Shop, {})
 
 const Db = bind(
   { Product },

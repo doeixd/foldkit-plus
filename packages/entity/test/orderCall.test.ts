@@ -4,7 +4,7 @@
  * expr-operations-DESIGN §8.
  */
 import { Option, Schema } from 'effect'
-import { Node } from 'metakit'
+import { Node, Path } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import {
   Collation,
@@ -189,10 +189,12 @@ describe('Placing by a call', () => {
 describe('A primitive call over a defined operator', () => {
   it('holds the defined operator as its body among its arguments', () => {
     const outer = distance(size(fields.rank), 1)
-    expect(Node.key(outer.node)).toBe(Node.key(distance(distance(fields.rank, 0), 1).node))
+    expect(Node.key(Path.nodeOf(outer))).toBe(
+      Node.key(Path.nodeOf(distance(distance(fields.rank, 0), 1))),
+    )
     // A primitive predicate's arguments too.
-    expect(Node.key(past(size(fields.rank), 1).node)).toBe(
-      Node.key(past(distance(fields.rank, 0), 1).node),
+    expect(Node.key(Path.nodeOf(past(size(fields.rank), 1)))).toBe(
+      Node.key(Path.nodeOf(past(distance(fields.rank, 0), 1))),
     )
   })
 })

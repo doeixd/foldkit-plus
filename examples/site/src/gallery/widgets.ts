@@ -4,8 +4,8 @@
  * focus, a drag or an open popup and this Model owns the choice. The site
  * holds one of these and folds `Message` into it.
  */
-import { Effect, Option, Schema } from 'effect'
-import { Calendar, Update } from 'foldkit'
+import { Option, Schema } from 'effect'
+import { Update } from 'foldkit'
 import { defineMessageUnion } from 'foldkit/message'
 import { Calendar as UiCalendar, Dialog as UiDialog } from '@foldkit/ui'
 import {
@@ -17,6 +17,7 @@ import {
   Chart,
 } from 'foldkit-mixins-ui'
 import * as Fields from './fields.js'
+import { today } from '../snippets/today.js'
 
 import {
   FILE_MENU,
@@ -128,9 +129,6 @@ const initialViewOptions: ViewOptions = {
   zoom: 'Fit',
   chosen: Option.none(),
 }
-
-// The day the page was loaded; a picker that shows another opens on the wrong month.
-const today = Effect.runSync(Calendar.today.local)
 
 export const initial: Model = {
   volume: 60,

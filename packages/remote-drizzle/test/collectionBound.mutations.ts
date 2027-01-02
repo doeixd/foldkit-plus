@@ -42,8 +42,8 @@ export default [
   // What #283 found: the rows were bounded, the work was not.
   edit(
     "each parent's children are asked without a limit",
-    'order by ${sql.join([...order], sql`, `)} limit ${keep}`',
-    'order by ${sql.join([...order], sql`, `)} limit ${Number.MAX_SAFE_INTEGER}`',
+    'where ${own} ${ordered} limit ${keep}`',
+    'where ${own} ${ordered} limit ${Number.MAX_SAFE_INTEGER}`',
   ),
   edit(
     "a through table's children are ordered by the target's id",

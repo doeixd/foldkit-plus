@@ -5,11 +5,20 @@
  */
 const tests = ['packages/mixins-ui/test/breadcrumb.test.ts']
 
-// `breadcrumb.imports.test.ts` reads the source from disk, which no mutation reaches; it was
-// shown red by hand: `import { type ItemRow } from './menu.js'` in `../src/breadcrumb.ts`.
 const menu = 'packages/mixins-ui/test/breadcrumbMenu.browser.test.ts'
 
 export default [
+  {
+    name: 'the trail loads Menu for a type',
+    edits: [
+      {
+        file: '../src/breadcrumb.ts',
+        find: "import type { ItemRow } from './menu.js'",
+        replace: "import { type ItemRow } from './menu.js'",
+      },
+    ],
+    tests: ['packages/mixins-ui/test/breadcrumb.imports.test.ts'],
+  },
   {
     name: 'the landmark ignores the name given',
     edits: [

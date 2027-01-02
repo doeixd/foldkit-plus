@@ -4,7 +4,7 @@
  */
 const view = '../src/index.ts'
 const renderers = '../src/renderers.ts'
-const form = '../../form/src/index.ts'
+const form = '../../form/src/form.ts'
 
 export default [
   {

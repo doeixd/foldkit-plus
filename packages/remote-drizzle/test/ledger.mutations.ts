@@ -5,7 +5,7 @@
  */
 const drizzle = '../src/index.ts'
 const server = '../../remote-server/src/index.ts'
-const guard = '../../guard/src/server.ts'
+const guard = '../../guard/src/serverMembers.ts'
 const tests = [
   'packages/remote-drizzle/test/ledger.test.ts',
   'packages/guard/test/increment.test.ts',
@@ -17,6 +17,35 @@ const edit = (name: string, file: string, find: string, replace: string) => ({
 })
 
 export default [
+  {
+    name: 'D1 records the row at the id a write left',
+    edits: [
+      {
+        file: drizzle,
+        find: 'from ${binding.table} where ${isRow(idColumn(binding), leftAt)} and changes() > 0',
+        replace: 'from ${binding.table} where ${isRow(idColumn(binding), id)} and changes() > 0',
+      },
+    ],
+    tests: ['packages/remote-drizzle/test/d1.test.ts'],
+  },
+  edit(
+    'an id that is no text is taken for the old one',
+    drizzle,
+    'const leftAt = newId === undefined ? id : String(newId)',
+    "const leftAt = typeof newId === 'string' ? newId : id",
+  ),
+  edit(
+    'the answer looks for a changed id among the values given',
+    '../../remote-server/src/index.ts',
+    "const given = written.value['id']",
+    "const given = bound.values['id']",
+  ),
+  edit(
+    'a retry is answered with the row at the id a write left',
+    drizzle,
+    'answerOfRecord(leftAt, answered, done.answer))',
+    'answerOfRecord(id, answered, done.answer))',
+  ),
   edit(
     'SQLite does not consult the ledger',
     drizzle,
@@ -69,8 +98,8 @@ export default [
   edit(
     'a ledgered miss that agrees with the row is taken for a retry',
     drizzle,
-    'Option.isNone(book) && sets && !incrementing && holdsWritten(row, values, links)',
-    'sets && !incrementing && holdsWritten(row, values, links)',
+    'Option.isNone(book) && sets && !incrementing && holdsWritten(of, row, values, links)',
+    'sets && !incrementing && holdsWritten(of, row, values, links)',
   ),
   edit(
     'a ledgered conflict one revision on is taken for a retry',
@@ -83,7 +112,7 @@ export default [
     edits: [
       {
         file: drizzle,
-        find: 'Option.isNone(book) && sets && !incrementing && holdsWritten(row, values, links)',
+        find: 'Option.isNone(book) && sets && !incrementing && holdsWritten(of, row, values, links)',
         replace: 'false',
       },
     ],
@@ -157,7 +186,7 @@ export default [
         file: drizzle,
         find: 'onNone: () => Effect.fail(RemoteServer.taken(`${binding.name} ${id} is already taken`)),',
         replace:
-          'onNone: () =>\n            Effect.gen(function* () {\n              const there = answeredOf(yield* selectRows(yield* DrizzleDatabase, binding.table, answered.columns, { where: eq(idColumn(binding), id) }), answered)\n              if (Option.isSome(there) && holdsWritten(there.value, values, links)) return there.value\n              return yield* RemoteServer.taken(`${binding.name} ${id} is already taken`)\n            }),',
+          'onNone: () =>\n            Effect.gen(function* () {\n              const there = answeredOf(yield* selectRows(yield* DrizzleDatabase, binding.table, answered.columns, { where: isRow(idColumn(binding), id) }), answered)\n              if (Option.isSome(there) && holdsWritten(of, there.value, values, links)) return there.value\n              return yield* RemoteServer.taken(`${binding.name} ${id} is already taken`)\n            }),',
       },
     ],
     tests: [
@@ -179,12 +208,12 @@ export default [
     },
     {
       name: 'D1 writes the row and its record apart',
-      find: 'database.batch([',
-      replace: 'Promise.all([',
+      find: 'database.batch([\n                  database.delete(table)',
+      replace: 'Promise.all([\n                  database.delete(table)',
     },
     {
       name: 'D1 prunes after it records',
-      find: 'database.delete(table).where(expired),\n                  update(database),\n                  database.run(recording),',
+      find: 'database.delete(table).where(expired),\n                  update(database),\n                  ...leaving.map((asked, at) => leavesOrFails(database, asked, at)),\n                  database.run(recording),',
       replace:
         'update(database),\n                  database.run(recording),\n                  database.delete(table).where(expired),',
     },

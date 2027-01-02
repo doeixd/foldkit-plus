@@ -1,18 +1,30 @@
 /**
  * Static dependency graph, SSR live-frontier pruning, and dependent-query
- * readiness (`metakit/graph`).
+ * readiness (`@doeixd/metakit/graph`).
  *
- * Browser code that only needs path matching should import `metakit/graph/match`
+ * Browser code that only needs path matching should import `@doeixd/metakit/graph/match`
  * (which imports only `path.ts` and never loads `ops/residualize` or `sqlLowering`).
  */
+import { nodeOf } from './term.js'
 import { Option } from 'effect'
-import * as Expr from './expr.js'
+import type * as Expr from './expr.js'
+import {
+  of,
+  ofState,
+  readPaths,
+  readsAt,
+  Root,
+  stateWritePaths,
+  writePaths,
+  type Footprint,
+} from './footprint.js'
 import type { Machine } from './machine.js'
+import type { Transition } from './transitionShape.js'
 import { minimizePaths } from './graph/match.js'
 import {
   build,
   knownEdge,
-  modelPath,
+  modelAddress,
   unknownEdge,
   type DependencyGraph,
   type PathEdge,
@@ -20,7 +32,7 @@ import {
   type WriterNode,
 } from './graph/structure.js'
 
-export { affectedTags, minimizePaths, pathsOverlap, writesOverlapReads } from './graph/match.js'
+export { affectedTags, minimizePaths, pathsOverlap } from './graph/match.js'
 export {
   addressesOverlap,
   build,
@@ -41,7 +53,60 @@ export {
   type WriterNode,
 } from './graph/structure.js'
 export { pruneStatic, type PrunedBindings } from './graph/prune.js'
-export { queryReadiness, type QueryReadiness } from './graph/readiness.js'
+export {
+  Access,
+  access,
+  Dynamic,
+  exact,
+  ofState,
+  readPaths,
+  readsOf,
+  Root,
+  segmentsOf,
+  writePaths,
+  writesOverlapReads,
+  type Footprint,
+  type Over,
+  type RootMismatch,
+  type SameRoot,
+  type Place,
+  type Reads,
+  type Segment,
+  type Writes,
+} from './footprint.js'
+export { apart, disjoint, type DisjointOptions } from './footprintApart.js'
+
+/**
+ * What each arm of `machine` reads and writes, by its tag: `Transition.footprint`
+ * of the arm, found when it is first asked, so a page that only steps the
+ * machine carries no footprint walk.
+ */
+export const footprints = <State, Transitions extends Readonly<Record<string, unknown>>>(
+  machine: Machine<State, Transitions>,
+): { readonly [K in keyof Transitions & string]: Footprint } =>
+  Object.fromEntries(
+    Object.entries(machine.transitions).map(([tag, arm]) => [
+      tag,
+      // cast: every arm of a machine is a transition over its state; `Transitions` only names them
+      of(arm as Transition<State, never, unknown>),
+    ]),
+  ) as { readonly [K in keyof Transitions & string]: Footprint }
+
+/**
+ * The state paths each arm of `machine` may assign, by its tag. Unlike
+ * `footprints` it does not walk what the arms read, so a page that only needs
+ * what a Message changes carries no read walk.
+ */
+export const writes = <State, Transitions extends Readonly<Record<string, unknown>>>(
+  machine: Machine<State, Transitions>,
+): { readonly [K in keyof Transitions & string]: ReadonlyArray<ReadonlyArray<string>> } =>
+  Object.fromEntries(
+    Object.entries(machine.transitions).map(([tag, arm]) => [
+      tag,
+      // cast: every arm of a machine is a transition over its state; `Transitions` only names them
+      stateWritePaths(arm as Transition<State, never, unknown>),
+    ]),
+  ) as { readonly [K in keyof Transitions & string]: ReadonlyArray<ReadonlyArray<string>> }
 
 export interface GraphAnalysis<
   Transitions extends Readonly<Record<string, unknown>>,
@@ -80,54 +145,36 @@ export const analyze = <
   const modelPaths: Array<ReadonlyArray<string>> = []
   let unboundedModel = false
 
+  const derived = (path: ReadonlyArray<string>) => {
+    modelPaths.push(path)
+    return knownEdge(modelAddress(path), 'derived')
+  }
+  const readEdges = (paths: ReturnType<typeof readPaths>): ReadonlyArray<PathEdge> => {
+    if (Option.isSome(paths)) return paths.value.map(derived)
+    unboundedModel = true
+    return [unknownEdge()]
+  }
+
   const readers: Array<ReaderNode<keyof Bindings & string>> = []
   for (const id of bindingIds) {
-    const r = Expr.reads(bindings[id]!)
-    bindingReadsMap[id] = r
-    if (Option.isNone(r)) {
-      unboundedModel = true
-      readers.push({ id, kind: 'binding', reads: [unknownEdge()] })
-    } else {
-      const readEdges: Array<PathEdge> = []
-      for (const segs of r.value) {
-        modelPaths.push(segs)
-        readEdges.push(knownEdge(modelPath(segs), 'derived'))
-      }
-      readers.push({ id, kind: 'binding', reads: readEdges })
-    }
+    const paths = readPaths(readsAt(nodeOf(bindings[id]!), Root.State))
+    bindingReadsMap[id] = paths
+    readers.push({ id, kind: 'binding', reads: readEdges(paths) })
   }
 
   const writers: Array<WriterNode<keyof Transitions & string>> = []
-  const tags: Array<keyof Transitions & string> = []
-  for (const [tag, fp] of Object.entries(machine.footprints)) {
-    const typedTag = tag as keyof Transitions & string
-    tags.push(typedTag)
-    const readEdges: Array<PathEdge> = []
-    if (Option.isNone(fp.reads)) {
-      unboundedModel = true
-      readEdges.push(unknownEdge())
-    } else {
-      for (const segs of fp.reads.value) {
-        if (segs[0] === 'state') {
-          const modelSegs = segs.slice(1)
-          modelPaths.push(modelSegs)
-          readEdges.push(knownEdge(modelPath(modelSegs), 'derived'))
-        }
-      }
-    }
-    const writeEdges: Array<PathEdge> = []
-    for (const w of fp.writes) {
-      modelPaths.push(w)
-      writeEdges.push(knownEdge(modelPath(w), 'derived'))
-    }
-    writers.push({ id: typedTag, kind: 'transition', writes: writeEdges, reads: readEdges })
+  for (const [tag, footprint] of Object.entries<Footprint>(footprints(machine))) {
+    const fp = ofState(footprint)
+    writers.push({
+      id: tag as keyof Transitions & string,
+      kind: 'transition',
+      reads: readEdges(readPaths(fp.reads)),
+      writes: writePaths(fp.writes).map(derived),
+    })
   }
 
   const graph = build<keyof Transitions & string, keyof Bindings & string>({ writers, readers })
-  const affectedBy: Record<string, ReadonlyArray<string>> = {}
-  for (const tag of tags) {
-    affectedBy[tag] = graph.affectedBy(tag)
-  }
+  const affectedBy = Object.fromEntries(writers.map(({ id }) => [id, graph.affectedBy(id)]))
 
   return {
     graph,

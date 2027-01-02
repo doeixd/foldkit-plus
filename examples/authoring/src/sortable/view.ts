@@ -19,8 +19,6 @@ import { FocusRecovery, ListNavigation, Reorder, Selection } from 'foldkit-primi
 import { active, control, focus, panel, t } from '../style.js'
 import { Message, Nav, Picks, Rows, currentOf, navArgs, pickArgs, type Model } from './app.js'
 
-const { Keys } = Behaviors
-
 export const SortableSlots = Slots.define({
   list: Slot.make({ capability: Capability.Container, events: [Event.KeyDown] }),
   option: Slot.make({ capability: Capability.Focusable, events: [Event.Focus, Event.Blur] }),
@@ -45,12 +43,12 @@ export const Sorting = Reorder.behavior(Rows)(Sortable)({
   handle: Reorder.routed,
   items: model => model.ids,
   current: currentOf,
-  grab: [Keys.chord('Enter', { alt: true })],
+  grab: [Behaviors.Keys.chord('Enter', { alt: true })],
 })
 
 /** Space selects the row the keyboard is on, unless typeahead is mid-word. */
-const selects = Keys.route<Model, Message>('Select', {
-  on: [Keys.chord(' ')],
+const selects = Behaviors.Keys.route<Model, Message>('Select', {
+  on: [Behaviors.Keys.chord(' ')],
   handle: ({ input }) =>
     input.nav.query === ''
       ? Option.map(currentOf(input), id => Message.Selected({ id }))
@@ -99,9 +97,9 @@ export const SortableListbox = Sortable.define((model, slots, h) =>
   ),
 ).pipe(
   Behavior.attach(
-    Keys.behavior(Sortable)({
+    Behaviors.Keys.behavior(Sortable)({
       slot: 'list',
-      routes: [Keys.first(Sorting.keys, Keys.first(selects, navigates))],
+      routes: [Behaviors.Keys.first(Sorting.keys, Behaviors.Keys.first(selects, navigates))],
     }),
   ),
   Behavior.attach(Sorting.behavior),

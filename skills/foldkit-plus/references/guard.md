@@ -2,7 +2,7 @@
 
 Checked against `foldkit-guard` 0.14.0.
 
-A guard set is declared once, implemented on the server, attached to
+A guard set is declared once, implemented on the server (`/policy`), attached to
 Entities, and enforced by each seam through a subpath: reads and writes
 (`/server`, `/drizzle`), Sync edits (`/sync`), agents (`/agent`), uploads (`/media`). The design
 and its reasons are
@@ -16,8 +16,9 @@ enforced; authentication (who is asking) stays the application's, handed in
 through `G.Principal`.
 
 - **Principal guard**: `guard.principal()`. A name whose body only the server
-  has (`G.implement({ isAdmin: principal => … })`), so its logic never ships
-  to the client. Asked of the principal alone.
+  has (`GuardPolicy.implement(G, { isAdmin: principal => … })`, from
+  `foldkit-guard/policy`), so its logic never ships to the client, and a page
+  that declares the set carries no evaluator. Asked of the principal alone.
 - **Row guard**: `guard.row(Entity, p => Expr…)`. A predicate over one
   Entity's fields, with the principal's fields as inputs (`p.id` is the input
   `principal.id`). Data, so the SQL compiler and `evaluate` both run it. A
@@ -42,6 +43,7 @@ const TodoFields = Entity.define(
 import { Option, Schema } from 'effect'
 import { Expr } from 'foldkit-entity'
 import { Guards, Interaction } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 
 const User = Schema.Struct({
   id: Schema.String,
@@ -63,7 +65,7 @@ export const G = Guards.declare(
 )
 
 // Server only: a body for every principal guard, and nothing else.
-export const Policy = G.implement({
+export const Policy = GuardPolicy.implement(G, {
   signedIn: principal => Option.isSome(principal),
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
@@ -90,15 +92,28 @@ export const Todo = TodoFields.pipe(
 
 - The principal is a `Schema.Struct`; its fields are what row guards read.
   `Expr.in(field, p.projectIds)` is how a membership it carries reads.
-- `G.implement(bodies)` must give a body to every principal guard and nothing
-  else (a type error, and refused at runtime too).
+- `GuardPolicy.implement(G, bodies)` must give a body to every principal guard
+  and nothing else (a type error on the missing or extra key, and refused at
+  runtime too). It takes the set `Guards.declare` returned, not a copy of it.
+  A body that returns an Effect needing services makes them the Policy's
+  requirement, which `Policy.provide` supplies.
 - `unguarded` is required: `'deny'` refuses a surface with no rule, `'allow'`
   lets anyone.
 - `policy.decide(guard, { principal, interaction, row })` is an
   `Effect<Decision>`; a visitor is `Option.none()` and passes no row guard that
   reads the principal (one over the row alone, such as `published = true`,
   holds for anyone).
-  `Decision` is `boolean | { allowed: false; reason }`. `G.inputOf(user)` is
+  Every rule is judged over the row as stored (`StoredRow` of
+  `foldkit-remote-server`), never over what its reader is shown, where a link to
+  a hidden row is `null`. A Source or writer of your own says `judges: true` and
+  answers `stored: StoredRow.read(row, judged)` from the same query, or it is
+  refused where the server is made.
+- Two members stored in one column (`authorId` and the relation `author`, or two
+  fields) are one value: a read or a write by either name is held to the rules of
+  both. `bind` reads which from the table; a Source or writer of your own says
+  `sharedMembers`, or the rules of the name not used are not asked. `may` answers
+  each name by its own rules.
+- `Decision` is `boolean | { allowed: false; reason }`. `G.inputOf(user)` is
   the principal's fields as query inputs, encoded.
 
 ## Attaching
@@ -113,8 +128,9 @@ Update. An unknown `consistent` verdict leaves reachability open. A true
 passes the row and member Read rules. Check both verdicts because an
 unreachable Update implies any Read.
 
-For an undecided implication, pass the report's `definition`, then
-`'Update'` and `'Read'`, to `policyImplies` from `metakit/prove` in a test.
+For an undecided implication, pass the report's `definition`, then its rules
+`definition.rules.Update` and `definition.rules.Read`, to `policyImplies` from
+`@doeixd/metakit/prove` in a test.
 The checker understands comparisons of row fields that always hold a number,
 and state invariants over them. It can leave a result unknown when it depends
 on a server-only check, a related row, a field that may be null, absent or
@@ -160,16 +176,28 @@ attached rules on every request.
 - A row's `Read`, `Update` and `Delete` rules may reach other rows (`Expr.path`,
   `Expr.exists`, a path from the viewer); SQL reads them as stored. Update and
   Delete rules are judged in the write's statement (remote-drizzle's `writer`,
-  whose `requires` the guard fills; another writer throws when guarded), a write
-  changing what such a rule reads of its own row is refused, and `may` leaves
-  the interaction out. `Guards.attach` refuses such a rule on `Create`, `Write`,
+  whose `requires` the guard fills; another writer throws when guarded). An
+  Update rule is judged again over the rows the write left: one that fails then
+  is undone and `Forbidden`, so a move to another parent lands where the rule
+  holds under both, and a new link to a row that is not there is `Forbidden`
+  too. That needs a driver with transactions (not `neon-http`). A clear
+  (`onDelete: 'setNull'`) is judged as such an update of the row it unlinks: the
+  whole delete is undone where a row it leaves fails its rule. So a rule that reads
+  the link refuses the clear, unless the relation says `authorizedBy: 'parent'`. `may` leaves the interaction out. `Guards.attach` refuses such a rule on `Create`, `Write`,
   a member, relation, named interaction or `always`, judged over one row.
+- A path or an exists may come back to a table it has been through (a folder by
+  its parent folder). A rule through a relation not stored on its owner's own
+  table, or over an Entity not bound beside it, is refused where `source`,
+  `query` or `GuardServer.writer` is made, naming the rule.
 - Such an Update or Delete rule (and one of a row a delete takes or unlinks)
-  decides from a row a concurrent write can change, so it needs a store that
-  runs the writers under one parent one at a time. `RemoteServer.write` refuses
-  the write where it is registered, naming the guard, the capability and the
-  store, through a writer over Postgres at read committed; SQLite, D1 and
-  `writer(binding, { isolation: 'serializable' })` over Postgres hold it.
+  decides from a row a concurrent write can change. SQLite, D1 and
+  `writer(binding, { isolation: 'serializable' })` over Postgres hold every one.
+  Over Postgres at read committed the writer locks the rows an Update rule read
+  until it commits, which needs the database user's `UPDATE` right on each table
+  the rule reads; `RemoteServer.write` refuses, where the write is registered,
+  an Update rule that can hold because a row is missing (`not` over an `exists`,
+  `isNull` of a path) and every Delete rule over another row, naming the guard,
+  the part of the rule and what to do.
 
 ## On the server
 
@@ -205,16 +233,23 @@ attached rules on every request.
   for member Reads. It throws where it is made for an Entity whose Read rule
   reads another row (a path, an exists): a memory server judges each stored
   row alone, so serve such an Entity through `GuardDrizzle.visible`.
+- Each subpath also exports its namespace's members by name
+  (`import { filter, memory } from 'foldkit-guard/server'`). A Worker bundled
+  by esbuild (Wrangler) keeps every member of a namespace it imports by name,
+  so a Worker imports the members it calls; a page's bundler keeps only the
+  members read either way.
 - Underneath: `Policy.readable(Todo, principal)` decides every principal guard
   and returns a `Condition` over the row (`Always`, `Never`, or row guards
   joined by and/or, plus inherited Reads); `Condition.holds(condition, values,
   Policy.inputOf(principal), inherit, Policy.operators)` runs it over stored
   values, the row guards' primitive operators by the policy's table
-  (`G.implement(bodies, { operators })`, `Operators.kernel` by default). It
-  is true only where metakit judges the whole condition true: a guard that is
-  refused (text holding a NUL, NaN, a sum past the safe integer range), that
-  one row cannot judge, or that reads a principal's field holding a NUL or a
-  non-finite number refuses it, whatever the other guards say.
+  (`GuardPolicy.implement(G, bodies, { operators })`, `Operators.kernel` by default). Each
+  rule of a list is judged alone and one that holds is enough, in memory as in
+  SQL: a guard that is refused (text holding a NUL, NaN, a sum past the safe
+  integer range), that one row cannot judge, or that reads a principal's field
+  holding a NUL or a non-finite number does not hold, nor does what
+  `Guards.all` joins it to, and a rule beside it still may. The server's log
+  names such a field: for "no limit" use null, never `Infinity`.
   `Condition.residual(condition, values, input, operators)` decides it as far
   as one row can, keeping the row guards that read another row (what a
   writer's `requires` then judges); `Condition.decided` reads `Always`/`Never`
@@ -244,8 +279,8 @@ attached rules on every request.
   you may not delete"), naming the Entity, never the row. Give each child's
   guarded Entity: `GuardServer.writer(Post, Policy, writer(Db.Post), {
   children: [Like] })` (one missing, or one nothing judges, is refused where
-  it is made); a relation declared `authorizedBy: 'parent'` takes its rows
-  unjudged. A held `may` refusing a taken row's `Delete` refuses the delete
+  it is made); a relation declared `authorizedBy: 'parent'` takes its rows, or
+  clears their links, unjudged, and its Entity is left out of `children`. A held `may` refusing a taken row's `Delete` refuses the delete
   on the page too.
 - Who owns a new row is the Entity's to say, not the writer's:
   `Entity.sets({ ownerId: Expr.viewer(UserRow), createdAt: Expr.now }, { on: 'create' })`, and
@@ -299,6 +334,15 @@ attached rules on every request.
 - a query whose body filters or orders by a member with a Read rule, a member
   of a row it reaches through a path or an exists included: its answer would
   tell what the member hides;
+- a `many` relation, a count or a `Derived.exists` answered from a member with a
+  Read rule (`Project.notes` or `noteCount`, from a hidden `Note.project`) that
+  has no Read entry of its own: give it a rule, or `Read: [Guards.anyone]` where
+  everybody may ask for it. That entry does not open the link: a Drizzle source and
+  `GuardServer.memory` list and count only rows whose `project` the reader may read
+  (through a table between, only by rows there they may see), unless the source says
+  `discloses: [Note.relations.project]`. A hand-written Source names what each list is found by with
+  `through: [{ member: Project.relations.notes, from: [Note.relations.project] }]`, and
+  is refused while it says nothing of a list a Read rule may bear on (`from: []` for none);
 - a field a Source declares `shared` when a Read rule (rows', `always`, its
   own, a relation target's) could tell its readers apart, and a Source sharing
   `may`;
@@ -380,7 +424,7 @@ yes and `May.refused(may, 'Update')` only on a no: hide or disable on
 Guard, `Expr`, and `Laws` share one typed expression tree (`Guard and from/when and invariants and Schema`):
 
 - **Two-step reduction (`Policy.readable` / `writable`):** principal guards decide once per request into `Always` or `Never` and simplify the `Condition` tree; only surviving `RowGuard`s reach SQL (`GuardDrizzle.visible`) or memory (`Condition.holds`).
-- **Partial evaluation & residualization:** `Condition.residual` decides single-row guards immediately and leaves only cross-row guards (`Expr.path`, `Expr.exists`) for the write's SQL statement. `Condition.judge(condition, row, rows)` judges partial client rows with metakit and returns a `Verdict`: `Unknown` for a rule over the principal's fields, an inherited Read, a row or field the client lacks, or a refusal, and for a yes beside any of them. `may`'s prediction decides principal guards both ways and stands only where every rule is decided and both agree.
+- **Partial evaluation & residualization:** `Condition.residual` decides single-row guards immediately and leaves only cross-row guards (`Expr.path`, `Expr.exists`) for the write's SQL statement. `Condition.judge(condition, row, rows)` judges partial client rows with metakit and returns a `Verdict`: `Unknown` for a rule over the principal's fields, an inherited Read, or a row or field the client lacks, and for a yes beside any of them; `False` for a condition known to be false, null or refused, the refusal as its `witness` (a `Node.Refusal`), so `may` foresees a refusing rule as not allowed, as the server decides it. `may`'s prediction decides principal guards both ways and stands only where every rule is decided and both agree.
 - **Structural safety guarantees:**
   - `GuardServer.writer` checks `Update` row rules on **both `before` and `after`** (blocking privilege escape), checks each member/`Link` rule on `after` with that one change undone, checks cascading `Delete` child rows in the same statement, and pins writes with `revision` (retrying up to 3 times on concurrent edits).
   - `GuardServer.validate` and `GuardServer.writer` block hidden-field side channels: queries cannot filter/sort by Read-ruled members, writes cannot read them in `when`/`expect`/`compute`, and invariant failures over them return generic `Invalid`.

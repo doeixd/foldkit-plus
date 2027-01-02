@@ -39,25 +39,40 @@ const signed = (op: Node.AnyOp, args: ReadonlyArray<Node.Node>): Node.Node => {
   return Node.Call({ op, args: [a, b] })
 }
 
-/** `node` in the form the checker reads. */
-export const normalize = (node: Node.Node): Node.Node =>
+const normalizeInner = (node: Node.Node, written?: ReadonlySet<string>): Node.Node =>
   Node.$match(node, {
     Lit: lit => lit,
     Path: path => path,
     Opaque: opaque => opaque,
     Call: ({ op, args }) => {
-      const inner = args.map(normalize)
+      const inner = args.map(arg => normalizeInner(arg, written))
       return isCore(op, 'arr.count') && inner.length === 1
-        ? countOfWritten(inner[0]!)
+        ? countOfWritten(inner[0]!, written)
         : signed(op, inner)
     },
     If: ({ cond, then, otherwise }) =>
-      Node.If({ cond: normalize(cond), then: normalize(then), otherwise: normalize(otherwise) }),
+      Node.If({
+        cond: normalizeInner(cond, written),
+        then: normalizeInner(then, written),
+        otherwise: normalizeInner(otherwise, written),
+      }),
     Match: ({ on, cases, otherwise }) =>
       Node.Match({
-        on: normalize(on),
-        cases: cases.map(([value, arm]) => [value, normalize(arm)] as const),
-        otherwise: Option.map(otherwise, normalize),
+        on: normalizeInner(on, written),
+        cases: cases.map(([value, arm]) => [value, normalizeInner(arm, written)] as const),
+        otherwise: Option.map(otherwise, arm => normalizeInner(arm, written)),
       }),
-    Rows: rows => Node.mapRows(rows, normalize, normalize),
+    Rows: rows =>
+      Node.mapRows(
+        rows,
+        part => normalizeInner(part, written),
+        part => normalizeInner(part, written),
+      ),
   })
+
+/** `node` in the form the checker reads. */
+export const normalize = (node: Node.Node): Node.Node => normalizeInner(node)
+
+/** `node` normalized with `written` top-level transition writes eligible for written-list count rewrites. */
+export const normalizeWritten = (node: Node.Node, written: ReadonlySet<string>): Node.Node =>
+  normalizeInner(node, written)

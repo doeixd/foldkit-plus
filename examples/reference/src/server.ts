@@ -8,6 +8,7 @@ import { desc } from 'drizzle-orm'
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Option } from 'effect'
 import { GuardDrizzle } from 'foldkit-plus/guard/drizzle'
+import { GuardPolicy } from 'foldkit-plus/guard/policy'
 import { GuardServer } from 'foldkit-plus/guard/server'
 import { Remote } from 'foldkit-plus/remote'
 import {
@@ -65,7 +66,7 @@ export const ledger = sqliteTable(
 )
 
 /** Every signed-in reader is a member; a visitor reads nothing. */
-export const Policy = G.implement({ isMember: principal => Option.isSome(principal) })
+export const Policy = GuardPolicy.implement(G, { isMember: principal => Option.isSome(principal) })
 
 export const Db = bind(
   { Member, Note },

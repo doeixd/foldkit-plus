@@ -94,10 +94,8 @@ const loaded: Model = {
   },
 }
 
-const ids = <A>(
-  read: RemoteData<A>,
-  items: (value: A) => ReadonlyArray<{ readonly id: string }>,
-) => (read._tag === 'Ready' ? items(read.value).map(item => item.id) : read._tag)
+const ids = <A>(read: RemoteData<A>, items: (value: A) => ReadonlyArray<{ readonly id: string }>) =>
+  read._tag === 'Ready' ? items(read.value).map(item => item.id) : read._tag
 
 /** What each read shows: both lists, the thread's posts, and `p1` itself. */
 const shown = (model: Model) => ({

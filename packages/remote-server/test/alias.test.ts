@@ -199,26 +199,30 @@ describe('a relation read under an alias', () => {
 describe('a live subscriber to a page', () => {
   it('is sent the page again, under its alias, when the list it reads changes', async () => {
     const entities = [source(Project), source(Comment)]
+    const kept = rows['Project:p1']!
     const changes = await Effect.runPromise(
       Effect.gen(function* () {
         const hub = yield* RemoteServer.liveHub(entities)
         const fiber = yield* Effect.forkChild(
           Effect.gen(function* () {
             const client = yield* RpcTest.makeClient(RemoteRpc)
-            return yield* client
-              .FoldkitRemoteLive({
-                version: REMOTE_PROTOCOL_VERSION,
-                requirements: [
-                  {
-                    entity: 'Project',
-                    id: 'p1',
-                    fields: ['comments', page],
-                    windows: { [page]: { first: 1 } },
-                  },
-                ],
-                after: 0,
-              })
-              .pipe(Stream.take(2), Stream.runCollect)
+            return yield* (
+              client
+                .FoldkitRemoteLive({
+                  version: REMOTE_PROTOCOL_VERSION,
+                  requirements: [
+                    {
+                      entity: 'Project',
+                      id: 'p1',
+                      fields: ['comments', page],
+                      windows: { [page]: { first: 1 } },
+                    },
+                  ],
+                  after: 0,
+                })
+                // The stream opens with the project, its list and the page together.
+                .pipe(Stream.drop(1), Stream.take(2), Stream.runCollect)
+            )
           }).pipe(
             Effect.scoped,
             Effect.provide(
@@ -227,17 +231,20 @@ describe('a live subscriber to a page', () => {
           ),
         )
         for (let i = 0; i < 5; i++) yield* Effect.yieldNow
+        rows['Project:p1'] = { ...kept, comments: ['Comment:c2'] }
         yield* hub.changed({ entity: 'Project', id: 'p1' }, ['comments'])
         return [...(yield* Fiber.join(fiber))]
       }),
-    )
+    ).finally(() => {
+      rows['Project:p1'] = kept
+    })
     const patched = changes.flatMap(change =>
       change._tag === 'EntityPatched' ? [change.values] : [],
     )
     expect(patched).toEqual(
       expect.arrayContaining([
-        { comments: ['Comment:c1', 'Comment:c2'] },
-        { [page]: { refs: ['Comment:c1'], hasNext: true, hasPrevious: false } },
+        { comments: ['Comment:c2'] },
+        { [page]: { refs: ['Comment:c2'], hasNext: false, hasPrevious: false } },
       ]),
     )
   })

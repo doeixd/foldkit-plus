@@ -14,5 +14,7 @@ export default [
       },
     ],
     tests: ['examples/chirp/test/cpu.test.ts'],
+    survives:
+      'example budgets are report-only until MetaKit UI (decided 2026-12-05); set EXAMPLE_BUDGETS=enforce to restore',
   },
 ]

@@ -3,6 +3,8 @@
  * of in-memory implementations. See `docs/design/expr-operations-DESIGN.md` §5.4.
  */
 import { Option, Schema } from 'effect'
+import { Path } from '@doeixd/metakit'
+import { evalNode } from '@doeixd/metakit/build'
 import { describe, expect, it } from 'vitest'
 import {
   Collation,
@@ -17,9 +19,11 @@ import {
   evaluate,
   truthOver,
   type Expr as ExprOf,
+  type MemoryOperators,
   type Predicate,
 } from '../src/index.js'
 import { collationOf } from '../src/expr/operand.js'
+import { foreignOf, readingOf } from '../src/reading.js'
 
 const Item = Entity.define(
   'Item',
@@ -75,6 +79,12 @@ describe('A primitive operator', () => {
     expect(Query.unsupported(body, ['eq'], Operators.memory(joinedLive))).toEqual([])
   })
 
+  it('runs through the table given over one row too', () => {
+    const [held] = where(Expr.eq(joined(fields.code, '!'), 'AB-1!')).where
+    const table = Operators.memory(joinedLive)
+    expect(rows.map(row => truthOver(held!, row, {}, {}, table))).toEqual([true, false, false])
+  })
+
   it('is refused by the class a judge reads as undecided, naming the operator', () => {
     const body = where(Expr.eq(joined(fields.code, '!'), 'x'))
     expect(() => truthOver(body.where[0]!, rows[0]!, {}, {}, Operators.memory())).toThrow(
@@ -103,6 +113,18 @@ describe('A primitive operator', () => {
     expect(asked).toBe(0)
   })
 
+  it('answers through the table asked, for one reading read through two', () => {
+    const reading = readingOf([joined(fields.code, '!')])
+    const appends = Operators.memory(joinedLive)
+    const prepends = Operators.memory(Operators.implement(joined, (left, right) => right + left))
+    const answer = (table: MemoryOperators) =>
+      evalNode(reading.nodes[0]!, { row: rows[0] }, foreignOf(reading, table))
+    expect([appends, prepends, appends].map(answer)).toEqual(['AB-1!', '!AB-1', 'AB-1!'])
+    // A judge asks at every row, and is given what was made for the first.
+    expect(foreignOf(reading, appends)).toBe(foreignOf(reading, appends))
+    expect(answer(Operators.memory())).toMatchObject({ reason: 'unsupported' })
+  })
+
   it('hands nulls to an implementation that handles them, and reads its null as unknown', () => {
     const table = Operators.memory(blankLive)
     expect(ids(where(blank(fields.note)), table)).toEqual(['i1', 'i2'])
@@ -114,14 +136,21 @@ describe('A primitive operator', () => {
   })
 
   it('refuses text holding a NUL before the implementation sees it', () => {
-    const body = where(Expr.eq(joined(fields.code, `a${String.fromCharCode(0)}`), 'x'))
+    const nul = `a${String.fromCharCode(0)}`
     const seen: Array<string> = []
     const watched = Operators.implement(joined, (left, right) => {
-      seen.push(right)
+      seen.push(left)
       return `${left}${right}`
     })
-    expect(() => ids(body, Operators.memory(watched))).toThrow(
+    const operators = Operators.memory(watched)
+    // Stored, it is the operator's to refuse; written, it refuses the run.
+    const stored = [{ ...rows[0], code: nul }]
+    const body = where(Expr.eq(joined(fields.code, '!'), 'x'))
+    expect(() => evaluate(body, {}, stored, { operators })).toThrow(
       'acme.joined: text holding a NUL character',
+    )
+    expect(() => ids(where(Expr.eq(joined(fields.code, nul), 'x')), operators)).toThrow(
+      'a constant holds a NUL character',
     )
     expect(seen).toEqual([])
   })
@@ -199,14 +228,14 @@ describe('A call carrying a collation', () => {
     // `code` is binary: 'ab-2' + '!' does not reach 'AB-' + '2!' and above.
     const body = where(Expr.gte(joined(fields.code, '!'), 'AB-2!'))
     expect(ids(body, table)).toEqual(['i2', 'i3'])
-    expect(collationOf(joined(fields.code, '!').node)).toEqual(
+    expect(collationOf(Path.nodeOf(joined(fields.code, '!')))).toEqual(
       Collation.declared(fields.code.metadata),
     )
   })
 
   it('carries none when no operand holds one, and its text is then refused in a comparison', () => {
     const bare = joined(Expr.input('a', Schema.String), 'b')
-    expect(collationOf(bare.node)._tag).toBe('None')
+    expect(collationOf(Path.nodeOf(bare))._tag).toBe('None')
     expect(() => Expr.lt(bare, 'x')).toThrow(
       'acme.joined($a, "b") is text with no declared collation',
     )
@@ -218,7 +247,7 @@ describe('A call carrying a collation', () => {
 
   it('may be given one, in place of its operands', () => {
     const given = joined(fields.code, '!', { collation: Collation.asciiFold })
-    expect(collationOf(given.node)).toEqual(Collation.declared(fields.name.metadata))
+    expect(collationOf(Path.nodeOf(given))).toEqual(Collation.declared(fields.name.metadata))
   })
 })
 
@@ -345,6 +374,7 @@ describe('An invariant calling an operator the table does not run', () => {
       _tag: 'Undecided',
       fields: [],
       operators: ['acme.joined'],
+      elsewhere: [],
     })
   })
 

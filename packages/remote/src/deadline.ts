@@ -26,19 +26,18 @@ export const withCallTimeout = <A, E, R>(
  * failing `RemoteUnreachable`: no answer came, and a write may have reached
  * the server. With neither deadline, `effect` as it is.
  */
-export const withDeadline = <A, E, R>(
+export const withDeadline = /* @__PURE__ */ Effect.fnUntraced(function* <A, E, R>(
   effect: Effect.Effect<A, E, R>,
   client: Duration.Input | undefined,
-): Effect.Effect<A, E | RemoteUnreachable, R> =>
-  Effect.gen(function* () {
-    const timeout = Option.getOrUndefined(yield* CallTimeout) ?? client
-    if (timeout === undefined) return yield* effect
-    const duration = Duration.fromInputUnsafe(timeout)
-    return yield* Effect.timeoutOrElse(effect, {
-      duration,
-      orElse: () =>
-        Effect.fail(
-          new RemoteUnreachable({ message: `No answer within ${Duration.format(duration)}` }),
-        ),
-    })
+): Effect.fn.Return<A, E | RemoteUnreachable, R> {
+  const timeout = Option.getOrUndefined(yield* CallTimeout) ?? client
+  if (timeout === undefined) return yield* effect
+  const duration = Duration.fromInputUnsafe(timeout)
+  return yield* Effect.timeoutOrElse(effect, {
+    duration,
+    orElse: () =>
+      Effect.fail(
+        new RemoteUnreachable({ message: `No answer within ${Duration.format(duration)}` }),
+      ),
   })
+})

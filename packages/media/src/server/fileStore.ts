@@ -1,5 +1,6 @@
 import { Clock, Context, Duration, Effect, Layer, Option, Schema } from 'effect'
 import { SecureRandom } from 'effect/crypto'
+import { Hex } from 'effect/encoding'
 import { KeyValueStore } from 'effect/persistence'
 import { FileAsset } from '../file.js'
 import { isFileKey, isFileName } from './fileRules.js'
@@ -58,9 +59,6 @@ const encodeRecord = Schema.encodeSync(RecordJson)
 // The store wrote every record, so one that does not decode is a defect, never a miss.
 const decodeRecord = Schema.decodeUnknownSync(RecordJson)
 
-const hex = (bytes: Uint8Array): string =>
-  Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
-
 export interface FileStoreOptions {
   /** Where in the store files are kept; `files/` by default. */
   readonly prefix?: string
@@ -105,7 +103,7 @@ export const filesKeyValueStore = (
             // The route checked it; a name the route would refuse could not be downloaded.
             if (!isFileName(declared.name))
               return yield* Effect.die(new Error(`"${declared.name}" is not a file name`))
-            const key = hex(yield* random.randomBytes(16))
+            const key = Hex.encode(yield* random.randomBytes(16))
             const asset = { key, name: declared.name, type: declared.type, size: bytes.byteLength }
             // Bytes first: a record is never read for bytes not yet written.
             yield* store.set(bytesKey(key), bytes)

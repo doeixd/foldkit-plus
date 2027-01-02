@@ -1,7 +1,7 @@
 import { Effect, Layer, Option, Schema, Stream } from 'effect'
 import { Entity as DomainEntity, Expr, Order, Query as Relational } from 'foldkit-entity'
 import type { OrderTerm } from 'foldkit-entity'
-import { Node } from 'metakit'
+import { Node, Path } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import {
   Entity,
@@ -195,7 +195,7 @@ describe('Query.define declares a query by what it means', () => {
     expect(PostsBySlug.body?.entity).toBe(Post)
     // Two builds of one term are two objects: compare what their nodes say.
     const terms = (ordering: ReadonlyArray<OrderTerm>) =>
-      ordering.map(term => ({ ...term, expr: Node.key(term.expr.node) }))
+      ordering.map(term => ({ ...term, expr: Node.key(Path.nodeOf(term.expr)) }))
     expect(terms(Relational.orderFor(PostsBySlug.body!, {}))).toEqual(
       terms([Order.asc(Post.fields.id)]),
     )
@@ -204,10 +204,11 @@ describe('Query.define declares a query by what it means', () => {
   it('builds the body once, with placeholders and not values', () => {
     const [predicate] = PostsBySlug.body!.where
 
-    expect(Node.key(predicate!.node)).toBe(
-      Node.key(Expr.eq(Post.fields.slug, Expr.input('slug', Schema.String)).node),
+    const key = Node.key(Path.nodeOf(predicate!))
+    expect(key).toBe(
+      Node.key(Path.nodeOf(Expr.eq(Post.fields.slug, Expr.input('slug', Schema.String)))),
     )
-    expect(Node.key(predicate!.node)).not.toBe(Node.key(Expr.eq(Post.fields.slug, 'hello').node))
+    expect(key).not.toBe(Node.key(Path.nodeOf(Expr.eq(Post.fields.slug, 'hello'))))
   })
 
   it('says what it reads, which is the whole point of carrying the body', () => {

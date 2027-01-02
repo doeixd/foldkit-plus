@@ -3,7 +3,7 @@
  * turn: `pnpm mutate packages/ssr/test/unplacedKeep.mutations.ts` checks that a
  * test fails for each.
  */
-const index = '../src/index.ts'
+const index = '../src/ssr.ts'
 const resumable = '../src/resumable.ts'
 const refused = ['packages/ssr/test/keepTypedRefused.test.ts']
 

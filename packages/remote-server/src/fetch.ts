@@ -33,6 +33,7 @@ import {
   Diagnostics,
   LiveRequirement,
   QueryRequest,
+  LiveChange,
   QueryResult,
   ReadBatch,
   ReadBatchResult,
@@ -199,6 +200,7 @@ interface Shareable {
   readonly tagsOf: (result: unknown) => ReadonlyArray<string>
 }
 
+const encodeChange = Schema.encodeEffect(LiveChange)
 const decodeRequest = Schema.decodeUnknownOption(RemoteJsonRequest)
 const decodeBatch = Schema.decodeUnknownOption(ReadBatch)
 const decodeQuery = Schema.decodeUnknownOption(QueryRequest)
@@ -306,6 +308,7 @@ const liveBytes = <R, RC>(
       const events = Stream.merge(handlers.FoldkitRemoteLive(payload), checked, {
         haltStrategy: 'left',
       }).pipe(
+        Stream.mapEffect(change => Effect.orDie(encodeChange(change))),
         Stream.map(change => `data: ${JSON.stringify(change)}\n\n`),
         Stream.catchTags({
           RemoteLiveError: error =>

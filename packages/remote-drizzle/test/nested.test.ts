@@ -27,6 +27,9 @@ import { RemoteServer } from 'foldkit-remote-server'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { databaseLayer, entity, many, one, source } from '../src/index.js'
+import { pgliteOnDemand } from '../../../test-support/pglite.mjs'
+
+const postgresOnDemand = pgliteOnDemand(PGlite)
 
 postgres()
 
@@ -144,7 +147,7 @@ const backends: ReadonlyArray<Backend> = [
     name: 'Postgres',
     domain: domainOver(pgTables),
     open: async count => {
-      const pglite = new PGlite()
+      const pglite = postgresOnDemand()
       await pglite.exec(schema + seed(count))
       const statements: Array<string> = []
       const database = drizzlePg({

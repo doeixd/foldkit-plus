@@ -15,21 +15,33 @@
  * reads `before` too  -> a transition invariant: every update, which has a row before
  * ```
  *
+ * It may read other rows too: a path or an exists starts at the row after, and
+ * reads the rows as the write leaves them. It is judged at each write of its own
+ * row; a write of a row it reads is not one of those, and may leave it broken.
+ * `elsewhere` names what such a write would change.
+ *
  * It reads no input and no principal. Who may write is a guard's; whether a
  * write applies now is its `when`'s.
  */
 import { Match, Option, Schema, type SchemaAST } from 'effect'
-import { OperatorMissingError, truthOver, type Row } from './evaluate.js'
+import { OperatorMissingError, truthOfChange, type Row } from './evaluate.js'
+import { Held, type HeldRow } from './held.js'
 import { kernelOperators } from './memoryTable.js'
 import type { MemoryOperators } from './operators.js'
+import { Given, given } from './keyValue.js'
 import { put } from './record.js'
 import { linkId, oneRelations } from './rows.js'
-import { dependenciesOf } from './expr/dependencies.js'
+import {
+  dependenciesOf,
+  leavesBy,
+  readElsewhere,
+  type FieldDependency,
+} from './expr/dependencies.js'
 import { and, eq, implies, isNotNull, isNull, not, or } from './expr/logic.js'
 import { exprOf, toNode, type Expr, type Predicate, type Reads } from './expr/operand.js'
 import { next } from './expr/value.js'
 import { unsupportedIn } from './expr/table.js'
-import { dependencies as queryDependencies, from, where } from './expr/query.js'
+import { dependencies as queryDependencies, from, where, type AnyQuery } from './expr/query.js'
 import { extend, invariantsOfIdentity, variantBases } from './descriptor.js'
 import type { AnyEntity, EntityField, EntityIdentity, EntityInput, InputMember } from './index.js'
 import type { AnyRefinement, RefinementOf } from './refine.js'
@@ -44,14 +56,21 @@ export interface Invariant {
   /** The Entity it is declared on: ids are unique only within one, so a refusal names both. */
   readonly entity: string
   readonly predicate: Predicate
+  /** `predicate` as a body over its Entity: what a reader of a `when` or a guard's rule takes. */
+  readonly body: AnyQuery
   /** What someone the rules let write is told when a write would break it. */
   readonly message: string
   /** The members a form shows the failure beside. */
   readonly path: ReadonlyArray<string>
   /** The members it reads of the row before a write (fields, `one` relations); none for a state invariant. */
   readonly before: ReadonlyArray<string>
-  /** The members it reads of the row after. */
+  /** The members it reads of the row after, each relation a path or an exists leaves by among them. */
   readonly after: ReadonlyArray<string>
+  /**
+   * What it reads of other rows, each a field or a relation of the Entity that owns it; none for a
+   * rule of its own row alone. The rule is not judged when a write changes one of these.
+   */
+  readonly elsewhere: ReadonlyArray<FieldDependency>
 }
 
 /** The keys of an Entity's `one` relations: what a row holds as the id each points at. */
@@ -87,6 +106,11 @@ export interface Change {
   readonly after: Row
   /** The row before an update; none for a create, which judges no transition invariant. */
   readonly before?: Row
+  /**
+   * The row after, among the rows as the write leaves them: where a rule that reads another row
+   * finds it. Without it such a rule is undecided, unless its own row settles it.
+   */
+  readonly among?: HeldRow
 }
 
 /** What a row, or a change, comes to under an Entity's invariants. */
@@ -95,12 +119,14 @@ export type Judgement =
   | { readonly _tag: 'Invalid'; readonly failures: ReadonlyArray<Invariant> }
   /**
    * Validity is not known: some invariant reads a field the row does not have
-   * (`fields`), or calls an operator the table does not run (`operators`, by name).
+   * (`fields`), or another row that was not given (`elsewhere`, as `Board.status`), or calls an
+   * operator the table does not run (`operators`, by name).
    */
   | {
       readonly _tag: 'Undecided'
       readonly fields: ReadonlyArray<string>
       readonly operators: ReadonlyArray<string>
+      readonly elsewhere: ReadonlyArray<string>
     }
 
 /** Whether an invariant reads the row before a write: judged on updates only, and no CHECK. */
@@ -203,7 +229,8 @@ const declareOn = <E extends AnyEntity>(
   const beforeReads = dependencies.predicate.map(field => field.key)
   // Reading the row before alone, it says which rows a write may start from: a write's `when`.
   // Judged as an invariant, a create would skip it and a repair would be refused by it.
-  if (dependencies.next.length === 0) {
+  // A path starts at the row after, and so reads the relation it leaves by there.
+  if (dependencies.next.length + dependencies.reaches.length === 0) {
     fail(
       entity,
       `"${id}" reads no field of \`after\`; what a write may start from is its \`when\``,
@@ -218,7 +245,8 @@ const declareOn = <E extends AnyEntity>(
     )
   }
   const predicate = boundTo(entity, id, said, options.in, step)
-  const afterReads = dependenciesOf(predicate).next.map(field => field.key)
+  const { next: ownReads, reaches } = dependenciesOf(predicate)
+  const afterReads = [...new Set([...ownReads.map(field => field.key), ...leavesBy(reaches)])]
   const path = options.path ?? [...new Set([...afterReads, ...beforeReads])]
   for (const key of path) {
     if (!Object.hasOwn(fields, key) && !links.some(link => link.key === key))
@@ -228,10 +256,12 @@ const declareOn = <E extends AnyEntity>(
     id,
     entity: entity.name,
     predicate,
+    body: from(entity).pipe(where(predicate)),
     message: options.message,
     path: Object.freeze([...path]),
     before: Object.freeze(beforeReads),
     after: Object.freeze(afterReads),
+    elsewhere: Object.freeze(readElsewhere(reaches)),
   })
 }
 
@@ -375,33 +405,50 @@ export const judgeAgainst = (
 ): Judgement => {
   const missing = new Set<string>()
   const unrun = new Set<string>()
+  const elsewhere = new Set<string>()
   const failures: Array<Invariant> = []
-  const { after, before } = change
+  let open = false
+  const { after, before = {} } = change
+  const among = Option.fromUndefinedOr(change.among)
   for (const held of invariants) {
     // A create has no row before, so a transition invariant has nothing to judge.
-    if (readsBefore(held) && before === undefined) continue
+    if (readsBefore(held) && change.before === undefined) continue
     const absent = [
       ...held.after.filter(key => !Object.hasOwn(after, key)),
-      ...held.before.filter(key => !Object.hasOwn(before ?? {}, key)),
+      ...held.before.filter(key => !Object.hasOwn(before, key)),
     ]
-    if (absent.length > 0) absent.forEach(key => missing.add(key))
-    else {
+    if (absent.length > 0) {
+      open = true
+      absent.forEach(key => missing.add(key))
+    } else {
       try {
-        if (truthOver(held.predicate, before ?? {}, {}, after, operators) !== true) {
-          failures.push(held)
-        }
+        Held.match(truthOfChange(held.predicate, { before, after, among }, operators), {
+          onHeld: truth => {
+            if (truth !== true) failures.push(held)
+          },
+          onUnheld: () => {
+            open = true
+            held.elsewhere.forEach(({ entity, key }) => elsewhere.add(`${entity}.${key}`))
+          },
+        })
       } catch (error) {
         // An operator this table does not run is a judgement it cannot make, as a
         // field the row lacks is: a form passes it, and a server's checks refuse to
         // start without the operator (expr-operations-DESIGN §5.6).
         if (!(error instanceof OperatorMissingError)) throw error
+        open = true
         unrun.add(error.named)
       }
     }
   }
   if (failures.length > 0) return { _tag: 'Invalid', failures }
-  if (missing.size > 0 || unrun.size > 0) {
-    return { _tag: 'Undecided', fields: [...missing], operators: [...unrun] }
+  if (open) {
+    return {
+      _tag: 'Undecided',
+      fields: [...missing],
+      operators: [...unrun],
+      elsewhere: [...elsewhere],
+    }
   }
   return { _tag: 'Valid' }
 }
@@ -454,24 +501,27 @@ export const judgeInput = (
     if (!Object.hasOwn(value, key)) continue
     // A `one` relation's key holds the id it points at: the row holds that id, or null.
     if (member._tag === 'RelationInput' && member.relation.cardinality === 'one') {
-      const given = value[key]
-      const id = Option.isOption(given) ? Option.getOrUndefined(given) : given
-      if (id === null || typeof id === 'string') put(row, member.relation.key, id)
+      Given.$match(given(value[key]), {
+        Nothing: () => {},
+        Value: ({ value: id }) => {
+          if (id === null || typeof id === 'string') put(row, member.relation.key, id)
+        },
+      })
       continue
     }
     if (member._tag !== 'Field') continue
     const encode = Schema.encodeUnknownOption(
       member.schema as unknown as Schema.Codec<unknown, unknown>,
     )
-    const given = value[key]
-    const held = Option.isOption(given) ? given : Option.fromUndefinedOr(given)
-    // The value as the field holds it: itself for a field typed `Option`, else what it holds.
-    // One the field cannot hold is no row the store would keep, so it decides nothing here.
-    const stored = Option.orElse(encode(given), () => Option.flatMap(held, encode))
-    Option.map(
-      Option.flatMap(held, () => stored),
-      encoded => put(row, member.key, encoded),
-    )
+    Given.$match(given(value[key]), {
+      Nothing: () => {},
+      Value: ({ value: held }) => {
+        // The value as the field holds it: itself for a field typed `Option`, else what it holds.
+        // One the field cannot hold is no row the store would keep, so it decides nothing here.
+        const stored = Option.orElse(encode(value[key]), () => encode(held))
+        Option.map(stored, encoded => put(row, member.key, encoded))
+      },
+    })
   }
   const operators = options.operators ?? kernelOperators
   if (options.over === undefined) return judgeAgainst(invariants, { after: row }, operators)

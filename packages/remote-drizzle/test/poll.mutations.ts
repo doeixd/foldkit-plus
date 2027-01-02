@@ -17,11 +17,7 @@ export default [
     'readAt = Option.some(logged.value.through)',
     'readAt = readAt',
   ),
-  edit(
-    'every subscribed row is read, logged or not',
-    'const ids = [...asked.keys()].filter(reads)',
-    'const ids = [...asked.keys()]',
-  ),
+  edit('every subscribed row is read, logged or not', 'ours.filter(({ id }) => reads(id))', 'ours'),
   edit(
     'an unreadable log reads nothing',
     'readAt = yield* Effect.option(changes.head)\n            return Option.none<ReadonlySet<string>>()',
@@ -113,19 +109,54 @@ export default [
   ),
   edit(
     'a row compares its fields sorted, not in the order asked',
-    'if (allowed.length > 0) asked.set(id, allowed)',
-    'if (allowed.length > 0) asked.set(id, [...allowed].sort())',
+    'const changed = Object.keys(values).filter(',
+    'const changed = Object.keys(values).sort().filter(',
   ),
   edit(
     'each subscribed row is read on its own',
-    'const answered = ids.length === 0 ? Option.none() : yield* read(ids, fields)',
-    'const answered = ids.length === 0 ? Option.none() : Option.some((yield* Effect.forEach(ids, id => read([id], fields))).flatMap(one => Option.getOrElse(one, () => [])))',
+    'yield* rows(reads)',
+    'new Map((yield* Effect.forEach([...new Set(ours.map(({ id }) => id))], one => rows(id => id === one && reads(id)))).flatMap(found => [...found]))',
   ),
+  {
+    name: 'a row asked for nothing the principal may read is read beside the rest',
+    edits: [
+      {
+        file: server,
+        find: 'wantedOf(selected, allowedFields(source, principal, fields))',
+        replace: 'wantedOf(selected, fields)',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a page is answered under the name of its relation',
+    edits: [
+      {
+        file: server,
+        find: 'sentUnder({ id, values }, fields, renames)',
+        replace: 'sentUnder({ id, values }, fields, {})',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'a row gone at a later of its reads is there',
+    edits: [
+      {
+        file: server,
+        find: 'Option.map(record, ({ values, revision }) => ({\n              ...(revision',
+        replace:
+          'Option.map(Option.orElseSome(record, () => ({ values: {}, revision: undefined })), ({ values, revision }) => ({\n              ...(revision',
+      },
+    ],
+    tests,
+  },
   edit(
-    'a row asked for nothing the principal may read is read beside the rest',
-    'if (allowed.length > 0) asked.set(id, allowed)',
-    'asked.set(id, [...fields])',
+    'a stream opens with no row',
+    'Stream.fromIterable(opening),',
+    "Stream.fromIterable(opening.filter(event => !event._tag.startsWith('Entity'))),",
   ),
+  edit('a row that is not there is told of again', 'if (Option.isNone(before)) continue', ''),
   // `readAs` is how pollLive keeps to what a read may answer; each of these
   // breaks that check in memory only, to prove `poll.test.ts` notices.
   {
@@ -133,9 +164,9 @@ export default [
     edits: [
       {
         file: server,
-        find: 'source.read({ ids, fields, principal, viewer, ...windowsOf(context.windows, allowed) }),',
+        find: 'source.read({ ids, ...asked, principal, viewer, ...windowsOf(context.windows, allowed) }),',
         replace:
-          'source.read({ ids, fields: context.fields, principal, viewer, ...windowsOf(context.windows, allowed) }),',
+          'source.read({ ids, ...asked, fields: context.fields, principal, viewer, ...windowsOf(context.windows, allowed) }),',
       },
     ],
     tests,

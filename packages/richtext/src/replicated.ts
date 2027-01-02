@@ -1580,11 +1580,7 @@ const charBefore = (
   return null
 }
 
-const siblingBefore = (
-  shadow: Shadow,
-  parent: string | null,
-  index: number,
-): ReplicatedId | null =>
+const siblingBefore = (shadow: Shadow, parent: string | null, index: number): ReplicatedId | null =>
   index === 0 ? null : replicated(shadow, shadow.children.get(parent)![index - 1]!)
 
 const removeFromParent = (shadow: Shadow, block: string): void => {

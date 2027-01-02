@@ -19,8 +19,8 @@ import {
 import {
   defectAsFailure,
   mintOperation,
-  mutateRemote,
   remoteError,
+  sendMutation,
   type RemoteClient,
 } from './client.js'
 import { availableOf, canOf, capabilityOf } from './canOf.js'
@@ -36,6 +36,7 @@ import type { RemoteError } from './remoteData.js'
 import type { RelationRequirement } from './requirement.js'
 import { parsedQueryRequest } from './queryRequest.js'
 import { installReadAfter } from './readAfter.js'
+import { assertStorable } from './redacted.js'
 import { isPatch, patchedFields, shownOf } from './shown.js'
 import { entityKey } from './store.js'
 import { tableOf } from './table.js'
@@ -200,6 +201,8 @@ const writes: WriteCapability = {
       )
       const remote = context.bound.store.get(model)
       const durable = options.durable === true
+      if (durable)
+        assertStorable(`the durable write of mutation "${mutation.name}"`, mutation.Input)
       if (durable && options.timeout !== undefined)
         throw new Error(
           `[foldkit-remote] Data.mutate(${mutation.name}, { durable: true, timeout }): the outbox sends a durable write under the client's timeout; pass none`,
@@ -323,7 +326,7 @@ const writes: WriteCapability = {
                       operation,
                     })
                   : defectAsFailure(
-                      mutateRemote(mutation, input, requestId, {
+                      sendMutation(mutation, input, requestId, {
                         keys: options.keys,
                         operation,
                         shown: shownAt(startedModel, optimistic ?? [], mutation.write),
@@ -348,6 +351,7 @@ const writes: WriteCapability = {
                             entities: outcome.entities,
                             connections: outcome.connections,
                             deleted: outcome.deleted,
+                            ...(outcome.output === undefined ? {} : { output: outcome.output }),
                             ...(outcome.read === undefined ? {} : { read: outcome.read }),
                             ...(outcome.lists === undefined ? {} : { lists: outcome.lists }),
                             ...(outcome.after === undefined ? {} : { after: outcome.after }),

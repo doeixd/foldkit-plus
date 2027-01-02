@@ -5,10 +5,12 @@
  * a request's body and principal, the client application, and the Sync
  * document's contract, journal and `changesOf`.
  */
+import { StoredRow } from 'foldkit-remote-server'
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { Context, Effect, Layer, Option, Schema } from 'effect'
 import { Entity, Expr, type Selected } from 'foldkit-entity'
 import { Guards } from 'foldkit-guard'
+import { GuardPolicy } from 'foldkit-guard/policy'
 import type { CellChange } from 'foldkit-guard/sync'
 import { Surface } from 'foldkit-surface'
 import type { Operation, Sync } from 'foldkit-sync'
@@ -46,7 +48,7 @@ const G = Guards.declare(
 )
 
 // Server: the body of every principal guard, and nothing else.
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
 })
 
@@ -54,7 +56,7 @@ Effect.runSync(
   Policy.decide(G.isOwner, {
     principal: Option.some({ id: 'ada', role: 'member', projectIds: [] }),
     interaction: 'Read',
-    row: { id: 't1', ownerId: 'ada', projectId: 'p1', title: 'Write the README' },
+    row: StoredRow.of({ id: 't1', ownerId: 'ada', projectId: 'p1', title: 'Write the README' }),
   }),
 ) // true
 
@@ -107,7 +109,7 @@ const readable = Effect.runSync(Policy.readable(Todo, ada))
 // isAdmin was false, so: isOwner or inProject, over each row
 
 const t1 = { id: 't1', ownerId: 'ada', projectId: 'p9', title: 'Write the README' }
-Condition.holds(readable, t1, Policy.inputOf(ada), () => false, Policy.operators)
+Condition.holds(readable, StoredRow.of(t1), Policy.inputOf(ada), () => false, Policy.operators)
 // true
 
 // ## Serving reads
@@ -151,7 +153,7 @@ class Memberships extends Context.Service<
   { readonly admins: ReadonlyArray<string> }
 >()('app/Memberships') {}
 
-const Checked = G.implement({
+const Checked = GuardPolicy.implement(G, {
   isAdmin: principal =>
     Effect.map(Memberships, ({ admins }) =>
       Option.exists(principal, user => admins.includes(user.id)),

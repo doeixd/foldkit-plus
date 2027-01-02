@@ -61,24 +61,24 @@ export default [
   edit(
     "eq is built as the equality where null equals null, not SQL's",
     logic,
-    'exprOf(call(Eq.equalsOp, [toNode(left), toNode(right)]))',
-    'exprOf(call(Eq.isOp, [toNode(left), toNode(right)]))',
+    'exprOf(call(Eq.equalsOp, sides))',
+    'exprOf(call(Eq.isOp, sides))',
   ),
   edit(
     "in is built as the membership that never gives null, not SQL's",
     logic,
-    'call(Eq.amongOp, [',
-    'call(Eq.inOp, [',
+    'call(Eq.amongOp, sides)',
+    'call(Eq.inOp, sides)',
   ),
   edit(
     'isNotNull is built as isNull',
     logic,
-    'made(call(Bool.notOp, [call(Null.isNullOp, [node])]), {',
-    'made(call(Null.isNullOp, [node]), {',
+    'made(call(Bool.notOp, [call(Opt.isNullOp, [node])]), {',
+    'made(call(Opt.isNullOp, [node]), {',
   ),
   edit(
     'a strict primitive operator is given nulls',
-    '../src/expr/operator.ts',
+    '../src/expr/defineOperator.ts',
     'nulls: descriptor.nulls,',
     "nulls: 'own',",
   ),
@@ -112,15 +112,15 @@ export default [
   edit(
     "an exists' filter reads the row asked of, not the pointing row",
     relation,
-    "slice === 'row' ? fieldNode(field, 'each') : made(rebuilt(), origin)",
-    "slice === 'row' ? fieldNode(field, 'row') : made(rebuilt(), origin)",
+    "slice === 'row' ? elementFieldNode(field, binder) : made(rebuilt(), origin)",
+    "slice === 'row' ? made(rebuilt(), origin) : made(rebuilt(), origin)",
   ),
   // ---- the environment -------------------------------------------------------------
   edit(
     'the pointing rows a holder has are taken for all of them',
     env,
-    'whole: Option.isNone(missing),',
-    'whole: true,',
+    'Option.isNone(missing),',
+    'true,',
   ),
   edit(
     'a viewer of another Entity reads as one of this',
@@ -149,16 +149,14 @@ export default [
   edit(
     'the viewer is read as their row’s id, not as who asks',
     context,
-    "made(read(['viewer', entity.name, ASKER], Schema.String, true), {",
-    "made(read(['viewer', entity.name, 'id'], Schema.String, true), {",
+    'entity).name, ASKER], Schema.String, true)',
+    "entity).name, 'id'], Schema.String, true)",
   ),
   // ---- foreign operations ------------------------------------------------------------
   edit(
-    'an implementation is given under its id alone',
+    'one version of an operator is given for every version of it',
     reading,
-    `          [
-            name,`,
-    `          [
-            operator.id,`,
+    'implementedOf(reading.foreign.values(), operators)',
+    'implementedOf(new Map([...reading.foreign.values()].map(each => [each.id, each])).values(), operators)',
   ),
 ]

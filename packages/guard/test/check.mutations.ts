@@ -2,7 +2,7 @@ const tests = ['packages/guard/test/check.test.ts']
 
 const check = (name: string, find: string, replace: string) => ({
   name,
-  edits: [{ file: '../src/check.ts', find, replace }],
+  edits: [{ file: '../src/checkMembers.ts', find, replace }],
   tests,
 })
 
@@ -48,7 +48,7 @@ export default [
     name: 'a principal guard is assumed to allow both interactions',
     edits: [
       {
-        file: '../src/check.ts',
+        file: '../src/checkMembers.ts',
         find: 'unknownRule(`${interaction}.${name}`)',
         replace: 'Expr.lit(true)',
       },
@@ -64,7 +64,7 @@ export default [
     name: 'a non-disclosure check drops the member read restriction',
     edits: [
       {
-        file: '../src/check.ts',
+        file: '../src/checkMembers.ts',
         find: 'terms.push(slot(surfaces[member]?.Read, true))',
         replace: 'terms.push(Expr.lit(true))',
       },
@@ -73,7 +73,7 @@ export default [
   },
   {
     name: 'a policy check omits entity invariants',
-    edits: [{ file: '../src/check.ts', find: '!Entity.readsBefore(inv)', replace: 'false' }],
+    edits: [{ file: '../src/checkMembers.ts', find: '!Entity.readsBefore(inv)', replace: 'false' }],
     tests,
   },
 ]

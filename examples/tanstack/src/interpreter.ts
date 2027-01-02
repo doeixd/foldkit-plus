@@ -13,14 +13,12 @@
  * reproducing it as a non-goal. What is worth having is the answer to one
  * question: does a body mean the same thing to an engine nobody here designed?
  */
+import { type Node, Path } from '@doeixd/metakit'
 import { eq, inArray, isNull, not, type Collection } from '@tanstack/db'
 import { Option } from 'effect'
 import { absurd } from 'effect/Function'
 import { Query as Relational } from 'foldkit-entity'
-import type { AnyExpr, AnyQuery, Operation } from 'foldkit-entity'
-
-/** An expression's node: what this engine reads. */
-type ExprNode = AnyExpr['node']
+import type { AnyQuery, Operation } from 'foldkit-entity'
 
 /** A row as this engine holds one. */
 export type Row = Record<string, unknown> & { readonly id: string }
@@ -49,7 +47,7 @@ export class TanstackCompileError extends Error {
 export const supported: ReadonlyArray<Operation> = ['eq', 'isNull', 'isNotNull', 'in']
 
 /** What an operand contributes: a row reference, or the value it stands for. */
-const operand = (node: ExprNode, row: any, input: Readonly<Record<string, unknown>>): unknown => {
+const operand = (node: Node.Node, row: any, input: Readonly<Record<string, unknown>>): unknown => {
   switch (node._tag) {
     case 'Lit':
       return node.value
@@ -80,13 +78,17 @@ const operand = (node: ExprNode, row: any, input: Readonly<Record<string, unknow
 }
 
 /** Whether `node` is a predicate: a call that gives a truth. */
-const isPredicateNode = (node: ExprNode): boolean =>
+const isPredicateNode = (node: Node.Node): boolean =>
   node._tag === 'Call' && node.op.returns === 'boolean'
 
-const side = (node: ExprNode, row: any, input: Readonly<Record<string, unknown>>): unknown =>
+const side = (node: Node.Node, row: any, input: Readonly<Record<string, unknown>>): unknown =>
   isPredicateNode(node) ? predicate(node, row, input) : operand(node, row, input)
 
-const predicate = (node: ExprNode, row: any, input: Readonly<Record<string, unknown>>): unknown => {
+const predicate = (
+  node: Node.Node,
+  row: any,
+  input: Readonly<Record<string, unknown>>,
+): unknown => {
   if (node._tag !== 'Call') {
     throw new TanstackCompileError(`${node._tag} is not run by this interpreter as a predicate`)
   }
@@ -176,14 +178,14 @@ export const run = (
 
   let built = query.from({ row: collection })
   for (const written of body.where) {
-    const node = written.node
+    const node = Path.nodeOf(written)
     built = built.where(({ row }: { row: any }) => predicate(node, row, input))
   }
   // One `orderBy` per term, chained: this engine takes a single expression and
   // a direction, and reads an earlier call as the more significant sort — the
   // same rule `Query.orderBy` composes by.
   for (const term of Relational.orderFor(body, input)) {
-    const termNode = term.expr.node
+    const termNode = Path.nodeOf(term.expr)
     if (
       termNode._tag !== 'Path' ||
       termNode.segments[0] !== 'row' ||

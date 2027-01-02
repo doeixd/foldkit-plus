@@ -17,15 +17,17 @@ import { Effect, Layer, Schema } from 'effect'
 import { Entity, Expr, Relation, Write } from 'foldkit-entity'
 import { Mutation } from 'foldkit-remote'
 import { RemoteServer } from 'foldkit-remote-server'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import {
   bind,
   checkConstraints,
   databaseLayer,
   entityChecks,
+  source,
   writer,
   type DrizzleDatabase,
 } from '../src/index.js'
+import { startPglite } from '../../../test-support/pglite.mjs'
 
 postgres()
 
@@ -97,8 +99,7 @@ const bindOn = (
   )
 
 const sqlite = new DatabaseSync(':memory:')
-const pglite = new PGlite()
-beforeAll(() => pglite.waitReady, 60_000)
+const pglite = startPglite(PGlite)
 afterAll(() => pglite.close())
 
 interface Backend {
@@ -144,7 +145,7 @@ describe.each(backends)('An invariant over one relations, on %s', (_, backend) =
   const make = () =>
     RemoteServer.handlers(
       RemoteServer.make({
-        entities: [],
+        entities: [source(backend.Db.Follow)],
         mutations: [
           RemoteServer.write(FollowSomeone, writer(backend.Db.Follow)),
           RemoteServer.write(Refollow, writer(backend.Db.Follow)),

@@ -7,7 +7,6 @@
 import { Option, Result, Schema } from 'effect'
 import { describe, expect, it } from 'vitest'
 import {
-  Abstract,
   Arr,
   Bool,
   Eq,
@@ -19,9 +18,10 @@ import {
   Str,
   Transition,
   Verdict,
-} from 'metakit'
-import * as Relation from 'metakit/relation'
-import * as Sql from 'metakit/sql'
+} from '@doeixd/metakit'
+import { Abstract } from '@doeixd/metakit/abstract'
+import * as Relation from '@doeixd/metakit/relation'
+import * as Sql from '@doeixd/metakit/sql'
 
 const Item = Schema.Struct({
   id: Schema.String,
@@ -163,6 +163,9 @@ describe('a fold over a list, evaluated', () => {
       Arr.any(state.items, () => Expr.opaque({ name: 'secret', reads: [] }, () => true)),
     ).toThrow('no opaque term')
     expect(() =>
+      Arr.any(state.items, () => Bool.not(Expr.opaque({ name: 'negated', reads: [] }, () => true))),
+    ).toThrow('no opaque term')
+    expect(() =>
       Arr.any(state.items, () =>
         Arr.any(state.items, () => Expr.opaque({ name: 'inner', reads: [] }, () => true)),
       ),
@@ -291,7 +294,7 @@ describe('a fold over a list, read statically', () => {
           each => each.done,
         ),
       ),
-    ).toBe('sum(state.items where each.done of each.n)')
+    ).toBe('sum(state.items where element.done of element.n)')
   })
 
   it('judge is Unknown while the list is not held, and folds it once it is', () => {
@@ -317,9 +320,9 @@ describe('a fold over a list, read statically', () => {
   it('SQL refuses a list in a column, naming the fold', () => {
     const refused = Sql.toWhere(
       Arr.any(state.items, each => each.done),
-      { rowPrefix: ['state'] },
+      { rowPrefix: Path.of<{ readonly state: object }>().state },
     )
-    expect(Result.isFailure(refused) && refused.failure.reason).toContain('rows.any over a list')
+    expect(Result.isFailure(refused) && refused.failure.message).toContain('rows.any over a list')
   })
 
   it('the checker leaves a fold Unknown, naming it', () => {
@@ -359,16 +362,9 @@ describe('the list operations a write makes', () => {
 
   it('append adds the element, or the record of fields to values, and null of a null list', () => {
     expect(Node.apply(Arr.appendOp, [['a'], null])).toEqual(['a', null])
-    const fields = [
-      ['id', false],
-      ['note', true],
-    ]
-    expect(Node.apply(Arr.appendOp, [[], fields, 'x', null])).toEqual([
-      { id: 'x', note: Option.none() },
-    ])
-    expect(Node.apply(Arr.appendOp, [[], fields, 'x', 'n'])).toEqual([
-      { id: 'x', note: Option.some('n') },
-    ])
+    const fields = ['id', 'note']
+    expect(Node.apply(Arr.appendOp, [[], fields, 'x', null])).toEqual([{ id: 'x', note: null }])
+    expect(Node.apply(Arr.appendOp, [[], fields, 'x', 'n'])).toEqual([{ id: 'x', note: 'n' }])
     expect(Node.apply(Arr.appendOp, [null, 'a'])).toBe(null)
   })
 })
@@ -436,7 +432,7 @@ describe('rows related to a row', () => {
   const { row, input } = Path.forEnv({ row: Owner, input: Input })
   type RelatedEnv = { readonly row: typeof Owner.Type; readonly input: typeof Input.Type }
   const holding = (rows: ReadonlyArray<typeof Line.Type>, whole: boolean) => ({
-    row: { id: 'o', '<Line.owner': { rows, whole } },
+    row: { id: 'o', [Lines.slot]: { rows, whole } },
     input: { least: 2 },
   })
   const lines = [
@@ -488,9 +484,9 @@ describe('rows related to a row', () => {
     )
   })
 
-  it('refuses a body that reads the row it is asked of', () => {
-    expect(() => Relation.any(row, Lines, each => Eq.is(each.id, row.id))).toThrow(
-      'in the slice of the row it is asked of',
-    )
+  it('allows a body that reads the row it is asked of', () => {
+    const expr = Relation.any(row, Lines, each => Eq.is(each.id, row.id))
+    const owner = Relation.withRows({ id: 'a' }, Lines, [{ id: 'a', open: true, amount: 1 }])
+    expect(Expr.evaluate(expr, { row: owner, input: { least: 0 } })).toBe(true)
   })
 })

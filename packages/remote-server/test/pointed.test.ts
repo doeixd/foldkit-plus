@@ -95,12 +95,14 @@ const notes = (
     delete: () =>
       Effect.succeed(
         outcome === 'deleted'
-          ? DeleteOutcome.Deleted({ cascaded: [], cleared })
+          ? DeleteOutcome.Deleted({ cascaded: [], unseen: { cascaded: [], cleared: [] }, cleared })
           : DeleteOutcome.Absent(),
       ),
     linked: () => Effect.succeed(Option.some(links)),
     read: ({ principal }) =>
-      Effect.succeed(seen(principal) ? Option.some({ id: 'n1', ...links }) : Option.none()),
+      Effect.succeed(
+        seen(principal) ? Option.some({ id: 'n1', values: { id: 'n1', ...links } }) : Option.none(),
+      ),
   }
 }
 

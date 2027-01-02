@@ -41,7 +41,7 @@ export default [
   },
   {
     name: 'the matrix prints a bare descriptor of a guarded Entity as unguarded',
-    edits: [{ file, find: 'guarded.has(entity.identity)\n              ?', replace: 'false ?' }],
+    edits: [{ file, find: 'guarded.has(entity.identity)\n            ?', replace: 'false ?' }],
     tests,
   },
   {

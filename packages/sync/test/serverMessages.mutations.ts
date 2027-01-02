@@ -100,7 +100,7 @@ export default [
     edits: [
       {
         file: sync,
-        find: "            if (serverOnly(message))\n              return yield* new InvalidOutboxError({\n                message: 'Message is one only the server appends',\n              })",
+        find: "        if (serverOnly(message))\n          return yield* new InvalidOutboxError({\n            message: 'Message is one only the server appends',\n          })",
         replace: '',
       },
     ],
@@ -111,7 +111,7 @@ export default [
     edits: [
       {
         file: server,
-        find: '      if (!same) return yield* new ServerKeyReusedError({ key: fact })',
+        find: '    if (!same) return yield* new ServerKeyReusedError({ key: fact })',
         replace: '',
       },
     ],
@@ -122,8 +122,8 @@ export default [
     edits: [
       {
         file: server,
-        find: '      const replicaId = `${SERVER_REPLICA_PREFIX}k/${yield* sha256(fact)}`',
-        replace: '      const replicaId = `${SERVER_REPLICA_PREFIX}k/${fact}`',
+        find: '    const replicaId = `${SERVER_REPLICA_PREFIX}k/${yield* sha256(fact)}`',
+        replace: '    const replicaId = `${SERVER_REPLICA_PREFIX}k/${fact}`',
       },
     ],
     tests,
@@ -133,8 +133,8 @@ export default [
     edits: [
       {
         file: server,
-        find: '      if (fact.length === 0 || fact.length > MAX_KEY)',
-        replace: '      if (fact.length === 0)',
+        find: '    if (fact.length === 0 || fact.length > MAX_KEY)',
+        replace: '    if (fact.length === 0)',
       },
     ],
     tests,
@@ -149,9 +149,9 @@ export default [
       },
       {
         file: server,
-        find: '      if (Option.isNone(tracked))\n        return yield* Effect.die(',
+        find: '    if (Option.isNone(tracked))\n      return yield* Effect.die(',
         replace:
-          '      if (Option.isNone(tracked)) {\n        yield* journal.cursors.track(key, name)\n        return { runs: 0, next: Option.some(Duration.zero) }\n      }\n      if (false)\n        return yield* Effect.die(',
+          '    if (Option.isNone(tracked)) {\n      yield* journal.cursors.track(key, name)\n      return { runs: 0, next: Option.some(Duration.zero) }\n    }\n    if (false)\n      return yield* Effect.die(',
       },
     ],
     tests,
@@ -161,9 +161,9 @@ export default [
     edits: [
       {
         file: server,
-        find: '              envelope(`${replyOf}/${index}`, 1, sequence, message, recorded.messageVersion),',
+        find: '            envelope(`${replyOf}/${index}`, 1, sequence, message, recorded.messageVersion),',
         replace:
-          '              envelope(`${SERVER_REPLICA_PREFIX}r/${reaction.name}/${index}`, sequence, sequence, message, recorded.messageVersion),',
+          '            envelope(`${SERVER_REPLICA_PREFIX}r/${reaction.name}/${index}`, sequence, sequence, message, recorded.messageVersion),',
       },
     ],
     tests,
@@ -173,7 +173,7 @@ export default [
     edits: [
       {
         file: server,
-        find: "        Effect.tapErrorTag('InvalidOperationError', () => forget(fact)),",
+        find: "      Effect.tapErrorTag('InvalidOperationError', () => forget(fact)),",
         replace: '',
       },
     ],
@@ -214,7 +214,7 @@ export default [
   },
   {
     name: 'a run that can never succeed is retried',
-    edits: [{ file: server, find: '          failure.permanent ||', replace: '' }],
+    edits: [{ file: server, find: '        failure.permanent ||', replace: '' }],
     tests,
   },
   {
@@ -222,8 +222,8 @@ export default [
     edits: [
       {
         file: server,
-        find: '          (tried >= handler.attempts && now - since >= Duration.toMillis(handler.parkAfter))',
-        replace: '          tried >= handler.attempts',
+        find: '        (tried >= handler.attempts && now - since >= Duration.toMillis(handler.parkAfter))',
+        replace: '        tried >= handler.attempts',
       },
     ],
     tests,
@@ -233,7 +233,7 @@ export default [
     edits: [
       {
         file: server,
-        find: "        if (failure._tag === 'JournalError' && !unreadable(failure.cause)) return yield* failure",
+        find: "      if (failure._tag === 'JournalError' && !unreadable(failure.cause)) return yield* failure",
         replace: '',
       },
     ],
@@ -244,8 +244,8 @@ export default [
     edits: [
       {
         file: server,
-        find: '        yield* journal.cursors.park(key, {',
-        replace: '        void ({',
+        find: '      yield* journal.cursors.park(key, {',
+        replace: '      void ({',
       },
     ],
     tests,
@@ -255,8 +255,8 @@ export default [
     edits: [
       {
         file: server,
-        find: '                Option.filter(tagOf(message), tag => reaction.appends.has(tag)),',
-        replace: '                tagOf(message),',
+        find: '        Option.filter(tagOf(message), tag => reaction.appends.has(tag)),',
+        replace: '        tagOf(message),',
       },
     ],
     tests,
@@ -266,8 +266,8 @@ export default [
     edits: [
       {
         file: server,
-        find: '            if (messages.length > MAX_APPENDS)',
-        replace: '            if (false)',
+        find: '    if (messages.length > MAX_APPENDS)',
+        replace: '    if (false)',
       },
     ],
     tests,
@@ -277,7 +277,7 @@ export default [
     edits: [
       {
         file: server,
-        find: '      if (attempts > 0 && wait > 0) return { runs: 0, next: Option.some(Duration.millis(wait)) }',
+        find: '    if (attempts > 0 && wait > 0) return { runs: 0, next: Option.some(Duration.millis(wait)) }',
         replace: '',
       },
     ],
@@ -288,8 +288,8 @@ export default [
     edits: [
       {
         file: server,
-        find: '        at > cursor ? journal.cursors.advance(key, name, epoch, at) : Effect.void',
-        replace: '        journal.cursors.advance(key, name, epoch, at)',
+        find: '    const moved = () => (at > cursor ? journal.cursors.advance(key, name, epoch, at) : Effect.void)',
+        replace: '    const moved = () => journal.cursors.advance(key, name, epoch, at)',
       },
     ],
     tests,
@@ -384,9 +384,9 @@ export default [
     edits: [
       {
         file: host,
-        find: '                  if (server !== undefined) yield* afterExchange(journal)\n                  if (settle !== undefined) yield* settle(env, journal)',
+        find: '                if (server !== undefined) yield* afterExchange(journal)\n                if (settle !== undefined) yield* settle(env, journal)',
         replace:
-          '                  if (settle !== undefined) yield* settle(env, journal)\n                  if (server !== undefined) yield* afterExchange(journal)',
+          '                if (settle !== undefined) yield* settle(env, journal)\n                if (server !== undefined) yield* afterExchange(journal)',
       },
     ],
     tests: hosts,
@@ -461,7 +461,7 @@ export default [
   {
     name: 'a parked run forgets why it failed',
     edits: [
-      { file: server, find: '          error: failure.reason,', replace: "          error: ''," },
+      { file: server, find: '        error: failure.reason,', replace: "        error: ''," },
     ],
     tests,
   },

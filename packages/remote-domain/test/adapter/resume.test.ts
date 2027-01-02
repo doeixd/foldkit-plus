@@ -43,6 +43,15 @@ const run = <A, E>(body: (world: World) => Effect.Effect<A, E, Layer.Success<Wor
   )
 }
 
+/** The stream's first frame, or none where none has come: a wait for it would say nothing. */
+const first = <A, E, R>(frames: Stream.Stream<A, E, R>) =>
+  frames.pipe(
+    Stream.take(1),
+    Stream.runCollect,
+    Effect.timeoutOption('2 seconds'),
+    Effect.map(Option.getOrElse((): ReadonlyArray<A> => [])),
+  )
+
 describe('a live stream that names the revisions it holds', () => {
   it('sends no frame at the revision held, and the first change after it', async () => {
     const events = await run(world =>
@@ -55,7 +64,7 @@ describe('a live stream that names the revisions it holds', () => {
             after: 7,
             revisions: [{ entity: 'Product', id: 'p1', revision: 1 }],
           })
-          .pipe(Stream.take(1), Stream.runCollect, Effect.forkChild)
+          .pipe(first, Effect.forkChild)
         yield* Effect.sleep('50 millis')
         yield* touch('hello')
         yield* world.control.drain
@@ -85,7 +94,7 @@ describe('a live stream that names the revisions it holds', () => {
             after: 0,
             revisions: [{ entity: 'Product', id: 'p1', revision: 1 }],
           })
-          .pipe(Stream.take(1), Stream.runCollect)
+          .pipe(first)
       }),
     )
     expect(events).toEqual([
@@ -108,7 +117,7 @@ describe('a live stream that names the revisions it holds', () => {
             floors: [{ entity: 'Product', id: 'p1', token: 'Product/p1@1' }],
             revisions: [{ entity: 'Product', id: 'p1', revision: 1 }],
           })
-          .pipe(Stream.take(1), Stream.runCollect, Effect.forkChild)
+          .pipe(first, Effect.forkChild)
         yield* Effect.sleep('20 millis')
         yield* world.control.drain
         return yield* Fiber.join(watching)
@@ -208,7 +217,10 @@ describe('pageReader', () => {
             }),
           ),
           Effect.flip(
-            Stream.runCollect(client.live({ requirements: [requirement], queries: [], after: 0 })),
+            // A stream the reader kept would not end.
+            Stream.runCollect(
+              client.live({ requirements: [requirement], queries: [], after: 0 }),
+            ).pipe(Effect.timeout('2 seconds')),
           ),
         ]),
       ),

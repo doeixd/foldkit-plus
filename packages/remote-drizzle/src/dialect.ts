@@ -15,6 +15,12 @@ const hasKind = (value: unknown, kind: string): boolean => entityKindsOf(value)?
 export const isPostgresTable = (value: unknown): boolean => hasKind(value, 'PgTable')
 export const isSqliteTable = (value: unknown): boolean => hasKind(value, 'SQLiteTable')
 export const isPostgresColumn = (value: unknown): boolean => hasKind(value, 'PgColumn')
+/** Whether `database` is a transaction already open, which Drizzle nests a savepoint in. */
+export const isPostgresTransaction = (database: unknown): boolean =>
+  hasKind(database, 'PgAsyncTransaction')
+/** Whether `database` is one of Drizzle's drivers that send each statement alone, whose `transaction` only throws. */
+export const hasNoTransactions = (database: unknown): boolean =>
+  ['NeonHttpDatabase', 'XataHttpDatabase', 'PgRemoteDatabase'].some(kind => hasKind(database, kind))
 
 /** A table's foreign key, as `onDeleteOf` reads it, in either dialect. */
 interface ForeignKeyShape {
@@ -26,6 +32,17 @@ interface ForeignKeyShape {
 interface TableConfigShape {
   readonly foreignKeys: ReadonlyArray<ForeignKeyShape>
   readonly checks: ReadonlyArray<{ readonly name: string; readonly value: SQL }>
+  readonly columns: ReadonlyArray<AnyColumn>
+  readonly primaryKeys: ReadonlyArray<{ readonly columns: ReadonlyArray<AnyColumn> }>
+  readonly uniqueConstraints: ReadonlyArray<{ readonly columns: ReadonlyArray<AnyColumn> }>
+  readonly indexes: ReadonlyArray<{
+    readonly config: {
+      readonly unique: boolean
+      readonly where?: SQL | undefined
+      /** Each a column, by its name, or SQL. */
+      readonly columns: ReadonlyArray<object>
+    }
+  }>
   readonly schema?: string | undefined
 }
 

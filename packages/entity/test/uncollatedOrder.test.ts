@@ -79,6 +79,18 @@ describe('evaluate over text with no declared collation', () => {
     expect(Query.placement(declared, {})._tag).toBe('Placeable')
   })
 
+  it.each([
+    ['a Date', Schema.Date, 'a Date'],
+    ['a bigint or null', Schema.NullOr(Schema.BigInt), 'a bigint'],
+    ['bytes', Schema.Uint8Array, 'neither text, a number nor a boolean'],
+  ])('names what a field stores where it stores no text: %s', (_name, held, stored) => {
+    const Other = Entity.define('Other', Schema.Struct({ id: Schema.String, held }))
+    const reason = `it orders by Other.held, stored as ${stored}, which only the database orders; store it as a number to order by it here`
+    const byHeld = Query.from(Other).pipe(Query.orderBy(Order.asc(Other.fields.held)))
+    expect(Query.placement(byHeld, {})).toEqual({ _tag: 'NotPlaceable', reason })
+    expect(() => evaluate(byHeld, {}, [])).toThrow(reason)
+  })
+
   it('is not asked of an order over numbers, or of the id every order ends on', () => {
     const byRank = Query.from(Item).pipe(Query.orderBy(Order.asc(Item.fields.rank)))
     expect(evaluate(byRank, {}, rows).map(row => row.id)).toEqual(rows.map(row => row.id))

@@ -110,7 +110,7 @@ export default [
   },
   {
     name: 'a fetch client reads a refused frame as a broken stream',
-    edits: [{ file: sse, find: 'said.refused === true', replace: 'false' }],
+    edits: [{ file: sse, find: "'refused' in said", replace: 'false' }],
     tests,
   },
 ]

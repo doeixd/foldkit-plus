@@ -8,16 +8,17 @@
  * judge in memory and the SQL compiler read both.
  */
 import { Match, Option, Schema } from 'effect'
-import { Node } from 'metakit'
-import type { ForeignImplementations } from 'metakit/build'
+import { Node } from '@doeixd/metakit'
+import { EMPTY_FOREIGN, nodeOf, type ForeignImplementations } from '@doeixd/metakit/build'
+import type { Implementation } from '@doeixd/metakit/operation'
 import type { Collation } from './collation.js'
 import { childrenOf } from './expr/dependencies.js'
 import { originOf, relationName, type AnyExpr, type OneRelation } from './expr/operand.js'
 import type { OperatorDescriptor } from './expr/operator.js'
-import { declarationOf, foreignOpOf } from './expr/primitive.js'
+import { declarationOf, foreignOperationOf } from './expr/primitive.js'
 import { keyOf, type OrderTerm } from './expr/order.js'
 import type { AnyEntity } from './index.js'
-import type { MemoryOperators } from './operators.js'
+import type { MemoryImplementation, MemoryOperators } from './operators.js'
 
 /** The rows pointing at a row through `relation`, and every filter asked of them, over the pointing row as `row`. */
 export interface RelatedSlot {
@@ -94,7 +95,7 @@ export const readingOf = (
     }
     childrenOf(node).forEach(visit)
   }
-  const nodes = exprs.map(expr => expr.node)
+  const nodes = exprs.map(nodeOf)
   const keys = terms.map(keyOf)
   ;[...nodes, ...keys].forEach(visit)
   return { nodes, keys, related, viewers, foreign }
@@ -102,38 +103,77 @@ export const readingOf = (
 
 const NUL = String.fromCharCode(0)
 
+type Run = MemoryImplementation['run']
+
+/** One table entry as the metakit implementation it is, apart for a checked table. */
+const implementations = new WeakMap<
+  OperatorDescriptor,
+  WeakMap<Run, { plain?: Implementation; checked?: Implementation }>
+>()
+
+/**
+ * What `run` is of `operator`, as metakit holds it: text holding a NUL
+ * refused, a throw refused (`failed`, by metakit), and, when `checked`, an
+ * answer its output schema does not admit. One value for one entry, whichever
+ * reading or table asks: evidence of a claim names the implementation it
+ * tested, so a second one for the same entry could be vouched for by none.
+ */
+const implementationOf = (
+  operator: OperatorDescriptor,
+  run: Run,
+  checked: boolean,
+): Implementation => {
+  const held =
+    implementations.get(operator) ??
+    new WeakMap<Run, { plain?: Implementation; checked?: Implementation }>()
+  implementations.set(operator, held)
+  const made = held.get(run) ?? {}
+  held.set(run, made)
+  const operation = foreignOperationOf(operator)
+  return (made[checked ? 'checked' : 'plain'] ??= operation.implement(values => {
+    if (values.some(value => typeof value === 'string' && value.includes(NUL))) {
+      return Node.unportable(operator.id)
+    }
+    const answer = run(values, { collation: Option.none<Collation>() })
+    const unknownTruth = operation.op.returns === 'boolean' && answer === null
+    return checked && !unknownTruth && !Schema.is(Schema.toEncoded(operator.output))(answer)
+      ? Node.illTyped(operator.id, 'a value its output schema admits', answer)
+      : answer
+  }))
+}
+
+/** What `operators` implements of `called`, as metakit's readers take it. */
+export const implementedOf = (
+  called: Iterable<OperatorDescriptor>,
+  operators: MemoryOperators,
+): ForeignImplementations => {
+  const bound = [...called].flatMap(operator =>
+    Option.toArray(
+      Option.map(operators.get(operator), run =>
+        implementationOf(operator, run, operators.checked),
+      ),
+    ).map(implementation => ({ operator, implementation })),
+  )
+  const [first] = bound
+  return first === undefined
+    ? EMPTY_FOREIGN
+    : foreignOperationOf(first.operator).table(bound.map(({ implementation }) => implementation))
+}
+
+const tables = new WeakMap<Reading, WeakMap<MemoryOperators, ForeignImplementations>>()
+
 /**
  * The implementations in `operators` of each foreign operation `reading`
  * calls, by `id@version`, as metakit's readers take them, so two versions of
- * one operator each run their own. Each runs as the memory interpreter ran
- * it: text holding a NUL refused, a throw refused (`failed`, by metakit), and
- * an answer its output schema does not admit refused in a checked table. It
- * is told no collation: an operator that compares text is given it folded.
+ * one operator each run their own. Each is told no collation: an operator that
+ * compares text is given it folded.
+ * Made once for a reading and a table, as a judge asks for it at every row.
  */
-export const foreignOf = (reading: Reading, operators: MemoryOperators): ForeignImplementations =>
-  Object.fromEntries(
-    [...reading.foreign].flatMap(([name, operator]) =>
-      Option.match(operators.get(operator), {
-        onNone: () => [],
-        onSome: run => [
-          [
-            name,
-            {
-              run: (values: ReadonlyArray<unknown>): unknown => {
-                if (values.some(value => typeof value === 'string' && value.includes(NUL))) {
-                  return Node.unportable(operator.id)
-                }
-                const answer = run(values, { collation: Option.none<Collation>() })
-                const unknownTruth = foreignOpOf(operator).returns === 'boolean' && answer === null
-                return operators.checked &&
-                  !unknownTruth &&
-                  !Schema.is(Schema.toEncoded(operator.output))(answer)
-                  ? Node.illTyped(operator.id, 'a value its output schema admits', answer)
-                  : answer
-              },
-            },
-          ] as const,
-        ],
-      }),
-    ),
-  )
+export const foreignOf = (reading: Reading, operators: MemoryOperators): ForeignImplementations => {
+  const known = tables.get(reading)?.get(operators)
+  if (known !== undefined) return known
+  const table = implementedOf(reading.foreign.values(), operators)
+  const held = tables.get(reading) ?? new WeakMap<MemoryOperators, ForeignImplementations>()
+  tables.set(reading, held.set(operators, table))
+  return table
+}

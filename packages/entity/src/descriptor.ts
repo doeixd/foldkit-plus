@@ -8,6 +8,7 @@ import { Metadata } from 'foldkit-metadata'
 import { EntityTypeId } from './ids.js'
 import type { AnyEntity, EntityIdentity, EntityMember } from './index.js'
 import type { Invariant } from './invariant.js'
+import { amended, enroll } from './made.js'
 import { own, put } from './record.js'
 import type { EntitySet } from './sets.js'
 import { variantsOf } from './variants.js'
@@ -74,10 +75,7 @@ export const make = (parts: Parts): AnyEntity => {
         if (extra === undefined) return member
         const copied = copies.get(member)
         if (copied !== undefined) return copied
-        const copy = Object.freeze({
-          ...member,
-          metadata: Metadata.combine([member.metadata, extra]),
-        })
+        const copy = amended(member, { metadata: Metadata.combine([member.metadata, extra]) })
         copies.set(member, copy)
         return copy
       }),
@@ -119,7 +117,7 @@ export const make = (parts: Parts): AnyEntity => {
     Object.defineProperty(entity, 'variants', { value: union, enumerable: true }),
   )
   partsOf.set(entity, parts)
-  return Object.freeze(entity)
+  return enroll('entity', entity)
 }
 
 /** A new descriptor of the same Entity, with some of its own parts changed. */

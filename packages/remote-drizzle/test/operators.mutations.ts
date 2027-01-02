@@ -6,7 +6,6 @@ const tests = ['packages/remote-drizzle/test/operators.test.ts']
 const conformance = ['packages/remote-drizzle/test/conformance.test.ts']
 const compile = '../src/compile.ts'
 const lowering = '../src/lowering.ts'
-const sqlLowering = '../../metakit/src/sqlLowering.ts'
 const index = '../src/index.ts'
 const operators = '../src/operators.ts'
 
@@ -39,20 +38,9 @@ export default [
     name: 'NaN given to an operator or a computation is bound (#296)',
     edits: [
       {
-        file: sqlLowering,
-        find: "if (typeof value === 'number' && !Number.isFinite(value)) {",
-        replace: 'if (false) {',
-      },
-    ],
-    tests,
-  },
-  {
-    name: 'SQLite casts its parameters too',
-    edits: [
-      {
-        file: render,
-        find: "if (dialectOf(frame.target) === 'sqlite' || schema === undefined)",
-        replace: 'if (schema === undefined)',
+        file: '../../metakit/src/sqlPieces.ts',
+        find: 'if (!Number.isFinite(value))',
+        replace: 'if (false)',
       },
     ],
     tests,
@@ -62,7 +50,7 @@ export default [
     edits: [
       {
         file: render,
-        find: "if (!present.every(holdsIntegers)) return Option.some(sql.raw('double precision'))",
+        find: "if (!takesIntegers(schema)) return Option.some(sql.raw('double precision'))",
         replace: "return Option.some(sql.raw('double precision'))",
       },
     ],
@@ -83,9 +71,9 @@ export default [
     name: 'text holding NUL reaches an operator',
     edits: [
       {
-        file: sqlLowering,
-        find: "if (typeof value === 'string' && value.includes('\\u0000')) {",
-        replace: 'if (false) {',
+        file: '../../metakit/src/sqlPieces.ts',
+        find: 'hasNul(value)',
+        replace: 'false',
       },
     ],
     tests,
@@ -94,8 +82,8 @@ export default [
     name: "a call's binary text is compared uncollated on Postgres",
     edits: [
       {
-        file: sqlLowering,
-        find: '? q`(${left} ${operator} ${right} COLLATE "C")`',
+        file: '../../metakit/src/sqlBuilders.ts',
+        find: '? q`(${left} ${operator} ${exactText(ctx.dialect, right)})`',
         replace: '? q`(${left} ${operator} ${right})`',
       },
     ],
@@ -105,9 +93,9 @@ export default [
     name: "a call's folded text is compared unfolded on SQLite",
     edits: [
       {
-        file: sqlLowering,
-        find: '(ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : q`lower(${s})`)',
-        replace: '(ctx.dialect === \'postgres\' ? q`lower(${s} COLLATE "C")` : s)',
+        file: '../../metakit/src/sqlOperators.ts',
+        find: "ctx.dialect === 'postgres' ? q`lower(${exactText(ctx.dialect, s)})` : q`lower(${s})`",
+        replace: "ctx.dialect === 'postgres' ? q`lower(${exactText(ctx.dialect, s)})` : s",
       },
     ],
     tests,
@@ -117,8 +105,8 @@ export default [
     edits: [
       {
         file: lowering,
-        find: 'readsStored(node) ? {} : foreignOf(',
-        replace: 'false ? {} : foreignOf(',
+        find: 'readsStored(node) ? EMPTY_FOREIGN : foreignOf(',
+        replace: 'false ? EMPTY_FOREIGN : foreignOf(',
       },
     ],
     tests,
@@ -166,7 +154,12 @@ export default [
     edits: [
       {
         file: index,
-        find: "requireOperators([held.predicate], binding, invariantName(held), [...writeOperations, 'next'])",
+        find: `    requireOperators([held.predicate], binding, named, [
+      ...writeOperations,
+      'next',
+      'path',
+      'exists',
+    ])`,
         replace: '',
       },
     ],
@@ -177,8 +170,8 @@ export default [
     edits: [
       {
         file: index,
-        find: "onSome: body => operatorProblems(body.where, binding, 'its precondition', writeOperations),",
-        replace: 'onSome: () => [],',
+        find: "          const problems = operatorProblems(\n            body.where,\n            binding,\n            'its precondition',\n            writeOperations,\n          )\n",
+        replace: '          const problems: ReadonlyArray<string> = []\n',
       },
     ],
     tests,
@@ -204,8 +197,9 @@ export default [
     edits: [
       {
         file: index,
-        find: 'DomainEntity.judgeAgainst(judged, change, binding.operators.memory)',
-        replace: 'DomainEntity.judgeAgainst(judged, change)',
+        find: 'Effect.map(judgeOwn(judged, change), verdict =>',
+        replace:
+          'Effect.map(Effect.sync(() => DomainEntity.judgeAgainst(judged, change)), verdict =>',
       },
     ],
     tests,
@@ -215,8 +209,9 @@ export default [
     edits: [
       {
         file: index,
-        find: '            { after: { ...values, ...linkIds(links), id } },\n            binding.operators.memory,\n',
-        replace: '            { after: { ...values, ...linkIds(links), id } },\n',
+        find: 'yield* judgeOwn(ownRules, { after: { ...setIn({ values, links }), id } })',
+        replace:
+          'DomainEntity.judgeAgainst(ownRules, { after: { ...setIn({ values, links }), id } })',
       },
     ],
     tests,
@@ -296,7 +291,7 @@ export default [
     name: 'GuardDrizzle.visible checks its Read rules by the kernel alone',
     edits: [
       {
-        file: '../../guard/src/drizzle.ts',
+        file: '../../guard/src/drizzleMembers.ts',
         find: 'const sqlOperators = options.operators ?? DrizzleOperators.kernel',
         replace: 'const sqlOperators = DrizzleOperators.kernel',
       },

@@ -12,8 +12,9 @@ export default [
     edits: [
       {
         file: index,
-        find: "RemoteServer.tell('An archived entry takes no draft')",
-        replace: "new RemoteServerError({ message: 'An archived entry takes no draft' })",
+        find: 'RemoteServer.tell(\n            `This entry cannot be ${Cms.rules[transition].done} as it stands`,\n          )',
+        replace:
+          'new RemoteServerError({ message: `This entry cannot be ${Cms.rules[transition].done} as it stands` })',
       },
     ],
     tests,

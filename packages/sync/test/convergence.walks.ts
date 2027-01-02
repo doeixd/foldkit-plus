@@ -8,7 +8,7 @@
  * the one that happened to arrive last.
  */
 import { Effect, Option, Schema } from 'effect'
-import * as Temporal from 'metakit/temporal'
+import * as Temporal from '@doeixd/metakit/temporal'
 import {
   defineSync,
   documentId,
@@ -116,23 +116,26 @@ export const tieBreak = async (
   options?: Temporal.WalkOptions,
 ): Promise<Temporal.WalkResult> => {
   const expected = winner(...writes)
+  const each: ReadonlyArray<Temporal.AsyncStep<World, string>> = [
+    {
+      name: 'A sets the title',
+      run: world => Effect.runPromise(world.replicas.A.submit(writes[0])),
+    },
+    {
+      name: 'B sets the title',
+      run: world => Effect.runPromise(world.replicas.B.submit(writes[1])),
+    },
+    { name: 'A exchanges', run: world => synchronize(world, 'A') },
+    { name: 'B exchanges', run: world => synchronize(world, 'B') },
+  ]
   return Temporal.walkAsync<World, string>(
     {
       initial: openWorld,
       steps: [
-        {
-          name: 'A sets the title',
-          run: world => Effect.runPromise(world.replicas.A.submit(writes[0])),
-        },
-        {
-          name: 'B sets the title',
-          run: world => Effect.runPromise(world.replicas.B.submit(writes[1])),
-        },
-        { name: 'A exchanges', run: world => synchronize(world, 'A') },
-        { name: 'B exchanges', run: world => synchronize(world, 'B') },
+        ...each,
         {
           name: 'every replica exchanges until it has heard everything',
-          after: ['A sets the title', 'B sets the title', 'A exchanges', 'B exchanges'],
+          after: each,
           run: async world => {
             for (const id of ['A', 'B', 'A'] as const) await synchronize(world, id)
           },

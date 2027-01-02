@@ -8,7 +8,7 @@
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { formatServerReport, measureWorker } from '../../../scripts/bundle-report.mjs'
-import { record } from '../../../scripts/perf-report.mjs'
+import { holdBudget, record } from '../../../scripts/perf-report.mjs'
 
 // Raw bytes, not minified. 4,410.2 kB measured on 2026-11-11, plus about 1.7%.
 // The ceiling fell 413.8 kB from 4,898.8: the Worker called `Sync.forApplication`,
@@ -49,7 +49,51 @@ import { record } from '../../../scripts/perf-report.mjs'
 // +76,389 on 2026-11-26 (4,734,700 on CI Linux; 4,721,293 locally on Windows after marking
 // Config.all exports pure): metakit's expanded core/store/relation/sets runtime, foldkit-remote
 // IVM/Effect updates, and remote-server ManagedRuntime/withSpan. Ceiling: CI's reading plus ~3.3 kB.
-const CEILING = 4_738_000
+// +1221 bytes over the last ceiling: MetaKit's W1 correctness fixes (2026-11-28: the checker's drop log, the NUL and NaN screens, throw-free refusal text, the literal domain check, the safe-range SQL guard).
+// +39922 bytes over the last ceiling: MetaKit's W2 toolkit fixes (2026-11-28: contracts kept by default, guarded expansion, SQL refusal conditions).
+// 4,780,040 bytes raw after MetaKit W3 B3(a) and decisions 44/45 (2026-11-28: Rows readings on the node, temporal evidence as values).
+// 4,806,946 bytes raw after MetaKit W3 B3(b) and K29 (2026-11-28: binders as identities, claims gated at every reader).
+// +87 bytes over the last ceiling: MetaKit W3 steps since 93aeacf0d (2026-11-29: Expr.lit's PlainLiteral descriptor walk, a Rows node's fold descriptor, the node.ts split, one wellFormed/isPlainObject, frozen arms).
+// +6,400 bytes on 2026-11-30: CI read 4,814,402 raw (Linux; a Windows build reads less) after MetaKit's
+// SQL conformance fixes (#694) and Money/Id changes. Ceiling: CI's reading plus about 300.
+// +6,200 bytes on 2026-11-30: CI read 4,818,100 raw at 74c037331 (+3,698 over its last reading), all of
+// it MetaKit's soundness fixes in modules this Worker bundles: the SQL ones of 2ebe45646 (`sqlRender`,
+// `sqlPieces`, `sqlOperators`, `sqlBuilders`), and `path`, `ops/folds`, `ops/core` (c6c240414, acd76a63c,
+// f4176655f). No test-time entry is bundled. Plan row 72 (a9583a7ae) then grew `sqlLowering`,
+// `sqlRefusal` and `sqlRender` by about 2,500 bytes of dist, estimated from their source (a local Windows
+// build after it reads 4,805,698). Ceiling: CI's reading plus that estimate plus about 300.
+// CI read 4,821,700 at 294a21ac0: the SQL fixes from the outside review (json_each's columns,
+// lists of lists, the calendar's range) grew the lowering again. The ceiling leaves about
+// 4,000 bytes for 326d2bcbc and the refusal of a nested list's count on Postgres, which
+// came after.
+// +3,200 bytes on 2026-11-30: CI read 4,828,897 raw (Linux) at dd765a54b, against 4,826,000. The growth
+// is #709's SQL answers matching evaluation: the float-product guard (`sqlBuilders`), the parent guard
+// of a nested write (`sqlStatements`), the cast a literal carries (`sqlLowering`), the `Arr.has`
+// screens (`sqlOperators`) and `sqlShapes`, and remote-drizzle's `render` writing that cast (d97ccc172).
+// Ceiling: CI's reading plus about 300.
+// +3,800 bytes on 2026-11-30 (CI read 4,833,015 raw at 4436e66d4): #709's later SQL answers (85ef4ec64 list
+// membership and text equality, 3165218cb literal typing, 3ce95251e updates, conditionals, related sums and
+// float products with the new `sqlPresence` module, d97ccc172 remote-drizzle's cast) and the fixes in
+// `path`, `ops/partial` and `ops/rows` (bcac8a9cc, b5a6bff76, 2b4ba4332). Ceiling: CI's reading plus about 300.
+// +2,100 bytes on 2026-12-01 (CI read 4,835,496 raw at a4d12d0c7): the day's MetaKit work in the Worker, among it union variant writes (697c7dff3, f2d138224: `variantWrite`, the checks in `transitionRun`, `sqlStatements`); not measured module by module. Ceiling: CI's reading plus about 300.
+// +1,900 bytes on 2026-12-01 (CI read 4,837,375 raw at 877078997): the SQL fixes of #716-#721 in the Worker's
+// lowering (44afd47e0 arm names in refusals, 7a0351818 total claims and integer-cast arguments, 69cfed113 typed
+// params, e8d1fe8d4); not measured module by module. Ceiling: CI's reading plus about 300.
+// +700 bytes on 2026-12-01 (CI read 4,837,825 raw at afb46ae55): W5 step 5.3's `rec.make` and
+// `Transition.replace` and their readers (dbc87e139: SQL writes a record by its columns), and the
+// field-list check that keeps `rec.make` from throwing on data, added after that reading. Ceiling:
+// CI's reading plus about 300, and about 300 for the check.
+// +600 bytes on 2026-12-01 (CI read 4,838,668 raw at f7e7c61eb): arr.at, arr.with and setAt in the
+// Worker's evaluator and SQL lowering (9808972e8, 1078757d2; #727, #728). Ceiling: CI's reading plus about 300.
+// +5,100 bytes on 2026-12-05 (CI read 4,843,757 raw at 1060237e0): Effect 4.2.0, and with it
+// @effect/sql-d1 4.2.0 and workers-types 5.20261203.1 (492cc386e), plus the reader moves of W12
+// item 41 (b). Ceiling: CI's reading plus about 300.
+// +3,900 bytes on 2026-12-05 (CI read 4,847,999 raw at df199f008): W12 items 27, 28 and 30 (the check
+// table's readers `readNumericCheck` and `readTextCheck`, `Opt` in place of `Null`, keyed proofs). The
+// footprints (item 2) and `Machine.each` commits came after that reading and were not measured on
+// Linux (a Windows build reads 4,840,745 with them); about 1,700 bytes are left for them.
+// Ceiling: CI's reading plus about 300, plus that.
+const CEILING = 4_850_000
 
 // The replica side of `foldkit-sync`. A server reaches `Sync` through the namespace
 // object, or a shared module does, and the bundler then keeps all of these.
@@ -63,7 +107,10 @@ test('the Worker bundle is at most the budgeted size', async () => {
   expect(client, 'the Worker bundles foldkit-sync client modules: import by name').toEqual([])
   record({ kind: 'size', name: 'cloudflare Worker bundle', value: report.bytes, budget: CEILING })
   const message = `${formatServerReport(report)}\n\nbudget: ${CEILING} bytes`
-  expect(report.bytes, message).toBeLessThanOrEqual(CEILING)
-  // A drop of more than 10% means the ceiling is stale: lower it.
-  expect(report.bytes, message).toBeGreaterThan(CEILING * 0.9)
+  holdBudget({
+    name: 'cloudflare Worker bundle',
+    reading: report.bytes,
+    ceiling: CEILING,
+    report: message,
+  })
 }, 300_000)

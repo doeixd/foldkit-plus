@@ -101,6 +101,15 @@ export class ReplicaClosedError extends Schema.TaggedError<ReplicaClosedError>()
   },
 ) {}
 
+/**
+ * The replica has counted to the last number told from the next (`Number.MAX_SAFE_INTEGER`), so it
+ * can take no change more. Nothing was written. A fresh replica of the document starts at 1.
+ */
+export class ReplicaFullError extends Schema.TaggedError<ReplicaFullError>()('ReplicaFullError', {
+  counter: Schema.Literals(['revision', 'nextLocalSequence']),
+  message: Schema.String,
+}) {}
+
 /** The stored replica state targets a protocol or schema version this build does not support. */
 export class UnsupportedReplicaVersionError extends Schema.TaggedError<UnsupportedReplicaVersionError>()(
   'UnsupportedReplicaVersionError',
@@ -259,3 +268,4 @@ export type ReplicaError =
   | ForeignRejectionError
   | ForeignAcknowledgementError
   | ReplicaClosedError
+  | ReplicaFullError

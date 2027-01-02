@@ -9,7 +9,7 @@ import * as ManagedResource from 'foldkit/managedResource'
 import type * as Submodel from 'foldkit/submodel'
 import * as Subscription from 'foldkit/subscription'
 import * as Update from 'foldkit/update'
-import type * as Machine from 'metakit/machine'
+import type * as Machine from '@doeixd/metakit/machine'
 import type { AnyMessage, Link } from './link.js'
 import type { AnyMachine, BundleSpec, Helper, ResourceEntries } from './bundle.js'
 import { helpersFor, readsArgs } from './helpers.js'
@@ -17,6 +17,21 @@ import { keptDrawing } from './memo.js'
 
 const PlacedTypeId: unique symbol = Symbol.for('foldkit-bundle/Placed')
 const MACHINE_LIFT = Symbol.for('metakit/Machine.lift')
+
+/**
+ * A bundle's machine lifted to `path` by its own method, which asks MetaKit's record whether it is
+ * a machine and refuses one that is not. So no value of MetaKit is imported here, and a page whose
+ * bundles have no machine loads none of it. A spread or decoded value has no such method.
+ */
+const liftMachine = (name: string, machine: unknown, path: ReadonlyArray<string>): unknown => {
+  // cast: what every machine holds under this symbol, and another value may not
+  const held = machine as { readonly [MACHINE_LIFT]?: unknown }
+  if (typeof held[MACHINE_LIFT] !== 'function')
+    throw new Error(
+      `[foldkit-bundle] ${name}: the bundle's machine is not one Machine.make, Machine.compose or Machine.attach returned; give that very value, not a copy of it`,
+    )
+  return held[MACHINE_LIFT](path)
+}
 
 declare const NoViewTypeId: unique symbol
 
@@ -110,7 +125,11 @@ export const seedsEqual = (a: unknown, b: unknown): boolean => {
   )
 }
 
-/** Thrown when a seed factory's args are read before any initialization derived them. */
+/**
+ * Thrown when a seed factory's args are read before any initialization derived them.
+ * A plain `Error`, not a `Schema.TaggedError`: it is thrown synchronously and caught
+ * in `assembly.ts`, so it never travels the Effect channel.
+ */
 export class UnresolvedArgsError extends Error {
   constructor(key: string, usage: string) {
     super(
@@ -656,11 +675,7 @@ const placeErased = (bundle: ErasedSpec, link: ErasedLink, config: ErasedConfig 
     ...(bundle.machine === undefined
       ? {}
       : {
-          machine: (
-            bundle.machine as unknown as {
-              readonly [MACHINE_LIFT]: (segments: ReadonlyArray<string>) => unknown
-            }
-          )[MACHINE_LIFT](link.path),
+          machine: liftMachine(bundle.name, bundle.machine, link.path),
         }),
   }
 }

@@ -23,11 +23,16 @@ export default [
   },
   {
     name: 'dependencies are read',
+    edits: [{ file, find: "new Set(['node_modules', 'dist'])", replace: 'new Set()' }],
+    tests,
+  },
+  {
+    name: 'a hidden folder is read',
     edits: [
       {
         file,
-        find: "new Set(['node_modules', 'dist', '.tsbuild', '.git'])",
-        replace: "new Set(['.git'])",
+        find: " || (entry.isDirectory() && entry.name.startsWith('.'))",
+        replace: '',
       },
     ],
     tests,
@@ -36,7 +41,5 @@ export default [
     name: 'a finding does not fail the command',
     edits: [{ file, find: '    process.exit(1)\n', replace: '' }],
     tests,
-    survives:
-      'the test runs the script from disk, which pnpm mutate cannot reach; made by hand, it fails "fails the command on a finding"',
   },
 ]

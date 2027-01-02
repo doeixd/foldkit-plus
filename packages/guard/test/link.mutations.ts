@@ -8,7 +8,7 @@ export default [
     edits: [
       {
         file: '../src/condition.ts',
-        find: 'read = Held.fromRefs(each.guard.query, values)',
+        find: 'read = Held.fromRefs(query, values)',
         replace: 'read = values',
       },
     ],

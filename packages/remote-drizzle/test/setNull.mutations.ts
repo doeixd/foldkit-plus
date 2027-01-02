@@ -7,17 +7,10 @@ const guardTests = ['packages/guard/test/setNull.test.ts']
 const index = '../src/index.ts'
 const bind = '../src/bind.ts'
 const server = '../../remote-server/src/index.ts'
-const guard = '../../guard/src/server.ts'
-const entity = '../../entity/src/index.ts'
+const guard = '../../guard/src/serverMembers.ts'
+const entity = '../../entity/src/relationMembers.ts'
 const client = '../../remote/src/mutation.ts'
 const lawTests = [...writerTests, ...guardTests]
-const selectCleared = `        ...clearing.map(({ edge, visible }) =>
-          db
-            .select({ id: idColumn(edge.owner), seen: seenFlag(visible) })
-            .from(edge.owner.table)
-            .where(sql\`\${edge.column} = \${id}\`),
-        ),
-`
 const edit = (
   name: string,
   file: string,
@@ -30,14 +23,14 @@ export default [
   edit(
     'no link is cleared',
     index,
-    '.where(sql`${edge.column} = ${id} and ${taken}`)',
-    '.where(sql`false`)',
+    '.set({ [clearedKey(edge)]: null })\n            .where(clearedBy([edge], id))',
+    '.set({ [clearedKey(edge)]: null })\n            .where(sql`false`)',
   ),
   edit(
     'a link is cleared though the delete misses',
     index,
-    '.where(sql`${edge.column} = ${id} and ${taken}`)',
-    '.where(sql`${edge.column} = ${id}`)',
+    'sql`exists (select 1 from ${binding.table} where ${rootWhere ?? sql`1 = 1`})`',
+    'sql`1 = 1`',
   ),
   edit(
     'a cleared row hidden from its asker is named',
@@ -45,41 +38,86 @@ export default [
     '.select({ id: idColumn(edge.owner), seen: seenFlag(visible) })',
     '.select({ id: idColumn(edge.owner), seen: seenFlag(undefined) })',
   ),
-  {
-    // The old order: each cleared row judged once its link is cleared (every
-    // doc here starts in a folder, so the null links are the cleared ones).
-    name: 'a cleared row is judged visible after its link is cleared',
-    edits: [
-      { file: index, find: selectCleared, replace: '' },
-      {
-        file: index,
-        find: '        // Each row the cascade takes is judged before anything is removed: one',
-        replace: `${selectCleared.replace('${edge.column} = ${id}', '${edge.column} is null')}        // Each row the cascade takes is judged before anything is removed: one`,
-      },
-      {
-        file: index,
-        find: '(results[seen.length + at] ?? [])\n            .filter',
-        replace: '(results[seen.length + clearing.length + at] ?? [])\n            .filter',
-      },
-      {
-        file: index,
-        find: 'return (results[seen.length + clearing.length + at] ?? [])',
-        replace: 'return (results[seen.length + at] ?? [])',
-      },
-    ],
-    tests: writerTests,
-  },
   edit(
     'a cleared row is not held to its rule',
     index,
-    '...(yield* clearRefusals(id, clearing)),',
+    '...held.flatMap(({ before }) => before),',
     '',
   ),
   edit(
     'a rule unknown for a cleared row lets it through',
     index,
-    'where (${pointing}) and (${rule}) is not true',
-    'where (${pointing}) and (${rule}) = false',
+    'where ${clearedBy(edges, id)} and (${asIs}) is not true',
+    'where ${clearedBy(edges, id)} and (${asIs}) = false',
+  ),
+  edit(
+    'what a clear leaves is held to nothing',
+    index,
+    '          ...Arr.getSomes(held.map(({ after }) => after)),\n',
+    '',
+  ),
+  edit(
+    'a synchronous driver keeps a clear that leaves what no rule allows',
+    index,
+    'if (!holds(unlinked(tx, each, written(done).shown).all()))',
+    'if (false)',
+  ),
+  edit(
+    'an asynchronous driver keeps a clear that leaves what no rule allows',
+    index,
+    'if (!holds(await unlinked(tx, each, written(done).shown)))',
+    'if (false)',
+  ),
+  edit(
+    'D1 keeps a clear that leaves what no rule allows',
+    index,
+    '...unlinking.map((each, at) => asked(unlinked(db, each, read, at))),',
+    '',
+  ),
+  edit(
+    'a rule unknown for what a clear leaves lets it through',
+    index,
+    '(${each.holds(edge => unlinkedBy({ edges: [edge] }, read))}) is not true)',
+    '(${each.holds(edge => unlinkedBy({ edges: [edge] }, read))}) = false)',
+  ),
+  edit(
+    'D1 does not ask whether the docs it read are those it clears',
+    index,
+    'unlinking.some(({ edges }) => edges.includes(each.edge))',
+    'false',
+  ),
+  edit(
+    'D1 gives up where a doc moved once',
+    index,
+    "if (done !== 'moved') return done",
+    "if (done !== 'moved') return done\n          break",
+  ),
+  edit(
+    'a link its folder lets go is held to a rule',
+    index,
+    'edge.entity === entity && DomainEntity.heldToItsOwn(edge)',
+    'edge.entity === entity',
+  ),
+  edit(
+    'the guard judges a link its folder lets go',
+    guard,
+    'if (!Entity.heldToItsOwn(relation)) continue',
+    '',
+    guardTests,
+  ),
+  edit(
+    'the page judges a link its folder lets go',
+    client,
+    '.filter(row => row.judged)\n              .map(row =>\n                Option.map(\n                  forbiddenOf(',
+    '.map(row =>\n                Option.map(\n                  forbiddenOf(',
+    guardTests,
+  ),
+  edit(
+    'the guard asks nothing of what a clear leaves',
+    guard,
+    'after: all([row]) }',
+    'after: Option.none() }',
+    guardTests,
   ),
   edit(
     'a delete with only clears runs one statement',
@@ -96,14 +134,14 @@ export default [
   edit(
     'an invariant reads a cleared link as it was',
     index,
-    '(case when ${edge.column} = ${id} then null else ${edge.column} end)',
+    '(case when ${pointsAt(edge.column, id)} then null else ${edge.column} end)',
     '${edge.column}',
   ),
   edit(
     'an invariant unknown for a cleared row lets it through',
     index,
-    'where ${edge.column} = ${id} and (${holds}) is not true',
-    'where ${edge.column} = ${id} and (${holds}) = false',
+    'where ${clearedBy([edge], id)} and (${holds}) is not true',
+    'where ${clearedBy([edge], id)} and (${holds}) = false',
   ),
   edit(
     'a clear that breaks an invariant is answered as moved',
@@ -114,8 +152,8 @@ export default [
   edit(
     'a refused clear is answered as absent',
     index,
-    'restricted.length === 0 &&\n          breaking.length === 0',
-    'restricted.length === 0',
+    'if (row === undefined) return DeleteOutcome.Absent()',
+    'if (row === undefined || breaking.length > 0) return DeleteOutcome.Absent()',
   ),
   edit('bind clears nothing', bind, '      clears,\n', '      clears: [],\n'),
   edit(
@@ -153,8 +191,8 @@ export default [
   edit(
     "the guard leaves the link's Unlink rule out",
     guard,
-    'const rules = [row, ...unlinks.flatMap(Option.toArray)]',
-    'const rules = [row]',
+    'before: all([row, ...unlinks.flatMap(Option.toArray)])',
+    'before: all([row])',
     guardTests,
   ),
   edit(

@@ -13,7 +13,8 @@ import { bind, databaseLayer, source, writer, type DrizzleDatabase } from 'foldk
 import { RemoteServer, type EntityWriter, type MutationSource } from 'foldkit-remote-server'
 import { describe, expect, it } from 'vitest'
 import { GuardDrizzle } from '../src/drizzle.js'
-import { Guards, Interaction, type Policy as GuardPolicy } from '../src/index.js'
+import { Guards, Interaction, type Policy as PolicyOf } from '../src/index.js'
+import { GuardPolicy } from '../src/policy.js'
 import { GuardServer } from '../src/server.js'
 
 const User = Schema.Struct({
@@ -110,7 +111,7 @@ const Note = NoteFields.pipe(
 const asker = (principal: Option.Option<User>) =>
   Option.map(principal, user => ({ entity: 'User', id: user.id }))
 
-const Policy = G.implement({
+const Policy = GuardPolicy.implement(G, {
   isAdmin: principal => Option.exists(principal, user => user.role === 'admin'),
   isEditor: principal => Option.exists(principal, user => user.role === 'editor'),
   isViewer: principal => Option.exists(principal, user => user.role === 'viewer'),
@@ -213,7 +214,7 @@ const Remove = Mutation.write(
 
 const guarded = GuardServer.writer(Todo, Policy, writer(Db.Todo))
 const server = RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
-  entities: [],
+  entities: [source(Db.Todo, { filter: GuardServer.filter(Todo, Policy) })],
   mutations: [
     ...[Edit, Move, Claim, Create, CreateFull, CreateBare, Remove].map(mutation =>
       RemoteServer.write(mutation, guarded),
@@ -333,6 +334,22 @@ describe('GuardServer.writer', () => {
     // What the rule read to decide (ed's ownerId) is not shown with it.
     const own = Result.getOrThrow(await mutate(ed, 'ClaimTodo', { id: 't4', claimedBy: 'ed' }))
     expect(own.entities[0]?.values).toEqual({ id: 't4', claimedBy: 'ed' })
+  })
+
+  it('reads a row back as its reader may see it, and no more than was asked', async () => {
+    const { layer } = open()
+    const read = (principal: Option.Option<User>, id: string, fields: ReadonlyArray<string>) =>
+      Effect.runPromise(
+        Effect.provide(guarded.read?.({ id, fields, principal }) ?? Effect.die('no read'), layer),
+      )
+    expect(await read(ada, 't1', ['title', 'claimedBy'])).toEqual(
+      Option.some({ id: 't1', values: { title: 'Own' } }),
+    )
+    // Whether ed may read it is decided by the row's ownerId, which nobody asked for.
+    expect(await read(ed, 't4', ['claimedBy'])).toEqual(
+      Option.some({ id: 't4', values: { claimedBy: null } }),
+    )
+    expect(await read(ada, 't2', ['title'])).toEqual(Option.none())
   })
 
   it('refuses a link its relation’s rule refuses, and allows it to whom it allows', async () => {
@@ -566,7 +583,7 @@ describe('GuardServer.validate over writes', () => {
   })
 
   it("refuses a write with no rule, which unguarded: 'allow' lets anyone make, until it says so", () => {
-    const serving = (policy: GuardPolicy<User>, note: typeof Note) => () =>
+    const serving = (policy: PolicyOf<User>, note: typeof Note) => () =>
       GuardServer.validate(policy, {
         entities: [note],
         domain: Data,
@@ -588,13 +605,15 @@ describe('GuardServer.validate over writes', () => {
       key: user => user.id,
       unguarded: 'deny',
     })
-    expect(serving(Shut.implement({}), NoteFields.pipe(Guards.attach(Shut, {})))).not.toThrow()
+    expect(
+      serving(GuardPolicy.implement(Shut, {}), NoteFields.pipe(Guards.attach(Shut, {}))),
+    ).not.toThrow()
   })
 
   it('refuses one through a bare writer, or a writer guarded by another Policy or Entity', () => {
     const message = 'write EditTodo writes Todo without its write rules'
     expect(check(writer(Db.Todo))).toThrow(message)
-    const Other = G.implement({
+    const Other = GuardPolicy.implement(G, {
       isAdmin: () => false,
       isEditor: () => false,
       isViewer: () => false,
@@ -626,8 +645,16 @@ describe('GuardServer.mutation', () => {
   })
   const seen: Array<unknown> = []
   let database = new DatabaseSync(':memory:')
+  // Served with no rule of its own, so what an answer leaves out is left out by the mutation's guard.
+  const Unruled = bind(
+    { Todo, Project: Related.Project },
+    {
+      Todo: { table: todos, relations: { project: { field: todos.projectId } } },
+      Project: { table: projects },
+    },
+  )
   const handled = RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
-    entities: [],
+    entities: [source(Unruled.Todo)],
     mutations: [
       GuardServer.mutation(
         ArchiveTodo,
@@ -855,6 +882,82 @@ describe('GuardServer.mutation', () => {
   })
 })
 
+describe('a create that leaves unset a field its rule reads', () => {
+  const MemoFields = Entity.define(
+    'Memo',
+    Schema.Struct({ id: Schema.String, authorId: Schema.String, body: Schema.String }),
+  )
+  // One guard, true of an admin whoever wrote the memo.
+  const M = Guards.declare(
+    'Memos',
+    User,
+    guard => ({
+      ownOrAdmin: guard.row(MemoFields, asks =>
+        Expr.or(Expr.eq(MemoFields.fields.authorId, asks.id), Expr.eq(asks.role, 'admin')),
+      ),
+    }),
+    { key: user => user.id, unguarded: 'allow' },
+  )
+  const Memo = MemoFields.pipe(
+    Guards.attach(M, { row: { Read: [M.ownOrAdmin], Create: [M.ownOrAdmin] } }),
+  )
+  const MemoPolicy = GuardPolicy.implement(M, {})
+  const Memos = bind(
+    { Memo },
+    { Memo: { table: notes, visible: GuardDrizzle.visible(MemoPolicy, [Memo]).Memo } },
+  )
+  const Signed = Mutation.write(
+    'Signed',
+    Write.insert(
+      Entity.input(
+        Memo,
+        Schema.Struct({ id: Schema.String, authorId: Schema.String, body: Schema.String }),
+      ),
+      { id: 'id' },
+    ),
+  )
+  const Unsigned = Mutation.write(
+    'Unsigned',
+    Write.insert(Entity.input(Memo, Schema.Struct({ id: Schema.String, body: Schema.String })), {
+      id: 'id',
+    }),
+  )
+  const ByHand = Mutation.make('ByHand', { Input: {}, Output: {} })
+  let ran = 0
+  const memos = RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
+    entities: [source(Memos.Memo)],
+    mutations: [
+      ...[Signed, Unsigned].map(mutation =>
+        RemoteServer.write(mutation, GuardServer.writer(Memo, MemoPolicy, writer(Memos.Memo))),
+      ),
+      GuardServer.mutation(
+        ByHand,
+        { entity: Memo, policy: MemoPolicy, interaction: 'Create', source: source(Memos.Memo) },
+        () => Effect.sync(() => ((ran += 1), { output: {} })),
+      ),
+    ],
+  })
+  const send = (mutation: string, input: unknown) =>
+    Effect.runPromise(
+      RemoteServer.handlers(memos, root)
+        .FoldkitRemoteMutate({ requestId: 'r', mutation, input })
+        .pipe(Effect.result, Effect.provide(open().layer)),
+    )
+  const forbidden = { _tag: 'Failure', failure: { _tag: 'Forbidden' } }
+
+  it('is refused though the rule holds whatever the field is', async () => {
+    expect(await send('Signed', { id: 'm1', authorId: 'ada', body: 'b' })).toMatchObject({
+      _tag: 'Success',
+    })
+    expect(await send('Unsigned', { id: 'm2', body: 'b' })).toMatchObject(forbidden)
+  })
+
+  it('is refused to a handler, which says nothing of the row it will make', async () => {
+    expect(await send('ByHand', {})).toMatchObject(forbidden)
+    expect(ran).toBe(0)
+  })
+})
+
 describe('GuardServer.writer over a link its writer cannot see', () => {
   // An editor may update and point any todo, but only an admin unlinks one; no
   // one but an admin reads a project.
@@ -888,24 +991,11 @@ describe('GuardServer.writer over a link its writer cannot see', () => {
       { id: 'id' },
     ),
   )
-  // A writer that cannot say what is stored: every link it sees as none may be hidden.
-  const { linked: _linked, ...unsure } = writer<Option.Option<User>>(Db.Todo)
-  const servers = {
-    exact: RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
-      entities: [],
-      mutations: [RemoteServer.write(Move, GuardServer.writer(Todo, Policy, writer(Db.Todo)))],
-    }),
-    unsure: RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
-      entities: [],
-      mutations: [RemoteServer.write(Move, GuardServer.writer(Todo, Policy, unsure))],
-    }),
-  }
-  const move = (
-    principal: Option.Option<User>,
-    id: string,
-    projectId: string | null,
-    served: keyof typeof servers = 'exact',
-  ) => {
+  const server = RemoteServer.make<Option.Option<User>, DrizzleDatabase>({
+    entities: [],
+    mutations: [RemoteServer.write(Move, GuardServer.writer(Todo, Policy, writer(Db.Todo)))],
+  })
+  const move = (principal: Option.Option<User>, id: string, projectId: string | null) => {
     const sqlite = new DatabaseSync(':memory:')
     sqlite.exec(`
       create table projects (id text primary key);
@@ -914,7 +1004,7 @@ describe('GuardServer.writer over a link its writer cannot see', () => {
       insert into todos values ('t1', 'ada', 'Linked', null, 'p1'), ('t2', 'ada', 'Loose', null, null);
     `)
     return Effect.runPromise(
-      RemoteServer.handlers(servers[served], principal)
+      RemoteServer.handlers(server, principal)
         .FoldkitRemoteMutate({ requestId: 'r', mutation: 'MoveTodo', input: { id, projectId } })
         .pipe(Effect.result, Effect.provide(databaseLayer(drizzle({ client: sqlite })))),
     )
@@ -930,17 +1020,11 @@ describe('GuardServer.writer over a link its writer cannot see', () => {
     expect(await move(root, 't1', null)).toMatchObject({ _tag: 'Success' })
   })
 
-  it('unlinks wherever it sees none, when the writer cannot say what is stored', async () => {
-    expect(await move(ed, 't1', null, 'unsure')).toMatchObject({
-      _tag: 'Failure',
-      failure: { _tag: 'Forbidden' },
-    })
-    // Refused though nothing was linked: it cannot tell.
-    expect(await move(ed, 't2', null, 'unsure')).toMatchObject({
-      _tag: 'Failure',
-      failure: { _tag: 'Forbidden' },
-    })
-    expect(await move(root, 't1', null, 'unsure')).toMatchObject({ _tag: 'Success' })
+  it('is not made over a writer that does not say what is stored', () => {
+    const { judges: _judges, ...unsaid } = writer<Option.Option<User>>(Db.Todo)
+    expect(() => GuardServer.writer(Todo, Policy, unsaid)).toThrow(
+      /does not read the row as stored/,
+    )
   })
 })
 

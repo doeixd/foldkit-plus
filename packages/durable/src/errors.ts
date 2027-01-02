@@ -30,7 +30,8 @@ export class InvalidOperationError extends Schema.TaggedError<InvalidOperationEr
 export class InvalidCursorError extends Schema.TaggedError<InvalidCursorError>()(
   'InvalidCursorError',
   {
-    after: Cursor,
+    /** What was asked for, which may be no position at all. */
+    after: Schema.Number,
     cursor: Cursor,
     message: Schema.String,
   },
@@ -51,7 +52,8 @@ export class CompactedCursorError extends Schema.TaggedError<CompactedCursorErro
 export class InvalidCompactionError extends Schema.TaggedError<InvalidCompactionError>()(
   'InvalidCompactionError',
   {
-    through: Sequence,
+    /** What was asked for, which may be no position at all. */
+    through: Schema.Number,
     cursor: Cursor,
     floor: Sequence,
     message: Schema.String,
@@ -85,6 +87,16 @@ export class IdentityConflictError extends Schema.TaggedError<IdentityConflictEr
     message: Schema.String,
   },
 ) {}
+
+/**
+ * The document's cursor is at the last position there is (`Number.MAX_SAFE_INTEGER`), so it takes
+ * no operation more. Nothing was written. An operation it already holds is still answered.
+ */
+export class JournalFullError extends Schema.TaggedError<JournalFullError>()('JournalFullError', {
+  opId: OpId,
+  cursor: Cursor,
+  message: Schema.String,
+}) {}
 
 /** `runEffect` was asked not to retry a key whose previous run failed. */
 export class EffectFailedError extends Schema.TaggedError<EffectFailedError>()(

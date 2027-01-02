@@ -11,12 +11,12 @@ const tests = [
 export default [
   {
     name: 'nothing is ever unreachable',
-    edits: [{ file, find: 'error._tag === unreachable,', replace: 'false,' }],
+    edits: [{ file, find: 'error._tag === unreachable', replace: 'false' }],
     tests,
   },
   {
     name: 'every failure is unreachable',
-    edits: [{ file, find: 'error._tag === unreachable,', replace: 'true,' }],
+    edits: [{ file, find: 'error._tag === unreachable', replace: 'true' }],
     tests,
   },
 ]

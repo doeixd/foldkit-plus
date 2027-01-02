@@ -1,5 +1,5 @@
 import { Option, Schema } from 'effect'
-import { Node } from 'metakit'
+import { Node, Path } from '@doeixd/metakit'
 import { describe, expect, it } from 'vitest'
 import { Conformance, Outcome } from '../src/conformance/index.js'
 import { exprOf } from '../src/expr/operand.js'
@@ -125,10 +125,12 @@ describe('Running an operator through several implementations', () => {
     })
     // A database that compiled it as "blank once trimmed" disagrees with what it means.
     // A defined call is its body: `eq.equals(text, '')`, whose first argument is the text.
-    const spaced = (call: Parameters<typeof valueOfOperand>[0]) =>
-      Node.$is('Call')(call.node)
-        ? String(valueOfOperand(exprOf(call.node.args[0]!))).trim() === ''
+    const spaced = (call: Parameters<typeof valueOfOperand>[0]) => {
+      const node = Path.nodeOf(call)
+      return Node.$is('Call')(node)
+        ? String(valueOfOperand(exprOf(node.args[0]!))).trim() === ''
         : null
+    }
     const report = await Conformance.operator(blank, {
       implementations: { spaced },
       cases: [[''], [' '], ['a']],

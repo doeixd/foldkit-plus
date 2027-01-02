@@ -149,6 +149,9 @@ would rebuild those elements.
   refuses (CR or LF in a value), one that frames the response, or `location`
   is a `500`.
 
+- Import `entry` and `keptDocuments` by name from `foldkit-ssr` in a server
+  entry so its bundle can omit browser hydration. `foldkit-ssr/client` also
+  exports `plan`, `hydrate` and `resumeBuilder` directly.
 - `init`'s Commands never run on a resumed page. `SSR.render` fails with
   `ResumeUnsafe` `UndeclaredStartup` until the plan names them in `boot`. A
   `foldkit-bundle` app (`Mirror.kv` restore): `boot: model => assembly.init(model).commands ?? []`.

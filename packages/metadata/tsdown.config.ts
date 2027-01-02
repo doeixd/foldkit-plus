@@ -1,4 +1,5 @@
 import { defineConfig } from 'tsdown'
+import { effectByPath } from '../../scripts/effect-by-path.mjs'
 
 // One file per source module, so a page reading `Metadata` keeps no `Evidence`
 // (and none of Effect's `Data`): linked into one file, `sideEffects: false`
@@ -10,5 +11,6 @@ export default defineConfig({
   dts: true,
   clean: true,
   target: 'es2022',
+  plugins: [effectByPath()],
   deps: { neverBundle: [/^\.\.?\//, 'effect'] },
 })

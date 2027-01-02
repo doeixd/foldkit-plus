@@ -39,20 +39,20 @@ export default [
   edit(
     "a rule over the principal's fields is judged without them",
     condition,
-    '          readsPrincipal(each.guard)\n            ? open\n',
-    '          false\n            ? open\n',
+    '        if (readsPrincipal(each.guard)) return each\n',
+    '',
   ),
   edit(
     'a rule over what the store lacks is taken to fail',
     condition,
-    "Open: () => Node.Path({ segments: ['open', String(opened++)], ast: Option.none() }),",
-    'Open: () => Node.Lit({ value: false }),',
+    '        return heldBy(settled, each)\n',
+    '        return heldBy(settled, never)\n',
   ),
   edit(
     'a rule over what the client cannot know is taken to hold',
     condition,
-    "Open: () => Node.Path({ segments: ['open', String(opened++)], ast: Option.none() }),",
-    'Open: () => Node.Lit({ value: true }),',
+    '        return heldBy(settled, each)\n',
+    '        return heldBy(settled, always)\n',
   ),
   edit(
     'a partly decided answer is foreseen',

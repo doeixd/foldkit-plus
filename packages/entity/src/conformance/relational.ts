@@ -172,6 +172,18 @@ export const relationalCases: ReadonlyArray<RelationalCase> = [
     expected: ['m1', 'm5'],
   },
   {
+    what: 'a path to a field that may be null is ordered as the text it holds',
+    body: members.pipe(
+      Query.where(
+        Expr.gte(Expr.path(M.relations.team, T.fields.region), 'eu', {
+          collation: Collation.binary,
+        }),
+      ),
+    ),
+    input: {},
+    expected: ['m1', 'm5'],
+  },
+  {
     what: "contains folds a path's text as it folds a field's",
     body: members.pipe(Query.where(Expr.contains(teamName, 'E'))),
     input: {},

@@ -20,6 +20,7 @@ const everything: Capabilities = {
   keeps: keepsRead,
   bodies: Option.none(),
   readAfter: Option.some(readAfter),
+  replay: Option.none(),
 }
 
 /**

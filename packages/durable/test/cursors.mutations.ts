@@ -7,6 +7,52 @@ const tests = ['packages/durable/test/journal.test.ts']
 
 export default [
   {
+    name: 'an id may hold a NUL',
+    edits: [
+      {
+        file: '../src/ids.ts',
+        find: 'Schema.isPattern(WITHOUT_NUL, ',
+        replace: 'Schema.isPattern(/^/, ',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an id stored with a NUL is read as the driver gives it',
+    edits: [{ file: journal, find: 'instr(${column}, char(0)) > 0', replace: '0' }],
+    tests,
+  },
+  {
+    name: 'the log is read without asking for a NUL',
+    edits: [
+      {
+        file: journal,
+        find: "SELECT ${wholeId(sql, 'actor_id')}, ${wholeId(sql, 'op_id')}, sequence, input FROM",
+        replace: 'SELECT actor_id, op_id, sequence, input FROM',
+      },
+    ],
+    tests,
+  },
+  {
+    name: 'an effect key may hold a NUL',
+    edits: [{ file: journal, find: "      yield* refuseNul('An effect key', key)\n", replace: '' }],
+    tests,
+  },
+  {
+    name: 'a tracked cursor may hold a NUL',
+    edits: [
+      { file: journal, find: "      yield* refuseNul('A cursor name', name)\n", replace: '' },
+    ],
+    tests,
+  },
+  {
+    name: 'a parked run may name a cursor with a NUL',
+    edits: [
+      { file: journal, find: "      yield* refuseNul('A cursor name', run.name)\n", replace: '' },
+    ],
+    tests,
+  },
+  {
     name: 'a cursor of another epoch reads as it was',
     edits: [
       { file: journal, find: '      if (String(row.epoch) !== now)', replace: '      if (false)' },

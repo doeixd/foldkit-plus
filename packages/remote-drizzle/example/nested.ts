@@ -12,7 +12,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-sqlite'
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { Effect, Schema } from 'effect'
+import { Effect, Match, Schema } from 'effect'
 import { Query, Remote, Selection } from 'foldkit-remote'
 import { databaseLayer, entity, many, one, query, source } from '../src/index.js'
 
@@ -112,9 +112,14 @@ const program = Effect.gen(function* () {
   })
   console.log('query page 1   ', connection.edges.map(edge => edge.id).join(', '))
 
+  // Paged by the cursor the page ended on: a row's id is no cursor.
+  const after = Match.value(connection.end).pipe(
+    Match.tag('Cursor', ({ cursor }) => cursor),
+    Match.orElse(() => undefined),
+  )
   const next = yield* ProjectsByOwner.run({
     input: { owner: 'u1' },
-    window: { first: 2, after: connection.edges[1]?.id },
+    window: { first: 2, after },
     principal: null,
   })
   console.log('query page 2   ', next.edges.map(edge => edge.id).join(', '))

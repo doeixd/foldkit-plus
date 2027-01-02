@@ -100,7 +100,7 @@ export default [
     edits: [
       {
         file,
-        find: '...(answered.length === 0 ? {} : { lists: answered }),',
+        find: '...(pages.length === 0 ? {} : { lists: pages }),',
         replace: '',
       },
     ],

@@ -2,7 +2,7 @@
  * A check's answer is taken only for the values and subject it was asked
  * about (#303): `pnpm mutate packages/form/test/staleCheck.mutations.ts`.
  */
-const file = '../src/index.ts'
+const file = '../src/form.ts'
 const tests = ['packages/form/test/checks.test.ts']
 
 export default [
@@ -22,7 +22,7 @@ export default [
     edits: [
       {
         file,
-        find: ' ||\n              (message.subject !== undefined && !Equal.equals(message.subject, model.subject))',
+        find: ' ||\n            (message.subject !== undefined && !Equal.equals(message.subject, model.subject))',
         replace: '',
       },
     ],
@@ -41,7 +41,7 @@ export default [
   },
   {
     name: 'a stale answer is dropped, not asked again',
-    edits: [{ file, find: '                commands: [ask(model, message.key)],', replace: '' }],
+    edits: [{ file, find: '              commands: [ask(model, message.key)],', replace: '' }],
     tests,
   },
   {

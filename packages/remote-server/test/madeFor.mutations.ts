@@ -51,8 +51,8 @@ export default [
   edit(
     'a write says no one it was for',
     server,
-    '...(answered.length === 0 ? {} : { lists: answered }),\n          ...answeredFor(server, caller),',
-    '...(answered.length === 0 ? {} : { lists: answered }),',
+    '...(pages.length === 0 ? {} : { lists: pages }),\n          ...answeredFor(server, caller),',
+    '...(pages.length === 0 ? {} : { lists: pages }),',
   ),
   edit(
     'a visitor is said as someone',
@@ -98,8 +98,8 @@ export default [
   ),
   edit(
     'an entity name and an id can share a key',
-    '../../remote/src/store.ts',
-    "`${entity.replaceAll('%', '%25').replaceAll(':', '%3A')}:${id}`",
-    '`${entity}:${id}`',
+    '../../remote/src/storeKey.ts',
+    "`${entity.replaceAll('%', '%25').replaceAll(':', '%3A')}:`",
+    '`${entity}:`',
   ),
 ]

@@ -1,0 +1,23 @@
+name: Nightly
+
+on:
+  schedule:
+    # Every night: the larger scopes CI cannot afford on every push.
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+jobs:
+  small-agreement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-workspace
+
+      # W12 item 74 (c): every reader against the reference on every input one
+      # size larger than CI's scope. The result names its scope; a failure is a
+      # finding under rule 42, filed by class.
+      - run: pnpm vitest run packages/metakit/test/small-agreement.test.ts packages/metakit/test/small-agreement-read-forms-evaluators.test.ts packages/metakit/test/small-agreement-read-forms-provers.test.ts packages/metakit/test/small-agreement-read-forms-databases.test.ts packages/metakit/test/small-agreement-refusal.test.ts packages/metakit/test/small-agreement-portability.test.ts --project unit
+        env:
+          METAKIT_SCOPE: nightly

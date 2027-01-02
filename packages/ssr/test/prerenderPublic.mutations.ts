@@ -3,7 +3,7 @@
  * rule broken in turn: `pnpm mutate packages/ssr/test/prerenderPublic.mutations.ts`
  */
 const tests = ['packages/ssr/test/prerenderPublic.test.ts']
-const entry = '../src/index.ts'
+const entry = '../src/ssr.ts'
 const edit = (name: string, find: string, replace: string) => ({
   name,
   edits: [{ file: entry, find, replace }],

@@ -14,7 +14,7 @@ import { Optic, Option, Schema } from 'effect'
 import { defineMessageUnion } from 'foldkit/message'
 import { Entity as DomainEntity, Expr, Order, Relation } from 'foldkit-entity'
 import { ModelRef, Projection, Surface } from 'foldkit-surface'
-import * as Rows from 'metakit/aggregates'
+import * as Rows from '@doeixd/metakit/aggregates'
 import { describe, expect, it } from 'vitest'
 import { Maintained, type ListAggregate } from '../src/maintained/index.js'
 import { filtered } from '../src/filter.js'
@@ -79,7 +79,7 @@ const show = (value: unknown): string =>
 /** The aggregate worked out from nothing: `filtered`'s rows, folded whole. */
 const recomputed = (model: Model, aggregate: ListAggregate<Row>, unpaid: boolean) => {
   const rows = filtered(Data, model, list, unpaid ? Unpaid : All, {})
-  return { value: aggregate.evaluate(rows.items), complete: rows.complete }
+  return { value: Rows.evaluate(aggregate, rows.items), complete: rows.complete }
 }
 
 const kept = (model: Model, aggregate: ListAggregate<Row>, unpaid: boolean) =>
@@ -302,26 +302,31 @@ describe('An aggregate kept from the rows that changed', () => {
     }
   })
 
-  it('equals its recomputation after every step of seeded walks', async () => {
-    const result = await Walk.run({
-      cases,
-      from: [
-        { name: 'partial', start: partial },
-        { name: 'whole', start: whole },
-      ],
-      step: (model, message) => {
-        // The value before the step is the one the next read moves from.
-        disagreements(model)
-        return Data.reduce(model, message)
-      },
-      violations: (_before, _message, after) =>
-        disagreements(after).map(message => ({ law: 'kept equals recomputed', message })),
-      laws: ['kept equals recomputed'],
-      seeds: 150,
-      steps: 30,
-    })
-    expect(result.failures).toEqual([])
-  }, 120_000)
+  it.each([
+    { name: 'partial', start: partial },
+    { name: 'whole', start: whole },
+  ])(
+    'equals its recomputation after every step of seeded walks from a $name list',
+    async from => {
+      const result = await Walk.run({
+        cases,
+        from: [from],
+        step: (model, message) => {
+          // The value before the step is the one the next read moves from; it was compared after the step before.
+          for (const [, aggregate] of aggregates)
+            for (const unpaid of [false, true]) kept(model, aggregate, unpaid)
+          return Data.reduce(model, message)
+        },
+        violations: (_before, _message, after) =>
+          disagreements(after).map(message => ({ law: 'kept equals recomputed', message })),
+        laws: ['kept equals recomputed'],
+        seeds: 150,
+        steps: 30,
+      })
+      expect(result.failures).toEqual([])
+    },
+    120_000,
+  )
 })
 
 describe('The cheap path', () => {
@@ -471,6 +476,28 @@ describe('Compared row by row when a change cannot be traced to writes', () => {
     const first = Maintained.value(Data, model, list, aggregate)
     expect(Maintained.value(Data, { ...model, viewer: 'u2' }, list, aggregate)).toEqual(first)
     expect(calls).toEqual({ evaluated: 0, inserted: 25, deleted: 0, updated: 0 })
+  })
+
+  it('rechecks a viewer filter on the same rows without a store write', () => {
+    const User = DomainEntity.define('User', Schema.Struct({ id: Schema.String }))
+    const Mine = Query.define('Mine', {}, () =>
+      Query.from(Invoice).pipe(Query.where(Expr.eq(Invoice.fields.id, Expr.viewer(User)))),
+    )
+    const domain = Remote.make({
+      model: ModelRef.fromOptic(Remote.Model, Optic.id<Model>().key('remote')),
+      entities: [Invoice, User],
+      queries: [All, Mine],
+      viewer: model => Option.some({ entity: User.name, id: model.viewer }),
+    })
+    const invoices = domain.query(All, {}, { select: Selected, first: 25 })
+    const where = { where: Mine, input: {} }
+    const model = loadedWith(3, 'i1')
+    const total = (viewer: string) =>
+      Maintained.value(domain, { ...model, viewer }, invoices, Total, where).value
+    expect(total('i1')).toBe(centsOf(model, 'i1'))
+    expect(total('i2')).toBe(centsOf(model, 'i2'))
+    expect(total('missing')).toBe(0)
+    expect(total('i1')).toBe(centsOf(model, 'i1'))
   })
 
   it('after more writes than are remembered', () => {
