@@ -300,12 +300,6 @@ const DOUBLE_OPTION_READS: ReadonlyArray<CensusRow> = [
     why: 'reads options.budget twice (undefined check then conditional spread)',
   },
   {
-    file: 'keptMake.ts',
-    fn: 'sort',
-    detail: 'limit',
-    why: 'validates options.limit as a non-negative integer then re-reads options.limit when constructing the SortOp (Rule 35 debt)',
-  },
-  {
     file: 'mutantExpr.ts',
     fn: 'mutantsOfNode',
     detail: 'kinds',

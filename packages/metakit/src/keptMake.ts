@@ -3,6 +3,7 @@
  * `group`, `distinct`, `fallback`, `join`) and their tops. Pipelines are in
  * `keptMakePipeline.ts`. Imports no reader.
  */
+import { filled } from './platform.js'
 import { Option } from 'effect'
 import type { Schema } from 'effect'
 import { refuseCollapsedWithin } from './collapsedWithin.js'
@@ -224,22 +225,29 @@ export const sort = <S extends Schema.Top>(
   orderBy: ReadonlyArray<OrderClause<S['Type']>>,
   options?: SortOptions,
 ): SortOp<S['Type']> => {
-  if (orderBy.length === 0) {
+  const count = orderBy.length
+  if (count === 0) {
     throw new Error('[metakit] Kept.sort: orderBy must contain at least one clause')
   }
-  if (options?.limit !== undefined && (!Number.isInteger(options.limit) || options.limit < 0)) {
+  const { limit, complete } = options ?? {}
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 0)) {
     throw new Error('[metakit] Kept.sort: limit must be a non-negative integer')
   }
+  // A builder can change later clauses before they run.
+  const clauses = filled(count, i => {
+    const { by, direction, nulls } = orderBy[i]!
+    return { by, direction, nulls }
+  })
   return {
     [KeptTypeId]: keptRecord,
     _tag: 'Sort',
-    orderBy: orderBy.map(clause => ({
+    orderBy: clauses.map(clause => ({
       term: termFromBuilder(rowSchema, clause.by),
       direction: clause.direction ?? 'asc',
       nulls: clause.nulls ?? 'last',
     })),
-    ...(options?.limit === undefined ? {} : { limit: options.limit }),
-    complete: options?.complete ?? true,
+    ...(limit === undefined ? {} : { limit }),
+    complete: complete ?? true,
   }
 }
 
