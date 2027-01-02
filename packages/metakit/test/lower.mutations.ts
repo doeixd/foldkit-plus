@@ -201,7 +201,7 @@ export default [
     edits: [
       {
         file: table,
-        find: '    key === was\n      ? from.index\n',
+        find: '    sameValueZero(key, was)\n      ? from.index\n',
         replace: '    key === key\n      ? from.index\n',
       },
     ],

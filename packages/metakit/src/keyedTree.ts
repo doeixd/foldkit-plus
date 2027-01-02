@@ -20,6 +20,7 @@
 import { copied, spliced } from './keyedIndex.js'
 import { type MadeNode, setMadeNodeReader } from './loweredTable.js'
 import { add, filled, freeze, listOf, max, min, type Scratch, scratch, sliced } from './platform.js'
+import { sameValueZero } from './keyedIndex.js'
 
 const FANOUT = 32
 
@@ -238,7 +239,7 @@ export const updated = (tree: Tree, ord: number, key: unknown, row: unknown): Tr
     const ords = ordsOf(tree)
     const was = keysOf(tree)
     const at = slotOf(ords, ord)
-    const keys = was[at] === key ? was : spliced(was, at, 1, single(key))
+    const keys = sameValueZero(was[at], key) ? was : spliced(was, at, 1, single(key))
     return leafOf(ords, keys, spliced(rowsOf(tree), at, 1, single(row)))
   }
   const mins = minsOf(tree)
@@ -387,7 +388,7 @@ export const keyAtOrd = (table: { readonly tree: Tree }, ord: number, key: unkno
   const leaf = leafAt(table.tree, ord)
   const ords = ordsOf(leaf)
   const slot = slotOf(ords, ord)
-  return ords[slot] === ord && keysOf(leaf)[slot] === key
+  return ords[slot] === ord && sameValueZero(keysOf(leaf)[slot], key)
 }
 
 /**

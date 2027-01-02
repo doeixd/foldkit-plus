@@ -8,6 +8,7 @@
  */
 import { Match, Result } from 'effect'
 import { entryAt, type KeyedTable, ordOf, rowAt } from './keyedTable.js'
+import { normalizeMapKey } from './keptMap.js'
 import type { RowChange } from './keptDelta.js'
 import {
   askReduce,
@@ -203,7 +204,7 @@ export const stepReduceOne = <Row, V>(
     Removed: ({ key }) => {
       if (sync.oldOrd === undefined) return
       refusals = removeAuxKey(refusals, key)
-      const k = Object.is(key, -0) ? 0 : key
+      const k = normalizeMapKey(key)
       const valOrd = ordOf(values, k)
       if (valOrd !== undefined) {
         const oldVal = rowAt(values, valOrd) as V
@@ -214,7 +215,7 @@ export const stepReduceOne = <Row, V>(
     Updated: ({ key, after }) => {
       if (sync.oldOrd === undefined || sync.newOrd === undefined) return
       refusals = removeAuxKey(refusals, key)
-      const k = Object.is(key, -0) ? 0 : key
+      const k = normalizeMapKey(key)
       const valOrd = ordOf(values, k)
       const hadOld = valOrd !== undefined
       const oldVal = hadOld ? (rowAt(values, valOrd) as V) : undefined

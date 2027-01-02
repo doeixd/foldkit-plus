@@ -12,7 +12,7 @@ import { addedDelta, removedDelta, type RowChange, type RowDelta } from './keptD
 import type { KeyOrder } from './keptKeyOrder.js'
 import type { DistinctOp } from './keptMake.js'
 import { keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
-import { compareCanonicalKey, emptyMap, type PersistentMap } from './keptMap.js'
+import { compareCanonicalKey, emptyMap, normalizeMapKey, type PersistentMap } from './keptMap.js'
 import { byCodePoint } from './textOrder.js'
 import { type OrderIndex, orderIndexFromEntries } from './keptOrderTree.js'
 import {
@@ -239,7 +239,7 @@ export const stepDistinctOne = <In, Out>(
   const sync = syncPositions(state.positions, delta)
   let refusals = relabelAuxTable(state.refusals, sync.relabelled)
   let { reverse, counts, values } = state
-  const k = Object.is(delta.key, -0) ? 0 : delta.key
+  const k = normalizeMapKey(delta.key)
 
   const hold = (text: string, value: Out, ord: number): void => {
     const held = stored(value, state.store)

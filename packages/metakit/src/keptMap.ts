@@ -4,6 +4,7 @@
  * strings, -0 equal to 0, null first).
  */
 import { filled } from './platform.js'
+import { indexOfKey, sameValueZero } from './keyedIndex.js'
 import { wellFormed } from './portable.js'
 import { byCodePoint } from './textOrder.js'
 
@@ -87,28 +88,31 @@ const keyRank = (value: unknown): number => {
 }
 
 /**
- * Total canonical ordering for scalar keys: null first, booleans (false < true),
- * numbers (-0 equal to 0, NaN last), strings by Unicode code point on well-formed text.
+ * Scalar keys in order: null, undefined, booleans, numbers (NaN last), text.
+ * Host keys with the same well-formed text tie-break by their original code
+ * points, so the order identifies exactly the keys the index does.
  */
 export const compareCanonicalKey = (a: unknown, b: unknown): number => {
-  if (a === b) return 0
+  if (sameValueZero(a, b)) return 0
   const ra = keyRank(a)
   const rb = keyRank(b)
   if (ra !== rb) return ra - rb
-  if (ra === 0) return 0
+  if (ra === 0) return a === null ? -1 : 1
   if (ra === 1) return a ? 1 : -1
   if (ra === 2) {
     const na = a as number
     const nb = b as number
-    if (Number.isNaN(na)) return Number.isNaN(nb) ? 0 : 1
+    if (Number.isNaN(na)) return 1
     if (Number.isNaN(nb)) return -1
-    return na < nb ? -1 : na > nb ? 1 : 0
+    return na < nb ? -1 : 1
   }
-  if (ra === 3) return byCodePoint(wellFormed(a as string), wellFormed(b as string))
+  if (typeof a === 'string' && typeof b === 'string') {
+    return byCodePoint(wellFormed(a), wellFormed(b)) || byCodePoint(a, b)
+  }
   return byCodePoint(String(a), String(b))
 }
 
-export const normalizeMapKey = (key: unknown): unknown => (Object.is(key, -0) ? 0 : key)
+export const normalizeMapKey = (key: unknown): unknown => (key === 0 ? 0 : key)
 
 const hashKey = (key: unknown): number => {
   let tag: string
@@ -157,10 +161,8 @@ const mapLookup = <K, V>(
   for (let shift = 0; slot !== undefined; shift += 5) {
     if (isMapBucket(slot)) {
       if (slot.hash !== hash) return [false, undefined]
-      for (let i = 0; i < slot.keys.length; i++) {
-        if (slot.keys[i] === normalized) return [true, slot.values[i]]
-      }
-      return [false, undefined]
+      const at = indexOfKey(slot.keys, normalized)
+      return at === -1 ? [false, undefined] : [true, slot.values[at]]
     }
     const bit = bitOf(hash, shift)
     slot = slot.bitmap & bit ? slot.kids[popcountBelow(slot.bitmap, bit)] : undefined
@@ -178,11 +180,10 @@ const mapAssoc = <K, V>(
   if (slot === undefined) return [{ hash, keys: [key], values: [value] }, true]
   if (isMapBucket(slot)) {
     if (slot.hash === hash) {
-      for (let i = 0; i < slot.keys.length; i++) {
-        if (slot.keys[i] === key) {
-          if (Object.is(slot.values[i], value)) return [slot, false]
-          return [{ hash, keys: slot.keys, values: replaceSlot(slot.values, i, value) }, false]
-        }
+      const at = indexOfKey(slot.keys, key)
+      if (at !== -1) {
+        if (Object.is(slot.values[at], value)) return [slot, false]
+        return [{ hash, keys: slot.keys, values: replaceSlot(slot.values, at, value) }, false]
       }
       return [
         {
@@ -217,13 +218,7 @@ const mapDissoc = <K, V>(
   if (slot === undefined) return [undefined, false]
   if (isMapBucket(slot)) {
     if (slot.hash !== hash) return [slot, false]
-    let at = -1
-    for (let i = 0; i < slot.keys.length; i++) {
-      if (slot.keys[i] === key) {
-        at = i
-        break
-      }
-    }
+    const at = indexOfKey(slot.keys, key)
     if (at === -1) return [slot, false]
     if (slot.keys.length === 1) return [undefined, true]
     return [{ hash, keys: removeSlot(slot.keys, at), values: removeSlot(slot.values, at) }, true]

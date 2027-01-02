@@ -11,15 +11,13 @@ import { entryAt, type KeyedTable, ordOf } from './keyedTable.js'
 import { evaluateFoldIn, foldOutcome, initFoldOver, type FoldState } from './keptFolds.js'
 import type { JoinOp } from './keptMake.js'
 import { keptIncomplete, keptRefused, keptValue, type KeptOutcome } from './keptMakeFolds.js'
-import { emptyMap, type PersistentMap } from './keptMap.js'
+import { emptyMap, normalizeMapKey, type PersistentMap } from './keptMap.js'
 import { emptyAuxTable, entriesOfTable, makePositions, setAuxAt } from './keptPositions.js'
 import * as Node from './node.js'
 import * as Path from './path.js'
 import { readSegments } from './pathRead.js'
 import { fieldPlace } from './placeParts.js'
 import { facts } from './platform.js'
-
-const normKey = <K>(k: K): K => (Object.is(k, -0) ? (0 as K) : k)
 
 type JoinKey = Result.Result<KeyPart, Node.Refusal>
 
@@ -142,8 +140,8 @@ export const initJoin = <Parent, Child, Out>(
   const { parent, child } = joinDoors(spec)
   const parentEntries = enteringEntries(parent, parentInput)
   const childEntries = enteringEntries(child, childInput)
-  const pKeys = parentEntries.map(([k]) => normKey(k))
-  const cKeys = childEntries.map(([k]) => normKey(k))
+  const pKeys = parentEntries.map(([k]) => normalizeMapKey(k))
+  const cKeys = childEntries.map(([k]) => normalizeMapKey(k))
   const parentPositions = makePositions(pKeys)
   const childPositions = makePositions(cKeys)
 
@@ -264,7 +262,7 @@ export const evaluateJoin = <Parent, Child, Out>(
   for (const [pk, row] of parentEntries) {
     const res = readJoinKey(row, joinPathsOf(spec).parent, 'kept.join')
     if (Result.isFailure(res)) return keptRefused(res.failure)
-    parentKeyed.push([normKey(pk), row, res.success] as const)
+    parentKeyed.push([normalizeMapKey(pk), row, res.success] as const)
   }
   const childrenByKey = new Map<unknown, Array<Child>>()
   for (const [, row] of childEntries) {

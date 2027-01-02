@@ -1003,6 +1003,12 @@ export const versionKeys: ReadonlyArray<VersionKey> = [
         unchanged:
           'Only the type of a dynamically declared Struct input changed. Construction and evaluation run the same code.',
       },
+      {
+        version: '87',
+        hash: 'd0b7c5d5c919c9a1f19ac3be5ca620d45b417efcc1b3e0e9e9ec1526034f4158',
+        unchanged:
+          'Only explicit Kept entry keys can be NaN. Evaluation reads those rows by position and rejects NaN in a declared key or lookup.',
+      },
     ],
   },
   {

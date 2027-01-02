@@ -1,7 +1,6 @@
 /**
- * A persistent index maps row keys to positions in an ordered tree. Edits
- * copy only the paths they touch. If adjacent positions have no number
- * between them, insertion renumbers a window around the new row.
+ * The index maps keys to tree positions. Edits copy the affected paths.
+ * Insertion renumbers a window when no number fits between positions.
  *
  * The lowered page and interpreter share this table. A check can reuse a
  * frozen table only when its maker registered the index and tree together.
@@ -17,6 +16,7 @@ import {
   type Index,
   indexed,
   lookup,
+  sameValueZero,
 } from './keyedIndex.js'
 import {
   bulk,
@@ -156,7 +156,7 @@ export const tableReader: TableReader = /* @__PURE__ */ freeze({
     const key = entry[1]
     if (ord === undefined || same(rowAt(table, ord), row)) return table
     const next = readerOf(table)?.kind === 'entries' ? key : indexedRowKey(table, row, reject)
-    if (next !== key && ordOf(table, next) !== undefined)
+    if (!sameValueZero(next, key) && ordOf(table, next) !== undefined)
       return reject(duplicate(table.keyField, next))
     return tableOf(table, replacedAt(table, ord, key, next, row))
   },
@@ -301,7 +301,7 @@ const heldInOrder = (table: KeyedTable, keyOf: (row: unknown) => unknown): boole
       // Written so NaN fails too.
       if (!(ord > last)) return false
       const key = keyOf(rows[at])
-      if (keys[at] !== key || ordOf(table, key) !== ord) return false
+      if (!sameValueZero(keys[at], key) || ordOf(table, key) !== ord) return false
       last = ord
     }
     return true
@@ -390,7 +390,7 @@ export const rowsNotIn = (
       if (
         w < wasOrds.length &&
         wasOrds[w] === here &&
-        keysOf(was)[w] === key &&
+        sameValueZero(keysOf(was)[w], key) &&
         rowsOf(was)[w] === row
       ) {
         continue
@@ -415,7 +415,7 @@ export const replacedAt = (
   const from = sourceOf(table)
   return made(
     from,
-    key === was
+    sameValueZero(key, was)
       ? from.index
       : assoc(dissoc(from.index, hashOf(was), was, 0), hashOf(key), key, ord, 0),
     updated(from.tree, ord, key, row),

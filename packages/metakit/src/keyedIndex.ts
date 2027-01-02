@@ -17,8 +17,17 @@ import {
   splicedOf,
   type Scratch,
   scratch,
+  same,
   table,
 } from './platform.js'
+
+/** Map key identity. Signed zeroes agree and NaN names itself. */
+export const sameValueZero = (a: unknown, b: unknown): boolean => a === b || same(a, b)
+
+export const indexOfKey = (keys: ArrayLike<unknown>, key: unknown): number => {
+  for (let at = 0; at < keys.length; at++) if (sameValueZero(keys[at], key)) return at
+  return -1
+}
 
 /** Entries whose keys share one full hash: one entry, or more where two hashes collide. */
 interface Bucket {
@@ -125,7 +134,7 @@ const branch = (bitmap: number, kids: ArrayLike<Slot>): Branch => nodes.branch(b
 
 /**
  * FNV-1a over the key's text; keys of other types that print alike collide and
- * are told apart by `===`. Not Effect's `Hash.hash`: this module runs on a page
+ * are told apart by SameValueZero. Not Effect's `Hash.hash`: this module runs on a page
  * with no Effect dependency and calls only captured built-ins.
  */
 export const hashOf = (key: unknown): number => {
@@ -144,16 +153,10 @@ const slotIn = (bitmap: number, bit: number): number => {
   return (imul((below + (below >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24) | 0
 }
 
-/** The place of `key` in `keys` (by `===`), or -1. */
-const placeOf = (keys: ArrayLike<unknown>, key: unknown): number => {
-  for (let at = 0; at < keys.length; at++) if (keys[at] === key) return at
-  return -1
-}
-
 /** The order key `bucket` holds `key` at, or undefined. */
 const ordIn = (bucket: Bucket | undefined, key: unknown): number | undefined => {
   if (bucket === undefined) return undefined
-  const at = placeOf(keysIn(bucket), key)
+  const at = indexOfKey(keysIn(bucket), key)
   return at === -1 ? undefined : ordsIn(bucket)[at]
 }
 
@@ -182,7 +185,7 @@ export const assoc = (
   if (isBucket(slot)) {
     if (slot.hash === hash) {
       const keys = keysIn(slot)
-      const at = placeOf(keys, key)
+      const at = indexOfKey(keys, key)
       if (at === -1)
         return bucket(
           hash,
@@ -210,7 +213,7 @@ export const dissoc = (slot: Index, hash: number, key: unknown, shift: number): 
   if (slot === undefined) return undefined
   if (isBucket(slot)) {
     const keys = keysIn(slot)
-    const at = slot.hash === hash ? placeOf(keys, key) : -1
+    const at = slot.hash === hash ? indexOfKey(keys, key) : -1
     if (at === -1) return slot
     if (keys.length === 1) return undefined
     return bucket(hash, spliced(keys, at, 1), spliced(ordsIn(slot), at, 1))

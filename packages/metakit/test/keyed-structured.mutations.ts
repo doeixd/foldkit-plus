@@ -33,7 +33,7 @@ export default [
     edits: [
       {
         file: '../src/keyedIndex.ts',
-        find: '  const at = placeOf(keysIn(bucket), key)\n  return at === -1 ? undefined : ordsIn(bucket)[at]',
+        find: '  const at = indexOfKey(keysIn(bucket), key)\n  return at === -1 ? undefined : ordsIn(bucket)[at]',
         replace:
           "  const at = keysIn(bucket).findIndex(held => String(held).split(',')[0] === String(key).split(',')[0])\n  return at === -1 ? undefined : ordsIn(bucket)[at]",
       },

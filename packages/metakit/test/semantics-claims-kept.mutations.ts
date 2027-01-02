@@ -156,9 +156,8 @@ export default [
     edits: [
       {
         file: map,
-        find: '    return na < nb ? -1 : na > nb ? 1 : 0\n  }\n  if (ra === 3)',
-        replace:
-          '    return String(na) < String(nb) ? -1 : String(na) > String(nb) ? 1 : 0\n  }\n  if (ra === 3)',
+        find: '    return na < nb ? -1 : 1',
+        replace: '    return String(na) < String(nb) ? -1 : 1',
       },
     ],
     tests,

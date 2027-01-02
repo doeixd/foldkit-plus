@@ -71,7 +71,7 @@ export default [
     edits: [
       {
         file: '../src/keyedTable.ts',
-        find: 'if (next !== key && ordOf(table, next) !== undefined)\n      return reject(duplicate(table.keyField, next))',
+        find: 'if (!sameValueZero(next, key) && ordOf(table, next) !== undefined)\n      return reject(duplicate(table.keyField, next))',
         replace: '',
       },
     ],

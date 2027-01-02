@@ -1,6 +1,7 @@
 /** Apply, compare and compose changes to ordered keyed collections. */
 import { Match } from 'effect'
 import { filled } from './platform.js'
+import { sameValueZero } from './keyedIndex.js'
 import { normalizeMapKey as normalizeKey } from './keptMap.js'
 import { requireWhole, checkRowKey } from './keptTable.js'
 import { isLiteralPrefix as pathIsPrefix } from './pathSegments.js'
@@ -297,9 +298,8 @@ const composeTaken = <Row, K>(
   first: RowDelta<Row, K>,
   second: RowDelta<Row, K>,
 ): ReadonlyArray<RowDelta<Row, K>> => {
-  const k1 = normalizeKey(first.key)
-  const k2 = normalizeKey(second.key)
-  if (!Object.is(k1, k2)) {
+  const k1 = first.key
+  if (!sameValueZero(k1, second.key)) {
     throw new Error('[metakit] composeKeyDeltas: both deltas must target the same key')
   }
   return Match.valueTags(first, {
@@ -376,11 +376,10 @@ const isPositionAffecting = <Row, K>(delta: RowDelta<Row, K>): boolean =>
   })
 
 const pushComposed = <Row, K>(out: Array<RowDelta<Row, K>>, next: RowDelta<Row, K>): void => {
-  const key = normalizeKey(next.key)
   let matchAt = -1
   for (let i = out.length - 1; i >= 0; i--) {
     const prev = out[i]!
-    if (Object.is(normalizeKey(prev.key), key)) {
+    if (sameValueZero(prev.key, next.key)) {
       matchAt = i
       break
     }

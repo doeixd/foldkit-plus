@@ -147,7 +147,7 @@ export default [
   },
   {
     name: 'read a row stored under another key at its place before as unchanged',
-    edits: [{ file: table, find: '        keysOf(was)[w] === key &&\n', replace: '' }],
+    edits: [{ file: table, find: '        sameValueZero(keysOf(was)[w], key) &&\n', replace: '' }],
     tests,
   },
   {
@@ -435,7 +435,11 @@ export default [
   {
     name: 'trust a table that stores a row under another key than the one read from it',
     edits: [
-      { file: table, find: '      if (keys[at] !== key || ordOf', replace: '      if (ordOf' },
+      {
+        file: table,
+        find: '      if (!sameValueZero(keys[at], key) || ordOf',
+        replace: '      if (ordOf',
+      },
     ],
     tests,
     survives:
@@ -446,8 +450,8 @@ export default [
     edits: [
       {
         file: table,
-        find: '      if (keys[at] !== key || ordOf(table, key) !== ord) return false\n',
-        replace: '      if (keys[at] !== key) return false\n',
+        find: '      if (!sameValueZero(keys[at], key) || ordOf(table, key) !== ord) return false\n',
+        replace: '      if (!sameValueZero(keys[at], key)) return false\n',
       },
     ],
     tests,
